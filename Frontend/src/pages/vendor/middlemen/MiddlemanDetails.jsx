@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   Phone,
   Mail,
@@ -43,7 +43,15 @@ export function MiddlemanDetails({
     verifyTransactionOtp,
     resendTransactionOtp,
     recordFinancialSettlement,
+    fetchMiddlemanDetails,
   } = useVendor();
+
+  useEffect(() => {
+    const id = middleman?.id || middleman?.middlemanCode || middleman?.rawId;
+    if (id && (!middleman.pan || !middleman.bankName || !middleman.accountNumber)) {
+      fetchMiddlemanDetails?.(id);
+    }
+  }, [middleman, fetchMiddlemanDetails]);
 
   const [activeTab, setActiveTab] = useState(
     initialPurchaseId ? 'transactions' : initialTab
@@ -82,7 +90,15 @@ export function MiddlemanDetails({
   }, [purchases, middleman, isMatchMiddleman]);
 
   const confirmedPurchases = useMemo(
-    () => midPurchases.filter((p) => p.status === 'Confirmed'),
+    () =>
+      midPurchases.filter(
+        (p) =>
+          p.status === 'Confirmed' ||
+          p.paymentStatus === 'Paid' ||
+          p.paymentStatus === 'Partial' ||
+          p.paymentStatus === 'Pending' ||
+          (p.paymentStatus !== 'Cancelled' && p.status !== 'Cancelled')
+      ),
     [midPurchases]
   );
 
@@ -118,14 +134,23 @@ export function MiddlemanDetails({
     (sum, p) => sum + Number(p.quantity || 0),
     0
   );
-  const totalPurchaseAmount = confirmedPurchases.reduce(
-    (sum, p) => sum + Number(p.totalAmount || 0),
-    0
-  );
-  const totalPaidAmount = confirmedPurchases.reduce(
-    (sum, p) => sum + Number(p.paidAmount || 0),
-    0
-  );
+  const totalPurchaseAmount = confirmedPurchases.length > 0
+    ? confirmedPurchases.reduce((sum, p) => sum + Number(p.totalAmount || 0), 0)
+    : Number(middleman.totalPurchaseAmount ?? middleman.purchaseValue ?? 0);
+  const totalPaidAmount = confirmedPurchases.length > 0
+    ? confirmedPurchases.reduce(
+        (sum, p) =>
+          sum +
+          Number(
+            p.paidAmount ?? (Number(p.totalAmount || 0) - Number(p.dueAmount || 0)) ?? 0
+          ),
+        0
+      )
+    : Number(
+        middleman.totalPaid ??
+          (Number(middleman.totalPurchaseAmount || 0) - Number(middleman.dueAmount || 0)) ??
+          0
+      );
   const openingBal = Number(middleman.openingBalance || 0);
   const outstandingPayables = Math.max(
     0,

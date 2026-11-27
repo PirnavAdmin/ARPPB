@@ -32,6 +32,101 @@ export const endpoint = (method, path) => {
   return fn;
 };
 
+export const FARMER_CROPS = {
+  BASE: "/api/v1/farmer/crops",
+  OPTIONS: "/api/v1/farmer/crops/options",
+  BY_ID: (id) => `/api/v1/farmer/crops/${id}`,
+  ADD_STOCK: (id) => `/api/v1/farmer/crops/${id}/add-stock`,
+};
+
+export const FARMER_MY_SALES = {
+  SUMMARY: "/api/v1/farmer/my-sales/summary",
+  SUMMARY_ALT: "/api/v1/farmer/sales/summary",
+  BASE: "/api/v1/farmer/sales",
+  BASE_ALT: "/api/v1/farmer/my-sales",
+  BY_ID: (id) => `/api/v1/farmer/my-sales/${id}`,
+  BY_ID_ALT: (id) => `/api/v1/farmer/sales/${id}`,
+};
+
+export const FARMER_SELL_PRODUCTS = {
+  BASE: "/api/v1/farmer/sales",
+  BASE_ALT: "/api/v1/farmer/sell-products",
+  OPTIONS: "/api/v1/farmer/sell-products/options",
+  OPTIONS_ALT: "/api/v1/farmer/sales/options",
+  VERIFY_OTP: (id) => `/api/v1/farmer/sell-products/${id}/verify-otp`,
+  VERIFY_OTP_ALT1: (id) => `/api/v1/farmer/sell-products/${id}/verify`,
+  VERIFY_OTP_ALT2: (id) => `/api/v1/farmer/sales/${id}/verify-otp`,
+  VERIFY_OTP_ALT3: (id) => `/api/v1/farmer/sales/${id}/verify`,
+  RESEND_OTP: (id) => `/api/v1/farmer/sell-products/${id}/resend-otp`,
+  RESEND_OTP_ALT1: (id) => `/api/v1/farmer/sell-products/${id}/resend`,
+  RESEND_OTP_ALT2: (id) => `/api/v1/farmer/sales/${id}/resend-otp`,
+  RESEND_OTP_ALT3: (id) => `/api/v1/farmer/sales/${id}/resend`,
+};
+
+export const FARMER_OTP_CONFIRMATIONS = {
+  SUMMARY: "/api/v1/farmer/otp-confirmations/summary",
+  CHANNELS: "/api/v1/farmer/otp-confirmations/channels",
+  BASE: "/api/v1/farmer/otp-confirmations",
+  BY_ID: (id) => `/api/v1/farmer/otp-confirmations/${id}`,
+  VERIFY: (id) => `/api/v1/farmer/otp-confirmations/${id}/verify`,
+  VERIFY_ALT: (id) => `/api/v1/farmer/otp-confirmations/${id}/verify-otp`,
+  RESEND: (id) => `/api/v1/farmer/otp-confirmations/${id}/resend`,
+  RESEND_ALT: (id) => `/api/v1/farmer/otp-confirmations/${id}/resend-otp`,
+  REJECT: (id) => `/api/v1/farmer/otp-confirmations/${id}/reject`,
+  REJECT_ALT: (id) => `/api/v1/farmer/otp-confirmations/${id}/decline`,
+};
+
+export const FARMER_CONTACTS = {
+  BASE: "/api/v1/farmer/contacts",
+  BASE_ALT: "/api/contacts",
+  BY_ID: (id) => `/api/v1/farmer/contacts/${id}`,
+  BY_ID_ALT: (id) => `/api/contacts/${id}`,
+};
+
+export const CUSTOMER_MARKETPLACE = {
+  CATEGORIES: "/api/v1/customer/marketplace/categories",
+  PRODUCTS: "/api/v1/customer/marketplace/products",
+  PRODUCT_BY_ID: (id) => `/api/v1/customer/marketplace/products/${id}`,
+};
+
+export const CUSTOMER_CART = {
+  BASE: "/api/v1/customer/cart",
+  ITEMS: "/api/v1/customer/cart/items",
+  ITEM_BY_ID: (id) => `/api/v1/customer/cart/items/${id}`,
+  CHECKOUT: "/api/v1/customer/cart/checkout",
+};
+
+export const CUSTOMER_ORDERS = {
+  BASE: "/api/v1/customer/orders",
+  BY_ID: (id) => `/api/v1/customer/orders/${id}`,
+};
+
+export const CUSTOMER_DASHBOARD = {
+  SUMMARY: "/api/v1/customer/dashboard/summary",
+};
+
+export const CUSTOMER_NOTIFICATIONS = {
+  BASE: "/api/v1/customer/notifications",
+  SUMMARY: "/api/v1/customer/notifications/summary",
+  MARK_READ: (id) => `/api/v1/customer/notifications/${id}/read`,
+  READ_ALL: "/api/v1/customer/notifications/read-all",
+  DELETE: (id) => `/api/v1/customer/notifications/${id}`,
+};
+
+export const CUSTOMER_PURCHASES = {
+  BASE: "/api/v1/customer/purchases",
+  SUMMARY: "/api/v1/customer/purchases/summary",
+  BY_ID: (id) => `/api/v1/customer/purchases/${id}`,
+};
+
+export const CUSTOMER_CONFIRMATIONS = {
+  BASE: "/api/v1/customer/confirmations",
+  BY_ID: (id) => `/api/v1/customer/confirmations/${id}`,
+  VERIFY: (id) => `/api/v1/customer/confirmations/${id}/verify`,
+  RESEND: (id) => `/api/v1/customer/confirmations/${id}/resend`,
+  REJECT: (id) => `/api/v1/customer/confirmations/${id}/reject`,
+};
+
 // --------------------------------------------------
 // AUTHENTICATION
 // --------------------------------------------------
@@ -68,14 +163,6 @@ export const RoleAccess = {
 // --------------------------------------------------
 export const MiddlemanDashboard = {
   get: endpoint("GET", "/api/v1/middleman/dashboard"),
-  getKpis: endpoint("GET", "/api/v1/middleman/dashboard"),
-  purchaseVsSales: endpoint("GET", "/api/v1/middleman/dashboard"),
-  cropwiseInventory: endpoint("GET", "/api/v1/middleman/dashboard"),
-  pendingConfirmations: endpoint("GET", "/api/v1/middleman/dashboard"),
-  recentTransactions: endpoint("GET", "/api/v1/middleman/dashboard"),
-  purchases: endpoint("GET", "/api/v1/middleman/dashboard"),
-  salesVendors: endpoint("GET", "/api/v1/middleman/dashboard"),
-  salesCustomers: endpoint("GET", "/api/v1/middleman/dashboard"),
 };
 
 // --------------------------------------------------
@@ -114,10 +201,7 @@ export const MiddlemanCustomerSales = {
 export const MiddlemanInventory = {
   get: endpoint("GET", "/api/v1/middleman/inventory"),
   getAll: endpoint("GET", "/api/v1/middleman/inventory"),
-  summary: endpoint("GET", "/api/v1/middleman/inventory/summary"),
-  batches: endpoint("GET", "/api/v1/middleman/inventory/batches"),
   createBatch: endpoint("POST", "/api/v1/middleman/inventory/batches"),
-  batchById: endpoint("GET", "/api/v1/middleman/inventory/batches/{id}"),
   updateBatch: endpoint("PUT", "/api/v1/middleman/inventory/batches/{id}"),
 };
 
@@ -126,7 +210,6 @@ export const MiddlemanInventory = {
 // --------------------------------------------------
 export const MiddlemanLedger = {
   getAll: endpoint("GET", "/api/v1/middleman/ledger"),
-  getById: endpoint("GET", "/api/v1/middleman/ledger/{id}"),
   create: endpoint("POST", "/api/v1/middleman/ledger"),
   update: endpoint("PUT", "/api/v1/middleman/ledger/{id}"),
   settle: endpoint("POST", "/api/v1/middleman/ledger/{id}/settle"),
@@ -140,8 +223,6 @@ export const MiddlemanLedger = {
 export const MiddlemanNotifications = {
   getAll: endpoint("GET", "/api/v1/middleman/notifications"),
   create: endpoint("POST", "/api/v1/middleman/notifications"),
-  getStatus: endpoint("GET", "/api/v1/notifications/status"),
-  getLatest: endpoint("GET", "/api/v1/notifications/latest"),
   markRead: endpoint("PATCH", "/api/v1/middleman/notifications/{id}/read"),
   markReadPatch: endpoint("PATCH", "/api/v1/middleman/notifications/{id}/read"),
   markReadPut: endpoint("PUT", "/api/v1/middleman/notifications/{id}/read"),
@@ -157,9 +238,7 @@ export const MiddlemanNotifications = {
 // MIDDLEMAN - OTP CONFIRMATIONS
 // --------------------------------------------------
 export const MiddlemanOtpConfirmations = {
-  summary: endpoint("GET", "/api/v1/middleman/confirmations/summary"),
   getAll: endpoint("GET", "/api/v1/middleman/confirmations"),
-  getById: endpoint("GET", "/api/v1/middleman/confirmations/{id}"),
   verify: endpoint("POST", "/api/v1/middleman/confirmations/{id}/verify"),
   resend: endpoint("POST", "/api/v1/middleman/confirmations/{id}/resend"),
   reject: endpoint("POST", "/api/v1/middleman/confirmations/{id}/reject"),
@@ -615,8 +694,20 @@ const API_ENDPOINTS = {
   MIDDLEMAN_PROFILE,
   VENDOR_PROFILE,
   CUSTOMER_PROFILE,
+  CUSTOMER_MARKETPLACE,
+  CUSTOMER_CART,
+  CUSTOMER_ORDERS,
+  CUSTOMER_DASHBOARD,
+  CUSTOMER_NOTIFICATIONS,
+  CUSTOMER_PURCHASES,
+  CUSTOMER_CONFIRMATIONS,
   CUSTOMER,
   FARMER_PROFILE,
+  FARMER_CROPS,
+  FARMER_MY_SALES,
+  FARMER_SELL_PRODUCTS,
+  FARMER_OTP_CONFIRMATIONS,
+  FARMER_CONTACTS,
 };
 
 export default API_ENDPOINTS;

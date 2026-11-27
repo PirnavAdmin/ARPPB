@@ -1,12 +1,17 @@
 /**
  * AgriConnect Farmer Portal - Sales API Service
- * Integrates directly with Farmer Sales endpoints:
- * - GET  /api/v1/farmer/sales/options (Fetch dropdown/form options)
- * - POST /api/v1/farmer/sales (Create sale, returns sale `id` and triggers OTP)
- * - POST /api/v1/farmer/sales/{id}/verify-otp (Verify OTP for sale `{id}`)
- * - POST /api/v1/farmer/sales/{id}/resend-otp (Resend OTP for sale `{id}`)
- * - GET  /api/v1/farmer/sales (Fetch all farmer sales list)
- * - GET  /api/v1/farmer/sales/{id} (Fetch single sale details)
+ * Integrates directly with FarmerMySales & FarmerSellProducts endpoints:
+ *
+ * FarmerMySales:
+ * - GET  /api/v1/farmer/my-sales/summary  (or /api/v1/farmer/sales/summary)
+ * - GET  /api/v1/farmer/sales             (or /api/v1/farmer/my-sales)
+ * - GET  /api/v1/farmer/my-sales/{id}     (or /api/v1/farmer/sales/{id})
+ *
+ * FarmerSellProducts:
+ * - GET  /api/v1/farmer/sell-products/options (or /api/v1/farmer/sales/options)
+ * - POST /api/v1/farmer/sales                 (or /api/v1/farmer/sell-products)
+ * - POST /api/v1/farmer/sell-products/{id}/verify-otp (or /verify or /sales/{id}/verify-otp)
+ * - POST /api/v1/farmer/sell-products/{id}/resend-otp (or /resend or /sales/{id}/resend-otp)
  */
 
 import api from '../API/Config';
@@ -58,8 +63,8 @@ export function parseSalesApiError(error, fallbackMessage = 'Sales request faile
  */
 export const DEFAULT_SALES_OPTIONS = {
   buyerCategories: [
-    { code: 'Middleman', label: 'Middleman / Trader' },
-    { code: 'Vendor', label: 'Processing Vendor / Factory' },
+    { code: 'Middleman', label: 'Middleman / Mandi Trader' },
+    { code: 'Vendor', label: 'Processing Vendor / Mill' },
     { code: 'Customer', label: 'Direct Consumer / Retail Buyer' },
   ],
   qualityGrades: [
@@ -81,7 +86,7 @@ export const DEFAULT_SALES_OPTIONS = {
 };
 
 /**
- * Maps backend Sale DTO to Frontend Sales record
+ * Normalizes backend Sale DTO to frontend sales transaction format
  */
 export function mapSaleDtoToSale(dto = {}, existing = {}) {
   if (!dto || typeof dto !== 'object') return existing;
@@ -122,21 +127,20 @@ export function mapSaleDtoToSale(dto = {}, existing = {}) {
       ? 'Expired'
       : 'Pending';
 
-  let date = existing.date || new Date().toISOString().split('T')[0];
-  if (dto.date || dto.createdAt || dto.saleDate) {
-    date = String(dto.date || dto.createdAt || dto.saleDate).split('T')[0];
-  }
+  const rawDate = dto.date || dto.createdAt || dto.saleDate || existing.date || new Date().toISOString().split('T')[0];
+  const date = String(rawDate).split('T')[0];
 
-  let expectedPaymentDate = existing.expectedPaymentDate || '';
-  if (dto.expectedPaymentDate) {
-    expectedPaymentDate = String(dto.expectedPaymentDate).split('T')[0];
-  }
+  const rawExpDate = dto.expectedPaymentDate || existing.expectedPaymentDate;
+  const expectedPaymentDate = rawExpDate
+    ? String(rawExpDate).split('T')[0]
+    : new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 
   return {
     ...existing,
-    id: id || transactionId,
+    id: transactionId || id,
+    backendId: id,
+    transactionId: transactionId || id,
     saleId: id,
-    transactionId,
     date,
     saleDate: date,
     cropId,
@@ -146,6 +150,7 @@ export function mapSaleDtoToSale(dto = {}, existing = {}) {
     buyerCategory,
     buyerMobile,
     quantity,
+    sellingQuantity: quantity,
     unit,
     rate,
     totalAmount,
@@ -153,7 +158,7 @@ export function mapSaleDtoToSale(dto = {}, existing = {}) {
     status: normalizedStatus,
     otpStatus: normalizedOtpStatus,
     expectedPaymentDate,
-    paymentStatus: dto.paymentStatus || (normalizedStatus === 'Confirmed' ? 'Payment Expected' : 'Payment Expected'),
+    paymentStatus: dto.paymentStatus || (normalizedStatus === 'Confirmed' ? 'Payment Expected' : 'Awaiting Confirmation'),
     pickupLocation: dto.pickupLocation || dto.location || existing.pickupLocation || '',
     qualityGrade: dto.qualityGrade || dto.quality || existing.qualityGrade || 'Grade A',
     notes: dto.notes || existing.notes || '',
@@ -163,22 +168,22 @@ export function mapSaleDtoToSale(dto = {}, existing = {}) {
 }
 
 /**
- * Maps Frontend SalesForm state to Backend Create Sale DTO
+ * Maps frontend sales form to backend CreateSale DTO
  */
 export function mapSaleFormToCreateDto(form = {}, profile = {}) {
   const quantity = Number(form.sellingQuantity ?? form.quantity ?? 0);
   const rate = Number(form.rate ?? 0);
-  const totalAmount = Number(form.totalAmount || (quantity * rate));
-
+  const totalAmount = Number(form.totalAmount ?? (quantity * rate));
   const cleanMobile = String(form.buyerMobile || '').trim().replace(/\D/g, '').slice(-10);
 
   return {
     cropId: form.cropId || null,
-    cropName: form.cropName || '',
-    buyerName: String(form.buyerName || '').trim(),
+    cropName: String(form.cropName || '').trim(),
     buyerCategory: form.buyerCategory || 'Middleman',
+    buyerName: String(form.buyerName || '').trim(),
     buyerMobile: cleanMobile,
     quantity,
+    sellingQuantity: quantity,
     unit: form.unit || 'Quintals',
     rate,
     totalAmount,
@@ -190,41 +195,85 @@ export function mapSaleFormToCreateDto(form = {}, profile = {}) {
     expectedPickupDate: form.expectedPickupDate
       ? new Date(form.expectedPickupDate).toISOString()
       : new Date().toISOString(),
-    notes: form.notes || null,
+    notes: form.notes || '',
   };
 }
 
 /* ==========================================================================
-   FARMER SALES API CALLS
+   API METHODS WITH AUTOMATIC ALIAS FALLBACKS
    ========================================================================== */
 
 /**
- * GET /api/v1/farmer/sales/options
+ * GET /api/v1/farmer/my-sales/summary (fallback: /api/v1/farmer/sales/summary)
+ */
+export async function fetchSalesSummaryApi(userId) {
+  const params = userId ? { userId } : {};
+
+  // Try primary endpoint
+  try {
+    const res = await api.get(Endpoints?.FARMER_MY_SALES?.SUMMARY || '/api/v1/farmer/my-sales/summary', { params });
+    const body = res?.data;
+    return body?.data || body;
+  } catch (err1) {
+    if (err1?.response?.status === 404) {
+      try {
+        const res2 = await api.get(Endpoints?.FARMER_MY_SALES?.SUMMARY_ALT || '/api/v1/farmer/sales/summary', { params });
+        const body2 = res2?.data;
+        return body2?.data || body2;
+      } catch {
+        // Suppress and return null
+      }
+    }
+    return null;
+  }
+}
+
+/**
+ * GET /api/v1/farmer/sell-products/options (fallback: /api/v1/farmer/sales/options)
  * Fetches dropdown and form options: buyer categories, grades, units, payment methods
  */
-export async function fetchSalesOptionsApi() {
+export async function fetchSellProductsOptionsApi() {
   try {
-    const response = await api.get(Endpoints?.FARMER_SALES?.OPTIONS || '/api/v1/farmer/sales/options');
-    const body = response?.data;
+    const res = await api.get(Endpoints?.FARMER_SELL_PRODUCTS?.OPTIONS || '/api/v1/farmer/sell-products/options');
+    const body = res?.data;
     const data = body?.data || body;
-    if (data && (data.buyerCategories || data.categories || data.qualityGrades)) {
+    if (data && (data.buyerCategories || data.qualityGrades)) {
       return {
-        buyerCategories: data.buyerCategories || data.categories || DEFAULT_SALES_OPTIONS.buyerCategories,
+        buyerCategories: data.buyerCategories || DEFAULT_SALES_OPTIONS.buyerCategories,
         qualityGrades: data.qualityGrades || DEFAULT_SALES_OPTIONS.qualityGrades,
         units: data.units || DEFAULT_SALES_OPTIONS.units,
         paymentMethods: data.paymentMethods || DEFAULT_SALES_OPTIONS.paymentMethods,
       };
     }
     return DEFAULT_SALES_OPTIONS;
-  } catch (error) {
-    console.warn('Failed to fetch sales options from backend, using defaults:', error?.message);
+  } catch (err1) {
+    if (err1?.response?.status === 404) {
+      try {
+        const res2 = await api.get(Endpoints?.FARMER_SELL_PRODUCTS?.OPTIONS_ALT || '/api/v1/farmer/sales/options');
+        const body2 = res2?.data;
+        const data2 = body2?.data || body2;
+        if (data2 && (data2.buyerCategories || data2.qualityGrades)) {
+          return {
+            buyerCategories: data2.buyerCategories || DEFAULT_SALES_OPTIONS.buyerCategories,
+            qualityGrades: data2.qualityGrades || DEFAULT_SALES_OPTIONS.qualityGrades,
+            units: data2.units || DEFAULT_SALES_OPTIONS.units,
+            paymentMethods: data2.paymentMethods || DEFAULT_SALES_OPTIONS.paymentMethods,
+          };
+        }
+      } catch {
+        // Ignore fallback error
+      }
+    }
     return DEFAULT_SALES_OPTIONS;
   }
 }
 
+// Alias for compatibility
+export const fetchSalesOptionsApi = fetchSellProductsOptionsApi;
+
 /**
- * GET /api/v1/farmer/sales
- * Fetches all sales for the farmer, with optional filtering
+ * GET /api/v1/farmer/sales (fallback: /api/v1/farmer/my-sales)
+ * Fetches all farmer sales
  */
 export async function fetchFarmerSalesApi({ category, cropId, status, search, userId } = {}) {
   const params = {};
@@ -235,8 +284,8 @@ export async function fetchFarmerSalesApi({ category, cropId, status, search, us
   if (userId) params.userId = userId;
 
   try {
-    const response = await api.get(Endpoints?.FARMER_SALES?.BASE || '/api/v1/farmer/sales', { params });
-    const body = response?.data;
+    const res = await api.get(Endpoints?.FARMER_MY_SALES?.BASE || '/api/v1/farmer/sales', { params });
+    const body = res?.data;
     const list = Array.isArray(body?.data?.items)
       ? body.data.items
       : Array.isArray(body?.data)
@@ -245,125 +294,186 @@ export async function fetchFarmerSalesApi({ category, cropId, status, search, us
       ? body
       : [];
     return list.map((item) => mapSaleDtoToSale(item));
-  } catch (error) {
-    console.warn('fetchFarmerSalesApi failed:', error?.message);
-    throw parseSalesApiError(error, 'Failed to fetch sales transactions.');
+  } catch (err1) {
+    if (err1?.response?.status === 404) {
+      try {
+        const res2 = await api.get(Endpoints?.FARMER_MY_SALES?.BASE_ALT || '/api/v1/farmer/my-sales', { params });
+        const body2 = res2?.data;
+        const list2 = Array.isArray(body2?.data?.items)
+          ? body2.data.items
+          : Array.isArray(body2?.data)
+          ? body2.data
+          : Array.isArray(body2)
+          ? body2
+          : [];
+        return list2.map((item) => mapSaleDtoToSale(item));
+      } catch {
+        // Fall back
+      }
+    }
+    throw parseSalesApiError(err1, 'Failed to fetch sales transactions.');
   }
 }
 
 /**
- * GET /api/v1/farmer/sales/{id}
- * Fetches single sale details by ID
+ * GET /api/v1/farmer/my-sales/{id} (fallback: /api/v1/farmer/sales/{id})
  */
 export async function fetchFarmerSaleByIdApi(id, userId) {
   if (!id) throw new Error('Sale ID is required.');
   const params = userId ? { userId } : {};
 
   try {
-    const response = await api.get(
-      Endpoints?.FARMER_SALES?.BY_ID ? Endpoints.FARMER_SALES.BY_ID(id) : `/api/v1/farmer/sales/${id}`,
-      { params }
-    );
-    const body = response?.data;
-    const data = body?.data || body;
-    return mapSaleDtoToSale(data);
-  } catch (error) {
-    throw parseSalesApiError(error, `Failed to fetch sale details for #${id}.`);
+    const endpointUrl = Endpoints?.FARMER_MY_SALES?.BY_ID
+      ? Endpoints.FARMER_MY_SALES.BY_ID(id)
+      : `/api/v1/farmer/my-sales/${id}`;
+    const res = await api.get(endpointUrl, { params });
+    const body = res?.data;
+    return mapSaleDtoToSale(body?.data || body);
+  } catch (err1) {
+    if (err1?.response?.status === 404) {
+      try {
+        const endpointUrlAlt = Endpoints?.FARMER_MY_SALES?.BY_ID_ALT
+          ? Endpoints.FARMER_MY_SALES.BY_ID_ALT(id)
+          : `/api/v1/farmer/sales/${id}`;
+        const res2 = await api.get(endpointUrlAlt, { params });
+        const body2 = res2?.data;
+        return mapSaleDtoToSale(body2?.data || body2);
+      } catch {
+        // Fall back
+      }
+    }
+    throw parseSalesApiError(err1, `Failed to fetch sale details for #${id}.`);
   }
 }
 
 /**
- * POST /api/v1/farmer/sales
- * Creates a new sale, returns sale `id` and triggers OTP
+ * POST /api/v1/farmer/sales (fallback: /api/v1/farmer/sell-products)
+ * Registers a new sale order and initiates OTP handshake
  */
 export async function createFarmerSaleApi(saleFormData, userId, profile) {
   const payload = mapSaleFormToCreateDto(saleFormData, profile);
   const params = userId ? { userId } : {};
 
   try {
-    const response = await api.post(Endpoints?.FARMER_SALES?.BASE || '/api/v1/farmer/sales', payload, { params });
-    const body = response?.data;
+    const primaryUrl = Endpoints?.FARMER_SELL_PRODUCTS?.BASE || '/api/v1/farmer/sales';
+    const res = await api.post(primaryUrl, payload, { params });
+    const body = res?.data;
     const data = body?.data || body;
-
-    const createdId = data?.id ?? data?.saleId ?? data;
-    const mappedTransaction = mapSaleDtoToSale(data, {
-      ...payload,
-      id: createdId,
-    });
+    const createdId = data?.id ?? data?.saleId ?? data?.transactionId;
+    const mapped = mapSaleDtoToSale(data, { ...payload, id: createdId });
 
     return {
       success: true,
       id: createdId,
       saleId: createdId,
-      transaction: mappedTransaction,
+      transaction: mapped,
       devOtp: data?.devOtp || data?.otpCode || data?.otp || null,
-      message: body?.message || 'Sale created and OTP sent successfully.',
+      message: body?.message || 'Sale created successfully. Awaiting OTP confirmation.',
       raw: body,
     };
-  } catch (error) {
-    throw parseSalesApiError(error, 'Failed to create sale order.');
+  } catch (err1) {
+    if (err1?.response?.status === 404) {
+      try {
+        const altUrl = Endpoints?.FARMER_SELL_PRODUCTS?.BASE_ALT || '/api/v1/farmer/sell-products';
+        const res2 = await api.post(altUrl, payload, { params });
+        const body2 = res2?.data;
+        const data2 = body2?.data || body2;
+        const createdId2 = data2?.id ?? data2?.saleId ?? data2?.transactionId;
+        const mapped2 = mapSaleDtoToSale(data2, { ...payload, id: createdId2 });
+
+        return {
+          success: true,
+          id: createdId2,
+          saleId: createdId2,
+          transaction: mapped2,
+          devOtp: data2?.devOtp || data2?.otpCode || data2?.otp || null,
+          message: body2?.message || 'Sale created successfully.',
+          raw: body2,
+        };
+      } catch {
+        // Fall back
+      }
+    }
+    throw parseSalesApiError(err1, 'Failed to create sale order.');
   }
 }
 
 /**
- * POST /api/v1/farmer/sales/{id}/verify-otp
- * Verifies OTP for sale `{id}`
+ * POST /api/v1/farmer/sell-products/{id}/verify-otp
+ * Verifies OTP code for sale `{id}`
  */
 export async function verifyFarmerSaleOtpApi(saleId, otpCode, userId) {
-  if (!saleId) throw new Error('Sale ID is required for OTP verification.');
+  if (!saleId) throw new Error('Sale ID is required.');
   const cleanOtp = String(otpCode || '').trim();
   if (!cleanOtp) throw new Error('Verification OTP code is required.');
 
-  const payload = {
-    otp: cleanOtp,
-    otpCode: cleanOtp,
-  };
+  const payload = { otp: cleanOtp, otpCode: cleanOtp };
   const params = userId ? { userId } : {};
 
-  try {
-    const response = await api.post(
-      Endpoints?.FARMER_SALES?.VERIFY_OTP ? Endpoints.FARMER_SALES.VERIFY_OTP(saleId) : `/api/v1/farmer/sales/${saleId}/verify-otp`,
-      payload,
-      { params }
-    );
-    const body = response?.data;
-    const data = body?.data || body;
+  const endpointsToTry = [
+    Endpoints?.FARMER_SELL_PRODUCTS?.VERIFY_OTP ? Endpoints.FARMER_SELL_PRODUCTS.VERIFY_OTP(saleId) : `/api/v1/farmer/sell-products/${saleId}/verify-otp`,
+    Endpoints?.FARMER_SELL_PRODUCTS?.VERIFY_OTP_ALT1 ? Endpoints.FARMER_SELL_PRODUCTS.VERIFY_OTP_ALT1(saleId) : `/api/v1/farmer/sell-products/${saleId}/verify`,
+    Endpoints?.FARMER_SELL_PRODUCTS?.VERIFY_OTP_ALT2 ? Endpoints.FARMER_SELL_PRODUCTS.VERIFY_OTP_ALT2(saleId) : `/api/v1/farmer/sales/${saleId}/verify-otp`,
+    Endpoints?.FARMER_SELL_PRODUCTS?.VERIFY_OTP_ALT3 ? Endpoints.FARMER_SELL_PRODUCTS.VERIFY_OTP_ALT3(saleId) : `/api/v1/farmer/sales/${saleId}/verify`,
+  ];
 
-    return {
-      success: true,
-      data: mapSaleDtoToSale(data),
-      message: body?.message || 'OTP verified and sale confirmed successfully.',
-      raw: body,
-    };
-  } catch (error) {
-    throw parseSalesApiError(error, 'Invalid or expired OTP. Please check and try again.');
+  let lastError = null;
+  for (const ep of endpointsToTry) {
+    try {
+      const res = await api.post(ep, payload, { params });
+      const body = res?.data;
+      const data = body?.data || body;
+      return {
+        success: true,
+        data: mapSaleDtoToSale(data),
+        message: body?.message || 'OTP verified and sale confirmed successfully.',
+        raw: body,
+      };
+    } catch (err) {
+      lastError = err;
+      if (err?.response?.status !== 404) {
+        throw parseSalesApiError(err, 'Invalid or expired OTP. Please check and try again.');
+      }
+    }
   }
+
+  throw parseSalesApiError(lastError, 'Invalid or expired OTP. Please check and try again.');
 }
 
 /**
- * POST /api/v1/farmer/sales/{id}/resend-otp
- * Resends OTP for sale `{id}`
+ * POST /api/v1/farmer/sell-products/{id}/resend-otp
+ * Resends OTP code for sale `{id}`
  */
 export async function resendFarmerSaleOtpApi(saleId, userId) {
-  if (!saleId) throw new Error('Sale ID is required to resend OTP.');
+  if (!saleId) throw new Error('Sale ID is required.');
   const params = userId ? { userId } : {};
 
-  try {
-    const response = await api.post(
-      Endpoints?.FARMER_SALES?.RESEND_OTP ? Endpoints.FARMER_SALES.RESEND_OTP(saleId) : `/api/v1/farmer/sales/${saleId}/resend-otp`,
-      {},
-      { params }
-    );
-    const body = response?.data;
-    const data = body?.data || body;
+  const endpointsToTry = [
+    Endpoints?.FARMER_SELL_PRODUCTS?.RESEND_OTP ? Endpoints.FARMER_SELL_PRODUCTS.RESEND_OTP(saleId) : `/api/v1/farmer/sell-products/${saleId}/resend-otp`,
+    Endpoints?.FARMER_SELL_PRODUCTS?.RESEND_OTP_ALT1 ? Endpoints.FARMER_SELL_PRODUCTS.RESEND_OTP_ALT1(saleId) : `/api/v1/farmer/sell-products/${saleId}/resend`,
+    Endpoints?.FARMER_SELL_PRODUCTS?.RESEND_OTP_ALT2 ? Endpoints.FARMER_SELL_PRODUCTS.RESEND_OTP_ALT2(saleId) : `/api/v1/farmer/sales/${saleId}/resend-otp`,
+    Endpoints?.FARMER_SELL_PRODUCTS?.RESEND_OTP_ALT3 ? Endpoints.FARMER_SELL_PRODUCTS.RESEND_OTP_ALT3(saleId) : `/api/v1/farmer/sales/${saleId}/resend`,
+  ];
 
-    return {
-      success: true,
-      devOtp: data?.devOtp || data?.otpCode || null,
-      message: body?.message || 'New OTP has been sent successfully.',
-      raw: body,
-    };
-  } catch (error) {
-    throw parseSalesApiError(error, 'Failed to resend verification OTP.');
+  let lastError = null;
+  for (const ep of endpointsToTry) {
+    try {
+      const res = await api.post(ep, {}, { params });
+      const body = res?.data;
+      const data = body?.data || body;
+      return {
+        success: true,
+        devOtp: data?.devOtp || data?.otpCode || null,
+        message: body?.message || 'A fresh OTP has been sent.',
+        raw: body,
+      };
+    } catch (err) {
+      lastError = err;
+      if (err?.response?.status !== 404) {
+        throw parseSalesApiError(err, 'Failed to resend verification OTP.');
+      }
+    }
   }
+
+  throw parseSalesApiError(lastError, 'Failed to resend verification OTP.');
 }

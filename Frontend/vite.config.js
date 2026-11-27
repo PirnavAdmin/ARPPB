@@ -10,6 +10,10 @@ export default defineConfig(({ mode }) => {
     env.VITE_API_BASE_URL ||
     'https://zodiac-excursion-rendition.ngrok-free.dev'
 
+  const farmerCropsApiBaseUrl =
+    env.VITE_FARMER_CROPS_API_BASE_URL ||
+    commonApiBaseUrl
+
   // Disable keepAlive on the proxy HTTPS agent to prevent Node 19+/20+/22+
   // from reusing stale/closing ngrok TLS sockets (which causes "Error: socket hang up").
   const proxyHttpsAgent = new https.Agent({

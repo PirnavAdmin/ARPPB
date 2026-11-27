@@ -67,6 +67,7 @@ export function mapVendorFarmerDto(dto = {}, existing = {}) {
     ...existing,
     rawId,
     id,
+    farmerCode: dto.farmerCode || id,
     farmerName: dto.farmerName || dto.fullName || dto.name || existing.farmerName || '',
     fatherName: dto.fatherName ?? dto.fatherOrSpouseName ?? existing.fatherName ?? '',
     mobileNumber: dto.mobileNumber || dto.mobile || dto.phone || existing.mobileNumber || '',
@@ -88,6 +89,17 @@ export function mapVendorFarmerDto(dto = {}, existing = {}) {
       existing.accountNumber ||
       '',
     ifscCode: dto.ifscCode || dto.bankDetails?.ifscCode || existing.ifscCode || '',
+    accountHolderName: dto.accountHolderName || dto.bankDetails?.accountHolderName || existing.accountHolderName || '',
+    branchName: dto.branchName || dto.bankDetails?.branchName || existing.branchName || '',
+    bankAccountNumber: dto.bankAccountNumber || dto.accountNumber || existing.bankAccountNumber || '',
+    totalPurchases: Number(dto.totalPurchases ?? existing.totalPurchases ?? 0),
+    totalQuantity: Number(
+      dto.totalPurchaseQuantity ?? dto.totalQuantity ?? existing.totalQuantity ?? 0
+    ),
+    totalPurchaseValue: Number(
+      dto.totalPurchaseAmount ?? dto.totalPurchaseValue ?? existing.totalPurchaseValue ?? 0
+    ),
+    pendingPayables: Number(dto.dueAmount ?? dto.pendingPayables ?? existing.pendingPayables ?? 0),
     status: dto.status || (dto.isActive === false ? 'Inactive' : existing.status || 'Active'),
     createdAt:
       dto.createdAt || dto.registeredAt
@@ -111,6 +123,7 @@ export function mapVendorMiddlemanDto(dto = {}, existing = {}) {
     ...existing,
     rawId,
     id,
+    middlemanCode: dto.middlemanCode || id,
     businessName: dto.businessName || dto.registeredBusinessName || existing.businessName || '',
     ownerName:
       dto.ownerName ||
@@ -139,9 +152,38 @@ export function mapVendorMiddlemanDto(dto = {}, existing = {}) {
     state: dto.state || existing.state || 'Andhra Pradesh',
     pinCode: dto.pinCode ?? existing.pinCode ?? '',
     bankName: dto.bankName || dto.bankDetails?.bankName || existing.bankName || '',
-    accountNumber: dto.accountNumber || dto.bankDetails?.accountNumber || existing.accountNumber || '',
+    accountNumber:
+      dto.accountNumber ||
+      dto.bankAccountNumber ||
+      dto.bankDetails?.accountNumber ||
+      existing.accountNumber ||
+      '',
     ifscCode: dto.ifscCode || dto.bankDetails?.ifscCode || existing.ifscCode || '',
+    accountHolderName: dto.accountHolderName || dto.bankDetails?.accountHolderName || existing.accountHolderName || '',
+    branchName: dto.branchName || dto.bankDetails?.branchName || existing.branchName || '',
+    bankAccountNumber: dto.bankAccountNumber || dto.accountNumber || existing.bankAccountNumber || '',
     openingBalance: Number(dto.openingBalance ?? existing.openingBalance ?? 0),
+    totalTransactions: Number(
+      dto.totalTransactions ?? dto.totalTransactionsCount ?? existing.totalTransactions ?? 0
+    ),
+    totalPurchases: Number(
+      dto.totalTransactions ?? dto.totalTransactionsCount ?? dto.totalPurchases ?? existing.totalPurchases ?? 0
+    ),
+    totalQuantity: Number(
+      dto.totalTransactionQuantity ?? dto.totalTransactionsQuantity ?? dto.totalQuantity ?? existing.totalQuantity ?? 0
+    ),
+    purchaseValue: Number(
+      dto.totalTransactionAmount ?? dto.purchaseValue ?? existing.purchaseValue ?? 0
+    ),
+    totalPurchaseValue: Number(
+      dto.totalTransactionAmount ?? dto.totalPurchaseValue ?? existing.totalPurchaseValue ?? 0
+    ),
+    outstandingPayables: Number(
+      dto.dueAmount ?? dto.outstandingPayables ?? existing.outstandingPayables ?? 0
+    ),
+    pendingPayables: Number(
+      dto.dueAmount ?? dto.pendingPayables ?? existing.pendingPayables ?? 0
+    ),
     status: dto.status || (dto.isActive === false ? 'Inactive' : existing.status || 'Active'),
     createdAt:
       dto.createdAt || dto.registeredAt
@@ -181,6 +223,36 @@ export function mapVendorCustomerDto(dto = {}, existing = {}) {
     pinCode: dto.pinCode ?? existing.pinCode ?? '',
     creditLimit: Number(dto.creditLimit ?? existing.creditLimit ?? 0),
     openingBalance: Number(dto.openingBalance ?? existing.openingBalance ?? 0),
+    bankName: dto.bankName || dto.bankDetails?.bankName || existing.bankName || '',
+    accountNumber:
+      dto.accountNumber ||
+      dto.bankAccountNumber ||
+      dto.bankDetails?.accountNumber ||
+      existing.accountNumber ||
+      '',
+    ifscCode: dto.ifscCode || dto.bankDetails?.ifscCode || existing.ifscCode || '',
+    accountHolderName: dto.accountHolderName || dto.bankDetails?.accountHolderName || existing.accountHolderName || '',
+    branchName: dto.branchName || dto.bankDetails?.branchName || existing.branchName || '',
+    bankAccountNumber: dto.bankAccountNumber || dto.accountNumber || existing.bankAccountNumber || '',
+    totalOrders: Number(dto.totalOrders ?? existing.totalOrders ?? 0),
+    totalPurchasedQty: Number(
+      dto.totalPurchaseQuantity ?? dto.totalPurchasedQty ?? existing.totalPurchasedQty ?? 0
+    ),
+    totalPurchaseQuantity: Number(
+      dto.totalPurchaseQuantity ?? dto.totalPurchaseQuantity ?? existing.totalPurchaseQuantity ?? 0
+    ),
+    totalPurchaseValue: Number(
+      dto.totalSalesAmount ?? dto.totalPurchaseValue ?? existing.totalPurchaseValue ?? 0
+    ),
+    totalSalesAmount: Number(
+      dto.totalSalesAmount ?? dto.totalSalesAmount ?? existing.totalSalesAmount ?? 0
+    ),
+    outstandingReceivables: Number(
+      dto.dueAmount ?? dto.receivableAmount ?? dto.outstandingReceivables ?? existing.outstandingReceivables ?? 0
+    ),
+    receivableAmount: Number(
+      dto.dueAmount ?? dto.receivableAmount ?? dto.receivableAmount ?? existing.receivableAmount ?? 0
+    ),
     status: dto.status || (dto.isActive === false ? 'Inactive' : existing.status || 'Active'),
     createdAt: dto.createdAt
       ? String(dto.createdAt).slice(0, 10)
@@ -385,6 +457,51 @@ export function mapVendorFinishedProductDto(dto = {}, existing = {}) {
   };
 }
 
+export function mapVendorSalesBatchDto(dto = {}, existing = {}) {
+  if (!dto || typeof dto !== 'object') return existing;
+  const rawId = dto.id ?? dto.batchId ?? existing.rawId ?? existing.id ?? null;
+  const id = rawId || existing.id;
+  const batchNumber =
+    dto.batchCode ||
+    dto.batch_code ||
+    dto.batchNumber ||
+    existing.batchNumber ||
+    (rawId ? `PBAT-${String(rawId).padStart(4, '0')}` : 'Batch');
+  const productName = dto.productName || dto.product_name || existing.productName || '';
+  const availableQuantity = Number(
+    dto.quantityAvailable ??
+      dto.quantity_available ??
+      dto.availableQuantity ??
+      dto.quantity ??
+      existing.availableQuantity ??
+      0
+  );
+  const costPerUnit = Number(
+    dto.costPerUnit ?? dto.cost_per_unit ?? dto.productionCost ?? existing.productionCost ?? 0
+  );
+  const suggestedPrice = Number(
+    dto.suggestedPrice ?? dto.suggested_price ?? dto.sellingPrice ?? existing.sellingPrice ?? 0
+  );
+  const unit = dto.unit || existing.unit || 'Quintal';
+
+  return {
+    ...existing,
+    rawId,
+    id,
+    batchId: id,
+    batchNumber,
+    productName,
+    productId: dto.productId || dto.productCode || existing.productId || '',
+    availableQuantity,
+    quantity: availableQuantity,
+    unit,
+    productionCost: costPerUnit,
+    sellingPrice: suggestedPrice,
+    status: dto.status || 'Active',
+    created_at: dto.created_at || dto.createdAt || existing.created_at,
+  };
+}
+
 export function mapVendorSaleDto(dto = {}, existing = {}) {
   if (!dto || typeof dto !== 'object') return existing;
   const rawId = dto.id ?? dto.saleId ?? existing.rawId ?? null;
@@ -555,6 +672,28 @@ export function mapVendorLedgerDto(dto = {}, existing = {}) {
       ? `LDG-${String(rawId).padStart(4, '0')}`
       : existing.id || 'LDG-0001');
 
+  const debit = Number(dto.debit ?? existing.debit ?? 0);
+  const credit = Number(dto.credit ?? existing.credit ?? 0);
+  const totalAmount = debit > 0 ? debit : credit;
+  const settledAmount = Number(
+    dto.settledAmount ?? dto.paidAmount ?? existing.settledAmount ?? 0
+  );
+  const outstandingAmount = Number(
+    dto.outstandingAmount ??
+      (totalAmount > 0
+        ? Math.max(0, totalAmount - settledAmount)
+        : existing.outstandingAmount ?? 0)
+  );
+
+  const status =
+    dto.status ||
+    existing.status ||
+    (outstandingAmount <= 0 && totalAmount > 0
+      ? 'Paid'
+      : settledAmount > 0
+      ? 'Partially Paid'
+      : 'Unpaid');
+
   return {
     ...existing,
     rawId,
@@ -562,21 +701,38 @@ export function mapVendorLedgerDto(dto = {}, existing = {}) {
     date: dto.date
       ? String(dto.date).slice(0, 10)
       : existing.date || new Date().toISOString().slice(0, 10),
-    transactionId: dto.transactionId || dto.referenceId || existing.transactionId || '',
-    category: dto.category || existing.category || 'Farmer Purchase',
+    transactionId:
+      dto.transactionId ||
+      dto.transactionCode ||
+      dto.referenceId ||
+      existing.transactionId ||
+      '',
+    category:
+      dto.category ||
+      dto.ledgerCategory ||
+      existing.category ||
+      'Farmer Purchase',
     description: dto.description || dto.narration || existing.description || '',
-    partyId: dto.partyId || existing.partyId || '',
+    partyId: dto.partyId || dto.partyCode || existing.partyId || '',
     partyName: dto.partyName || existing.partyName || '',
     partyCategory: dto.partyCategory || existing.partyCategory || 'Farmer',
-    debit: Number(dto.debit ?? existing.debit ?? 0),
-    credit: Number(dto.credit ?? existing.credit ?? 0),
+    debit,
+    credit,
     processingExpenses: Number(
       dto.processingExpenses ?? existing.processingExpenses ?? 0
     ),
+    runningBalance: Number(dto.runningBalance ?? existing.runningBalance ?? 0),
+    balanceLabel: dto.balanceLabel || existing.balanceLabel || '',
+    settledAmount,
+    outstandingAmount,
+    paymentMode: dto.paymentMode || existing.paymentMode || '',
+    referenceNo:
+      dto.referenceNo || dto.referenceId || existing.referenceNo || '',
+    relatedEntryId: dto.relatedEntryId || existing.relatedEntryId || null,
     expectedPaymentDate: dto.expectedPaymentDate
       ? String(dto.expectedPaymentDate).slice(0, 10)
       : existing.expectedPaymentDate || '',
-    status: dto.status || existing.status || 'Unpaid',
+    status,
   };
 }
 
@@ -682,6 +838,8 @@ export async function exportVendorDashboardTransactionsApi(params = {}) {
 function buildVendorFarmerRequestDto(payload = {}) {
   const cropsArr = Array.isArray(payload.availableCrops)
     ? payload.availableCrops
+    : Array.isArray(payload.registeredCrops)
+    ? payload.registeredCrops
     : typeof payload.registeredCrops === 'string'
     ? payload.registeredCrops.split(',').map((c) => c.trim()).filter(Boolean)
     : [];
@@ -706,6 +864,10 @@ function buildVendorFarmerRequestDto(payload = {}) {
     bankAccountNumber: String(payload.accountNumber || payload.bankAccountNumber || '').trim() || null,
     ifscCode: String(payload.ifscCode || '').trim().toUpperCase() || null,
     bankName: String(payload.bankName || '').trim() || null,
+    accountHolderName: String(payload.accountHolderName || payload.accountName || '').trim() || null,
+    branchName: String(payload.branchName || payload.branch || '').trim() || null,
+    mandal: String(payload.mandal || '').trim() || null,
+    address: String(payload.address || '').trim() || null,
     aadhaarNumber: String(payload.aadhaarId || payload.aadhaarNumber || '').trim() || null,
     status: payload.status || 'Active',
   };
@@ -842,6 +1004,11 @@ function buildVendorMiddlemanRequestDto(payload = {}) {
     state: String(payload.state || 'Andhra Pradesh').trim(),
     pinCode: String(payload.pinCode || '').trim() || null,
     openingBalance: Number(payload.openingBalance) || 0,
+    bankAccountNumber: String(payload.accountNumber || payload.bankAccountNumber || '').trim() || null,
+    accountHolderName: String(payload.accountHolderName || payload.accountName || '').trim() || null,
+    bankName: String(payload.bankName || '').trim() || null,
+    ifscCode: String(payload.ifscCode || '').trim().toUpperCase() || null,
+    branchName: String(payload.branchName || payload.branch || '').trim() || null,
     status: payload.status || 'Active',
   };
 }
@@ -975,7 +1142,14 @@ function buildVendorCustomerRequestDto(payload = {}) {
     state: String(payload.state || 'Andhra Pradesh').trim(),
     pinCode: String(payload.pinCode || '').trim() || null,
     gstin: String(payload.gstNumber || payload.gstin || '').trim().toUpperCase() || null,
+    pan: String(payload.pan || payload.panNumber || '').trim().toUpperCase() || null,
     creditLimit: Number(payload.creditLimit) || 0,
+    openingBalance: Number(payload.openingBalance) || 0,
+    bankAccountNumber: String(payload.accountNumber || payload.bankAccountNumber || '').trim() || null,
+    accountHolderName: String(payload.accountHolderName || payload.accountName || '').trim() || null,
+    bankName: String(payload.bankName || '').trim() || null,
+    ifscCode: String(payload.ifscCode || '').trim().toUpperCase() || null,
+    branchName: String(payload.branchName || payload.branch || '').trim() || null,
     status: payload.status || 'Active',
   };
 }
@@ -1368,17 +1542,23 @@ export async function exportVendorFinishedProductsApi(params = {}) {
 
 function buildVendorSaleRequestDto(payload = {}, isDraft = false) {
   const customerUserId =
-    Number(payload.customerUserId || payload.rawCustomerId) ||
-    Number(String(payload.customerId || '1').replace(/\D/g, '')) ||
+    Number(payload.customerUserId || payload.rawCustomerId || payload.rawId) ||
+    Number(String(payload.customerId || '').replace(/\D/g, '')) ||
     1;
-  const items = (payload.items || []).map((i) => ({
-    finishedBatchId:
-      Number(i.finishedBatchId || i.batchRawId || i.rawId) ||
-      Number(String(i.batchId || i.productId || '1').replace(/\D/g, '')) ||
-      1,
-    quantity: Number(i.sellingQuantity ?? i.quantity ?? 1),
-    pricePerUnit: Number(i.pricePerUnit ?? i.unitPrice ?? 0),
-  }));
+  const items = (payload.items || []).map((i) => {
+    const rawBatchId =
+      i.finishedBatchId ||
+      i.batchRawId ||
+      i.rawId ||
+      (i.batchId && !isNaN(Number(i.batchId)) ? Number(i.batchId) : null) ||
+      (i.productId && !isNaN(Number(i.productId)) ? Number(i.productId) : null);
+
+    return {
+      finishedBatchId: Number(rawBatchId) || 1,
+      quantity: Number(i.sellingQuantity ?? i.quantity ?? 1),
+      pricePerUnit: Number(i.pricePerUnit ?? i.unitPrice ?? 0),
+    };
+  });
 
   const expDelivery = payload.expectedDeliveryDate
     ? new Date(payload.expectedDeliveryDate).toISOString()
@@ -1437,7 +1617,8 @@ export async function fetchVendorSalesCustomerByIdApi(id) {
 export async function fetchVendorSalesBatchesApi(params = {}) {
   try {
     const res = await api.get(Endpoints.VendorSales.batches, { params });
-    return extractList(res, ['items', 'batches', 'data']);
+    const list = extractList(res, ['items', 'batches', 'data']);
+    return list ? list.map((item) => mapVendorSalesBatchDto(item)) : null;
   } catch {
     return null;
   }
@@ -1788,10 +1969,12 @@ export async function recordVendorCustomerReceiptApi(payload = {}) {
       ? Number(payload.customerUserId)
       : null;
     const refCode = payload.saleCode || payload.referenceTransactionId || payload.id || null;
+    const customerCode = payload.customerCode || (payload.partyCategory === 'Customer' ? payload.partyId : null);
     const reqBody = {
       saleId: rawSaleId,
       saleCode: refCode ? String(refCode).trim() : null,
       customerUserId: rawCustomerUserId,
+      customerCode: customerCode ? String(customerCode).trim() : null,
       amount: Number(payload.amount) || 0,
       paymentMode: payload.paymentMode || 'NEFT / RTGS',
       referenceNo: String(payload.referenceTransactionId || payload.referenceNo || '').trim() || null,

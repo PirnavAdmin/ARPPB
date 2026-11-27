@@ -7,8 +7,10 @@ export const ROLE_TOKENS_STORAGE_KEY = "arppb_role_tokens_v1";
 export const COMMON_API_BASE_URL =
     import.meta.env?.VITE_API_BASE_URL ||
     "https://zodiac-excursion-rendition.ngrok-free.dev";
+export const FARMER_CROPS_API_BASE_URL =
+    import.meta.env?.VITE_FARMER_CROPS_API_BASE_URL ||
+    COMMON_API_BASE_URL;
 
-export const FARMER_CROPS_API_BASE_URL = COMMON_API_BASE_URL;
 export const FARMER_SALES_API_BASE_URL = COMMON_API_BASE_URL;
 export const REMOTE_API_BASE_URL = COMMON_API_BASE_URL;
 
@@ -269,10 +271,10 @@ export function getFarmerCropsBaseURL() {
 }
 
 /**
- * Resolves the Base URL for Farmer Sales APIs.
+ * Resolves the Base URL for Farmer Sales & OTP APIs.
  */
 export function getFarmerSalesBaseURL() {
-    return COMMON_API_BASE_URL;
+    return FARMER_SALES_API_BASE_URL;
 }
 const api = axios.create({
     baseURL: API_BASE_URL,
