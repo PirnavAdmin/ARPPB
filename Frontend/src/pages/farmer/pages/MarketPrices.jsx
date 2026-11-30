@@ -57,7 +57,7 @@ const INITIAL_MANDI_PRICES = [
     location: 'Kurnool AP',
     lastUpdated: 'Today, 11:30 AM',
     bidsCount: 28,
-    history: [2190, 2210, 2225, 2240, 2235, 2250, 2280],
+    history: [2210, 2225, 2240, 2235, 2250, 2280],
   },
   {
     id: 'MP-02',
@@ -82,7 +82,7 @@ const INITIAL_MANDI_PRICES = [
     location: 'Nizamabad TG',
     lastUpdated: 'Today, 11:15 AM',
     bidsCount: 34,
-    history: [7950, 8020, 8100, 8050, 8100, 8250, 8450],
+    history: [8020, 8100, 8050, 8100, 8250, 8450],
   },
   {
     id: 'MP-03',
@@ -107,7 +107,7 @@ const INITIAL_MANDI_PRICES = [
     location: 'Adoni AP',
     lastUpdated: 'Today, 10:45 AM',
     bidsCount: 19,
-    history: [5880, 5920, 5980, 6010, 6040, 6080, 6120],
+    history: [5920, 5980, 6010, 6040, 6080, 6120],
   },
   {
     id: 'MP-04',
@@ -132,7 +132,7 @@ const INITIAL_MANDI_PRICES = [
     location: 'East Godavari AP',
     lastUpdated: 'Today, 09:10 AM',
     bidsCount: 15,
-    history: [2640, 2670, 2690, 2710, 2700, 2710, 2680],
+    history: [2670, 2690, 2710, 2700, 2710, 2680],
   },
   {
     id: 'MP-05',
@@ -157,7 +157,7 @@ const INITIAL_MANDI_PRICES = [
     location: 'Warangal TG',
     lastUpdated: 'Today, 11:00 AM',
     bidsCount: 42,
-    history: [6020, 6080, 6120, 6150, 6180, 6240, 6320],
+    history: [6080, 6120, 6150, 6180, 6240, 6320],
   },
   {
     id: 'MP-06',
@@ -182,7 +182,7 @@ const INITIAL_MANDI_PRICES = [
     location: 'Guntur AP',
     lastUpdated: 'Today, 10:30 AM',
     bidsCount: 56,
-    history: [15700, 15900, 16100, 16300, 16250, 16500, 16900],
+    history: [15900, 16100, 16300, 16250, 16500, 16900],
   },
   {
     id: 'MP-07',
@@ -207,7 +207,7 @@ const INITIAL_MANDI_PRICES = [
     location: 'Hyderabad TG',
     lastUpdated: 'Today, 08:45 AM',
     bidsCount: 22,
-    history: [2780, 2810, 2850, 2890, 2900, 2920, 2950],
+    history: [2810, 2850, 2890, 2900, 2920, 2950],
   },
   {
     id: 'MP-08',
@@ -232,7 +232,7 @@ const INITIAL_MANDI_PRICES = [
     location: 'Nandyal AP',
     lastUpdated: 'Today, 09:50 AM',
     bidsCount: 26,
-    history: [5200, 5260, 5300, 5320, 5350, 5400, 5450],
+    history: [5260, 5300, 5320, 5350, 5400, 5450],
   },
   {
     id: 'MP-09',
@@ -257,7 +257,7 @@ const INITIAL_MANDI_PRICES = [
     location: 'Vikarabad TG',
     lastUpdated: 'Today, 10:10 AM',
     bidsCount: 18,
-    history: [7500, 7480, 7450, 7460, 7420, 7390, 7350],
+    history: [7480, 7450, 7460, 7420, 7390, 7350],
   },
   {
     id: 'MP-10',
@@ -282,7 +282,7 @@ const INITIAL_MANDI_PRICES = [
     location: 'Kadapa AP',
     lastUpdated: 'Today, 11:20 AM',
     bidsCount: 14,
-    history: [4680, 4710, 4740, 4760, 4780, 4820, 4850],
+    history: [4710, 4740, 4760, 4780, 4820, 4850],
   },
   {
     id: 'MP-11',
@@ -307,7 +307,7 @@ const INITIAL_MANDI_PRICES = [
     location: 'Guntur AP',
     lastUpdated: 'Today, 11:40 AM',
     bidsCount: 38,
-    history: [2320, 2340, 2360, 2380, 2390, 2400, 2420],
+    history: [2340, 2360, 2380, 2390, 2400, 2420],
   },
   {
     id: 'MP-12',
@@ -332,7 +332,7 @@ const INITIAL_MANDI_PRICES = [
     location: 'Adilabad TG',
     lastUpdated: 'Today, 09:30 AM',
     bidsCount: 16,
-    history: [4710, 4690, 4680, 4670, 4650, 4640, 4620],
+    history: [4690, 4680, 4670, 4650, 4640, 4620],
   },
 ];
 
@@ -908,27 +908,29 @@ export default function MarketPrices() {
                       </div>
                     </div>
 
-                    {/* Compact 7-Day Sparkline mini bars */}
+                    {/* Compact 6-Day Sparkline mini bars (Excluding Sunday - Mandi Closed) */}
                     <div className="mb-2">
                       <div className="flex justify-between text-[9px] text-[#64748B] font-medium mb-1">
                         <span>Min: {formatCurrency(item.minPrice)}</span>
-                        <span className="text-[#0F766E] font-bold">7D Trend</span>
+                        <span className="text-[#0F766E] font-bold">6-Day Trend (Mon–Sat)</span>
                         <span>Max: {formatCurrency(item.maxPrice)}</span>
                       </div>
 
                       <div className="flex items-end gap-1 h-7 pt-0.5 pb-0.5 px-1 bg-slate-50 rounded-md border border-slate-100">
-                        {item.history.map((val, idx) => {
-                          const minH = Math.min(...item.history);
-                          const maxH = Math.max(...item.history);
+                        {item.history.slice(0, 6).map((val, idx) => {
+                          const history6 = item.history.slice(0, 6);
+                          const minH = Math.min(...history6);
+                          const maxH = Math.max(...history6);
                           const range = maxH - minH || 1;
                           const pct = Math.max(25, Math.round(((val - minH) / range) * 85));
-                          const isLast = idx === item.history.length - 1;
+                          const isLast = idx === history6.length - 1;
+                          const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
                           return (
                             <div
                               key={idx}
                               className="flex-1 flex flex-col items-center justify-end h-full"
-                              title={`Day ${idx + 1}: ${formatCurrency(val)}`}
+                              title={`${dayNames[idx] || `Day ${idx + 1}`}: ${formatCurrency(val)}`}
                             >
                               <div
                                 style={{ height: `${pct}%` }}
@@ -941,6 +943,16 @@ export default function MarketPrices() {
                             </div>
                           );
                         })}
+                      </div>
+
+                      {/* 6-Day Indicator Strip (Mon to Sat, excluding Sunday) */}
+                      <div className="flex justify-between text-[8px] text-[#64748B] font-medium mt-0.5 px-0.5">
+                        <span>Mon</span>
+                        <span>Tue</span>
+                        <span>Wed</span>
+                        <span>Thu</span>
+                        <span>Fri</span>
+                        <span className="text-[#0F766E] font-bold">Sat (Today)</span>
                       </div>
                     </div>
 
@@ -1227,27 +1239,29 @@ export default function MarketPrices() {
                 </div>
               </div>
 
-              {/* 7-Day Interactive Price Movement Bar Chart */}
+              {/* 6-Day Interactive Price Movement Bar Chart (Excluding Sunday - Mandi Closed) */}
               <div>
                 <div className="flex items-center justify-between text-xs font-bold text-[#64748B] mb-2 uppercase tracking-wide">
-                  <span>Recent 7-Day Price Movement (₹ / qtl)</span>
+                  <span>6-Day Mandi Price Movement (Mon – Sat, Excl. Sunday)</span>
                   <span className="text-[#0F766E]">High: {formatCurrency(selectedCropDetail.maxPrice)}</span>
                 </div>
 
                 <div className="flex items-end gap-2.5 h-32 pt-2 pb-2 px-3 bg-slate-50 rounded-xl border border-slate-200">
-                  {selectedCropDetail.history.map((val, idx) => {
-                    const minH = Math.min(...selectedCropDetail.history);
-                    const maxH = Math.max(...selectedCropDetail.history);
+                  {selectedCropDetail.history.slice(0, 6).map((val, idx) => {
+                    const history6 = selectedCropDetail.history.slice(0, 6);
+                    const minH = Math.min(...history6);
+                    const maxH = Math.max(...history6);
                     const range = maxH - minH || 1;
                     const pct = Math.max(25, Math.round(((val - minH) / range) * 85));
-                    const isToday = idx === selectedCropDetail.history.length - 1;
+                    const isToday = idx === history6.length - 1;
+                    const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat (Today)'];
 
                     return (
                       <div
                         key={idx}
                         className="flex-1 flex flex-col items-center justify-end h-full gap-1 group/bar"
                       >
-                        <span className="text-[10px] font-bold text-[#0F172A] opacity-90">
+                        <span className="text-[10px] font-bold text-[#0F172A] opacity-90 font-mono">
                           {formatCurrency(val)}
                         </span>
                         <div
@@ -1256,12 +1270,19 @@ export default function MarketPrices() {
                             isToday ? 'bg-[#0F766E]' : 'bg-[#A3E6B4] hover:bg-[#14B8A6]'
                           }`}
                         />
-                        <span className="text-[10px] text-[#64748B]">
-                          {isToday ? 'Today' : `D-${6 - idx}`}
+                        <span className={`text-[10px] font-semibold ${isToday ? 'text-[#0F766E] font-bold' : 'text-[#64748B]'}`}>
+                          {dayNames[idx] || (isToday ? 'Today' : `Day ${idx + 1}`)}
                         </span>
                       </div>
                     );
                   })}
+                </div>
+
+                <div className="flex items-center justify-between mt-2 text-[10px] text-[#64748B] bg-slate-50 p-2 rounded-lg border border-slate-200">
+                  <span>📅 Mandi Trading Schedule: <strong>Monday to Saturday (6 Working Days)</strong></span>
+                  <span className="font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                    🚫 Sunday: Mandi Holiday (Closed)
+                  </span>
                 </div>
               </div>
 
