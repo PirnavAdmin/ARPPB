@@ -224,7 +224,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             _context.MiddlemanPurchases.Add(purchase);
 
-            // If not draft and farmer exists, update farmer's aggregate counters
+            // If not draft and farmer exists, update farmer's aggregate counters and payable balance
             if (!request.IsDraft && !string.IsNullOrWhiteSpace(request.FarmerId))
             {
                 var farmer = await _context.MiddlemanFarmers
@@ -235,9 +235,38 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     farmer.TotalPurchases += 1;
                     farmer.TotalQuantityPurchased += request.Quantity;
                     farmer.TotalPurchaseValue += totalAmount;
+                    farmer.OutstandingPayables += totalAmount;
                     farmer.PendingConfirmations += 1;
                     farmer.UpdatedAt = DateTime.UtcNow;
                 }
+            }
+
+            // If not draft, automatically post to MiddlemanLedgers for real-time financial tracking
+            if (!request.IsDraft)
+            {
+                var ledgerCode = $"LED-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
+                var ledgerEntry = new MiddlemanLedger
+                {
+                    MiddlemanId = purchase.MiddlemanId,
+                    LedgerCode = ledgerCode,
+                    Date = purchase.PurchaseDate,
+                    TransactionId = purchase.PurchaseCode,
+                    Category = "Farmer Purchase",
+                    Description = $"Procurement: {purchase.Quantity} {purchase.Unit} of {purchase.CropName} from {purchase.FarmerName}",
+                    PartyId = purchase.FarmerId,
+                    PartyName = purchase.FarmerName,
+                    PartyCategory = "Farmer",
+                    Debit = 0m,
+                    Credit = purchase.TotalAmount,
+                    ProcessingExpenses = purchase.AdditionalCharges,
+                    ExpectedPaymentDate = purchase.ExpectedPaymentDate,
+                    Status = "Unpaid",
+                    SettledAmount = 0m,
+                    OutstandingAmount = purchase.TotalAmount,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                _context.MiddlemanLedgers.Add(ledgerEntry);
             }
 
             await _context.SaveChangesAsync();

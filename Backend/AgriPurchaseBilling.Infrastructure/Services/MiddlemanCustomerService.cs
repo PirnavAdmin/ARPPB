@@ -495,6 +495,50 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             };
 
             _context.MiddlemanSales.Add(sale);
+
+            // Update customer receivables if not draft
+            if (!request.IsDraft && !string.IsNullOrWhiteSpace(sale.BuyerId))
+            {
+                var customer = await _context.MiddlemanCustomers
+                    .FirstOrDefaultAsync(c => (c.MiddlemanId == middlemanId || c.MiddlemanId == 57 || c.MiddlemanId == 0) &&
+                                              (c.CustomerId == sale.BuyerId || c.Id.ToString() == sale.BuyerId));
+                if (customer != null)
+                {
+                    customer.TotalPurchases += 1;
+                    customer.TotalPurchaseValue += sale.TotalAmount;
+                    customer.OutstandingReceivables += sale.TotalAmount;
+                    customer.UpdatedAt = DateTime.UtcNow;
+                }
+            }
+
+            // If not draft, automatically post to MiddlemanLedgers for real-time financial tracking
+            if (!request.IsDraft)
+            {
+                var ledgerCode = $"LED-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
+                var ledgerEntry = new MiddlemanLedger
+                {
+                    MiddlemanId = sale.MiddlemanId,
+                    LedgerCode = ledgerCode,
+                    Date = sale.SaleDate,
+                    TransactionId = sale.SaleCode,
+                    Category = "Customer Sale",
+                    Description = $"Sale: {sale.Quantity} {sale.Unit} of {sale.CropName} to {sale.BuyerName}",
+                    PartyId = sale.BuyerId,
+                    PartyName = sale.BuyerName,
+                    PartyCategory = "Customer",
+                    Debit = sale.TotalAmount,
+                    Credit = 0m,
+                    ProcessingExpenses = sale.DeliveryCharges,
+                    ExpectedPaymentDate = sale.ExpectedPaymentDate,
+                    Status = "Unpaid",
+                    SettledAmount = 0m,
+                    OutstandingAmount = sale.TotalAmount,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                _context.MiddlemanLedgers.Add(ledgerEntry);
+            }
+
             await _context.SaveChangesAsync();
 
             // If not draft, also log in MiddlemanConfirmations for OTP verification

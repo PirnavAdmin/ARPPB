@@ -535,6 +535,34 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 vendor.UpdatedAt = DateTime.UtcNow;
             }
 
+            // If not draft, automatically post to MiddlemanLedgers for real-time financial tracking
+            if (!isDraft)
+            {
+                var ledgerCode = $"LED-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
+                var ledgerEntry = new MiddlemanLedger
+                {
+                    MiddlemanId = entity.MiddlemanId,
+                    LedgerCode = ledgerCode,
+                    Date = entity.SalesDate,
+                    TransactionId = entity.SaleId,
+                    Category = "Vendor Sale",
+                    Description = $"Sale: {entity.Quantity} {entity.Unit} of {entity.CropName} to {entity.BusinessName ?? entity.VendorName}",
+                    PartyId = entity.VendorId,
+                    PartyName = entity.BusinessName ?? entity.VendorName,
+                    PartyCategory = "Vendor",
+                    Debit = entity.TotalAmount,
+                    Credit = 0m,
+                    ProcessingExpenses = entity.TransportationCharges + entity.OtherCharges,
+                    ExpectedPaymentDate = entity.ExpectedPaymentDate,
+                    Status = "Unpaid",
+                    SettledAmount = 0m,
+                    OutstandingAmount = entity.TotalAmount,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                _context.MiddlemanLedgers.Add(ledgerEntry);
+            }
+
             await _context.SaveChangesAsync();
 
             // If not draft, also log in MiddlemanConfirmations for OTP verification
@@ -563,7 +591,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     ExpiryDate = DateTime.UtcNow.AddHours(48),
                     Notes = entity.Notes,
                     CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
                 };
                 _context.MiddlemanConfirmations.Add(conf);
                 await _context.SaveChangesAsync();

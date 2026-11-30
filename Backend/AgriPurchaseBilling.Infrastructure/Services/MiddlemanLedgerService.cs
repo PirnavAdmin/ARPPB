@@ -402,6 +402,41 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         await _context.SaveChangesAsync();
                     }
                 }
+
+                // Update transaction entity status
+                if (!string.IsNullOrWhiteSpace(item.TransactionId))
+                {
+                    if (string.Equals(item.PartyCategory, "Farmer", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var p = await _context.MiddlemanPurchases.FirstOrDefaultAsync(x => x.PurchaseCode == item.TransactionId || x.Id.ToString() == item.TransactionId);
+                        if (p != null)
+                        {
+                            p.Status = newOutstanding <= 0 ? "Completed" : "Partially Paid";
+                            p.UpdatedAt = DateTime.UtcNow;
+                            await _context.SaveChangesAsync();
+                        }
+                    }
+                    else if (string.Equals(item.PartyCategory, "Vendor", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var s = await _context.MiddlemanVendorSales.FirstOrDefaultAsync(x => x.SaleId == item.TransactionId || x.Id.ToString() == item.TransactionId);
+                        if (s != null)
+                        {
+                            s.Status = newOutstanding <= 0 ? "Completed" : "Partially Paid";
+                            s.UpdatedAt = DateTime.UtcNow;
+                            await _context.SaveChangesAsync();
+                        }
+                    }
+                    else if (string.Equals(item.PartyCategory, "Customer", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var c = await _context.MiddlemanSales.FirstOrDefaultAsync(x => x.SaleCode == item.TransactionId || x.Id.ToString() == item.TransactionId);
+                        if (c != null)
+                        {
+                            c.Status = newOutstanding <= 0 ? "Completed" : "Partially Paid";
+                            c.UpdatedAt = DateTime.UtcNow;
+                            await _context.SaveChangesAsync();
+                        }
+                    }
+                }
             }
 
             var summary = await GetSummaryAsync(userId);

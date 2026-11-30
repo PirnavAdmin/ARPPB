@@ -40,17 +40,20 @@ export const LedgerPage = () => {
   const balancedLedger = useMemo(() => {
     return computeLedgerRunningBalances(ledger).map((item) => ({
       ...item,
-      id: item.ledgerId,
+      numericId: item.id,
+      raw: item,
+      id: item.ledgerId || String(item.id),
       category:
-        item.partyCategory === 'Farmer'
+        item.category ||
+        (item.partyCategory === 'Farmer'
           ? 'Farmer Purchase'
           : item.partyCategory === 'Vendor'
             ? 'Vendor Sale'
-            : 'Customer Sale',
+            : 'Customer Sale'),
       subLedgerGroup:
-        item.partyCategory === 'Farmer' ? 'Payables' : 'Receivables',
+        item.subLedgerGroup || (item.partyCategory === 'Farmer' ? 'Payables' : 'Receivables'),
       balanceLabel:
-        item.partyCategory === 'Farmer' ? 'Payable Due' : 'Receivable Due',
+        item.balanceLabel || (item.partyCategory === 'Farmer' ? 'Payable Due' : 'Receivable Due'),
     }));
   }, [ledger]);
 
@@ -120,9 +123,9 @@ export const LedgerPage = () => {
   }, [dashboardMetrics]);
 
   const handleQuickSettle = async (entry, amount, extra = {}) => {
-    const id = entry.id ?? entry.raw?.id ?? entry.ledgerId;
+    const id = entry.numericId ?? entry.id ?? entry.raw?.id ?? entry.ledgerId;
     if (!id || !amount || amount <= 0) return;
-    return await settleLedgerEntry(id, amount, { ...extra, id: entry.id ?? entry.raw?.id });
+    return await settleLedgerEntry(id, amount, { ...extra, id: entry.numericId ?? entry.id ?? entry.raw?.id });
   };
 
   return (
@@ -135,9 +138,9 @@ export const LedgerPage = () => {
       subLedgerTabs={MIDDLEMAN_SUB_LEDGER_TABS}
       ledgerCategories={['Farmer Purchase', 'Vendor Sale', 'Customer Sale']}
       partyCategories={['Farmer', 'Vendor', 'Customer']}
-      statusOptions={['Paid', 'Pending', 'Partially Paid', 'Overdue']}
+      statusOptions={['Paid', 'Partially Paid', 'Unpaid', 'Pending', 'Overdue']}
       showProcessingExpenses={false}
-      canSettleRow={(row) => (row.outstandingAmount || 0) > 0}
+      canSettleRow={(row) => (Number(row.outstandingAmount) || 0) > 0 && row.status !== 'Paid' && row.status !== 'Cancelled'}
       onQuickSettleRow={handleQuickSettle}
       exportFilePrefix="Middleman_Ledger"
     />

@@ -631,7 +631,7 @@ export const MiddlemanProvider = ({ children }) => {
         debit: Number(data.initialBalance || data.outstandingReceivables || 0),
         credit: 0,
         outstandingAmount: Number(data.initialBalance || data.outstandingReceivables || 0),
-        status: 'Pending',
+        status: 'Unpaid',
       }).catch(() => { });
     }
 
@@ -789,6 +789,33 @@ export const MiddlemanProvider = ({ children }) => {
       };
       setConfirmations((prev) => [confirmationItem, ...prev]);
 
+      // Add corresponding ledger entry for non-draft purchase with 'Unpaid' status
+      const purchaseLedgerItem = {
+        ledgerId: generateId('LED'),
+        date: data.purchaseDate || new Date().toISOString().slice(0, 10),
+        transactionId: purchaseRecord.purchaseId || tempId,
+        category: 'Farmer Purchase',
+        description: `Procurement: ${data.quantity} ${data.unit || 'Quintal'} of ${data.cropName} from ${data.farmerName || 'Farmer'}`,
+        partyId: data.farmerId || 'FAR-0001',
+        partyName: data.farmerName || 'Farmer',
+        partyCategory: 'Farmer',
+        debit: 0,
+        credit: Number(data.totalAmount) || 0,
+        processingExpenses: Number(data.additionalCharges) || 0,
+        settledAmount: 0,
+        outstandingAmount: Number(data.totalAmount) || 0,
+        expectedPaymentDate: data.expectedPaymentDate || null,
+        status: 'Unpaid',
+      };
+      setLedger((prev) => {
+        if (prev.some((l) => l.transactionId === purchaseLedgerItem.transactionId)) return prev;
+        return [purchaseLedgerItem, ...prev];
+      });
+
+      if (typeof refreshLedger === 'function') {
+        refreshLedger().catch(() => {});
+      }
+
       addNotification({
         title: 'Farmer Purchase OTP Sent',
         description: `Pending OTP confirmation from ${data.farmerName} for ${data.quantity} ${data.unit || 'Quintal'} ${data.cropName}.`,
@@ -800,7 +827,7 @@ export const MiddlemanProvider = ({ children }) => {
     }
 
     return purchaseRecord;
-  }, [addNotification]);
+  }, [addNotification, refreshLedger]);
 
   // Vendor Sale Actions
   const createVendorSale = useCallback(async (data, isDraft = false) => {
@@ -842,7 +869,7 @@ export const MiddlemanProvider = ({ children }) => {
       settledAmount: 0,
       outstandingAmount: Number(data.totalAmount) || 0,
       expectedPaymentDate: data.expectedPaymentDate || null,
-      status: isDraft ? 'Draft' : 'Pending',
+      status: isDraft ? 'Draft' : 'Unpaid',
     };
     createMiddlemanLedgerApi(ledgerPayload)
       .then((savedLedger) => {
@@ -850,7 +877,12 @@ export const MiddlemanProvider = ({ children }) => {
           setLedger((prev) => [savedLedger, ...prev]);
         }
       })
-      .catch((err) => console.warn('Saving vendor sale to ledger issue:', err));
+      .catch((err) => console.warn('Saving vendor sale to ledger issue:', err))
+      .finally(() => {
+        if (typeof refreshLedger === 'function') {
+          refreshLedger().catch(() => {});
+        }
+      });
 
     if (!isDraft) {
       const confId = generateId('CONF-V');
@@ -889,7 +921,7 @@ export const MiddlemanProvider = ({ children }) => {
     }
 
     return newSale;
-  }, [addNotification]);
+  }, [addNotification, refreshLedger]);
 
   // Customer Sale Actions
       const createCustomerSale = useCallback(async (data, isDraft = false) => {
@@ -918,6 +950,40 @@ export const MiddlemanProvider = ({ children }) => {
         const resolvedSaleId = saleRecord.saleId || tempSaleId;
 
         if (!isDraft) {
+          // Persist Customer Sale transaction in the financial ledger
+          const custLedgerPayload = {
+            date: data.salesDate || new Date().toISOString().slice(0, 10),
+            transactionId: resolvedSaleId,
+            category: 'Customer Sale',
+            description: `Sale of ${data.quantity} ${data.unit || 'Quintal'} ${data.cropName} to ${data.customerName || 'Customer'}`,
+            partyId: data.customerId || 'CUS-0001',
+            partyName: data.customerName || 'Customer',
+            partyCategory: 'Customer',
+            debit: Number(data.finalAmount ?? data.totalAmount) || 0,
+            credit: 0,
+            processingExpenses: Number(data.deliveryCharges) || 0,
+            settledAmount: 0,
+            outstandingAmount: Number(data.finalAmount ?? data.totalAmount) || 0,
+            expectedPaymentDate: data.expectedPaymentDate || null,
+            status: 'Unpaid',
+          };
+          setLedger((prev) => {
+            if (prev.some((l) => l.transactionId === resolvedSaleId)) return prev;
+            return [custLedgerPayload, ...prev];
+          });
+          createMiddlemanLedgerApi(custLedgerPayload)
+            .then((savedLedger) => {
+              if (savedLedger) {
+                setLedger((prev) => [savedLedger, ...prev.filter((l) => l.transactionId !== resolvedSaleId)]);
+              }
+            })
+            .catch((err) => console.warn('Saving customer sale to ledger issue:', err))
+            .finally(() => {
+              if (typeof refreshLedger === 'function') {
+                refreshLedger().catch(() => {});
+              }
+            });
+
           const confId = generateId('CONF-C');
           const confirmationItem = {
             confirmationId: confId,
@@ -954,7 +1020,7 @@ export const MiddlemanProvider = ({ children }) => {
         }
 
         return saleRecord;
-      }, [addNotification]);
+      }, [addNotification, refreshLedger]);
 
       // Centralized OTP Confirmation Action (Simulated Verified Interaction)
       const confirmTransaction = useCallback((confirmationId, otpCode) => {
@@ -1041,33 +1107,47 @@ export const MiddlemanProvider = ({ children }) => {
               )
             );
 
-            // Add Ledger entry (Payable to Farmer)
-            const newLedger = {
-              ledgerId: generateId('LED'),
-              date: purchase.purchaseDate || now.slice(0, 10),
-              transactionId: purchase.purchaseId,
-              description: `Purchase of ${purchase.quantity} ${purchase.unit || 'Qtl'} ${purchase.cropName} from ${purchase.farmerName}`,
-              partyId: purchase.farmerId,
-              partyName: purchase.farmerName,
-              partyCategory: 'Farmer',
-              debit: 0,
-              credit: Number(purchase.totalAmount),
-              runningBalance: 0,
-              expectedPaymentDate: purchase.expectedPaymentDate,
-              status: 'Pending',
-              settledAmount: 0,
-              outstandingAmount: Number(purchase.totalAmount),
-            };
-            setLedger((prev) => [newLedger, ...prev]);
-            createMiddlemanLedgerApi(newLedger)
-              .then((savedLedger) => {
-                if (savedLedger && (savedLedger.ledgerId || savedLedger.id)) {
-                  setLedger((prev) =>
-                    prev.map((l) => (l.ledgerId === newLedger.ledgerId ? { ...l, ...savedLedger } : l))
-                  );
-                }
-              })
-              .catch(() => { });
+            // Add or update Ledger entry (Payable to Farmer)
+            setLedger((prev) => {
+              const exists = prev.find((l) => l.transactionId === purchase.purchaseId);
+              if (exists) {
+                const total = exists.credit > 0 ? exists.credit : Number(purchase.totalAmount);
+                const settled = Number(exists.settledAmount) || 0;
+                const outstanding = exists.outstandingAmount !== undefined ? Number(exists.outstandingAmount) : Math.max(0, total - settled);
+                const status = calculatePaymentStatus(total, settled, outstanding, exists.status);
+                return prev.map((l) =>
+                  l.transactionId === purchase.purchaseId
+                    ? { ...l, status }
+                    : l
+                );
+              }
+              const newLedger = {
+                ledgerId: generateId('LED'),
+                date: purchase.purchaseDate || now.slice(0, 10),
+                transactionId: purchase.purchaseId,
+                description: `Purchase of ${purchase.quantity} ${purchase.unit || 'Qtl'} ${purchase.cropName} from ${purchase.farmerName}`,
+                partyId: purchase.farmerId,
+                partyName: purchase.farmerName,
+                partyCategory: 'Farmer',
+                debit: 0,
+                credit: Number(purchase.totalAmount),
+                runningBalance: 0,
+                expectedPaymentDate: purchase.expectedPaymentDate,
+                status: 'Unpaid',
+                settledAmount: 0,
+                outstandingAmount: Number(purchase.totalAmount),
+              };
+              createMiddlemanLedgerApi(newLedger)
+                .then((savedLedger) => {
+                  if (savedLedger && (savedLedger.ledgerId || savedLedger.id)) {
+                    setLedger((current) =>
+                      current.map((l) => (l.ledgerId === newLedger.ledgerId ? { ...l, ...savedLedger } : l))
+                    );
+                  }
+                })
+                .catch(() => { });
+              return [newLedger, ...prev];
+            });
 
             addNotification({
               title: 'Purchase Confirmed & Stock Added',
@@ -1142,33 +1222,47 @@ export const MiddlemanProvider = ({ children }) => {
               )
             );
 
-            // Add Ledger entry (Receivable from Vendor)
-            const newLedger = {
-              ledgerId: generateId('LED'),
-              date: sale.salesDate || now.slice(0, 10),
-              transactionId: sale.saleId,
-              description: `Sale of ${sale.quantity} ${sale.unit || 'Qtl'} ${sale.cropName} to ${sale.businessName}`,
-              partyId: sale.vendorId,
-              partyName: sale.businessName,
-              partyCategory: 'Vendor',
-              debit: Number(sale.totalAmount),
-              credit: 0,
-              runningBalance: 0,
-              expectedPaymentDate: sale.expectedPaymentDate,
-              status: 'Pending',
-              settledAmount: 0,
-              outstandingAmount: Number(sale.totalAmount),
-            };
-            setLedger((prev) => [newLedger, ...prev]);
-            createMiddlemanLedgerApi(newLedger)
-              .then((savedLedger) => {
-                if (savedLedger && (savedLedger.ledgerId || savedLedger.id)) {
-                  setLedger((prev) =>
-                    prev.map((l) => (l.ledgerId === newLedger.ledgerId ? { ...l, ...savedLedger } : l))
-                  );
-                }
-              })
-              .catch(() => { });
+            // Add or update Ledger entry (Receivable from Vendor)
+            setLedger((prev) => {
+              const exists = prev.find((l) => l.transactionId === sale.saleId);
+              if (exists) {
+                const total = exists.debit > 0 ? exists.debit : Number(sale.totalAmount);
+                const settled = Number(exists.settledAmount) || 0;
+                const outstanding = exists.outstandingAmount !== undefined ? Number(exists.outstandingAmount) : Math.max(0, total - settled);
+                const status = calculatePaymentStatus(total, settled, outstanding, exists.status);
+                return prev.map((l) =>
+                  l.transactionId === sale.saleId
+                    ? { ...l, status }
+                    : l
+                );
+              }
+              const newLedger = {
+                ledgerId: generateId('LED'),
+                date: sale.salesDate || now.slice(0, 10),
+                transactionId: sale.saleId,
+                description: `Sale of ${sale.quantity} ${sale.unit || 'Qtl'} ${sale.cropName} to ${sale.businessName}`,
+                partyId: sale.vendorId,
+                partyName: sale.businessName,
+                partyCategory: 'Vendor',
+                debit: Number(sale.totalAmount),
+                credit: 0,
+                runningBalance: 0,
+                expectedPaymentDate: sale.expectedPaymentDate,
+                status: 'Unpaid',
+                settledAmount: 0,
+                outstandingAmount: Number(sale.totalAmount),
+              };
+              createMiddlemanLedgerApi(newLedger)
+                .then((savedLedger) => {
+                  if (savedLedger && (savedLedger.ledgerId || savedLedger.id)) {
+                    setLedger((current) =>
+                      current.map((l) => (l.ledgerId === newLedger.ledgerId ? { ...l, ...savedLedger } : l))
+                    );
+                  }
+                })
+                .catch(() => { });
+              return [newLedger, ...prev];
+            });
 
             addNotification({
               title: 'Vendor Sale Confirmed',
@@ -1239,32 +1333,47 @@ export const MiddlemanProvider = ({ children }) => {
               )
             );
 
-            const newLedger = {
-              ledgerId: generateId('LED'),
-              date: sale.salesDate || now.slice(0, 10),
-              transactionId: sale.saleId,
-              description: `Sale of ${sale.quantity} ${sale.unit || 'Qtl'} ${sale.cropName} to ${sale.customerName}`,
-              partyId: sale.customerId,
-              partyName: sale.customerName,
-              partyCategory: 'Customer',
-              debit: Number(sale.finalAmount),
-              credit: 0,
-              runningBalance: 0,
-              expectedPaymentDate: sale.expectedPaymentDate,
-              status: 'Pending',
-              settledAmount: 0,
-              outstandingAmount: Number(sale.finalAmount),
-            };
-            setLedger((prev) => [newLedger, ...prev]);
-            createMiddlemanLedgerApi(newLedger)
-              .then((savedLedger) => {
-                if (savedLedger && (savedLedger.ledgerId || savedLedger.id)) {
-                  setLedger((prev) =>
-                    prev.map((l) => (l.ledgerId === newLedger.ledgerId ? { ...l, ...savedLedger } : l))
-                  );
-                }
-              })
-              .catch(() => { });
+            // Add or update Ledger entry (Receivable from Customer)
+            setLedger((prev) => {
+              const exists = prev.find((l) => l.transactionId === sale.saleId);
+              if (exists) {
+                const total = exists.debit > 0 ? exists.debit : Number(sale.finalAmount);
+                const settled = Number(exists.settledAmount) || 0;
+                const outstanding = exists.outstandingAmount !== undefined ? Number(exists.outstandingAmount) : Math.max(0, total - settled);
+                const status = calculatePaymentStatus(total, settled, outstanding, exists.status);
+                return prev.map((l) =>
+                  l.transactionId === sale.saleId
+                    ? { ...l, status }
+                    : l
+                );
+              }
+              const newLedger = {
+                ledgerId: generateId('LED'),
+                date: sale.salesDate || now.slice(0, 10),
+                transactionId: sale.saleId,
+                description: `Sale of ${sale.quantity} ${sale.unit || 'Qtl'} ${sale.cropName} to ${sale.customerName}`,
+                partyId: sale.customerId,
+                partyName: sale.customerName,
+                partyCategory: 'Customer',
+                debit: Number(sale.finalAmount),
+                credit: 0,
+                runningBalance: 0,
+                expectedPaymentDate: sale.expectedPaymentDate,
+                status: 'Unpaid',
+                settledAmount: 0,
+                outstandingAmount: Number(sale.finalAmount),
+              };
+              createMiddlemanLedgerApi(newLedger)
+                .then((savedLedger) => {
+                  if (savedLedger && (savedLedger.ledgerId || savedLedger.id)) {
+                    setLedger((current) =>
+                      current.map((l) => (l.ledgerId === newLedger.ledgerId ? { ...l, ...savedLedger } : l))
+                    );
+                  }
+                })
+                .catch(() => { });
+              return [newLedger, ...prev];
+            });
 
             addNotification({
               title: 'Customer Sale Confirmed',
@@ -1397,7 +1506,7 @@ export const MiddlemanProvider = ({ children }) => {
           date: data.date || new Date().toISOString().slice(0, 10),
           debit: Number(data.debit || 0),
           credit: Number(data.credit || 0),
-          status: data.status || 'Pending',
+          status: data.status || 'Unpaid',
           settledAmount: Number(data.settledAmount || 0),
           outstandingAmount: Number(data.outstandingAmount || (data.debit > 0 ? data.debit : data.credit) || 0),
           ...data,
