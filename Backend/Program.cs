@@ -280,6 +280,9 @@ app.MapMethods("/", new[] { "GET", "HEAD" }, () => Results.Redirect("/swagger"))
 // ENSURE FARMER SALES TABLES EXIST
 await app.EnsureFarmerSalesTablesAsync();
 
+// ENSURE DAILY MARKET PRICES STORED PROCEDURES EXIST
+await app.EnsureDailyMarketPricesStoredProceduresAsync();
+
 // RUN
 app.Run();
 

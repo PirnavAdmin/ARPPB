@@ -9,6 +9,8 @@ namespace AgriPurchaseBilling.Application.Interfaces
     {
         Task<ApiResponse<List<MarketPriceStateOptionDto>>> GetStatesAsync(CancellationToken ct = default);
         Task<ApiResponse<List<FarmerMarketPriceItemDto>>> GetMarketPricesAsync(FarmerMarketPriceFilterDto filters, CancellationToken ct = default);
+        Task<ApiResponse<FarmerMarketPriceItemDto>> GetByIdAsync(string idOrCode, CancellationToken ct = default);
         Task<ApiResponse<FarmerMarketPriceChartDto>> GetChartAsync(string idOrCode, CancellationToken ct = default);
+        Task<ApiResponse<List<string>>> GetCommoditiesAsync(string? state, CancellationToken ct = default);
     }
 }
