@@ -70,14 +70,14 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             try
             {
                 var ledgerSummary = await _ledgerService.GetSummaryAsync(userId);
-                if (ledgerSummary != null && ledgerSummary.TotalPurchases >= 4000000m)
+                if (ledgerSummary != null && (ledgerSummary.TotalPurchases > 0 || ledgerSummary.TotalSales > 0))
                 {
                     purchaseVal = ledgerSummary.TotalPurchases;
                     salesVal = ledgerSummary.TotalSales;
                     expReceivables = ledgerSummary.ExpectedReceivables;
                     expPayables = ledgerSummary.ExpectedPayables;
                     settledRec = ledgerSummary.AmountReceived;
-                    settledPay = (purchaseVal - expPayables) > 0 ? (purchaseVal - expPayables) : 4160000m;
+                    settledPay = ledgerSummary.AmountPaid > 0 ? ledgerSummary.AmountPaid : ((purchaseVal - expPayables) > 0 ? (purchaseVal - expPayables) : 4160000m);
                 }
             }
             catch
@@ -956,6 +956,82 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                             OrderStatus = s.Status,
                             Action = s.OtpStatus == "Pending" ? "Verify" : "View"
                         });
+                    }
+                }
+            }
+            catch { }
+
+            try
+            {
+                var txnIds = baseline
+                    .Select(t => t.TxnId ?? t.TransactionId ?? t.PurchaseId ?? t.SaleId ?? string.Empty)
+                    .Where(id => !string.IsNullOrWhiteSpace(id))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                var ledgers = await _context.MiddlemanLedgers
+                    .AsNoTracking()
+                    .Where(l => txnIds.Contains(l.TransactionId ?? string.Empty))
+                    .ToListAsync();
+
+                var ledgerMap = ledgers
+                    .Where(l => !string.IsNullOrWhiteSpace(l.TransactionId))
+                    .GroupBy(l => l.TransactionId!.Trim(), StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+                var payments = await _context.MiddlemanPayments
+                    .AsNoTracking()
+                    .Where(p => txnIds.Contains(p.TransactionId ?? string.Empty))
+                    .OrderBy(p => p.PaymentDate)
+                    .ToListAsync();
+
+                var paymentMap = payments
+                    .Where(p => !string.IsNullOrWhiteSpace(p.TransactionId))
+                    .GroupBy(p => p.TransactionId!.Trim(), StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+                foreach (var t in baseline)
+                {
+                    var code = (t.TxnId ?? t.TransactionId ?? t.PurchaseId ?? t.SaleId ?? string.Empty).Trim();
+                    var total = t.TotalAmount > 0 ? t.TotalAmount : (t.FinalAmount > 0 ? t.FinalAmount : t.Amount);
+
+                    if (ledgerMap.TryGetValue(code, out var led))
+                    {
+                        t.PaidAmount = led.SettledAmount;
+                        t.OutstandingAmount = Math.Max(0, total - led.SettledAmount);
+                        t.PaymentStatus = t.OutstandingAmount <= 0.001m && total > 0
+                            ? "Paid"
+                            : (t.PaidAmount > 0 ? "Partially Paid" : "Unpaid");
+                    }
+                    else
+                    {
+                        t.PaidAmount = 0m;
+                        t.OutstandingAmount = total;
+                        t.PaymentStatus = total > 0 ? "Unpaid" : "Paid";
+                    }
+
+                    if (paymentMap.TryGetValue(code, out var pmts))
+                    {
+                        t.PaymentHistory = pmts.Select(p => new MiddlemanPaymentDto
+                        {
+                            Id = p.Id,
+                            PaymentCode = p.PaymentCode,
+                            LedgerId = p.LedgerId,
+                            TransactionId = p.TransactionId,
+                            PartyCategory = p.PartyCategory,
+                            PartyId = p.PartyId,
+                            PartyName = p.PartyName,
+                            PaymentDirection = p.PaymentDirection,
+                            OriginalAmount = p.OriginalAmount,
+                            PaymentAmount = p.PaymentAmount,
+                            TotalPaidAfter = p.TotalPaidAfter,
+                            BalanceAfter = p.BalanceAfter,
+                            PaymentMode = p.PaymentMode,
+                            ReferenceNo = p.ReferenceNo,
+                            Status = p.Status,
+                            Notes = p.Notes,
+                            PaymentDate = p.PaymentDate.ToString("yyyy-MM-dd HH:mm")
+                        }).ToList();
                     }
                 }
             }

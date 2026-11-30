@@ -30,10 +30,19 @@ namespace AgriPurchaseBilling.Application.DTOs
         public int TotalPurchases { get; set; }
         public decimal TotalQuantityPurchased { get; set; }
         public decimal TotalPurchaseValue { get; set; }
+        public decimal TotalPaid { get; set; }
         public decimal OutstandingPayables { get; set; }
+        public int UnpaidCount { get; set; }
+        public int PartiallyPaidCount { get; set; }
+        public int PaidCount { get; set; }
         public int PendingConfirmations { get; set; }
 
         public string Status { get; set; } = "Active";
+
+        public string Role { get; set; } = "Farmer";
+        public string UserType { get; set; } = "Farmer";
+        public DateTime RegistrationDate => CreatedAt;
+        public string SourcePortal { get; set; } = "Portal";
 
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }

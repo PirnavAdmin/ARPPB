@@ -322,10 +322,11 @@ CREATE PROCEDURE `sp_Middleman_SettleLedgerEntry`(
     IN p_middleman_id BIGINT,
     IN p_settle_amount DECIMAL(18,2),
     IN p_payment_mode VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-    IN p_notes VARCHAR(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+    IN p_notes VARCHAR(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_reference_no VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
 )
 BEGIN
-    CALL sp_MiddlemanSettleLedgerEntry(p_entry_id, p_middleman_id, p_settle_amount, p_payment_mode, p_notes);
+    CALL sp_MiddlemanSettleLedgerEntry(p_entry_id, p_middleman_id, p_settle_amount, p_payment_mode, p_notes, p_reference_no);
 END$$
 
 DROP PROCEDURE IF EXISTS `sp_Middleman_GetDashboardMetrics`$$

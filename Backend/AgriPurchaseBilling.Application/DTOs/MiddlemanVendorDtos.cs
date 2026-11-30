@@ -30,11 +30,19 @@ namespace AgriPurchaseBilling.Application.DTOs
 
         public decimal TotalPurchaseValue { get; set; }
         public decimal TotalValue => TotalPurchaseValue;
-
+        public decimal TotalReceived { get; set; }
         public decimal OutstandingReceivables { get; set; }
+        public int UnpaidCount { get; set; }
+        public int PartiallyPaidCount { get; set; }
+        public int PaidCount { get; set; }
 
         public string Status { get; set; } = "Active";
         public string? Notes { get; set; }
+
+        public string Role { get; set; } = "Vendor";
+        public string UserType { get; set; } = "Vendor";
+        public DateTime RegistrationDate => CreatedAt;
+        public string SourcePortal { get; set; } = "Portal";
 
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
@@ -131,6 +139,11 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string OtpStatus { get; set; } = "Pending OTP";
         public DateTime? ConfirmationDate { get; set; }
         public string Status { get; set; } = "Pending Confirmation";
+
+        public decimal PaidAmount { get; set; }
+        public decimal OutstandingAmount { get; set; }
+        public string PaymentStatus { get; set; } = "Unpaid";
+        public List<MiddlemanPaymentDto> PaymentHistory { get; set; } = new();
 
         public string? AllocatedStockId { get; set; }
         public decimal Cogs { get; set; }

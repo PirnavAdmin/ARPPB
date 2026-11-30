@@ -23,15 +23,83 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         {
             await EnsureSeedDataAsync(middlemanId);
 
-            var queryable = _context.MiddlemanVendors
+            // Fetch portal registered vendors
+            var portalVendors = await _context.Users
                 .AsNoTracking()
-                .Where(x => x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0);
+                .Include(u => u.Vendor)
+                .Where(u => u.Role == AgriPurchaseBilling.Domain.Enums.UserRole.Vendor)
+                .ToListAsync();
+
+            var vendorProfiles = await _context.VendorProfiles
+                .AsNoTracking()
+                .ToListAsync();
+
+            var profilesByMobile = vendorProfiles.ToDictionary(p => p.Mobile, StringComparer.OrdinalIgnoreCase);
+
+            // Fetch offline Middleman vendors
+            var offlineVendors = await _context.MiddlemanVendors
+                .AsNoTracking()
+                .Where(x => x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0)
+                .ToListAsync();
+
+            var list = new List<MiddlemanVendorDto>();
+            var seenMobiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var u in portalVendors)
+            {
+                var mob = u.Mobile ?? string.Empty;
+                seenMobiles.Add(mob);
+
+                profilesByMobile.TryGetValue(mob, out var profile);
+
+                list.Add(new MiddlemanVendorDto
+                {
+                    Id = u.Id,
+                    MiddlemanId = middlemanId,
+                    VendorId = u.Vendor?.VendorCode ?? profile?.VendorCode ?? $"VEN-{u.Id:D4}",
+                    BusinessName = profile?.BusinessName ?? u.FullName,
+                    OwnerName = profile?.OwnerName ?? u.FullName,
+                    Mobile = mob,
+                    Email = u.Email,
+                    BusinessType = profile?.BusinessType ?? "Wholesaler",
+                    GstNumber = profile?.Gstin,
+                    Address = profile?.BusinessAddress,
+                    District = profile?.District ?? string.Empty,
+                    State = profile?.State ?? "Andhra Pradesh",
+                    PinCode = profile?.PinCode,
+                    TotalPurchases = 0,
+                    TotalPurchaseValue = 0m,
+                    OutstandingReceivables = 0m,
+                    Status = u.IsActive ? "Active" : "Inactive",
+                    Role = "Vendor",
+                    UserType = "Vendor",
+                    SourcePortal = "Vendor Portal",
+                    CreatedAt = u.CreatedAt,
+                    UpdatedAt = u.UpdatedAt
+                });
+            }
+
+            foreach (var mv in offlineVendors)
+            {
+                var mob = mv.Mobile ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(mob) && seenMobiles.Contains(mob))
+                {
+                    continue; // Skip duplicate, portal registration takes precedence
+                }
+                seenMobiles.Add(mob);
+
+                var dto = MapToDto(mv);
+                dto.SourcePortal = "Middleman Offline";
+                list.Add(dto);
+            }
+
+            var queryable = list.AsEnumerable();
 
             // Filter: Business Type
             if (!string.IsNullOrWhiteSpace(query.Type) && !string.Equals(query.Type, "ALL", StringComparison.OrdinalIgnoreCase))
             {
                 var t = query.Type.Trim().ToLower();
-                queryable = queryable.Where(x => x.BusinessType.ToLower() == t);
+                queryable = queryable.Where(x => x.BusinessType != null && x.BusinessType.ToLower() == t);
             }
 
             // Filter: District
@@ -54,16 +122,46 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     x.District.ToLower().Contains(s));
             }
 
-            var totalItems = await queryable.CountAsync();
+            var totalItems = queryable.Count();
             var page = query.Page <= 0 ? 1 : query.Page;
             var pageSize = query.PageSize <= 0 ? 1000 : query.PageSize;
 
-            var items = await queryable
-                .OrderByDescending(x => x.Id)
+            var items = queryable
+                .OrderByDescending(x => x.CreatedAt)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
-                .Select(x => MapToDto(x))
-                .ToListAsync();
+                .ToList();
+
+            var vendorIds = items.Select(x => x.VendorId).ToList();
+            var dues = await _context.MiddlemanLedgers.AsNoTracking()
+                .Where(l => l.PartyCategory == "Vendor" && vendorIds.Contains(l.PartyId ?? string.Empty))
+                .GroupBy(l => l.PartyId!)
+                .Select(g => new
+                {
+                    PartyId = g.Key,
+                    TotalCount = g.Count(),
+                    TotalValue = g.Sum(x => x.Debit),
+                    TotalReceived = g.Sum(x => x.SettledAmount),
+                    TotalDue = g.Sum(x => x.OutstandingAmount),
+                    Unpaid = g.Count(x => x.OutstandingAmount > 0 && x.SettledAmount == 0),
+                    Partial = g.Count(x => x.OutstandingAmount > 0 && x.SettledAmount > 0),
+                    Paid = g.Count(x => x.OutstandingAmount <= 0.001m && (x.Debit > 0 || x.Credit > 0))
+                })
+                .ToDictionaryAsync(x => x.PartyId, x => x, StringComparer.OrdinalIgnoreCase);
+
+            foreach (var dto in items)
+            {
+                if (dues.TryGetValue(dto.VendorId, out var dueStat))
+                {
+                    if (dueStat.TotalCount > 0) dto.TotalPurchases = dueStat.TotalCount;
+                    if (dueStat.TotalValue > 0) dto.TotalPurchaseValue = dueStat.TotalValue;
+                    dto.TotalReceived = dueStat.TotalReceived;
+                    dto.OutstandingReceivables = dueStat.TotalDue;
+                    dto.UnpaidCount = dueStat.Unpaid;
+                    dto.PartiallyPaidCount = dueStat.Partial;
+                    dto.PaidCount = dueStat.Paid;
+                }
+            }
 
             return new MiddlemanVendorPageDto
             {
@@ -78,13 +176,89 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         {
             await EnsureSeedDataAsync(middlemanId);
 
+            // 1. Check in Portal Vendors
+            if (long.TryParse(vendorId, out var uid))
+            {
+                var portalUser = await _context.Users
+                    .AsNoTracking()
+                    .Include(u => u.Vendor)
+                    .FirstOrDefaultAsync(u => u.Role == AgriPurchaseBilling.Domain.Enums.UserRole.Vendor && (u.Id == uid || (u.Vendor != null && u.Vendor.VendorCode == vendorId)));
+                if (portalUser != null)
+                {
+                    var profile = await _context.VendorProfiles.AsNoTracking().FirstOrDefaultAsync(p => p.Mobile == portalUser.Mobile);
+                    return new MiddlemanVendorDto
+                    {
+                        Id = portalUser.Id,
+                        MiddlemanId = middlemanId,
+                        VendorId = portalUser.Vendor?.VendorCode ?? profile?.VendorCode ?? $"VEN-{portalUser.Id:D4}",
+                        BusinessName = profile?.BusinessName ?? portalUser.FullName,
+                        OwnerName = profile?.OwnerName ?? portalUser.FullName,
+                        Mobile = portalUser.Mobile,
+                        Email = portalUser.Email,
+                        BusinessType = profile?.BusinessType ?? "Wholesaler",
+                        GstNumber = profile?.Gstin,
+                        Address = profile?.BusinessAddress,
+                        District = profile?.District ?? string.Empty,
+                        State = profile?.State ?? "Andhra Pradesh",
+                        PinCode = profile?.PinCode,
+                        Status = portalUser.IsActive ? "Active" : "Inactive",
+                        Role = "Vendor",
+                        UserType = "Vendor",
+                        SourcePortal = "Vendor Portal",
+                        CreatedAt = portalUser.CreatedAt,
+                        UpdatedAt = portalUser.UpdatedAt
+                    };
+                }
+            }
+            else
+            {
+                var portalUser = await _context.Users
+                    .AsNoTracking()
+                    .Include(u => u.Vendor)
+                    .FirstOrDefaultAsync(u => u.Role == AgriPurchaseBilling.Domain.Enums.UserRole.Vendor && u.Vendor != null && u.Vendor.VendorCode == vendorId);
+                if (portalUser != null)
+                {
+                    var profile = await _context.VendorProfiles.AsNoTracking().FirstOrDefaultAsync(p => p.Mobile == portalUser.Mobile);
+                    return new MiddlemanVendorDto
+                    {
+                        Id = portalUser.Id,
+                        MiddlemanId = middlemanId,
+                        VendorId = portalUser.Vendor?.VendorCode ?? profile?.VendorCode ?? $"VEN-{portalUser.Id:D4}",
+                        BusinessName = profile?.BusinessName ?? portalUser.FullName,
+                        OwnerName = profile?.OwnerName ?? portalUser.FullName,
+                        Mobile = portalUser.Mobile,
+                        Email = portalUser.Email,
+                        BusinessType = profile?.BusinessType ?? "Wholesaler",
+                        GstNumber = profile?.Gstin,
+                        Address = profile?.BusinessAddress,
+                        District = profile?.District ?? string.Empty,
+                        State = profile?.State ?? "Andhra Pradesh",
+                        PinCode = profile?.PinCode,
+                        Status = portalUser.IsActive ? "Active" : "Inactive",
+                        Role = "Vendor",
+                        UserType = "Vendor",
+                        SourcePortal = "Vendor Portal",
+                        CreatedAt = portalUser.CreatedAt,
+                        UpdatedAt = portalUser.UpdatedAt
+                    };
+                }
+            }
+
+            // 2. Check offline Middleman vendors
             var vendor = await _context.MiddlemanVendors
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x =>
                     (x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0) &&
                     (x.VendorId == vendorId || x.Id.ToString() == vendorId));
 
-            return vendor != null ? MapToDto(vendor) : null;
+            if (vendor == null) return null;
+
+            var dto = MapToDto(vendor);
+            var due = await _context.MiddlemanLedgers.AsNoTracking()
+                .Where(l => l.PartyCategory == "Vendor" && (l.PartyId == vendor.VendorId || l.PartyName == vendor.BusinessName))
+                .SumAsync(l => l.OutstandingAmount);
+            dto.OutstandingReceivables = due;
+            return dto;
         }
 
         public async Task<MiddlemanVendorDto> RegisterVendorAsync(long middlemanId, RegisterVendorRequest request)
@@ -163,9 +337,10 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanVendorSalePageDto> GetVendorSalesAsync(long middlemanId, MiddlemanVendorSaleQueryDto query)
         {
+            var effectiveId = middlemanId > 0 ? middlemanId : 57;
             var queryable = _context.MiddlemanVendorSales
                 .AsNoTracking()
-                .Where(x => x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0);
+                .Where(x => x.MiddlemanId == effectiveId);
 
             // Filter: Status
             if (!string.IsNullOrWhiteSpace(query.Status) && !string.Equals(query.Status, "ALL", StringComparison.OrdinalIgnoreCase))
@@ -190,13 +365,56 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var page = query.Page <= 0 ? 1 : query.Page;
             var pageSize = query.PageSize <= 0 ? 1000 : query.PageSize;
 
-            var items = await queryable
+            var rawSales = await queryable
                 .OrderByDescending(x => x.SalesDate)
                 .ThenByDescending(x => x.Id)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
-                .Select(x => MapSaleToDto(x))
                 .ToListAsync();
+
+            var saleIds = rawSales.Select(x => x.SaleId).ToList();
+            var ledgers = await _context.MiddlemanLedgers.AsNoTracking()
+                .Where(l => saleIds.Contains(l.TransactionId ?? string.Empty))
+                .ToListAsync();
+            var ledgerMap = ledgers
+                .Where(l => !string.IsNullOrWhiteSpace(l.TransactionId))
+                .GroupBy(l => l.TransactionId!.Trim(), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+            var payments = await _context.MiddlemanPayments.AsNoTracking()
+                .Where(p => saleIds.Contains(p.TransactionId))
+                .OrderBy(p => p.PaymentDate)
+                .ToListAsync();
+            var paymentMap = payments
+                .Where(p => !string.IsNullOrWhiteSpace(p.TransactionId))
+                .GroupBy(p => p.TransactionId.Trim(), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+            var items = rawSales.Select(s =>
+            {
+                var dto = MapSaleToDto(s);
+                if (ledgerMap.TryGetValue(s.SaleId.Trim(), out var led))
+                {
+                    dto.PaidAmount = led.SettledAmount;
+                    dto.OutstandingAmount = Math.Max(0, dto.TotalAmount - led.SettledAmount);
+                    dto.PaymentStatus = dto.OutstandingAmount <= 0 && dto.TotalAmount > 0
+                        ? "Paid"
+                        : (dto.PaidAmount > 0 ? "Partially Paid" : "Unpaid");
+                }
+                else
+                {
+                    dto.PaidAmount = 0;
+                    dto.OutstandingAmount = dto.TotalAmount;
+                    dto.PaymentStatus = dto.TotalAmount > 0 ? "Unpaid" : "Paid";
+                }
+
+                if (paymentMap.TryGetValue(s.SaleId.Trim(), out var pmts))
+                {
+                    dto.PaymentHistory = pmts.Select(MapPaymentToDto).ToList();
+                }
+
+                return dto;
+            }).ToList();
 
             return new MiddlemanVendorSalePageDto
             {
@@ -209,13 +427,40 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanVendorSaleDto?> GetVendorSaleByIdAsync(long middlemanId, string saleId)
         {
+            var effectiveId = middlemanId > 0 ? middlemanId : 57;
             var sale = await _context.MiddlemanVendorSales
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x =>
-                    (x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0) &&
+                    x.MiddlemanId == effectiveId &&
                     (x.SaleId == saleId || x.Id.ToString() == saleId));
 
-            return sale != null ? MapSaleToDto(sale) : null;
+            if (sale == null) return null;
+
+            var dto = MapSaleToDto(sale);
+            var led = await _context.MiddlemanLedgers.AsNoTracking()
+                .FirstOrDefaultAsync(l => l.TransactionId == sale.SaleId);
+            if (led != null)
+            {
+                dto.PaidAmount = led.SettledAmount;
+                dto.OutstandingAmount = Math.Max(0, dto.TotalAmount - led.SettledAmount);
+                dto.PaymentStatus = dto.OutstandingAmount <= 0 && dto.TotalAmount > 0
+                    ? "Paid"
+                    : (dto.PaidAmount > 0 ? "Partially Paid" : "Unpaid");
+            }
+            else
+            {
+                dto.PaidAmount = 0;
+                dto.OutstandingAmount = dto.TotalAmount;
+                dto.PaymentStatus = dto.TotalAmount > 0 ? "Unpaid" : "Paid";
+            }
+
+            var pmts = await _context.MiddlemanPayments.AsNoTracking()
+                .Where(p => p.TransactionId == sale.SaleId)
+                .OrderBy(p => p.PaymentDate)
+                .ToListAsync();
+            dto.PaymentHistory = pmts.Select(MapPaymentToDto).ToList();
+
+            return dto;
         }
 
         public async Task<MiddlemanVendorSaleDto> CreateVendorSaleAsync(long middlemanId, CreateMiddlemanVendorSaleRequest request)
@@ -463,6 +708,30 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 Notes = x.Notes,
                 CreatedAt = x.CreatedAt,
                 UpdatedAt = x.UpdatedAt,
+            };
+        }
+
+        private static MiddlemanPaymentDto MapPaymentToDto(MiddlemanPayment p)
+        {
+            return new MiddlemanPaymentDto
+            {
+                Id = p.Id,
+                PaymentCode = p.PaymentCode,
+                LedgerId = p.LedgerId,
+                TransactionId = p.TransactionId,
+                PartyCategory = p.PartyCategory,
+                PartyId = p.PartyId,
+                PartyName = p.PartyName,
+                PaymentDirection = p.PaymentDirection,
+                OriginalAmount = p.OriginalAmount,
+                PaymentAmount = p.PaymentAmount,
+                TotalPaidAfter = p.TotalPaidAfter,
+                BalanceAfter = p.BalanceAfter,
+                PaymentMode = p.PaymentMode,
+                ReferenceNo = p.ReferenceNo,
+                Status = p.Status,
+                Notes = p.Notes,
+                PaymentDate = p.PaymentDate.ToString("yyyy-MM-dd HH:mm")
             };
         }
 

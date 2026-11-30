@@ -23,9 +23,72 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         {
             await EnsureCustomerSeedDataAsync(middlemanId);
 
-            var queryable = _context.MiddlemanCustomers
+            // Fetch portal registered customers
+            var portalCustomers = await _context.Users
                 .AsNoTracking()
-                .Where(x => x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0);
+                .Include(u => u.Customer)
+                .Where(u => u.Role == AgriPurchaseBilling.Domain.Enums.UserRole.Customer)
+                .ToListAsync();
+
+            var customerProfiles = await _context.CustomerProfiles
+                .AsNoTracking()
+                .ToDictionaryAsync(p => p.UserId);
+
+            // Fetch offline Middleman customers
+            var offlineCustomers = await _context.MiddlemanCustomers
+                .AsNoTracking()
+                .Where(x => x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0)
+                .ToListAsync();
+
+            var list = new List<MiddlemanCustomerDto>();
+            var seenMobiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var u in portalCustomers)
+            {
+                var mob = u.Mobile ?? string.Empty;
+                seenMobiles.Add(mob);
+
+                customerProfiles.TryGetValue(u.Id, out var profile);
+
+                list.Add(new MiddlemanCustomerDto
+                {
+                    Id = u.Id,
+                    MiddlemanId = middlemanId,
+                    CustomerId = u.Customer?.CustomerCode ?? $"CUST-{u.Id:D4}",
+                    Name = u.FullName,
+                    Mobile = mob,
+                    Email = u.Email,
+                    Address = profile?.Address,
+                    District = profile?.District ?? string.Empty,
+                    State = profile?.State ?? "Andhra Pradesh",
+                    PinCode = profile?.PinCode,
+                    TotalPurchases = 0,
+                    TotalPurchaseValue = 0m,
+                    OutstandingReceivables = 0m,
+                    Status = u.IsActive ? "Active" : "Inactive",
+                    Role = "Customer",
+                    UserType = "Customer",
+                    SourcePortal = "Customer Portal",
+                    CreatedAt = u.CreatedAt,
+                    UpdatedAt = u.UpdatedAt
+                });
+            }
+
+            foreach (var mc in offlineCustomers)
+            {
+                var mob = mc.Mobile ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(mob) && seenMobiles.Contains(mob))
+                {
+                    continue; // Skip duplicate, prefer portal registered
+                }
+                seenMobiles.Add(mob);
+
+                var dto = MapToCustomerDto(mc);
+                dto.SourcePortal = "Middleman Offline";
+                list.Add(dto);
+            }
+
+            var queryable = list.AsEnumerable();
 
             // Filter: District
             if (!string.IsNullOrWhiteSpace(query.District) && !string.Equals(query.District, "ALL", StringComparison.OrdinalIgnoreCase))
@@ -53,16 +116,46 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     x.District.ToLower().Contains(s));
             }
 
-            var totalItems = await queryable.CountAsync();
+            var totalItems = queryable.Count();
             var page = query.Page <= 0 ? 1 : query.Page;
             var pageSize = query.PageSize <= 0 ? 1000 : query.PageSize;
 
-            var items = await queryable
-                .OrderByDescending(x => x.Id)
+            var items = queryable
+                .OrderByDescending(x => x.CreatedAt)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
-                .Select(x => MapToCustomerDto(x))
-                .ToListAsync();
+                .ToList();
+
+            var customerIds = items.Select(x => x.CustomerId).ToList();
+            var dues = await _context.MiddlemanLedgers.AsNoTracking()
+                .Where(l => l.PartyCategory == "Customer" && customerIds.Contains(l.PartyId ?? string.Empty))
+                .GroupBy(l => l.PartyId!)
+                .Select(g => new
+                {
+                    PartyId = g.Key,
+                    TotalCount = g.Count(),
+                    TotalValue = g.Sum(x => x.Debit),
+                    TotalReceived = g.Sum(x => x.SettledAmount),
+                    TotalDue = g.Sum(x => x.OutstandingAmount),
+                    Unpaid = g.Count(x => x.OutstandingAmount > 0 && x.SettledAmount == 0),
+                    Partial = g.Count(x => x.OutstandingAmount > 0 && x.SettledAmount > 0),
+                    Paid = g.Count(x => x.OutstandingAmount <= 0.001m && (x.Debit > 0 || x.Credit > 0))
+                })
+                .ToDictionaryAsync(x => x.PartyId, x => x, StringComparer.OrdinalIgnoreCase);
+
+            foreach (var dto in items)
+            {
+                if (dues.TryGetValue(dto.CustomerId, out var dueStat))
+                {
+                    if (dueStat.TotalCount > 0) dto.TotalPurchases = dueStat.TotalCount;
+                    if (dueStat.TotalValue > 0) dto.TotalPurchaseValue = dueStat.TotalValue;
+                    dto.TotalReceived = dueStat.TotalReceived;
+                    dto.OutstandingReceivables = dueStat.TotalDue;
+                    dto.UnpaidCount = dueStat.Unpaid;
+                    dto.PartiallyPaidCount = dueStat.Partial;
+                    dto.PaidCount = dueStat.Paid;
+                }
+            }
 
             return new MiddlemanCustomerPageDto
             {
@@ -77,13 +170,83 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         {
             await EnsureCustomerSeedDataAsync(middlemanId);
 
+            // 1. Check in Portal Customers
+            if (long.TryParse(customerId, out var uid))
+            {
+                var portalUser = await _context.Users
+                    .AsNoTracking()
+                    .Include(u => u.Customer)
+                    .FirstOrDefaultAsync(u => u.Role == AgriPurchaseBilling.Domain.Enums.UserRole.Customer && (u.Id == uid || (u.Customer != null && u.Customer.CustomerCode == customerId)));
+                if (portalUser != null)
+                {
+                    var profile = await _context.CustomerProfiles.AsNoTracking().FirstOrDefaultAsync(p => p.UserId == portalUser.Id);
+                    return new MiddlemanCustomerDto
+                    {
+                        Id = portalUser.Id,
+                        MiddlemanId = middlemanId,
+                        CustomerId = portalUser.Customer?.CustomerCode ?? $"CUST-{portalUser.Id:D4}",
+                        Name = portalUser.FullName,
+                        Mobile = portalUser.Mobile,
+                        Email = portalUser.Email,
+                        Address = profile?.Address,
+                        District = profile?.District ?? string.Empty,
+                        State = profile?.State ?? "Andhra Pradesh",
+                        PinCode = profile?.PinCode,
+                        Status = portalUser.IsActive ? "Active" : "Inactive",
+                        Role = "Customer",
+                        UserType = "Customer",
+                        SourcePortal = "Customer Portal",
+                        CreatedAt = portalUser.CreatedAt,
+                        UpdatedAt = portalUser.UpdatedAt
+                    };
+                }
+            }
+            else
+            {
+                var portalUser = await _context.Users
+                    .AsNoTracking()
+                    .Include(u => u.Customer)
+                    .FirstOrDefaultAsync(u => u.Role == AgriPurchaseBilling.Domain.Enums.UserRole.Customer && u.Customer != null && u.Customer.CustomerCode == customerId);
+                if (portalUser != null)
+                {
+                    var profile = await _context.CustomerProfiles.AsNoTracking().FirstOrDefaultAsync(p => p.UserId == portalUser.Id);
+                    return new MiddlemanCustomerDto
+                    {
+                        Id = portalUser.Id,
+                        MiddlemanId = middlemanId,
+                        CustomerId = portalUser.Customer?.CustomerCode ?? $"CUST-{portalUser.Id:D4}",
+                        Name = portalUser.FullName,
+                        Mobile = portalUser.Mobile,
+                        Email = portalUser.Email,
+                        Address = profile?.Address,
+                        District = profile?.District ?? string.Empty,
+                        State = profile?.State ?? "Andhra Pradesh",
+                        PinCode = profile?.PinCode,
+                        Status = portalUser.IsActive ? "Active" : "Inactive",
+                        Role = "Customer",
+                        UserType = "Customer",
+                        SourcePortal = "Customer Portal",
+                        CreatedAt = portalUser.CreatedAt,
+                        UpdatedAt = portalUser.UpdatedAt
+                    };
+                }
+            }
+
+            // 2. Check offline Middleman customers
             var customer = await _context.MiddlemanCustomers
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x =>
                     (x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0) &&
                     (x.CustomerId == customerId || x.Id.ToString() == customerId));
 
-            return customer != null ? MapToCustomerDto(customer) : null;
+            if (customer == null) return null;
+
+            var dto = MapToCustomerDto(customer);
+            var due = await _context.MiddlemanLedgers.AsNoTracking()
+                .Where(l => l.PartyCategory == "Customer" && (l.PartyId == customer.CustomerId || l.PartyName == customer.Name))
+                .SumAsync(l => l.OutstandingAmount);
+            dto.OutstandingReceivables = due;
+            return dto;
         }
 
         public async Task<MiddlemanCustomerDto> RegisterCustomerAsync(long middlemanId, RegisterCustomerRequest request)
@@ -156,10 +319,10 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanCustomerSalePageDto> GetCustomerSalesAsync(long middlemanId, MiddlemanCustomerSaleQueryDto query)
         {
+            var effectiveId = middlemanId > 0 ? middlemanId : 57;
             var queryable = _context.MiddlemanSales
                 .AsNoTracking()
-                .Where(x => (x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0) &&
-                            x.BuyerType == "Customer");
+                .Where(x => x.MiddlemanId == effectiveId && x.BuyerType == "Customer");
 
             // Filter: Customer ID
             if (!string.IsNullOrWhiteSpace(query.CustomerId))
@@ -197,12 +360,55 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var page = query.Page <= 0 ? 1 : query.Page;
             var pageSize = query.PageSize <= 0 ? 1000 : query.PageSize;
 
-            var items = await queryable
+            var rawSales = await queryable
                 .OrderByDescending(x => x.Id)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
-                .Select(x => MapToSaleDto(x))
                 .ToListAsync();
+
+            var saleCodes = rawSales.Select(x => x.SaleCode).ToList();
+            var ledgers = await _context.MiddlemanLedgers.AsNoTracking()
+                .Where(l => saleCodes.Contains(l.TransactionId ?? string.Empty))
+                .ToListAsync();
+            var ledgerMap = ledgers
+                .Where(l => !string.IsNullOrWhiteSpace(l.TransactionId))
+                .GroupBy(l => l.TransactionId!.Trim(), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+            var payments = await _context.MiddlemanPayments.AsNoTracking()
+                .Where(p => saleCodes.Contains(p.TransactionId))
+                .OrderBy(p => p.PaymentDate)
+                .ToListAsync();
+            var paymentMap = payments
+                .Where(p => !string.IsNullOrWhiteSpace(p.TransactionId))
+                .GroupBy(p => p.TransactionId.Trim(), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+            var items = rawSales.Select(s =>
+            {
+                var dto = MapToSaleDto(s);
+                if (ledgerMap.TryGetValue(s.SaleCode.Trim(), out var led))
+                {
+                    dto.PaidAmount = led.SettledAmount;
+                    dto.OutstandingAmount = Math.Max(0, dto.FinalAmount - led.SettledAmount);
+                    dto.PaymentStatus = dto.OutstandingAmount <= 0 && dto.FinalAmount > 0
+                        ? "Paid"
+                        : (dto.PaidAmount > 0 ? "Partially Paid" : "Unpaid");
+                }
+                else
+                {
+                    dto.PaidAmount = 0;
+                    dto.OutstandingAmount = dto.FinalAmount;
+                    dto.PaymentStatus = dto.FinalAmount > 0 ? "Unpaid" : "Paid";
+                }
+
+                if (paymentMap.TryGetValue(s.SaleCode.Trim(), out var pmts))
+                {
+                    dto.PaymentHistory = pmts.Select(MapPaymentToDto).ToList();
+                }
+
+                return dto;
+            }).ToList();
 
             return new MiddlemanCustomerSalePageDto
             {
@@ -215,14 +421,41 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanCustomerSaleDto?> GetCustomerSaleByIdAsync(long middlemanId, string saleId)
         {
+            var effectiveId = middlemanId > 0 ? middlemanId : 57;
             var sale = await _context.MiddlemanSales
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x =>
-                    (x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0) &&
+                    x.MiddlemanId == effectiveId &&
                     x.BuyerType == "Customer" &&
                     (x.SaleCode == saleId || x.Id.ToString() == saleId));
 
-            return sale != null ? MapToSaleDto(sale) : null;
+            if (sale == null) return null;
+
+            var dto = MapToSaleDto(sale);
+            var led = await _context.MiddlemanLedgers.AsNoTracking()
+                .FirstOrDefaultAsync(l => l.TransactionId == sale.SaleCode);
+            if (led != null)
+            {
+                dto.PaidAmount = led.SettledAmount;
+                dto.OutstandingAmount = Math.Max(0, dto.FinalAmount - led.SettledAmount);
+                dto.PaymentStatus = dto.OutstandingAmount <= 0 && dto.FinalAmount > 0
+                    ? "Paid"
+                    : (dto.PaidAmount > 0 ? "Partially Paid" : "Unpaid");
+            }
+            else
+            {
+                dto.PaidAmount = 0;
+                dto.OutstandingAmount = dto.FinalAmount;
+                dto.PaymentStatus = dto.FinalAmount > 0 ? "Unpaid" : "Paid";
+            }
+
+            var pmts = await _context.MiddlemanPayments.AsNoTracking()
+                .Where(p => p.TransactionId == sale.SaleCode)
+                .OrderBy(p => p.PaymentDate)
+                .ToListAsync();
+            dto.PaymentHistory = pmts.Select(MapPaymentToDto).ToList();
+
+            return dto;
         }
 
         public async Task<MiddlemanCustomerSaleDto> CreateCustomerSaleAsync(long middlemanId, CreateMiddlemanCustomerSaleRequest request)
@@ -440,6 +673,30 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 Notes = entity.Notes,
                 CreatedAt = entity.CreatedAt,
                 UpdatedAt = entity.UpdatedAt,
+            };
+        }
+
+        private static MiddlemanPaymentDto MapPaymentToDto(MiddlemanPayment p)
+        {
+            return new MiddlemanPaymentDto
+            {
+                Id = p.Id,
+                PaymentCode = p.PaymentCode,
+                LedgerId = p.LedgerId,
+                TransactionId = p.TransactionId,
+                PartyCategory = p.PartyCategory,
+                PartyId = p.PartyId,
+                PartyName = p.PartyName,
+                PaymentDirection = p.PaymentDirection,
+                OriginalAmount = p.OriginalAmount,
+                PaymentAmount = p.PaymentAmount,
+                TotalPaidAfter = p.TotalPaidAfter,
+                BalanceAfter = p.BalanceAfter,
+                PaymentMode = p.PaymentMode,
+                ReferenceNo = p.ReferenceNo,
+                Status = p.Status,
+                Notes = p.Notes,
+                PaymentDate = p.PaymentDate.ToString("yyyy-MM-dd HH:mm")
             };
         }
     }
