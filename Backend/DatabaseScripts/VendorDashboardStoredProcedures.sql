@@ -24,7 +24,8 @@ BEGIN
         (SELECT COUNT(*) FROM `vendor_farmers` WHERE `VendorId` = p_vendor_id AND LOWER(`Status`) = 'active') AS ActiveFarmers,
         (SELECT COUNT(*) FROM `vendor_middlemen` WHERE `VendorId` = p_vendor_id) AS TotalMiddlemen,
         (SELECT COUNT(*) FROM `vendor_middlemen` WHERE `VendorId` = p_vendor_id AND LOWER(`Status`) = 'active') AS ActiveMiddlemen,
-        (SELECT COUNT(*) FROM `vendor_customers` WHERE `VendorId` = p_vendor_id) AS TotalCustomers,
+        (SELECT COUNT(DISTINCT `Id`) FROM `vendor_customers` WHERE `VendorId` = p_vendor_id) AS TotalCustomers,
+        (SELECT COUNT(DISTINCT `Id`) FROM `vendor_customers` WHERE `VendorId` = p_vendor_id AND LOWER(COALESCE(`Status`, 'active')) = 'active') AS ActiveCustomers,
 
         -- Farmer Purchases in Range
         COALESCE((

@@ -27,6 +27,7 @@ export function VendorDashboard() {
   const {
     farmers,
     middlemen,
+    customers,
     purchases,
     inventory,
     processingRecords,
@@ -136,11 +137,36 @@ export function VendorDashboard() {
       totalSalesAmount - periodSoldRawMaterialCost - periodProcessingExpenses
     );
 
+    // Compute unique vendor customers and active customer count
+    const uniqueCustomerIds = new Set();
+    let totalCustomersCount = 0;
+    let activeCustomersCount = 0;
+    (customers || []).forEach((c) => {
+      const key = String(c.rawId || c.customerCode || c.id || '').trim().toLowerCase();
+      if (key && !uniqueCustomerIds.has(key)) {
+        uniqueCustomerIds.add(key);
+        totalCustomersCount++;
+        const st = String(c.status || 'Active').toLowerCase();
+        if (st === 'active') {
+          activeCustomersCount++;
+        }
+      } else if (!key) {
+        totalCustomersCount++;
+        const st = String(c.status || 'Active').toLowerCase();
+        if (st === 'active') {
+          activeCustomersCount++;
+        }
+      }
+    });
+
     return {
       totalFarmers: farmers.length,
       activeFarmers: farmers.filter((f) => f.status === 'Active').length,
       totalMiddlemen: middlemen.length,
       activeMiddlemen: middlemen.filter((m) => m.status === 'Active').length,
+      totalCustomers: totalCustomersCount,
+      activeCustomers: activeCustomersCount,
+      customersTrend: null,
       confirmedPurchasesCount: confirmedPurchases.length,
       totalPurchasesAmount,
       totalPurchaseQty,
@@ -177,6 +203,7 @@ export function VendorDashboard() {
   }, [
     farmers,
     middlemen,
+    customers,
     filteredPurchases,
     inventory,
     filteredProcessing,
@@ -201,6 +228,7 @@ export function VendorDashboard() {
     const reportRows = [
       { metric: 'Total Farmers', value: dashboardMetrics.totalFarmers },
       { metric: 'Total Middlemen', value: dashboardMetrics.totalMiddlemen },
+      { metric: 'Total Customers', value: dashboardMetrics.totalCustomers },
       { metric: 'Confirmed Purchases Value (INR)', value: dashboardMetrics.totalPurchasesAmount },
       { metric: 'Raw Material Stock (Quintal)', value: dashboardMetrics.rawMaterialStockQty },
       { metric: 'Completed Processing Batches', value: dashboardMetrics.completedProcessingCount },
