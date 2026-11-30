@@ -32,6 +32,10 @@ export const endpoint = (method, path) => {
   return fn;
 };
 
+export const FARMER_DASHBOARD = {
+  BASE: "/api/v1/farmer/dashboard",
+};
+
 export const FARMER_CROPS = {
   BASE: "/api/v1/farmer/crops",
   OPTIONS: "/api/v1/farmer/crops/options",
@@ -703,6 +707,7 @@ const API_ENDPOINTS = {
   CUSTOMER_CONFIRMATIONS,
   CUSTOMER,
   FARMER_PROFILE,
+  FARMER_DASHBOARD,
   FARMER_CROPS,
   FARMER_MY_SALES,
   FARMER_SELL_PRODUCTS,

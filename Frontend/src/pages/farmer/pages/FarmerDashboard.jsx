@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import {
   LayoutDashboard,
   Sprout,
@@ -25,6 +25,7 @@ import FarmerPageHeader from '../components/FarmerPageHeader';
 import FarmerStatCard from '../components/FarmerStatCard';
 import { formatCurrency, formatDate, buyerCategoryStyles } from '../utils/farmerHelpers';
 import FarmerCardsDataModule from '../components/FarmerCardsDataModule';
+import { fetchFarmerDashboardApi } from '../../../services/farmerDashboardService';
 
 export default function FarmerDashboard() {
   const {
@@ -40,26 +41,50 @@ export default function FarmerDashboard() {
   const [dashboardView, setDashboardView] = useState('all-cards'); // 'all-cards' | 'farm-kpis'
   const [activeChartMetric, setActiveChartMetric] = useState('value'); // 'value' or 'quantity'
   const [lastRefreshed, setLastRefreshed] = useState(() => new Date());
+  const [dashboardData, setDashboardData] = useState(null);
+  const [isDashboardLoading, setIsDashboardLoading] = useState(false);
 
-  // Summary Metrics Calculated in Real-Time
-  const totalCropTypes = crops.length;
+  useEffect(() => {
+    let active = true;
+    setIsDashboardLoading(true);
+    fetchFarmerDashboardApi()
+      .then((data) => {
+        if (active && data) {
+          setDashboardData(data);
+        }
+      })
+      .catch((err) => {
+        console.warn('Unified farmer dashboard fetch fallback:', err?.message);
+      })
+      .finally(() => {
+        if (active) setIsDashboardLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [lastRefreshed]);
+
+  // Summary Metrics Calculated in Real-Time (with live backend unified dashboard fallback)
+  const totalCropTypes = dashboardData?.kpiMetrics?.totalCropTypes ?? crops.length;
   const totalAvailableStock = useMemo(
-    () => crops.reduce((sum, c) => sum + (Number(c.availableQuantity) || 0), 0),
-    [crops]
+    () => dashboardData?.kpiMetrics?.totalAvailableStock ?? crops.reduce((sum, c) => sum + (Number(c.availableQuantity) || 0), 0),
+    [crops, dashboardData]
   );
   const totalQuantitySold = useMemo(
-    () => crops.reduce((sum, c) => sum + (Number(c.soldQuantity) || 0), 0),
-    [crops]
+    () => dashboardData?.kpiMetrics?.totalQuantitySold ?? crops.reduce((sum, c) => sum + (Number(c.soldQuantity) || 0), 0),
+    [crops, dashboardData]
   );
   const totalSalesAmount = useMemo(
     () =>
+      dashboardData?.kpiMetrics?.totalSalesAmount ??
       sales
         .filter((s) => s.transactionStatus === 'Confirmed')
         .reduce((sum, s) => sum + (Number(s.totalAmount) || 0), 0),
-    [sales]
+    [sales, dashboardData]
   );
   const expectedReceivables = useMemo(
     () =>
+      dashboardData?.kpiMetrics?.expectedReceivables ??
       sales
         .filter(
           (s) =>
@@ -67,7 +92,7 @@ export default function FarmerDashboard() {
             s.paymentStatus === 'Payment Expected'
         )
         .reduce((sum, s) => sum + (Number(s.totalAmount) || 0), 0),
-    [sales]
+    [sales, dashboardData]
   );
   const pendingOtpList = useMemo(
     () => otpRequests.filter((o) => o.otpStatus === 'Pending'),
@@ -78,9 +103,10 @@ export default function FarmerDashboard() {
 
   // Recent Sales (latest 5)
   const recentSales = useMemo(() => {
-    if (!searchTerm) return sales.slice(0, 5);
+    const sourceSales = dashboardData?.recentSales?.length > 0 ? dashboardData.recentSales : sales;
+    if (!searchTerm) return sourceSales.slice(0, 5);
 
-    return sales.filter((item) => {
+    return sourceSales.filter((item) => {
       const haystack = [
         item.id,
         item.cropName,
@@ -94,40 +120,67 @@ export default function FarmerDashboard() {
 
       return haystack.includes(searchTerm);
     });
-  }, [sales, searchTerm]);
+  }, [sales, dashboardData, searchTerm]);
 
-  // Monthly Sales Chart Data
-  const monthlyData = [
-    { month: 'Sep', qty: 110, value: 2.85 },
-    { month: 'Oct', qty: 160, value: 4.12 },
-    { month: 'Nov', qty: 195, value: 5.34 },
-    { month: 'Dec', qty: 240, value: 6.95 },
-    { month: 'Jan', qty: 310, value: 8.64 },
-    { month: 'Feb', qty: 380, value: 10.42 },
-  ];
+  // Monthly Sales Chart Data (from live single endpoint or fallback)
+  const monthlyData = useMemo(() => {
+    if (dashboardData?.monthlySales?.length > 0) {
+      return dashboardData.monthlySales;
+    }
+    return [
+      { month: 'Sep', qty: 110, value: 2.85 },
+      { month: 'Oct', qty: 160, value: 4.12 },
+      { month: 'Nov', qty: 195, value: 5.34 },
+      { month: 'Dec', qty: 240, value: 6.95 },
+      { month: 'Jan', qty: 310, value: 8.64 },
+      { month: 'Feb', qty: 380, value: 10.42 },
+    ];
+  }, [dashboardData]);
 
-  // Crop-wise Sales Breakdown
-  const cropSalesBreakdown = [
-    { name: 'Paddy', qty: 195, value: 4.38, pct: 36, color: '#0F766E' },
-    { name: 'Turmeric', qty: 40, value: 3.36, pct: 28, color: '#D97706' },
-    { name: 'Groundnut', qty: 70, value: 4.27, pct: 20, color: '#0284C7' },
-    { name: 'Maize', qty: 95, value: 2.51, pct: 10, color: '#EAB308' },
-    { name: 'Chilli & Cotton', qty: 45, value: 5.37, pct: 6, color: '#DC2626' },
-  ];
+  // Crop-wise Sales Breakdown (from live single endpoint or fallback)
+  const cropSalesBreakdown = useMemo(() => {
+    if (dashboardData?.cropSalesBreakdown?.length > 0) {
+      return dashboardData.cropSalesBreakdown;
+    }
+    return [
+      { name: 'Paddy', qty: 195, value: 4.38, pct: 36, color: '#0F766E' },
+      { name: 'Turmeric', qty: 40, value: 3.36, pct: 28, color: '#D97706' },
+      { name: 'Groundnut', qty: 70, value: 4.27, pct: 20, color: '#0284C7' },
+      { name: 'Maize', qty: 95, value: 2.51, pct: 10, color: '#EAB308' },
+      { name: 'Chilli & Cotton', qty: 45, value: 5.37, pct: 6, color: '#DC2626' },
+    ];
+  }, [dashboardData]);
 
-  // Sales Distribution by Buyer Category
-  const buyerDistribution = [
-    { category: 'Middlemen', count: 4, amount: 952500, share: 45, color: '#0284C7', icon: Users },
-    { category: 'Vendors', count: 5, amount: 812800, share: 38, color: '#7C3AED', icon: Building2 },
-    { category: 'Customers', count: 2, amount: 352500, share: 17, color: '#16A34A', icon: ShoppingBag },
-  ];
+  // Sales Distribution by Buyer Category (from live single endpoint or fallback)
+  const buyerDistribution = useMemo(() => {
+    if (dashboardData?.buyerDistribution?.length > 0) {
+      return dashboardData.buyerDistribution.map((item) => ({
+        ...item,
+        icon: String(item.category || '').toLowerCase().includes('middle')
+          ? Users
+          : String(item.category || '').toLowerCase().includes('ven')
+          ? Building2
+          : ShoppingBag,
+      }));
+    }
+    return [
+      { category: 'Middlemen', count: 4, amount: 952500, share: 45, color: '#0284C7', icon: Users },
+      { category: 'Vendors', count: 5, amount: 812800, share: 38, color: '#7C3AED', icon: Building2 },
+      { category: 'Customers', count: 2, amount: 352500, share: 17, color: '#16A34A', icon: ShoppingBag },
+    ];
+  }, [dashboardData]);
 
-  // Expected Payments Status
-  const paymentBreakdown = [
-    { label: 'Expected (Within 3 Days)', amount: expectedReceivables, color: '#D97706', pct: 62 },
-    { label: 'Received & Settled', amount: 677800, color: '#16A34A', pct: 33 },
-    { label: 'Delayed / Audit Pending', amount: 75000, color: '#DC2626', pct: 5 },
-  ];
+  // Expected Payments Status (from live single endpoint or fallback)
+  const paymentBreakdown = useMemo(() => {
+    if (dashboardData?.paymentBreakdown?.length > 0) {
+      return dashboardData.paymentBreakdown;
+    }
+    return [
+      { label: 'Expected (Within 3 Days)', amount: expectedReceivables, color: '#D97706', pct: 62 },
+      { label: 'Received & Settled', amount: 677800, color: '#16A34A', pct: 33 },
+      { label: 'Delayed / Audit Pending', amount: 75000, color: '#DC2626', pct: 5 },
+    ];
+  }, [dashboardData, expectedReceivables]);
 
   const handleRefresh = () => {
     setLastRefreshed(new Date());

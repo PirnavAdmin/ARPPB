@@ -119,6 +119,7 @@ builder.Services.AddScoped<ICustomerPurchaseHistoryService, CustomerPurchaseHist
 builder.Services.AddScoped<ICustomerNotificationService, CustomerNotificationService>();
 builder.Services.AddScoped<ICustomerCartService, CustomerCartService>();
 builder.Services.AddScoped<ICustomerDashboardService, CustomerDashboardService>();
+builder.Services.AddScoped<IFarmerDashboardService, FarmerDashboardService>();
 builder.Services.AddScoped<ICustomerOrderService, CustomerOrderService>();
 builder.Services.AddScoped<ICustomerOtpService, CustomerOtpService>();
 builder.Services.AddScoped<IMiddlemanNotificationService, MiddlemanNotificationService>();
