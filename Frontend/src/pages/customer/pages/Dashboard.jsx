@@ -14,6 +14,7 @@ import {
   Tag,
   Eye,
   X,
+  Loader2,
 } from 'lucide-react';
 import { useCustomer } from '../context/useCustomer';
 import CustomerStatCard from '../components/CustomerStatCard';
@@ -25,6 +26,7 @@ import CustomerStatusBadge from '../components/CustomerStatusBadge';
 import CustomerEmptyState from '../components/CustomerEmptyState';
 import { formatCurrency } from '../../../utils/formatCurrency';
 import { formatDate } from '../../../utils/formatDate';
+import { resolveCategoryImage } from '../data/productImageResolver';
 
 export function Dashboard() {
   const navigate = useNavigate();
@@ -34,6 +36,7 @@ export function Dashboard() {
     categories,
     orders,
     metrics,
+    marketplaceLoading,
     addToCart,
   } = useCustomer();
 
@@ -73,7 +76,16 @@ export function Dashboard() {
   const recentlyAddedProducts = useMemo(
     () =>
       [...matchingProducts]
-        .sort((a, b) => b.addedDate.localeCompare(a.addedDate))
+        .sort((a, b) => {
+          const timeA = a.createdAt ? Date.parse(a.createdAt) : NaN;
+          const timeB = b.createdAt ? Date.parse(b.createdAt) : NaN;
+          if (!Number.isNaN(timeA) && !Number.isNaN(timeB) && timeB !== timeA) {
+            return timeB - timeA;
+          }
+          const dateCmp = String(b.addedDate || '').localeCompare(String(a.addedDate || ''));
+          if (dateCmp !== 0) return dateCmp;
+          return (Number(b.sellerProductId ?? b.id) || 0) - (Number(a.sellerProductId ?? a.id) || 0);
+        })
         .slice(0, 4),
     [matchingProducts]
   );
@@ -156,42 +168,42 @@ export function Dashboard() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Personalized Welcome Banner + Product Search & Location Filter */}
-      <section className="rounded-2xl bg-gradient-to-br from-[#0F766E] via-[#0D6B63] to-[#115E59] text-white p-6 sm:p-7 shadow-md border border-[#14B8A6]/30">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1.5 max-w-3xl">
-            <h1 className="text-xl sm:text-2xl lg:text-[28px] font-extrabold tracking-tight leading-snug text-white">
+      <section className="rounded-xl bg-gradient-to-br from-[#0F766E] via-[#0D6B63] to-[#115E59] text-white p-4 sm:p-5 shadow-sm border border-[#14B8A6]/30">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="space-y-1 max-w-3xl">
+            <h1 className="text-lg sm:text-xl lg:text-2xl font-extrabold tracking-tight leading-snug text-white">
               Welcome, {customerName}!
             </h1>
-            <p className="text-xs sm:text-sm text-[#CCFBF1]/90">
+            <p className="text-xs text-[#CCFBF1]/90">
               Browse fresh raw agricultural products, check real-time stock availability, and track your orders.
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2.5 shrink-0">
+          <div className="flex flex-wrap gap-2 shrink-0">
             <button
               type="button"
               onClick={() => navigate('/customer/products')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#CCFBF1] text-[#0F766E] hover:bg-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#CCFBF1] text-[#0F766E] hover:bg-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
             >
               <span>Browse Products</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
         {/* Product Search & Location Filter Bar */}
-        <div className="mt-5 p-3 rounded-xl bg-white/95 border border-white shadow-sm flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
+        <div className="mt-3.5 p-2.5 rounded-xl bg-white/95 border border-white shadow-xs flex flex-col md:flex-row items-stretch md:items-center gap-2">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search raw agricultural products, categories, locations..."
               aria-label="Search raw agricultural products"
-              className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
+              className="w-full pl-8 pr-8 py-1.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
             />
             {searchQuery && (
               <button
@@ -240,7 +252,7 @@ export function Dashboard() {
       </section>
 
       {/* 5 Summary KPI Cards */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
         <CustomerStatCard
           title="Total Orders"
           value={metrics.totalOrders}
@@ -279,7 +291,7 @@ export function Dashboard() {
       </section>
 
       {/* Popular Products (Raw Agricultural Products Only) */}
-      <section className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-6 shadow-2xs space-y-4">
+      <section className="bg-white rounded-xl border border-[#E2E8F0] p-4 sm:p-5 shadow-2xs space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-[#CCFBF1] text-[#0F766E] flex items-center justify-center">
@@ -303,15 +315,21 @@ export function Dashboard() {
         </div>
 
         {popularProducts.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
             {popularProducts.map((product) => (
               <CustomerProductCard
-                key={product.id}
+                key={product.productKey || product.id}
                 product={product}
+                compact
                 onViewDetails={setSelectedProduct}
                 onAddToCart={addToCart}
               />
             ))}
+          </div>
+        ) : marketplaceLoading ? (
+          <div className="py-10 flex items-center justify-center gap-2 text-xs text-[#64748B]">
+            <Loader2 className="w-4 h-4 animate-spin text-[#0F766E]" />
+            <span>Loading fresh marketplace products...</span>
           </div>
         ) : (
           <CustomerEmptyState
@@ -357,8 +375,10 @@ export function Dashboard() {
             >
               <div className="w-full h-20 rounded-lg overflow-hidden border border-[#E2E8F0] bg-white">
                 <img
-                  src={cat.image}
+                  src={resolveCategoryImage(cat.name) || cat.image}
                   alt={cat.name}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
               </div>
@@ -400,11 +420,12 @@ export function Dashboard() {
         </div>
 
         {recentlyAddedProducts.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
             {recentlyAddedProducts.map((product) => (
               <CustomerProductCard
-                key={product.id}
+                key={product.productKey || product.id}
                 product={product}
+                compact
                 onViewDetails={setSelectedProduct}
                 onAddToCart={addToCart}
               />
@@ -443,11 +464,12 @@ export function Dashboard() {
         </div>
 
         {bestPriceProducts.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
             {bestPriceProducts.map((product) => (
               <CustomerProductCard
-                key={product.id}
+                key={product.productKey || product.id}
                 product={product}
+                compact
                 onViewDetails={setSelectedProduct}
                 onAddToCart={addToCart}
               />

@@ -21,6 +21,7 @@ import CustomerPageHeader from '../components/CustomerPageHeader';
 import CustomerEmptyState from '../components/CustomerEmptyState';
 import CustomerModal from '../components/CustomerModal';
 import { formatCurrency } from '../../../utils/formatCurrency';
+import { resolveProductImage } from '../data/productImageResolver';
 
 export function MyCart() {
   const navigate = useNavigate();
@@ -40,14 +41,12 @@ export function MyCart() {
   } = useCustomer();
 
   const [isReviewOpen, setIsReviewOpen] = useState(false);
-  const [selectedAddressId, setSelectedAddressId] = useState(() => {
-    const def = (profile.deliveryAddresses || []).find((a) => a.isDefault);
-    return def?.id || profile.deliveryAddresses?.[0]?.id || '';
-  });
+  const [selectedAddressId, setSelectedAddressId] = useState('');
   const [orderSubmittedInfo, setOrderSubmittedInfo] = useState(null);
 
   const selectedAddressObj =
     (profile.deliveryAddresses || []).find((a) => a.id === selectedAddressId) ||
+    (profile.deliveryAddresses || []).find((a) => a.isDefault) ||
     profile.deliveryAddresses?.[0] ||
     null;
 
@@ -153,8 +152,17 @@ export function MyCart() {
                 <div className="flex items-start sm:items-center gap-4 min-w-0 flex-1">
                   <div className="w-24 h-24 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] overflow-hidden shrink-0">
                     <img
-                      src={product.image}
+                      src={resolveProductImage(product)}
                       alt={product.name}
+                      loading="lazy"
+                      decoding="async"
+                      onError={(e) => {
+                        const fallback = resolveProductImage({ ...product, image: null, imageUrl: null });
+                        if (e.currentTarget.src !== fallback && !e.currentTarget.dataset.fallbackApplied) {
+                          e.currentTarget.dataset.fallbackApplied = '1';
+                          e.currentTarget.src = fallback;
+                        }
+                      }}
                       className="w-full h-full object-cover"
                     />
                   </div>

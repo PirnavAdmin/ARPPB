@@ -1,3 +1,4 @@
+using System.Data;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using AgriPurchaseBilling.Infrastructure.Data;
@@ -55,9 +56,14 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             long customerUserId,
             CancellationToken cancellationToken = default)
         {
-            // 1. Order and Spend metrics from vp_sales
-            // Strictly scoped to customerUserId and eligible (non-draft, non-cancelled) sales.
-            // Aggregated directly at vp_sales header level to prevent duplicate line-item counting.
+            string customerCode = $"CUST-2026-{customerUserId:D4}";
+
+            if (_context.Database.IsRelational())
+            {
+                return await GetDashboardSummarySingleRoundTripAsync(customerUserId, customerCode, cancellationToken);
+            }
+
+            // Non-relational fallback (e.g., EF InMemory unit tests)
             var salesSummary = await _context.VpSales
                 .AsNoTracking()
                 .Where(s => s.CustomerUserId == customerUserId &&
@@ -72,21 +78,16 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 })
                 .FirstOrDefaultAsync(cancellationToken);
 
-            // 2. Cart item count from customer_cart_items (distinct product items in customer's cart)
             int cartItemCount = await _context.CustomerCartItems
                 .AsNoTracking()
                 .Where(c => c.CustomerUserId == customerUserId)
                 .CountAsync(cancellationToken);
 
-            // 3. Unread notification count from customer_notifications
             int unreadNotifications = await _context.CustomerNotifications
                 .AsNoTracking()
                 .Where(n => n.CustomerUserId == customerUserId && !n.IsRead)
                 .CountAsync(cancellationToken);
 
-            // 4. Pending OTP Confirmations
-            // Strictly scoped to customer-owned records matching GET /api/v1/customer/confirmations (status: Pending or Sent)
-            string customerCode = $"CUST-2026-{customerUserId:D4}";
             int pendingConfirmations = await _context.VpOtpConfirmations
                 .AsNoTracking()
                 .Where(c => ((c.Sale != null && c.Sale.CustomerUserId == customerUserId) ||
@@ -104,6 +105,88 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 CartItemCount = cartItemCount,
                 UnreadNotifications = unreadNotifications
             };
+        }
+
+        private async Task<CustomerDashboardSummaryDto> GetDashboardSummarySingleRoundTripAsync(
+            long customerUserId,
+            string customerCode,
+            CancellationToken cancellationToken)
+        {
+            var conn = _context.Database.GetDbConnection();
+            bool shouldClose = conn.State != ConnectionState.Open;
+            if (shouldClose)
+            {
+                await conn.OpenAsync(cancellationToken);
+            }
+
+            try
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = @"
+SELECT
+    COALESCE((SELECT COUNT(*)
+              FROM vp_sales s
+              WHERE s.customer_user_id = @p_user_id
+                AND LOWER(s.order_status) IN ('new','confirmed','processing','packed','dispatched','shipped','in transit','out for delivery','delivered','completed')), 0) AS TotalOrders,
+    COALESCE((SELECT COUNT(*)
+              FROM vp_sales s
+              WHERE s.customer_user_id = @p_user_id
+                AND LOWER(s.order_status) IN ('new','confirmed','processing','packed','dispatched','shipped','in transit','out for delivery')), 0) AS ActiveOrders,
+    COALESCE((SELECT COUNT(*)
+              FROM vp_sales s
+              WHERE s.customer_user_id = @p_user_id
+                AND LOWER(s.order_status) IN ('delivered','completed')), 0) AS CompletedOrders,
+    COALESCE((SELECT SUM(s.total_amount)
+              FROM vp_sales s
+              WHERE s.customer_user_id = @p_user_id
+                AND LOWER(s.order_status) IN ('new','confirmed','processing','packed','dispatched','shipped','in transit','out for delivery','delivered','completed')), 0.00) AS TotalPurchaseValue,
+    COALESCE((SELECT COUNT(*)
+              FROM customer_cart_items c
+              WHERE c.customer_user_id = @p_user_id), 0) AS CartItemCount,
+    COALESCE((SELECT COUNT(*)
+              FROM customer_notifications n
+              WHERE n.customer_user_id = @p_user_id AND n.is_read = 0), 0) AS UnreadNotifications,
+    COALESCE((SELECT COUNT(*)
+              FROM vp_otp_confirmations o
+              LEFT JOIN vp_sales s ON o.sale_id = s.id
+              WHERE (o.otp_status = 'Pending' OR o.otp_status = 'Sent')
+                AND ((s.id IS NOT NULL AND s.customer_user_id = @p_user_id)
+                     OR (o.party_category = 'Customer' AND o.party_code = @p_customer_code))), 0) AS PendingConfirmations;";
+
+                var pUser = cmd.CreateParameter();
+                pUser.ParameterName = "@p_user_id";
+                pUser.Value = customerUserId;
+                cmd.Parameters.Add(pUser);
+
+                var pCode = cmd.CreateParameter();
+                pCode.ParameterName = "@p_customer_code";
+                pCode.Value = customerCode;
+                cmd.Parameters.Add(pCode);
+
+                using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+                if (await reader.ReadAsync(cancellationToken))
+                {
+                    return new CustomerDashboardSummaryDto
+                    {
+                        TotalOrders = Convert.ToInt32(reader["TotalOrders"]),
+                        ActiveOrders = Convert.ToInt32(reader["ActiveOrders"]),
+                        CompletedOrders = Convert.ToInt32(reader["CompletedOrders"]),
+                        TotalPurchaseValue = reader["TotalPurchaseValue"] is DBNull ? 0.00m : Convert.ToDecimal(reader["TotalPurchaseValue"]),
+                        CartItemCount = Convert.ToInt32(reader["CartItemCount"]),
+                        UnreadNotifications = Convert.ToInt32(reader["UnreadNotifications"]),
+                        PendingConfirmations = Convert.ToInt32(reader["PendingConfirmations"])
+                    };
+                }
+
+                return new CustomerDashboardSummaryDto();
+            }
+            finally
+            {
+                if (shouldClose && conn.State == ConnectionState.Open)
+                {
+                    await conn.CloseAsync();
+                }
+            }
         }
     }
 }

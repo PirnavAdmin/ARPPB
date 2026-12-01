@@ -18,7 +18,7 @@ export function CustomerLayout() {
 
       <div
         className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ${
-          isSidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'
+          isSidebarCollapsed ? 'lg:pl-16' : 'lg:pl-56'
         }`}
       >
         <CustomerNavbar
@@ -26,11 +26,11 @@ export function CustomerLayout() {
           onToggleDesktopSidebar={() => setIsSidebarCollapsed((prev) => !prev)}
         />
 
-        <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">
+        <main className="flex-1 p-3.5 sm:p-5 max-w-[1600px] w-full mx-auto">
           <Outlet />
         </main>
 
-        <footer className="px-6 py-3 border-t border-[#E2E8F0] bg-white text-xs text-[#64748B] flex flex-col sm:flex-row items-center justify-between gap-2">
+        <footer className="px-4 sm:px-5 py-2.5 border-t border-[#E2E8F0] bg-white text-[11px] text-[#64748B] flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>
             AgriConnect ERP &bull; Customer Portal
           </span>

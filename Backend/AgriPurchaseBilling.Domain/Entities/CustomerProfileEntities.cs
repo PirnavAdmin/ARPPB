@@ -1,4 +1,4 @@
-﻿namespace AgriPurchaseBilling.Domain.Entities
+namespace AgriPurchaseBilling.Domain.Entities
 {
     public class CustomerProfileEntity
     {
@@ -25,6 +25,8 @@
         public string District { get; set; } = string.Empty;
         public string State { get; set; } = string.Empty;
         public string PinCode { get; set; } = string.Empty;
+        public decimal? Latitude { get; set; }
+        public decimal? Longitude { get; set; }
         public bool IsDefault { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
