@@ -37,14 +37,11 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 return null;
             }
 
-            // Ensure daily_market_prices is populated if the table has 0 rows
+            // Ensure daily_market_prices is populated via the standard full sync if the table is empty
             if (dashboard.MarketPrices.Count == 0 && await _marketPriceRepository.GetTotalCountAsync(cancellationToken) == 0)
             {
-                int synced = await _dataGovInService.SyncLiveMarketPricesToDatabaseAsync("All", 1000, cancellationToken);
-                if (synced > 0)
-                {
-                    dashboard = await _repository.GetDashboardAsync(userId, cancellationToken) ?? dashboard;
-                }
+                await _dataGovInService.EnsureTodayMarketPricesSyncedAsync(cancellationToken);
+                dashboard = await _repository.GetDashboardAsync(userId, cancellationToken) ?? dashboard;
             }
 
             PopulatePercentages(dashboard);

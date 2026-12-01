@@ -19,11 +19,12 @@ namespace AgriPurchaseBilling.Infrastructure.Configuration
             services.AddMemoryCache();
             services.AddHttpClient<IDataGovInMarketPriceService, DataGovInMarketPriceService>(client =>
             {
-                client.Timeout = TimeSpan.FromSeconds(25);
+                client.Timeout = TimeSpan.FromSeconds(45);
             });
 
             services.AddScoped<IFarmerMarketPriceRepository, FarmerMarketPriceRepository>();
             services.AddScoped<IFarmerMarketPriceService, FarmerMarketPriceService>();
+            services.AddHostedService<DailyMarketPriceSyncHostedService>();
 
             return services;
         }

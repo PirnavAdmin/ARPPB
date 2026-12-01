@@ -11,7 +11,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
 {
     /// <summary>
     /// APIs dedicated to the "Daily Mandi Market Prices" page:
-    /// - State Filter dropdown options ("All States (AP & TG)", "Andhra Pradesh Mandis", "Telangana APMCs")
+    /// - Pan-India State Filter dropdown options with live mandi counts
     /// - Commodities list for selection dropdown
     /// - Commodity prices data table with state, search, and category filtering
     /// - Interactive "View Chart" trend modal with recent 5-day price movement
@@ -29,7 +29,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         }
 
         /// <summary>
-        /// Retrieves the list of states for the State Filter dropdown (e.g. All States (AP &amp; TG), Andhra Pradesh, Telangana).
+        /// Retrieves the list of active states across India for the State Filter dropdown.
         /// </summary>
         [HttpGet("states")]
         [AllowAnonymous]
@@ -53,8 +53,8 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         }
 
         /// <summary>
-        /// Retrieves all commodity prices across regional APMC yards and wholesale mandis.
-        /// Supports filtering by state (e.g. 'Andhra Pradesh', 'Telangana', 'All') and text search (crop, market, location).
+        /// Retrieves commodity prices across regional APMC yards and pan-India wholesale mandis.
+        /// Supports filtering by state, category, text search, and pagination; emits X-Total-Count response header.
         /// </summary>
         [HttpGet]
         [AllowAnonymous]
@@ -63,7 +63,8 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             [FromQuery] FarmerMarketPriceFilterDto filters,
             CancellationToken ct = default)
         {
-            var result = await _priceService.GetMarketPricesAsync(filters, ct);
+            var (result, totalCount) = await _priceService.GetMarketPricesWithTotalAsync(filters, ct);
+            Response.Headers["X-Total-Count"] = totalCount.ToString();
             return Ok(result);
         }
 
