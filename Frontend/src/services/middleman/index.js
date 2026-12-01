@@ -513,6 +513,19 @@ export async function fetchMiddlemanInventoryBatchByIdApi(id) {
 
   export async function settleMiddlemanLedgerApi(id, settledAmount, extra = {}) {
     if (!id) return null;
+    const getErrorMessage = (error) => {
+      const responseData = error?.response?.data;
+      if (typeof responseData === 'string' && responseData.trim()) {
+        return responseData;
+      }
+      return (
+        responseData?.message ||
+        responseData?.detail ||
+        responseData?.title ||
+        error?.message ||
+        'The settlement request failed.'
+      );
+    };
     let cleanId = extra.id ?? extra.raw?.id ?? id;
     if (typeof cleanId === 'string' && cleanId.startsWith('LED')) {
       const numPart = cleanId.replace(/\D/g, '');
@@ -541,11 +554,11 @@ export async function fetchMiddlemanInventoryBatchByIdApi(id) {
           return dto ? mapMiddlemanLedgerDto(dto) : null;
         } catch (secondErr) {
           console.warn('settleMiddlemanLedgerApi fallback:', secondErr?.message || secondErr);
-          return null;
+          throw new Error(getErrorMessage(secondErr));
         }
       }
       console.warn('settleMiddlemanLedgerApi fallback:', firstErr?.message || firstErr);
-      return null;
+      throw new Error(getErrorMessage(firstErr));
     }
   }
 
