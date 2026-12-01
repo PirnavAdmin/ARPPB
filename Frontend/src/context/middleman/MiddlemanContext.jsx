@@ -1,15 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { MiddlemanContext } from './context';
 import { INITIAL_PROFILE } from '../../data/mock/middleman/profileData';
-import { INITIAL_FARMERS } from '../../data/mock/middleman/farmerData';
-import { INITIAL_VENDORS } from '../../data/mock/middleman/vendorData';
-import { INITIAL_CUSTOMERS } from '../../data/mock/middleman/customerData';
-import { INITIAL_PURCHASES } from '../../data/mock/middleman/purchaseData';
-import { INITIAL_INVENTORY_BATCHES } from '../../data/mock/middleman/inventoryData';
-import { INITIAL_VENDOR_SALES, INITIAL_CUSTOMER_SALES } from '../../data/mock/middleman/salesData';
-import { INITIAL_CONFIRMATIONS } from '../../data/mock/middleman/confirmationData';
-import { INITIAL_LEDGER_ENTRIES } from '../../data/mock/middleman/ledgerData';
-import { INITIAL_NOTIFICATIONS } from '../../data/mock/middleman/notificationData';
 import { generateId } from '../../utils/middleman/transactionHelpers';
 import { allocateInventoryFIFO, calculateGrossProfit, calculateOutstandingPosition } from '../../utils/middleman/calculations';
 import { calculatePaymentStatus } from '../../utils/middleman/paymentStatusHelpers';
@@ -66,12 +57,24 @@ import {
 } from '../../services/middlemanCustomerService';
 
 const STORAGE_KEY = 'agriconnect_middleman_state_v1';
+const LEGACY_LIST_STORAGE_KEYS = [
+  'farmers',
+  'vendors',
+  'customers',
+  'purchases',
+  'inventory',
+  'vendor_sales',
+  'customer_sales',
+  'confirmations',
+  'ledger',
+  'notifications',
+].map((key) => `${STORAGE_KEY}_${key}`);
 
 export const MiddlemanProvider = ({ children }) => {
   const { user, token, updateUserMobile } = useAuth();
   const authKey = String(user?.userId || user?.fullName || '');
 
-  // Load state from localStorage or initialize from mock data
+  // Profile details may be cached; transactional lists are loaded from the backend.
   const [profile, setProfile] = useState(() => {
     const authMobile = user?.mobile || user?.contactNumber || '';
     const authName = user?.fullName || '';
@@ -114,130 +117,61 @@ export const MiddlemanProvider = ({ children }) => {
   });
 
   const [trackedAuthKey, setTrackedAuthKey] = useState(authKey);
-  if (authKey && authKey !== trackedAuthKey) {
-    setTrackedAuthKey(authKey);
-    const authMobile = user?.mobile || user?.contactNumber || '';
-    const authName = user?.fullName || '';
-    const authEmail = user?.email || '';
-    setProfile((prev) => ({
-      ...prev,
-      authKey,
-      ownerName: authName || prev.ownerName,
-      mobile: authMobile || prev.mobile,
-      email: authEmail || prev.email,
-    }));
-  }
-
-  const [farmers, setFarmers] = useState(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_farmers`);
-      return saved ? JSON.parse(saved) : INITIAL_FARMERS;
-    } catch {
-      return INITIAL_FARMERS;
-    }
-  });
-
-  const [vendors, setVendors] = useState(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_vendors`);
-      return saved ? JSON.parse(saved) : INITIAL_VENDORS;
-    } catch {
-      return INITIAL_VENDORS;
-    }
-  });
-
-  const [customers, setCustomers] = useState(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_customers`);
-      return saved ? JSON.parse(saved) : INITIAL_CUSTOMERS;
-    } catch {
-      return INITIAL_CUSTOMERS;
-    }
-  });
-
-  const [purchases, setPurchases] = useState(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_purchases`);
-      return saved ? JSON.parse(saved) : INITIAL_PURCHASES;
-    } catch {
-      return INITIAL_PURCHASES;
-    }
-  });
-
-  const [inventory, setInventory] = useState(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_inventory`);
-      return saved ? JSON.parse(saved) : INITIAL_INVENTORY_BATCHES;
-    } catch {
-      return INITIAL_INVENTORY_BATCHES;
-    }
-  });
-
-  const [vendorSales, setVendorSales] = useState(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_vendor_sales`);
-      return saved ? JSON.parse(saved) : INITIAL_VENDOR_SALES;
-    } catch {
-      return INITIAL_VENDOR_SALES;
-    }
-  });
-
-  const [customerSales, setCustomerSales] = useState(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_customer_sales`);
-      return saved ? JSON.parse(saved) : INITIAL_CUSTOMER_SALES;
-    } catch {
-      return INITIAL_CUSTOMER_SALES;
-    }
-  });
-
-  const [confirmations, setConfirmations] = useState(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_confirmations`);
-      return saved ? JSON.parse(saved) : INITIAL_CONFIRMATIONS;
-    } catch {
-      return INITIAL_CONFIRMATIONS;
-    }
-  });
-
-  const [ledger, setLedger] = useState(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_ledger`);
-      return saved ? JSON.parse(saved) : INITIAL_LEDGER_ENTRIES;
-    } catch {
-      return INITIAL_LEDGER_ENTRIES;
-    }
-  });
-
-  const [notifications, setNotifications] = useState(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_notifications`);
-      return saved ? JSON.parse(saved) : INITIAL_NOTIFICATIONS;
-    } catch {
-      return INITIAL_NOTIFICATIONS;
-    }
-  });
+  const [farmers, setFarmers] = useState([]);
+  const [vendors, setVendors] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [purchases, setPurchases] = useState([]);
+  const [inventory, setInventory] = useState([]);
+  const [vendorSales, setVendorSales] = useState([]);
+  const [customerSales, setCustomerSales] = useState([]);
+  const [confirmations, setConfirmations] = useState([]);
+  const [ledger, setLedger] = useState([]);
+  const [notifications, setNotifications] = useState([]);
 
   const [dashboardData, setDashboardData] = useState(null);
 
-  // Sync to localStorage
+  if (authKey !== trackedAuthKey) {
+    setTrackedAuthKey(authKey);
+    if (authKey) {
+      const authMobile = user?.mobile || user?.contactNumber || '';
+      const authName = user?.fullName || '';
+      const authEmail = user?.email || '';
+      setProfile((prev) => ({
+        ...prev,
+        authKey,
+        ownerName: authName || prev.ownerName,
+        mobile: authMobile || prev.mobile,
+        email: authEmail || prev.email,
+      }));
+    }
+    setFarmers([]);
+    setVendors([]);
+    setCustomers([]);
+    setPurchases([]);
+    setInventory([]);
+    setVendorSales([]);
+    setCustomerSales([]);
+    setConfirmations([]);
+    setLedger([]);
+    setNotifications([]);
+    setDashboardData(null);
+  }
+
+  useEffect(() => {
+    try {
+      LEGACY_LIST_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+    } catch {
+      // Ignore storage errors.
+    }
+  }, []);
+
   useEffect(() => {
     try {
       localStorage.setItem(`${STORAGE_KEY}_profile`, JSON.stringify(profile));
-      localStorage.setItem(`${STORAGE_KEY}_farmers`, JSON.stringify(farmers));
-      localStorage.setItem(`${STORAGE_KEY}_vendors`, JSON.stringify(vendors));
-      localStorage.setItem(`${STORAGE_KEY}_customers`, JSON.stringify(customers));
-      localStorage.setItem(`${STORAGE_KEY}_purchases`, JSON.stringify(purchases));
-      localStorage.setItem(`${STORAGE_KEY}_inventory`, JSON.stringify(inventory));
-      localStorage.setItem(`${STORAGE_KEY}_vendor_sales`, JSON.stringify(vendorSales));
-      localStorage.setItem(`${STORAGE_KEY}_customer_sales`, JSON.stringify(customerSales));
-      localStorage.setItem(`${STORAGE_KEY}_confirmations`, JSON.stringify(confirmations));
-      localStorage.setItem(`${STORAGE_KEY}_ledger`, JSON.stringify(ledger));
-      localStorage.setItem(`${STORAGE_KEY}_notifications`, JSON.stringify(notifications));
     } catch {
-      // ignore quota errors
+      // Ignore storage errors.
     }
-  }, [profile, farmers, vendors, customers, purchases, inventory, vendorSales, customerSales, confirmations, ledger, notifications]);
+  }, [profile]);
 
   // Notifications helper
   const addNotification = useCallback((notif) => {
@@ -318,7 +252,7 @@ export const MiddlemanProvider = ({ children }) => {
   const refreshFarmers = useCallback(async () => {
     try {
       const apiFarmers = await fetchMiddlemanFarmersApi();
-      if (apiFarmers && Array.isArray(apiFarmers) && apiFarmers.length > 0) {
+      if (Array.isArray(apiFarmers)) {
         setFarmers(apiFarmers);
       }
     } catch {
@@ -330,7 +264,7 @@ export const MiddlemanProvider = ({ children }) => {
   const refreshPurchases = useCallback(async () => {
     try {
       const apiPurchases = await fetchMiddlemanPurchasesApi();
-      if (apiPurchases && Array.isArray(apiPurchases) && apiPurchases.length > 0) {
+      if (Array.isArray(apiPurchases)) {
         setPurchases(apiPurchases);
       }
     } catch {
@@ -355,7 +289,7 @@ export const MiddlemanProvider = ({ children }) => {
   const refreshInventory = useCallback(async () => {
     try {
       const apiBatches = await fetchMiddlemanInventoryApi();
-      if (apiBatches && Array.isArray(apiBatches) && apiBatches.length > 0) {
+      if (Array.isArray(apiBatches)) {
         setInventory(apiBatches);
       }
     } catch {
@@ -379,7 +313,7 @@ export const MiddlemanProvider = ({ children }) => {
   const refreshNotifications = useCallback(async () => {
     try {
       const apiNotifs = await fetchMiddlemanNotificationsApi({ status: 'All', timeRange: 'All' });
-      if (apiNotifs && Array.isArray(apiNotifs) && apiNotifs.length > 0) {
+      if (Array.isArray(apiNotifs)) {
         setNotifications(apiNotifs);
       }
     } catch {
@@ -391,7 +325,7 @@ export const MiddlemanProvider = ({ children }) => {
   const refreshVendors = useCallback(async () => {
     try {
       const apiVendors = await fetchMiddlemanVendorsApi();
-      if (apiVendors && Array.isArray(apiVendors) && apiVendors.length > 0) {
+      if (Array.isArray(apiVendors)) {
         setVendors(apiVendors);
       }
     } catch {
@@ -403,33 +337,8 @@ export const MiddlemanProvider = ({ children }) => {
   const refreshVendorSales = useCallback(async () => {
     try {
       const apiSales = await fetchMiddlemanVendorSalesApi();
-      if (apiSales && Array.isArray(apiSales) && apiSales.length > 0) {
+      if (Array.isArray(apiSales)) {
         setVendorSales(apiSales);
-        setVendors((prev) => {
-          const existingIds = new Set(prev.map((v) => v.vendorId || v.businessName));
-          const newVendors = [];
-          apiSales.forEach((s) => {
-            const vKey = s.vendorId || s.businessName;
-            if (vKey && !existingIds.has(vKey)) {
-              existingIds.add(vKey);
-              newVendors.push({
-                vendorId: s.vendorId || `VEN-${String(s.id || 1).padStart(4, '0')}`,
-                businessName: s.businessName || s.vendorName || 'Agro Vendor',
-                ownerName: s.ownerName || '',
-                mobile: s.mobile || '',
-                businessType: 'Grain Wholesaler / Trader',
-                district: s.district || 'Guntur',
-                state: 'Andhra Pradesh',
-                gstNumber: s.gstNumber || '',
-                totalPurchases: 1,
-                totalPurchaseValue: s.totalAmount || 0,
-                outstandingReceivables: s.totalAmount || 0,
-                status: 'Active',
-              });
-            }
-          });
-          return newVendors.length > 0 ? [...prev, ...newVendors] : prev;
-        });
       }
     } catch {
       // fallback smoothly to existing state
@@ -440,7 +349,7 @@ export const MiddlemanProvider = ({ children }) => {
   const refreshCustomers = useCallback(async () => {
     try {
       const apiCusts = await fetchMiddlemanCustomersApi();
-      if (apiCusts && Array.isArray(apiCusts) && apiCusts.length > 0) {
+      if (Array.isArray(apiCusts)) {
         setCustomers(apiCusts);
       }
     } catch {
@@ -452,7 +361,7 @@ export const MiddlemanProvider = ({ children }) => {
   const refreshCustomerSales = useCallback(async () => {
     try {
       const apiCustSales = await fetchMiddlemanCustomerSalesApi();
-      if (apiCustSales && Array.isArray(apiCustSales) && apiCustSales.length > 0) {
+      if (Array.isArray(apiCustSales)) {
         setCustomerSales(apiCustSales);
       }
     } catch {
@@ -464,7 +373,7 @@ export const MiddlemanProvider = ({ children }) => {
   const refreshConfirmations = useCallback(async () => {
     try {
       const apiConfirmations = await fetchMiddlemanConfirmationsApi();
-      if (apiConfirmations && Array.isArray(apiConfirmations) && apiConfirmations.length > 0) {
+      if (Array.isArray(apiConfirmations)) {
         setConfirmations(apiConfirmations);
       }
     } catch {
@@ -1866,32 +1775,35 @@ export const MiddlemanProvider = ({ children }) => {
         };
       }, [enrichedFarmers, enrichedVendors, enrichedCustomers, enrichedPurchases, enrichedVendorSales, enrichedCustomerSales, inventory, ledger]);
 
-      // Reset to initial demo dataset
-      const resetToDemoData = useCallback(() => {
-        localStorage.removeItem(`${STORAGE_KEY}_profile`);
-        localStorage.removeItem(`${STORAGE_KEY}_farmers`);
-        localStorage.removeItem(`${STORAGE_KEY}_vendors`);
-        localStorage.removeItem(`${STORAGE_KEY}_customers`);
-        localStorage.removeItem(`${STORAGE_KEY}_purchases`);
-        localStorage.removeItem(`${STORAGE_KEY}_inventory`);
-        localStorage.removeItem(`${STORAGE_KEY}_vendor_sales`);
-        localStorage.removeItem(`${STORAGE_KEY}_customer_sales`);
-        localStorage.removeItem(`${STORAGE_KEY}_confirmations`);
-        localStorage.removeItem(`${STORAGE_KEY}_ledger`);
-        localStorage.removeItem(`${STORAGE_KEY}_notifications`);
-
-        setProfile(INITIAL_PROFILE);
-        setFarmers(INITIAL_FARMERS);
-        setVendors(INITIAL_VENDORS);
-        setCustomers(INITIAL_CUSTOMERS);
-        setPurchases(INITIAL_PURCHASES);
-        setInventory(INITIAL_INVENTORY_BATCHES);
-        setVendorSales(INITIAL_VENDOR_SALES);
-        setCustomerSales(INITIAL_CUSTOMER_SALES);
-        setConfirmations(INITIAL_CONFIRMATIONS);
-        setLedger(INITIAL_LEDGER_ENTRIES);
-        setNotifications(INITIAL_NOTIFICATIONS);
-      }, []);
+      const refreshPortalData = useCallback(async () => {
+        await Promise.allSettled([
+          refreshProfile(),
+          refreshDashboard(),
+          refreshFarmers(),
+          refreshPurchases(),
+          refreshVendors(),
+          refreshInventory(),
+          refreshLedger(),
+          refreshNotifications(),
+          refreshVendorSales(),
+          refreshConfirmations(),
+          refreshCustomers(),
+          refreshCustomerSales(),
+        ]);
+      }, [
+        refreshProfile,
+        refreshDashboard,
+        refreshFarmers,
+        refreshPurchases,
+        refreshVendors,
+        refreshInventory,
+        refreshLedger,
+        refreshNotifications,
+        refreshVendorSales,
+        refreshConfirmations,
+        refreshCustomers,
+        refreshCustomerSales,
+      ]);
 
       const value = {
         profile,
@@ -1946,7 +1858,7 @@ export const MiddlemanProvider = ({ children }) => {
         deleteNotification,
         refreshNotifications,
         dashboardMetrics,
-        resetToDemoData,
+        refreshPortalData,
       };
 
       return<MiddlemanContext.Provider value={ value } > { children }</MiddlemanContext.Provider >;
