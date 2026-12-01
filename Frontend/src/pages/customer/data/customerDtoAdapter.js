@@ -5,6 +5,7 @@
 
 import { createAgriArtwork } from './productArtwork';
 import { CATEGORY_CATALOG } from './customerData';
+import { resolveProductImage, resolveCategoryImage } from './productImageResolver';
 
 export function resolveProductArtwork(name = '', category = '') {
   const normName = String(name || '').toLowerCase();
@@ -70,7 +71,7 @@ export function mapBackendProductToUiProduct(dto = {}) {
   const sellerCategory = dto.sellerCategory || sellerType;
   const batchCode = dto.batchCode || `BATCH-${id}`;
   const addedDate = dto.createdAt ? String(dto.createdAt).slice(0, 10) : '2026-11-20';
-  const image = dto.image || resolveProductArtwork(name, category);
+  const image = resolveProductImage(dto);
 
   return {
     id,
@@ -93,6 +94,7 @@ export function mapBackendProductToUiProduct(dto = {}) {
     sellerId: dto.sellerId || dto.vendorId || null,
     batchCode,
     addedDate,
+    createdAt: dto.createdAt || null,
     isPopular: Boolean(dto.isPopular ?? true),
     isBestPrice: Boolean(dto.isBestPrice ?? (price <= 2500)),
     image,
@@ -111,6 +113,7 @@ export function mapBackendCategoryToUiCategory(catDto = {}) {
   if (matched) {
     return {
       ...matched,
+      image: resolveCategoryImage(catName),
       productCount: catDto.productCount ?? matched.productCount ?? 0,
     };
   }
@@ -121,7 +124,7 @@ export function mapBackendCategoryToUiCategory(catDto = {}) {
     name: catName,
     productCount: catDto.productCount ?? 0,
     description: `Freshly harvested ${catName} directly from verified agricultural producers and processors.`,
-    image: resolveProductArtwork(catName, catName),
+    image: resolveCategoryImage(catName),
     badge: 'Verified Produce',
   };
 }
