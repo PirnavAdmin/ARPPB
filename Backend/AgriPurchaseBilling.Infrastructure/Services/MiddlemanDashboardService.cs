@@ -37,11 +37,15 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var vendorSales = recent.Where(t => (t.Type ?? "").Contains("Vendor", StringComparison.OrdinalIgnoreCase)).ToList();
             var customerSales = recent.Where(t => (t.Type ?? "").Contains("Customer", StringComparison.OrdinalIgnoreCase)).ToList();
 
+            var totalMiddlemen = await _context.Users.CountAsync(u => u.Role == AgriPurchaseBilling.Domain.Enums.UserRole.Middleman);
+            var activeMiddlemen = await _context.Users.CountAsync(u => u.Role == AgriPurchaseBilling.Domain.Enums.UserRole.Middleman && u.IsActive);
+            var inactiveMiddlemen = Math.Max(0, totalMiddlemen - activeMiddlemen);
+
             return new MiddlemanDashboardResponseDto
             {
-                TotalMiddlemen = 7,
-                ActiveMiddlemen = 7,
-                InactiveMiddlemen = 0,
+                TotalMiddlemen = totalMiddlemen,
+                ActiveMiddlemen = activeMiddlemen,
+                InactiveMiddlemen = inactiveMiddlemen,
                 Profile = profile,
                 ActiveProfile = profile,
                 DashboardMetrics = metrics,
@@ -61,10 +65,45 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         {
             var effectiveId = userId > 0 ? userId : 57;
 
-            // 1. Dynamic Network Counts from live database tables
-            int farmersCount = await _context.MiddlemanFarmers.CountAsync(x => x.MiddlemanId == effectiveId || x.MiddlemanId == 57 || x.MiddlemanId == 0);
-            int vendorsCount = await _context.MiddlemanVendors.CountAsync(x => x.MiddlemanId == effectiveId || x.MiddlemanId == 57 || x.MiddlemanId == 0);
-            int customersCount = await _context.MiddlemanCustomers.CountAsync(x => x.MiddlemanId == effectiveId || x.MiddlemanId == 57 || x.MiddlemanId == 0);
+            // 1. Dynamic Network Counts from live database tables (portal-registered + offline deduplicated by mobile, matching /farmers, /vendors, /customers)
+            var portalFarmerMobiles = await _context.Users
+                .AsNoTracking()
+                .Where(u => u.Role == AgriPurchaseBilling.Domain.Enums.UserRole.Farmer)
+                .Select(u => u.Mobile ?? string.Empty)
+                .ToListAsync();
+            var offlineFarmerMobiles = await _context.MiddlemanFarmers
+                .AsNoTracking()
+                .Where(x => x.MiddlemanId == effectiveId || x.MiddlemanId == 57 || x.MiddlemanId == 0)
+                .Select(x => x.Mobile ?? string.Empty)
+                .ToListAsync();
+            var farmerSeen = new HashSet<string>(portalFarmerMobiles, StringComparer.OrdinalIgnoreCase);
+            int farmersCount = portalFarmerMobiles.Count + offlineFarmerMobiles.Count(m => string.IsNullOrWhiteSpace(m) || farmerSeen.Add(m));
+
+            var portalVendorMobiles = await _context.Users
+                .AsNoTracking()
+                .Where(u => u.Role == AgriPurchaseBilling.Domain.Enums.UserRole.Vendor)
+                .Select(u => u.Mobile ?? string.Empty)
+                .ToListAsync();
+            var offlineVendorMobiles = await _context.MiddlemanVendors
+                .AsNoTracking()
+                .Where(x => x.MiddlemanId == effectiveId || x.MiddlemanId == 57 || x.MiddlemanId == 0)
+                .Select(x => x.Mobile ?? string.Empty)
+                .ToListAsync();
+            var vendorSeen = new HashSet<string>(portalVendorMobiles, StringComparer.OrdinalIgnoreCase);
+            int vendorsCount = portalVendorMobiles.Count + offlineVendorMobiles.Count(m => string.IsNullOrWhiteSpace(m) || vendorSeen.Add(m));
+
+            var portalCustomerMobiles = await _context.Users
+                .AsNoTracking()
+                .Where(u => u.Role == AgriPurchaseBilling.Domain.Enums.UserRole.Customer)
+                .Select(u => u.Mobile ?? string.Empty)
+                .ToListAsync();
+            var offlineCustomerMobiles = await _context.MiddlemanCustomers
+                .AsNoTracking()
+                .Where(x => x.MiddlemanId == effectiveId || x.MiddlemanId == 57 || x.MiddlemanId == 0)
+                .Select(x => x.Mobile ?? string.Empty)
+                .ToListAsync();
+            var customerSeen = new HashSet<string>(portalCustomerMobiles, StringComparer.OrdinalIgnoreCase);
+            int customersCount = portalCustomerMobiles.Count + offlineCustomerMobiles.Count(m => string.IsNullOrWhiteSpace(m) || customerSeen.Add(m));
             int purchasesCount = await _context.MiddlemanPurchases.CountAsync(x => x.MiddlemanId == effectiveId || x.MiddlemanId == 57 || x.MiddlemanId == 0);
             int vendorSalesCount = await _context.MiddlemanVendorSales.CountAsync(x => x.MiddlemanId == effectiveId || x.MiddlemanId == 57 || x.MiddlemanId == 0);
             int custSalesCount = await _context.MiddlemanSales.CountAsync(x => x.MiddlemanId == effectiveId || x.MiddlemanId == 57 || x.MiddlemanId == 0);
