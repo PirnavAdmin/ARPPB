@@ -164,7 +164,7 @@ export const SalesHistoryPage = () => {
             <button
               type="button"
               onClick={() => navigate('/middleman/purchases')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-brand-primary text-white hover:bg-brand-primary-dark shadow-xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] shadow-xs cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>New Purchase</span>
@@ -172,17 +172,17 @@ export const SalesHistoryPage = () => {
             <button
               type="button"
               onClick={() => navigate('/middleman/sales/vendors')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-brand-border bg-white hover:bg-slate-50 text-[#1F2937] shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] bg-white hover:bg-slate-50 text-[#1F2937] shadow-2xs cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5 text-brand-primary" />
+              <Plus className="w-3.5 h-3.5 text-[#0F766E]" />
               <span>Vendor Sale</span>
             </button>
             <button
               type="button"
               onClick={() => navigate('/middleman/sales/customers')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-brand-border bg-white hover:bg-slate-50 text-[#1F2937] shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] bg-white hover:bg-slate-50 text-[#1F2937] shadow-2xs cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5 text-brand-primary" />
+              <Plus className="w-3.5 h-3.5 text-[#0F766E]" />
               <span>Customer Sale</span>
             </button>
           </div>
@@ -190,7 +190,7 @@ export const SalesHistoryPage = () => {
       />
 
       {/* Primary Section Selector: 1. Farmer Purchase History, 2. Sales to Vendors, 3. Sales to Customers */}
-      <div className="flex flex-wrap items-center border-b border-brand-border gap-3">
+      <div className="flex flex-wrap items-center border-b border-[#E2E8F0] gap-3">
         <button
           type="button"
           onClick={() => {
@@ -198,13 +198,13 @@ export const SalesHistoryPage = () => {
             setCurrentPage(1);
           }}
           className={`flex items-center gap-2 pb-3 px-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${activeTab === 'farmer'
-              ? 'border-brand-primary text-brand-primary'
-              : 'border-transparent text-brand-muted hover:text-[#1F2937]'
+              ? 'border-[#0F766E] text-[#0F766E]'
+              : 'border-transparent text-[#64748B] hover:text-[#1F2937]'
             }`}
         >
           <ShoppingCart className="w-4 h-4" />
           <span>Farmer Purchase History</span>
-          <span className="px-2 py-0.5 text-xs rounded-full bg-slate-100 text-brand-muted">
+          <span className="px-2 py-0.5 text-xs rounded-full bg-slate-100 text-[#64748B]">
             {purchases.length}
           </span>
         </button>
@@ -216,13 +216,13 @@ export const SalesHistoryPage = () => {
             setCurrentPage(1);
           }}
           className={`flex items-center gap-2 pb-3 px-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${activeTab === 'vendor'
-              ? 'border-brand-primary text-brand-primary'
-              : 'border-transparent text-brand-muted hover:text-[#1F2937]'
+              ? 'border-[#0F766E] text-[#0F766E]'
+              : 'border-transparent text-[#64748B] hover:text-[#1F2937]'
             }`}
         >
           <Building2 className="w-4 h-4" />
           <span>Sales to Vendors</span>
-          <span className="px-2 py-0.5 text-xs rounded-full bg-slate-100 text-brand-muted">
+          <span className="px-2 py-0.5 text-xs rounded-full bg-slate-100 text-[#64748B]">
             {vendorSales.length}
           </span>
         </button>
@@ -234,20 +234,20 @@ export const SalesHistoryPage = () => {
             setCurrentPage(1);
           }}
           className={`flex items-center gap-2 pb-3 px-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${activeTab === 'customer'
-              ? 'border-brand-primary text-brand-primary'
-              : 'border-transparent text-brand-muted hover:text-[#1F2937]'
+              ? 'border-[#0F766E] text-[#0F766E]'
+              : 'border-transparent text-[#64748B] hover:text-[#1F2937]'
             }`}
         >
           <Store className="w-4 h-4" />
           <span>Sales to Customers</span>
-          <span className="px-2 py-0.5 text-xs rounded-full bg-slate-100 text-brand-muted">
+          <span className="px-2 py-0.5 text-xs rounded-full bg-slate-100 text-[#64748B]">
             {customerSales.length}
           </span>
         </button>
       </div>
 
       {/* Search & Filter Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-brand-border">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-[#E2E8F0]">
         <SearchInput
           value={searchTerm}
           onChange={(val) => {
@@ -317,7 +317,7 @@ export const SalesHistoryPage = () => {
       {/* Complete Purchase Detail Modal */}
       {selectedPurchase && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
-          <div className="w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-brand-border p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             {(() => {
               const total = Number(selectedPurchase.totalAmount) || 0;
               const paid = Number(selectedPurchase.paidAmount) || 0;
@@ -329,18 +329,18 @@ export const SalesHistoryPage = () => {
 
               return (
                 <>
-                  <div className="flex items-center justify-between pb-3 border-b border-brand-border">
+                  <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
                     <div>
                       <div className="flex items-center gap-2">
                         <h3 className="text-base sm:text-lg font-bold text-[#1F2937]">
-                          Purchase Record &bull; <span className="font-mono text-brand-primary">{selectedPurchase.purchaseId}</span>
+                          Purchase Record &bull; <span className="font-mono text-[#0F766E]">{selectedPurchase.purchaseId}</span>
                         </h3>
                         <StatusBadge status={selectedPurchase.otpStatus} size="sm" />
                         <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] ${getPaymentStatusBadgeClasses(payStatus)}`}>
                           {payStatus}
                         </span>
                       </div>
-                      <p className="text-xs text-brand-muted">Procured on {formatDate(selectedPurchase.purchaseDate)}</p>
+                      <p className="text-xs text-[#64748B]">Procured on {formatDate(selectedPurchase.purchaseDate)}</p>
                     </div>
 
                     <button
@@ -355,8 +355,8 @@ export const SalesHistoryPage = () => {
                   {/* 3-Card Financial Overview */}
                   <div className="grid grid-cols-3 gap-2.5">
                     <div className="p-3 bg-teal-50/50 rounded-xl border border-teal-100">
-                      <span className="text-[11px] text-brand-muted block">Total Amount</span>
-                      <span className="text-base font-black text-brand-primary">{formatINR(total)}</span>
+                      <span className="text-[11px] text-[#64748B] block">Total Amount</span>
+                      <span className="text-base font-black text-[#0F766E]">{formatINR(total)}</span>
                     </div>
                     <div className="p-3 bg-emerald-50/50 rounded-xl border border-emerald-100">
                       <span className="text-[11px] text-emerald-700 block">Paid Settled</span>
@@ -374,9 +374,9 @@ export const SalesHistoryPage = () => {
                       <span className="font-bold text-xs text-[#1F2937] block">
                         Payment Installments History ({history.length}):
                       </span>
-                      <div className="max-h-32 overflow-y-auto rounded-xl border border-brand-border bg-slate-50/50">
+                      <div className="max-h-32 overflow-y-auto rounded-xl border border-[#E2E8F0] bg-slate-50/50">
                         <table className="w-full text-left text-xs">
-                          <thead className="bg-slate-100 text-brand-muted border-b border-brand-border text-[11px]">
+                          <thead className="bg-slate-100 text-[#64748B] border-b border-[#E2E8F0] text-[11px]">
                             <tr>
                               <th className="px-2.5 py-1">Receipt ID</th>
                               <th className="px-2.5 py-1">Date</th>
@@ -385,10 +385,10 @@ export const SalesHistoryPage = () => {
                               <th className="px-2.5 py-1 text-right">Balance After</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-brand-border">
+                          <tbody className="divide-y divide-[#E2E8F0]">
                             {history.map((h, idx) => (
                               <tr key={h.id || idx}>
-                                <td className="px-2.5 py-1 font-mono text-brand-primary font-bold">{h.paymentCode || `PAY-${idx + 1}`}</td>
+                                <td className="px-2.5 py-1 font-mono text-[#0F766E] font-bold">{h.paymentCode || `PAY-${idx + 1}`}</td>
                                 <td className="px-2.5 py-1 whitespace-nowrap">{String(h.paymentDate || h.createdAt || '').slice(0, 10)}</td>
                                 <td className="px-2.5 py-1">{h.paymentMode || 'NEFT'}</td>
                                 <td className="px-2.5 py-1 text-right font-bold text-emerald-600">{formatINR(h.paymentAmount || h.amount)}</td>
@@ -404,24 +404,24 @@ export const SalesHistoryPage = () => {
                   {/* Details Breakdown */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                     <div className="p-3 bg-slate-50 rounded-xl space-y-1.5">
-                      <span className="font-bold text-brand-muted uppercase tracking-wider block text-[10px]">Farmer Supplier</span>
+                      <span className="font-bold text-[#64748B] uppercase tracking-wider block text-[10px]">Farmer Supplier</span>
                       <div className="font-bold text-[#1F2937]">{selectedPurchase.farmerName || 'Farmer'}</div>
                       {selectedPurchase.farmerMobile && (
-                        <div className="text-brand-muted">
+                        <div className="text-[#64748B]">
                           {selectedPurchase.farmerMobile.startsWith('+')
                             ? selectedPurchase.farmerMobile
                             : `+91 ${selectedPurchase.farmerMobile}`}
                         </div>
                       )}
                       {selectedPurchase.farmerLocation && (
-                        <div className="text-brand-muted">{selectedPurchase.farmerLocation}</div>
+                        <div className="text-[#64748B]">{selectedPurchase.farmerLocation}</div>
                       )}
                     </div>
 
                     <div className="p-3 bg-slate-50 rounded-xl space-y-1.5">
-                      <span className="font-bold text-brand-muted uppercase tracking-wider block text-[10px]">Produce Specs</span>
+                      <span className="font-bold text-[#64748B] uppercase tracking-wider block text-[10px]">Produce Specs</span>
                       <div>
-                        <span className="text-brand-muted">Crop: </span>
+                        <span className="text-[#64748B]">Crop: </span>
                         <span className="font-bold text-[#1F2937]">
                           {selectedPurchase.variety && selectedPurchase.variety !== 'Standard' && !selectedPurchase.cropName?.includes(selectedPurchase.variety)
                             ? `${selectedPurchase.cropName || 'Produce'} (${selectedPurchase.variety})`
@@ -429,13 +429,13 @@ export const SalesHistoryPage = () => {
                         </span>
                       </div>
                       <div>
-                        <span className="text-brand-muted">Quantity: </span>
+                        <span className="text-[#64748B]">Quantity: </span>
                         <span className="font-bold text-[#1F2937]">
                           {formatQuantity(selectedPurchase.quantity, selectedPurchase.unit || 'Quintal')}
                         </span>
                       </div>
                       <div>
-                        <span className="text-brand-muted">Purchase Rate: </span>
+                        <span className="text-[#64748B]">Purchase Rate: </span>
                         <span className="font-bold text-[#1F2937]">
                           {formatINR(selectedPurchase.rate)} / {selectedPurchase.unit || 'Quintal'}
                         </span>
@@ -445,14 +445,14 @@ export const SalesHistoryPage = () => {
 
                   {/* Charges */}
                   <div className="p-3 bg-slate-50 rounded-xl space-y-1.5 text-xs">
-                    <span className="font-bold text-brand-muted uppercase tracking-wider block text-[10px]">Cost Composition</span>
-                    <div className="flex justify-between text-brand-muted">
+                    <span className="font-bold text-[#64748B] uppercase tracking-wider block text-[10px]">Cost Composition</span>
+                    <div className="flex justify-between text-[#64748B]">
                       <span>Crop Subtotal:</span>
                       <span className="font-semibold text-[#1F2937]">
                         {formatINR(selectedPurchase.subtotal ?? (Number(selectedPurchase.quantity) * Number(selectedPurchase.rate)))}
                       </span>
                     </div>
-                    <div className="flex justify-between text-brand-muted">
+                    <div className="flex justify-between text-[#64748B]">
                       <span>Transport / Loading / Other Surcharges:</span>
                       <span className="font-semibold text-[#1F2937]">
                         {formatINR(
@@ -463,7 +463,7 @@ export const SalesHistoryPage = () => {
                         )}
                       </span>
                     </div>
-                    <div className="flex justify-between text-brand-primary font-medium pt-1 border-t border-slate-200">
+                    <div className="flex justify-between text-[#0F766E] font-medium pt-1 border-t border-slate-200">
                       <span>Calculated Landed Cost per {selectedPurchase.unit || 'Quintal'}:</span>
                       <span className="font-bold">
                         {formatINR(
@@ -480,12 +480,12 @@ export const SalesHistoryPage = () => {
                   {/* Notes */}
                   {selectedPurchase.notes && (
                     <div className="p-3 bg-slate-50 rounded-xl text-xs">
-                      <span className="font-semibold text-brand-muted block mb-0.5">Notes:</span>
+                      <span className="font-semibold text-[#64748B] block mb-0.5">Notes:</span>
                       <p className="text-[#1F2937]">{selectedPurchase.notes}</p>
                     </div>
                   )}
 
-                  <div className="flex justify-end pt-2 border-t border-brand-border">
+                  <div className="flex justify-end pt-2 border-t border-[#E2E8F0]">
                     <button
                       type="button"
                       onClick={() => setSelectedPurchase(null)}
@@ -504,7 +504,7 @@ export const SalesHistoryPage = () => {
       {/* Sale Record Detail Modal */}
       {selectedSale && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
-          <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-brand-border p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             {(() => {
               const total = Number(selectedSale.totalAmount ?? selectedSale.finalAmount ?? 0);
               const received = Number(selectedSale.paidAmount ?? 0);
@@ -516,7 +516,7 @@ export const SalesHistoryPage = () => {
 
               return (
                 <>
-                  <div className="flex items-center justify-between pb-3 border-b border-brand-border">
+                  <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
                     <div>
                       <div className="flex items-center gap-2">
                         <h3 className="text-base font-bold text-[#1F2937]">
@@ -527,7 +527,7 @@ export const SalesHistoryPage = () => {
                           {payStatus}
                         </span>
                       </div>
-                      <p className="text-xs text-brand-muted">Date: {formatDate(selectedSale.salesDate)}</p>
+                      <p className="text-xs text-[#64748B]">Date: {formatDate(selectedSale.salesDate)}</p>
                     </div>
 
                     <button
@@ -542,8 +542,8 @@ export const SalesHistoryPage = () => {
                   {/* 3-Card Financial Overview */}
                   <div className="grid grid-cols-3 gap-2.5">
                     <div className="p-3 bg-teal-50/50 rounded-xl border border-teal-100">
-                      <span className="text-[11px] text-brand-muted block">Total Order</span>
-                      <span className="text-base font-black text-brand-primary">{formatINR(total)}</span>
+                      <span className="text-[11px] text-[#64748B] block">Total Order</span>
+                      <span className="text-base font-black text-[#0F766E]">{formatINR(total)}</span>
                     </div>
                     <div className="p-3 bg-emerald-50/50 rounded-xl border border-emerald-100">
                       <span className="text-[11px] text-emerald-700 block">Received</span>
@@ -561,9 +561,9 @@ export const SalesHistoryPage = () => {
                       <span className="font-bold text-xs text-[#1F2937] block">
                         Payment Receipts History ({history.length}):
                       </span>
-                      <div className="max-h-32 overflow-y-auto rounded-xl border border-brand-border bg-slate-50/50">
+                      <div className="max-h-32 overflow-y-auto rounded-xl border border-[#E2E8F0] bg-slate-50/50">
                         <table className="w-full text-left text-xs">
-                          <thead className="bg-slate-100 text-brand-muted border-b border-brand-border text-[11px]">
+                          <thead className="bg-slate-100 text-[#64748B] border-b border-[#E2E8F0] text-[11px]">
                             <tr>
                               <th className="px-2.5 py-1">Receipt ID</th>
                               <th className="px-2.5 py-1">Date</th>
@@ -572,10 +572,10 @@ export const SalesHistoryPage = () => {
                               <th className="px-2.5 py-1 text-right">Balance After</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-brand-border">
+                          <tbody className="divide-y divide-[#E2E8F0]">
                             {history.map((h, idx) => (
                               <tr key={h.id || idx}>
-                                <td className="px-2.5 py-1 font-mono text-brand-primary font-bold">{h.paymentCode || `PAY-${idx + 1}`}</td>
+                                <td className="px-2.5 py-1 font-mono text-[#0F766E] font-bold">{h.paymentCode || `PAY-${idx + 1}`}</td>
                                 <td className="px-2.5 py-1 whitespace-nowrap">{String(h.paymentDate || h.createdAt || '').slice(0, 10)}</td>
                                 <td className="px-2.5 py-1">{h.paymentMode || 'NEFT'}</td>
                                 <td className="px-2.5 py-1 text-right font-bold text-emerald-600">{formatINR(h.paymentAmount || h.amount)}</td>
@@ -590,28 +590,28 @@ export const SalesHistoryPage = () => {
 
                   <div className="grid grid-cols-2 gap-3 text-xs">
                     <div className="p-2.5 bg-slate-50 rounded-xl">
-                      <span className="text-brand-muted block">Buyer</span>
+                      <span className="text-[#64748B] block">Buyer</span>
                       <span className="font-bold text-[#1F2937]">
                         {selectedSale.businessName || selectedSale.customerName || selectedSale.vendorName || 'Direct Customer'}
                       </span>
                       {selectedSale.mobile && (
-                        <span className="text-brand-muted block mt-0.5">{selectedSale.mobile}</span>
+                        <span className="text-[#64748B] block mt-0.5">{selectedSale.mobile}</span>
                       )}
                     </div>
 
                     <div className="p-2.5 bg-slate-50 rounded-xl">
-                      <span className="text-brand-muted block">Produce</span>
+                      <span className="text-[#64748B] block">Produce</span>
                       <span className="font-bold text-[#1F2937]">
                         {formatQuantity(selectedSale.quantity || 0, selectedSale.unit || 'Quintal')}
                         {selectedSale.cropName ? ` ${selectedSale.cropName}` : ''}
                       </span>
-                      <span className="text-brand-muted block mt-0.5">
+                      <span className="text-[#64748B] block mt-0.5">
                         Rate: {formatINR(selectedSale.rate ?? selectedSale.price ?? 0)}
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex justify-end pt-2 border-t border-brand-border">
+                  <div className="flex justify-end pt-2 border-t border-[#E2E8F0]">
                     <button
                       type="button"
                       onClick={() => setSelectedSale(null)}

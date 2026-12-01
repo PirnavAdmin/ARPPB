@@ -13,7 +13,7 @@ const Notifications = lazy(() => import('../pages/customer/pages/Notifications')
 const MyProfile = lazy(() => import('../pages/customer/pages/MyProfile'));
 
 function CustomerPageLoading() {
-  return <div className="p-6 text-sm text-brand-muted" role="status">Loading Customer Portal page...</div>;
+  return <div className="p-6 text-sm text-[#64748B]" role="status">Loading Customer Portal page...</div>;
 }
 
 function CategoriesRedirect() {

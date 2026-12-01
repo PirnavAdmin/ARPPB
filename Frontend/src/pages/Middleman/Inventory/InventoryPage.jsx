@@ -161,16 +161,16 @@ export const InventoryPage = () => {
               type="button"
               onClick={handleRefresh}
               disabled={isRefreshing}
-              className="p-2.5 rounded-xl border border-brand-border bg-white hover:bg-slate-50 text-brand-muted hover:text-brand-primary shadow-xs cursor-pointer transition-all"
+              className="p-2.5 rounded-xl border border-[#E2E8F0] bg-white hover:bg-slate-50 text-[#64748B] hover:text-[#0F766E] shadow-xs cursor-pointer transition-all"
               title="Refresh from Database"
             >
-              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-brand-primary' : ''}`} />
+              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-[#0F766E]' : ''}`} />
             </button>
 
             <button
               type="button"
               onClick={() => setIsAddModalOpen(true)}
-              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-teal-200 bg-teal-50 text-brand-primary hover:bg-teal-100 shadow-2xs cursor-pointer transition-all"
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-teal-200 bg-teal-50 text-[#0F766E] hover:bg-teal-100 shadow-2xs cursor-pointer transition-all"
             >
               <PackagePlus className="w-4 h-4" />
               <span>Direct Stock In</span>
@@ -179,7 +179,7 @@ export const InventoryPage = () => {
             <button
               type="button"
               onClick={() => navigate('/middleman/purchases')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-brand-primary text-white hover:bg-brand-primary-dark shadow-xs cursor-pointer transition-all"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] shadow-xs cursor-pointer transition-all"
             >
               <ShoppingBag className="w-4 h-4" />
               <span>Procure from Farmer</span>
@@ -192,7 +192,7 @@ export const InventoryPage = () => {
       <InventorySummary batches={inventory} />
 
       {/* 13.6 Filters & Search */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-brand-border">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-[#E2E8F0]">
         <SearchInput
           value={searchTerm}
           onChange={(val) => {
@@ -275,15 +275,15 @@ export const InventoryPage = () => {
       {/* Direct Add Batch Modal */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
-          <div className="w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-brand-border p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-brand-border">
+          <div className="w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-teal-50 text-brand-primary rounded-xl">
+                <div className="p-2 bg-teal-50 text-[#0F766E] rounded-xl">
                   <PackagePlus className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-[#1F2937]">Direct Stock Entry / Add Batch</h3>
-                  <p className="text-xs text-brand-muted">Add a fresh produce batch directly into warehouse inventory database</p>
+                  <p className="text-xs text-[#64748B]">Add a fresh produce batch directly into warehouse inventory database</p>
                 </div>
               </div>
               <button
@@ -302,7 +302,7 @@ export const InventoryPage = () => {
                   <select
                     value={formData.cropName}
                     onChange={(e) => setFormData((prev) => ({ ...prev, cropName: e.target.value }))}
-                    className="w-full px-3 py-2 text-xs border border-brand-border rounded-xl focus:outline-hidden focus:border-brand-primary bg-white font-medium"
+                    className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-xl focus:outline-hidden focus:border-[#0F766E] bg-white font-medium"
                     required
                   >
                     {CROP_LIST.map((crop) => (
@@ -318,7 +318,7 @@ export const InventoryPage = () => {
                     value={formData.variety}
                     onChange={(e) => setFormData((prev) => ({ ...prev, variety: e.target.value }))}
                     placeholder="e.g. Sona Masoori, Sharbati"
-                    className="w-full px-3 py-2 text-xs border border-brand-border rounded-xl focus:outline-hidden focus:border-brand-primary"
+                    className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-xl focus:outline-hidden focus:border-[#0F766E]"
                   />
                 </div>
 
@@ -328,7 +328,7 @@ export const InventoryPage = () => {
                     <select
                       value={formData.farmerId}
                       onChange={handleFarmerChange}
-                      className="w-full px-3 py-2 text-xs border border-brand-border rounded-xl focus:outline-hidden focus:border-brand-primary bg-white"
+                      className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-xl focus:outline-hidden focus:border-[#0F766E] bg-white"
                     >
                       <option value="">Select registered farmer (Optional)</option>
                       {farmers.map((f) => (
@@ -343,7 +343,7 @@ export const InventoryPage = () => {
                       value={formData.farmerName}
                       onChange={(e) => setFormData((prev) => ({ ...prev, farmerName: e.target.value }))}
                       placeholder="Farmer or Supplier Name"
-                      className="w-full px-3 py-2 text-xs border border-brand-border rounded-xl focus:outline-hidden focus:border-brand-primary"
+                      className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-xl focus:outline-hidden focus:border-[#0F766E]"
                     />
                   )}
                 </div>
@@ -353,7 +353,7 @@ export const InventoryPage = () => {
                   <select
                     value={formData.quality}
                     onChange={(e) => setFormData((prev) => ({ ...prev, quality: e.target.value }))}
-                    className="w-full px-3 py-2 text-xs border border-brand-border rounded-xl focus:outline-hidden focus:border-brand-primary bg-white font-medium"
+                    className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-xl focus:outline-hidden focus:border-[#0F766E] bg-white font-medium"
                   >
                     {QUALITY_GRADES.map((q) => (
                       <option key={q} value={q}>{q}</option>
@@ -371,13 +371,13 @@ export const InventoryPage = () => {
                       value={formData.purchasedQuantity}
                       onChange={(e) => setFormData((prev) => ({ ...prev, purchasedQuantity: e.target.value }))}
                       placeholder="e.g. 50"
-                      className="w-2/3 px-3 py-2 text-xs border border-brand-border rounded-xl focus:outline-hidden focus:border-brand-primary font-semibold"
+                      className="w-2/3 px-3 py-2 text-xs border border-[#E2E8F0] rounded-xl focus:outline-hidden focus:border-[#0F766E] font-semibold"
                       required
                     />
                     <select
                       value={formData.unit}
                       onChange={(e) => setFormData((prev) => ({ ...prev, unit: e.target.value }))}
-                      className="w-1/3 px-2 py-2 text-xs border border-brand-border rounded-xl focus:outline-hidden focus:border-brand-primary bg-white"
+                      className="w-1/3 px-2 py-2 text-xs border border-[#E2E8F0] rounded-xl focus:outline-hidden focus:border-[#0F766E] bg-white"
                     >
                       <option value="Quintal">Quintal</option>
                       <option value="Kg">Kg</option>
@@ -396,7 +396,7 @@ export const InventoryPage = () => {
                     value={formData.purchaseRate}
                     onChange={(e) => setFormData((prev) => ({ ...prev, purchaseRate: e.target.value }))}
                     placeholder="e.g. 2400"
-                    className="w-full px-3 py-2 text-xs border border-brand-border rounded-xl focus:outline-hidden focus:border-brand-primary font-semibold"
+                    className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-xl focus:outline-hidden focus:border-[#0F766E] font-semibold"
                     required
                   />
                 </div>
@@ -410,7 +410,7 @@ export const InventoryPage = () => {
                     value={formData.allocatedCharges}
                     onChange={(e) => setFormData((prev) => ({ ...prev, allocatedCharges: e.target.value }))}
                     placeholder="e.g. 500"
-                    className="w-full px-3 py-2 text-xs border border-brand-border rounded-xl focus:outline-hidden focus:border-brand-primary"
+                    className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-xl focus:outline-hidden focus:border-[#0F766E]"
                   />
                 </div>
 
@@ -421,7 +421,7 @@ export const InventoryPage = () => {
                     value={formData.godownLocation}
                     onChange={(e) => setFormData((prev) => ({ ...prev, godownLocation: e.target.value }))}
                     placeholder="e.g. Godown #4, Sector A"
-                    className="w-full px-3 py-2 text-xs border border-brand-border rounded-xl focus:outline-hidden focus:border-brand-primary"
+                    className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-xl focus:outline-hidden focus:border-[#0F766E]"
                   />
                 </div>
 
@@ -432,7 +432,7 @@ export const InventoryPage = () => {
                     min="1"
                     value={formData.minimumThreshold}
                     onChange={(e) => setFormData((prev) => ({ ...prev, minimumThreshold: e.target.value }))}
-                    className="w-full px-3 py-2 text-xs border border-brand-border rounded-xl focus:outline-hidden focus:border-brand-primary"
+                    className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-xl focus:outline-hidden focus:border-[#0F766E]"
                   />
                 </div>
 
@@ -442,7 +442,7 @@ export const InventoryPage = () => {
                     type="date"
                     value={formData.purchaseDate}
                     onChange={(e) => setFormData((prev) => ({ ...prev, purchaseDate: e.target.value }))}
-                    className="w-full px-3 py-2 text-xs border border-brand-border rounded-xl focus:outline-hidden focus:border-brand-primary"
+                    className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-xl focus:outline-hidden focus:border-[#0F766E]"
                   />
                 </div>
               </div>
@@ -451,33 +451,33 @@ export const InventoryPage = () => {
               {Number(formData.purchasedQuantity) > 0 && Number(formData.purchaseRate) > 0 && (
                 <div className="p-3 bg-teal-50/60 rounded-xl border border-teal-100 flex items-center justify-between text-xs">
                   <div>
-                    <span className="text-brand-muted block text-[11px]">Calculated Landed Cost</span>
+                    <span className="text-[#64748B] block text-[11px]">Calculated Landed Cost</span>
                     <span className="font-bold text-[#1F2937]">
                       ₹{((Number(formData.purchasedQuantity) * Number(formData.purchaseRate) + Number(formData.allocatedCharges || 0)) / Number(formData.purchasedQuantity)).toFixed(2)} / {formData.unit}
                     </span>
                   </div>
                   <div className="text-right">
-                    <span className="text-brand-muted block text-[11px]">Total Stock Value</span>
-                    <span className="font-extrabold text-brand-primary">
+                    <span className="text-[#64748B] block text-[11px]">Total Stock Value</span>
+                    <span className="font-extrabold text-[#0F766E]">
                       ₹{(Number(formData.purchasedQuantity) * Number(formData.purchaseRate) + Number(formData.allocatedCharges || 0)).toLocaleString('en-IN')}
                     </span>
                   </div>
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-brand-border">
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#E2E8F0]">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
                   disabled={isSubmitting}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold border border-brand-border text-brand-muted hover:bg-slate-50 cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] text-[#64748B] hover:bg-slate-50 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="inline-flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold bg-brand-primary text-white hover:bg-brand-primary-dark shadow-xs cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold bg-[#0F766E] text-white hover:bg-[#115E59] shadow-xs cursor-pointer disabled:opacity-50"
                 >
                   <Check className="w-4 h-4" />
                   <span>{isSubmitting ? 'Saving to Database...' : 'Save Batch to Database'}</span>

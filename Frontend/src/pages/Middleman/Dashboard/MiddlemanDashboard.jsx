@@ -152,15 +152,15 @@ export const MiddlemanDashboard = () => {
   return (
     <div className="space-y-6">
       {/* 6.2 Dashboard Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-brand-border">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#E2E8F0]">
         <div>
-          <span className="text-xs font-semibold text-brand-primary uppercase tracking-wider">
+          <span className="text-xs font-semibold text-[#0F766E] uppercase tracking-wider">
             {profile.businessName}
           </span>
           <h1 className="text-xl sm:text-2xl font-black text-[#1F2937] tracking-tight mt-0.5">
             Middleman Dashboard
           </h1>
-          <p className="text-xs text-brand-muted mt-0.5">
+          <p className="text-xs text-[#64748B] mt-0.5">
             Welcome back, <span className="font-semibold text-[#1F2937]">{profile.ownerName}</span>. Trading health overview.
           </p>
         </div>
@@ -176,7 +176,7 @@ export const MiddlemanDashboard = () => {
               onClick={() => setActiveKpiGroup(0)}
               aria-label="Back to primary metrics"
               title="Back to primary metrics"
-              className="group shrink-0 w-10 h-10 rounded-full border border-brand-border bg-white text-brand-primary hover:bg-brand-light hover:border-brand-secondary shadow-xs hover:shadow-md flex items-center justify-center transition-all duration-200 cursor-pointer"
+              className="group shrink-0 w-10 h-10 rounded-full border border-[#E2E8F0] bg-white text-[#0F766E] hover:bg-[#CCFBF1] hover:border-[#14B8A6] shadow-xs hover:shadow-md flex items-center justify-center transition-all duration-200 cursor-pointer"
             >
               <ChevronLeft className="w-5 h-5 stroke-[2.2] transition-transform duration-200 group-hover:-translate-x-0.5" />
             </button>
@@ -221,7 +221,7 @@ export const MiddlemanDashboard = () => {
               onClick={() => setActiveKpiGroup(1)}
               aria-label="View additional metrics"
               title="View additional metrics"
-              className="group shrink-0 w-10 h-10 rounded-full border border-brand-border bg-white text-brand-primary hover:bg-brand-light hover:border-brand-secondary shadow-xs hover:shadow-md flex items-center justify-center transition-all duration-200 cursor-pointer"
+              className="group shrink-0 w-10 h-10 rounded-full border border-[#E2E8F0] bg-white text-[#0F766E] hover:bg-[#CCFBF1] hover:border-[#14B8A6] shadow-xs hover:shadow-md flex items-center justify-center transition-all duration-200 cursor-pointer"
             >
               <ChevronRight className="w-5 h-5 stroke-[2.2] transition-transform duration-200 group-hover:translate-x-0.5" />
             </button>
@@ -230,7 +230,7 @@ export const MiddlemanDashboard = () => {
 
         {/* Subtle Carousel Pagination Indicator */}
         <div className="flex items-center justify-end gap-2.5 px-1">
-          <span className="text-[11px] font-semibold text-brand-muted">
+          <span className="text-[11px] font-semibold text-[#64748B]">
             {activeKpiGroup === 0
               ? 'Primary Metrics – 1/2'
               : 'Additional Metrics – 2/2'}
@@ -242,8 +242,8 @@ export const MiddlemanDashboard = () => {
               aria-label="Show Primary Metrics (1/2)"
               title="Primary Metrics – 1/2"
               className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${activeKpiGroup === 0
-                  ? 'w-5 bg-brand-primary'
-                  : 'w-2 bg-[#CBD5E1] hover:bg-brand-secondary'
+                  ? 'w-5 bg-[#0F766E]'
+                  : 'w-2 bg-[#CBD5E1] hover:bg-[#14B8A6]'
                 }`}
             />
             <button
@@ -252,8 +252,8 @@ export const MiddlemanDashboard = () => {
               aria-label="Show Additional Metrics (2/2)"
               title="Additional Metrics – 2/2"
               className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${activeKpiGroup === 1
-                  ? 'w-5 bg-brand-primary'
-                  : 'w-2 bg-[#CBD5E1] hover:bg-brand-secondary'
+                  ? 'w-5 bg-[#0F766E]'
+                  : 'w-2 bg-[#CBD5E1] hover:bg-[#14B8A6]'
                 }`}
             />
           </div>
@@ -273,7 +273,7 @@ export const MiddlemanDashboard = () => {
               <button
                 type="button"
                 onClick={() => navigate('/middleman/inventory')}
-                className="text-xs font-semibold text-brand-primary hover:underline cursor-pointer shrink-0"
+                className="text-xs font-semibold text-[#0F766E] hover:underline cursor-pointer shrink-0"
               >
                 View Batches &rarr;
               </button>
@@ -302,7 +302,7 @@ export const MiddlemanDashboard = () => {
           title="Action Required: Pending Confirmations"
           subtitle="Transactions awaiting OTP authorization from Farmers, Vendors, or Customers"
           badge={
-            <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-amber-100 text-brand-warning border border-amber-200">
+            <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-amber-100 text-[#D97706] border border-amber-200">
               {pendingConfirmationsCount} Pending
             </span>
           }
@@ -310,7 +310,7 @@ export const MiddlemanDashboard = () => {
             <button
               type="button"
               onClick={() => navigate('/middleman/confirmations')}
-              className="inline-flex items-center gap-1 text-xs font-bold text-brand-primary hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-bold text-[#0F766E] hover:underline cursor-pointer"
             >
               <span>Manage All</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -330,7 +330,7 @@ export const MiddlemanDashboard = () => {
             <button
               type="button"
               onClick={() => navigate('/middleman/sales-history', { state: { activeTab: 'farmer' } })}
-              className="text-xs font-semibold text-brand-primary hover:underline cursor-pointer"
+              className="text-xs font-semibold text-[#0F766E] hover:underline cursor-pointer"
             >
               Purchases &rarr;
             </button>
@@ -338,7 +338,7 @@ export const MiddlemanDashboard = () => {
             <button
               type="button"
               onClick={() => navigate('/middleman/sales-history', { state: { activeTab: 'vendor' } })}
-              className="text-xs font-semibold text-brand-primary hover:underline cursor-pointer"
+              className="text-xs font-semibold text-[#0F766E] hover:underline cursor-pointer"
             >
               Sales &rarr;
             </button>

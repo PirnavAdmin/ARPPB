@@ -83,7 +83,7 @@ export function Categories() {
             <button
               type="button"
               onClick={() => setSelectedCategory('All')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-light text-brand-primary hover:bg-brand-secondary hover:text-white transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#CCFBF1] text-[#0F766E] hover:bg-[#14B8A6] hover:text-white transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Show All Products</span>
@@ -106,11 +106,11 @@ export function Categories() {
               aria-pressed={isSelected}
               className={`group text-left rounded-2xl border overflow-hidden transition-all duration-200 flex flex-col cursor-pointer ${
                 isSelected
-                  ? 'bg-brand-light/35 border-brand-primary ring-2 ring-brand-primary/20 shadow-md'
-                  : 'bg-white border-brand-border hover:border-brand-secondary hover:shadow-md'
+                  ? 'bg-[#CCFBF1]/35 border-[#0F766E] ring-2 ring-[#0F766E]/20 shadow-md'
+                  : 'bg-white border-[#E2E8F0] hover:border-[#14B8A6] hover:shadow-md'
               }`}
             >
-              <div className="relative h-36 w-full overflow-hidden border-b border-brand-border bg-brand-background">
+              <div className="relative h-36 w-full overflow-hidden border-b border-[#E2E8F0] bg-[#F8FAFC]">
                 <img
                   src={CATEGORY_IMAGE_BY_ID[cat.id]}
                   alt={cat.name}
@@ -118,11 +118,11 @@ export function Categories() {
                   decoding="async"
                   className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                 />
-                <span className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/95 text-brand-primary border border-brand-secondary/30 shadow-xs">
+                <span className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/95 text-[#0F766E] border border-[#14B8A6]/30 shadow-xs">
                   {count} {count === 1 ? 'Product' : 'Products'}
                 </span>
                 {isSelected && (
-                  <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-primary text-white shadow-xs">
+                  <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0F766E] text-white shadow-xs">
                     <CheckCircle2 className="w-3 h-3" />
                     Selected
                   </span>
@@ -131,14 +131,14 @@ export function Categories() {
 
               <div className="p-4 flex-1 flex flex-col justify-between gap-2">
                 <div>
-                  <h3 className="text-sm sm:text-base font-bold text-brand-text group-hover:text-brand-primary transition-colors">
+                  <h3 className="text-sm sm:text-base font-bold text-[#0F172A] group-hover:text-[#0F766E] transition-colors">
                     {cat.name}
                   </h3>
-                  <p className="text-xs text-brand-muted mt-1 line-clamp-2">
+                  <p className="text-xs text-[#64748B] mt-1 line-clamp-2">
                     {cat.description}
                   </p>
                 </div>
-                <span className="text-xs font-bold text-brand-primary inline-flex items-center gap-1 pt-1">
+                <span className="text-xs font-bold text-[#0F766E] inline-flex items-center gap-1 pt-1">
                   <span>View {cat.name}</span>
                   <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                 </span>
@@ -149,15 +149,15 @@ export function Categories() {
       </section>
 
       {/* Products in Selected Category */}
-      <section className="bg-white rounded-2xl border border-brand-border p-5 sm:p-6 shadow-2xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-brand-border">
+      <section className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-6 shadow-2xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
           <div>
-            <h2 className="text-base sm:text-lg font-bold text-brand-text">
+            <h2 className="text-base sm:text-lg font-bold text-[#0F172A]">
               {selectedCategory === 'All'
                 ? 'All Raw Agricultural Products'
                 : `${selectedCategory} Products`}
             </h2>
-            <p className="text-xs text-brand-muted">
+            <p className="text-xs text-[#64748B]">
               {activeCategoryMeta
                 ? activeCategoryMeta.description
                 : 'Showing raw products across all 6 agricultural categories.'}{' '}
@@ -174,7 +174,7 @@ export function Categories() {
                 },
               })
             }
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-brand-light text-brand-primary hover:bg-brand-primary hover:text-white transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#CCFBF1] text-[#0F766E] hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
           >
             <span>Open in Browse Products</span>
             <ArrowRight className="w-3.5 h-3.5" />

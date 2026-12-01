@@ -20,21 +20,21 @@ export function CustomerBreadcrumb({ customTitle = '' }) {
   );
 
   return (
-    <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-brand-muted">
+    <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#64748B]">
       <Link
         to="/customer/dashboard"
-        className="inline-flex items-center gap-1 text-brand-muted hover:text-brand-primary transition-colors font-medium"
+        className="inline-flex items-center gap-1 text-[#64748B] hover:text-[#0F766E] transition-colors font-medium"
       >
-        <Home className="w-3.5 h-3.5 text-brand-primary shrink-0" />
+        <Home className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
         <span className="hidden sm:inline">Customer Portal</span>
       </Link>
 
       {currentItem && (
         <>
           <ChevronRight className="w-3.5 h-3.5 text-[#CBD5E1] shrink-0" />
-          <span className="hidden md:inline text-brand-muted">{currentItem.group}</span>
+          <span className="hidden md:inline text-[#64748B]">{currentItem.group}</span>
           <ChevronRight className="hidden md:inline w-3.5 h-3.5 text-[#CBD5E1] shrink-0" />
-          <span className="font-semibold text-brand-primary truncate max-w-[200px]">
+          <span className="font-semibold text-[#0F766E] truncate max-w-[200px]">
             {customTitle || currentItem.label}
           </span>
         </>

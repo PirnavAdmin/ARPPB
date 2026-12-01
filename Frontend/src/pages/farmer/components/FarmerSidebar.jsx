@@ -124,7 +124,7 @@ export function FarmerSidebar({
     const collapsed = !mobileView && isCollapsed;
 
     return (
-      <div className="flex flex-col justify-between h-full bg-brand-primary text-white select-none overflow-hidden">
+      <div className="flex flex-col justify-between h-full bg-[#0F766E] text-white select-none overflow-hidden">
         {/* Top Branding Section (Matches VendorSidebar and CustomerSidebar) */}
         <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
           <div className="p-4 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
@@ -133,7 +133,7 @@ export function FarmerSidebar({
               onClick={() => handleNavClick('dashboard', mobileView)}
               className="flex items-center gap-2.5 overflow-hidden select-none min-w-0 text-left cursor-pointer group"
             >
-              <div className="w-10 h-10 rounded-xl bg-brand-secondary text-white flex items-center justify-center shrink-0 shadow-md shadow-black/10 group-hover:scale-105 transition-transform">
+              <div className="w-10 h-10 rounded-xl bg-[#14B8A6] text-white flex items-center justify-center shrink-0 shadow-md shadow-black/10 group-hover:scale-105 transition-transform">
                 <Sprout className="w-6 h-6 text-white shrink-0" />
               </div>
               {!collapsed && (
@@ -144,7 +144,7 @@ export function FarmerSidebar({
                   >
                     AgriConnect
                   </span>
-                  <span className="!text-[10px] uppercase !font-bold tracking-wider text-brand-light mt-1 truncate">
+                  <span className="!text-[10px] uppercase !font-bold tracking-wider text-[#CCFBF1] mt-1 truncate">
                     Farmer Portal
                   </span>
                 </div>
@@ -156,7 +156,7 @@ export function FarmerSidebar({
                 type="button"
                 onClick={onCloseMobile}
                 aria-label="Close navigation menu"
-                className="p-1.5 rounded-lg text-brand-light hover:bg-white/10 hover:text-white transition-colors cursor-pointer shrink-0"
+                className="p-1.5 rounded-lg text-[#CCFBF1] hover:bg-white/10 hover:text-white transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5 shrink-0" />
               </button>
@@ -166,7 +166,7 @@ export function FarmerSidebar({
                 onClick={onToggleCollapse}
                 title={collapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
                 aria-label={collapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-                className="p-1.5 rounded-lg text-brand-light hover:bg-white/10 hover:text-white transition-colors cursor-pointer shrink-0"
+                className="p-1.5 rounded-lg text-[#CCFBF1] hover:bg-white/10 hover:text-white transition-colors cursor-pointer shrink-0"
               >
                 {collapsed ? (
                   <ChevronRight className="w-4 h-4 shrink-0" />
@@ -189,13 +189,13 @@ export function FarmerSidebar({
                       type="button"
                       onClick={() => toggleGroup(groupObj.group)}
                       aria-expanded={isExpanded}
-                      className="w-full flex items-center justify-between px-3 py-1.5 rounded-lg !text-[11px] !font-bold uppercase tracking-wider text-brand-light/80 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+                      className="w-full flex items-center justify-between px-3 py-1.5 rounded-lg !text-[11px] !font-bold uppercase tracking-wider text-[#CCFBF1]/80 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
                     >
                       <span className="truncate text-left">{groupObj.group}</span>
                       {isExpanded ? (
-                        <ChevronDown className="w-3.5 h-3.5 text-brand-light shrink-0 transition-transform duration-200" />
+                        <ChevronDown className="w-3.5 h-3.5 text-[#CCFBF1] shrink-0 transition-transform duration-200" />
                       ) : (
-                        <ChevronRight className="w-3.5 h-3.5 text-brand-light/80 shrink-0 transition-transform duration-200" />
+                        <ChevronRight className="w-3.5 h-3.5 text-[#CCFBF1]/80 shrink-0 transition-transform duration-200" />
                       )}
                     </button>
                   )}
@@ -217,8 +217,8 @@ export function FarmerSidebar({
                               <div
                                 className={`w-full relative group flex items-center justify-between px-3 py-2 rounded-xl !text-xs sm:!text-sm !font-medium transition-all duration-150 select-none ${
                                   isSellItemActive
-                                    ? 'bg-brand-secondary/25 text-white !font-bold'
-                                    : 'text-white bg-transparent hover:bg-brand-secondary/20 hover:text-white'
+                                    ? 'bg-[#14B8A6]/25 text-white !font-bold'
+                                    : 'text-white bg-transparent hover:bg-[#14B8A6]/20 hover:text-white'
                                 }`}
                               >
                                 <button
@@ -231,7 +231,7 @@ export function FarmerSidebar({
                                 >
                                   <IconComponent
                                     className={`shrink-0 transition-colors w-4 h-4 ${
-                                      isSellItemActive ? 'text-white' : 'text-brand-light group-hover:text-white'
+                                      isSellItemActive ? 'text-white' : 'text-[#CCFBF1] group-hover:text-white'
                                     }`}
                                   />
                                   <span className="truncate leading-snug">{item.label}</span>
@@ -245,7 +245,7 @@ export function FarmerSidebar({
                                   }}
                                   title={isSubmenuVisible ? 'Collapse categories' : 'Expand categories'}
                                   aria-label={isSubmenuVisible ? 'Collapse categories' : 'Expand categories'}
-                                  className="p-1 rounded-md text-brand-light hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0 ml-1"
+                                  className="p-1 rounded-md text-[#CCFBF1] hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0 ml-1"
                                 >
                                   {isSubmenuVisible ? (
                                     <ChevronDown className="w-3.5 h-3.5 transition-transform" />
@@ -257,7 +257,7 @@ export function FarmerSidebar({
 
                               {/* Sub components: Middleman, Vendor, Customer */}
                               {isSubmenuVisible && (
-                                <div className="space-y-1 pl-3 pr-1 py-0.5 border-l-2 border-brand-secondary/40 ml-4">
+                                <div className="space-y-1 pl-3 pr-1 py-0.5 border-l-2 border-[#14B8A6]/40 ml-4">
                                   {item.subItems.map((sub) => {
                                     const SubIcon = sub.icon;
                                     const isSubActive =
@@ -271,13 +271,13 @@ export function FarmerSidebar({
                                         onClick={() => handleNavClick('sell', mobileView, sub.category)}
                                         className={`w-full group flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs transition-all duration-150 select-none cursor-pointer text-left ${
                                           isSubActive
-                                            ? 'bg-brand-light text-brand-primary !font-bold shadow-xs border-l-3 border-brand-primary'
-                                            : 'text-brand-light hover:text-white hover:bg-white/10 font-medium'
+                                            ? 'bg-[#CCFBF1] text-[#0F766E] !font-bold shadow-xs border-l-3 border-[#0F766E]'
+                                            : 'text-[#CCFBF1] hover:text-white hover:bg-white/10 font-medium'
                                         }`}
                                       >
                                         <SubIcon
                                           className={`w-3.5 h-3.5 shrink-0 transition-colors ${
-                                            isSubActive ? 'text-brand-primary' : 'text-brand-light group-hover:text-white'
+                                            isSubActive ? 'text-[#0F766E]' : 'text-[#CCFBF1] group-hover:text-white'
                                           }`}
                                         />
                                         <span className="truncate">{sub.label}</span>
@@ -302,8 +302,8 @@ export function FarmerSidebar({
                             }
                             className={`w-full relative group flex items-center gap-3 px-3 py-2.5 rounded-xl !text-xs sm:!text-sm !font-medium transition-all duration-150 select-none cursor-pointer text-left ${
                               isActive
-                                ? 'bg-brand-light text-brand-primary !font-bold shadow-sm border-l-4 border-brand-secondary'
-                                : 'text-white bg-transparent hover:bg-brand-secondary/20 hover:text-white'
+                                ? 'bg-[#CCFBF1] text-[#0F766E] !font-bold shadow-sm border-l-4 border-[#14B8A6]'
+                                : 'text-white bg-transparent hover:bg-[#14B8A6]/20 hover:text-white'
                             } ${collapsed ? 'justify-center px-2' : ''}`}
                           >
                             <IconComponent
@@ -311,8 +311,8 @@ export function FarmerSidebar({
                                 collapsed ? 'w-5 h-5' : 'w-4 h-4'
                               } ${
                                 isActive
-                                  ? 'text-brand-primary'
-                                  : 'text-brand-light group-hover:text-white'
+                                  ? 'text-[#0F766E]'
+                                  : 'text-[#CCFBF1] group-hover:text-white'
                               }`}
                             />
                             {!collapsed && (
@@ -325,8 +325,8 @@ export function FarmerSidebar({
                               <span
                                 className={`px-1.5 py-0.5 !text-[10px] !font-bold rounded-full shadow-xs shrink-0 ${
                                   isActive
-                                    ? 'bg-brand-primary text-white'
-                                    : 'bg-brand-secondary text-white'
+                                    ? 'bg-[#0F766E] text-white'
+                                    : 'bg-[#14B8A6] text-white'
                                 }`}
                               >
                                 {badgeCount}
@@ -334,7 +334,7 @@ export function FarmerSidebar({
                             )}
 
                             {collapsed && badgeCount > 0 && (
-                              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-brand-secondary ring-2 ring-brand-primary" />
+                              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#14B8A6] ring-2 ring-[#0F766E]" />
                             )}
                           </button>
                         );
@@ -348,19 +348,19 @@ export function FarmerSidebar({
         </div>
 
         {/* Footer / Logout Button */}
-        <div className="p-3 border-t border-white/10 bg-brand-primary shrink-0">
+        <div className="p-3 border-t border-white/10 bg-[#0F766E] shrink-0">
           <button
             type="button"
             onClick={handleLogout}
             title={collapsed ? 'Logout' : undefined}
-            className={`w-full group flex items-center gap-3 px-3 py-2.5 rounded-xl !text-xs sm:!text-sm !font-medium text-brand-light hover:bg-brand-secondary/20 hover:text-white transition-all duration-150 cursor-pointer ${
+            className={`w-full group flex items-center gap-3 px-3 py-2.5 rounded-xl !text-xs sm:!text-sm !font-medium text-[#CCFBF1] hover:bg-[#14B8A6]/20 hover:text-white transition-all duration-150 cursor-pointer ${
               collapsed ? 'justify-center px-2' : ''
             }`}
           >
             <LogOut
               className={`shrink-0 transition-colors ${
                 collapsed ? 'w-5 h-5' : 'w-4 h-4'
-              } text-brand-light group-hover:text-white`}
+              } text-[#CCFBF1] group-hover:text-white`}
             />
             {!collapsed && <span className="truncate">Logout</span>}
           </button>
@@ -373,7 +373,7 @@ export function FarmerSidebar({
     <>
       {/* Fixed Desktop Sidebar */}
       <aside
-        className={`hidden lg:flex flex-col fixed inset-y-0 left-0 z-30 bg-brand-primary border-r border-brand-primary-dark text-white transition-all duration-300 shadow-lg ${
+        className={`hidden lg:flex flex-col fixed inset-y-0 left-0 z-30 bg-[#0F766E] border-r border-[#115E59] text-white transition-all duration-300 shadow-lg ${
           isCollapsed ? 'w-20' : 'w-64'
         }`}
       >
@@ -384,11 +384,11 @@ export function FarmerSidebar({
       {isMobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-brand-text/50 backdrop-blur-xs"
+            className="fixed inset-0 bg-[#0F172A]/50 backdrop-blur-xs"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <aside className="relative w-64 max-w-[85vw] h-full z-10 bg-brand-primary border-r border-brand-primary-dark shadow-2xl">
+          <aside className="relative w-64 max-w-[85vw] h-full z-10 bg-[#0F766E] border-r border-[#115E59] shadow-2xl">
             {renderSidebarContent(true)}
           </aside>
         </div>

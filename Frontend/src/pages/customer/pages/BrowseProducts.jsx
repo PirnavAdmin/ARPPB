@@ -238,7 +238,7 @@ export function BrowseProducts() {
           <button
             type="button"
             onClick={() => navigate('/customer/cart')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-white hover:bg-brand-primary-dark transition-colors cursor-pointer shadow-xs"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer shadow-xs"
           >
             <ShoppingCart className="w-4 h-4" />
             <span>
@@ -249,7 +249,7 @@ export function BrowseProducts() {
       />
 
       {/* Seller Type Filter Chips */}
-      <div className="bg-white border border-brand-border rounded-2xl p-2.5 flex flex-wrap items-center gap-2 shadow-2xs">
+      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-2.5 flex flex-wrap items-center gap-2 shadow-2xs">
         {['All', 'Farmer', 'Middleman', 'Vendor'].map((type) => {
           const active = sellerTypeFilter === type;
           return (
@@ -262,14 +262,14 @@ export function BrowseProducts() {
               }}
               className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                 active
-                  ? 'bg-brand-primary text-white shadow-xs'
-                  : 'text-brand-muted hover:bg-brand-light/50 hover:text-brand-primary'
+                  ? 'bg-[#0F766E] text-white shadow-xs'
+                  : 'text-[#64748B] hover:bg-[#CCFBF1]/50 hover:text-[#0F766E]'
               }`}
             >
               <span>{type === 'All' ? 'All Products' : type}</span>
               <span
                 className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-                  active ? 'bg-white/20 text-white' : 'bg-brand-background text-brand-text'
+                  active ? 'bg-white/20 text-white' : 'bg-[#F8FAFC] text-[#0F172A]'
                 }`}
               >
                 {sellerTypeCounts[type] || 0}
@@ -280,7 +280,7 @@ export function BrowseProducts() {
       </div>
 
       {/* Search, Filters & Sorting Toolbar */}
-      <section className="bg-white border border-brand-border rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xs">
+      <section className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xs">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="w-full lg:w-96">
             <CustomerSearch
@@ -294,8 +294,8 @@ export function BrowseProducts() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-muted">
-              <ArrowUpDown className="w-3.5 h-3.5 text-brand-primary" />
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64748B]">
+              <ArrowUpDown className="w-3.5 h-3.5 text-[#0F766E]" />
               <span>Sort By:</span>
             </div>
             <select
@@ -305,7 +305,7 @@ export function BrowseProducts() {
                 setSortBy(e.target.value);
                 pagination.goToPage(1);
               }}
-              className="px-3 py-2 text-xs font-semibold bg-brand-background border border-brand-border rounded-lg text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary cursor-pointer"
+              className="px-3 py-2 text-xs font-semibold bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] cursor-pointer"
             >
               <option value="popular">Popular Products</option>
               <option value="price_asc">Price: Low to High</option>
@@ -331,9 +331,9 @@ export function BrowseProducts() {
               }}
               placeholder="Min ₹"
               aria-label="Minimum Price"
-              className="w-24 px-2.5 py-2 text-xs bg-white border border-brand-border rounded-lg text-brand-text placeholder:text-brand-muted focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary"
+              className="w-24 px-2.5 py-2 text-xs bg-white border border-[#E2E8F0] rounded-lg text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
             />
-            <span className="text-xs text-brand-muted">–</span>
+            <span className="text-xs text-[#64748B]">–</span>
             <input
               type="number"
               min="0"
@@ -344,7 +344,7 @@ export function BrowseProducts() {
               }}
               placeholder="Max ₹"
               aria-label="Maximum Price"
-              className="w-24 px-2.5 py-2 text-xs bg-white border border-brand-border rounded-lg text-brand-text placeholder:text-brand-muted focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary"
+              className="w-24 px-2.5 py-2 text-xs bg-white border border-[#E2E8F0] rounded-lg text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
             />
           </div>
         </CustomerFilters>
@@ -352,12 +352,12 @@ export function BrowseProducts() {
 
       {/* Product Cards Grid */}
       {marketplaceLoading ? (
-        <div className="bg-white border border-brand-border rounded-2xl p-10 flex items-center justify-center gap-2.5 text-sm text-brand-muted">
-          <Loader2 className="w-5 h-5 animate-spin text-brand-primary" />
+        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-10 flex items-center justify-center gap-2.5 text-sm text-[#64748B]">
+          <Loader2 className="w-5 h-5 animate-spin text-[#0F766E]" />
           <span>Loading marketplace products...</span>
         </div>
       ) : marketplaceError ? (
-        <div className="bg-brand-error-light border border-brand-error/20 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-brand-error">
+        <div className="bg-[#FEE2E2] border border-[#DC2626]/20 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#DC2626]">
           <div className="flex items-center gap-2 font-semibold">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{marketplaceError}</span>
@@ -365,7 +365,7 @@ export function BrowseProducts() {
           <button
             type="button"
             onClick={loadMarketplaceData}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-brand-error/30 text-brand-error font-bold hover:bg-red-50 cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#DC2626]/30 text-[#DC2626] font-bold hover:bg-red-50 cursor-pointer shrink-0"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Retry</span>
@@ -384,7 +384,7 @@ export function BrowseProducts() {
             ))}
           </div>
 
-          <div className="bg-white rounded-xl border border-brand-border overflow-hidden shadow-2xs">
+          <div className="bg-white rounded-xl border border-[#E2E8F0] overflow-hidden shadow-2xs">
             <CustomerPagination
               {...pagination}
               pageSizeOptions={[6, 9, 12, 18]}

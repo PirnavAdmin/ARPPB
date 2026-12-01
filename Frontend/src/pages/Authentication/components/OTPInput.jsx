@@ -91,12 +91,12 @@ export const OTPInput = ({
             transition-all duration-150 outline-none
             ${
               hasError
-                ? 'border-brand-error bg-red-50/20 text-brand-error focus:ring-2 focus:ring-brand-error/20'
+                ? 'border-[#DC2626] bg-red-50/20 text-[#DC2626] focus:ring-2 focus:ring-[#DC2626]/20'
                 : digits[index]
-                ? 'border-brand-primary bg-teal-50/20 text-brand-primary'
+                ? 'border-[#0F766E] bg-teal-50/20 text-[#0F766E]'
                 : 'border-[#DCE3EA] bg-white text-[#1F2937]'
             }
-            focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20
+            focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/20
             ${disabled ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : ''}
           `}
         />

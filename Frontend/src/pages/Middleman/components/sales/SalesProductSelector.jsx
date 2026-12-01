@@ -22,7 +22,7 @@ export const SalesProductSelector = ({
             name="cropName"
             value={formData.cropName}
             onChange={onChange}
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none bg-white font-medium cursor-pointer"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none bg-white font-medium cursor-pointer"
           >
             <option value="">-- Choose Crop --</option>
             {CROP_LIST.map((crop) => (
@@ -36,14 +36,14 @@ export const SalesProductSelector = ({
         {/* Available Stock Indicator */}
         <div className="p-2.5 rounded-xl bg-teal-50/50 border border-teal-100 flex items-center justify-between">
           <div>
-            <span className="text-[10px] text-brand-primary font-semibold uppercase block">
+            <span className="text-[10px] text-[#0F766E] font-semibold uppercase block">
               Available in Inventory
             </span>
             <span className="text-base font-extrabold text-[#1F2937]">
               {formatIndianNumber(availableStock)} {formData.unit || 'Qtl'}
             </span>
           </div>
-          <Boxes className="w-5 h-5 text-brand-primary" />
+          <Boxes className="w-5 h-5 text-[#0F766E]" />
         </div>
 
         {/* Quality Grade */}
@@ -52,7 +52,7 @@ export const SalesProductSelector = ({
             name="quality"
             value={formData.quality}
             onChange={onChange}
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none bg-white font-medium cursor-pointer"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none bg-white font-medium cursor-pointer"
           >
             {QUALITY_GRADES.map((g) => (
               <option key={g} value={g}>
@@ -82,8 +82,8 @@ export const SalesProductSelector = ({
             placeholder="Quantity to sell"
             className={`w-full px-3 py-2 text-xs sm:text-sm rounded-xl border focus:ring-2 outline-none font-bold ${
               isOverStock
-                ? 'border-brand-error focus:border-brand-error focus:ring-brand-error/15 bg-red-50/20'
-                : 'border-brand-border focus:border-brand-primary focus:ring-brand-primary/15'
+                ? 'border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/15 bg-red-50/20'
+                : 'border-[#E2E8F0] focus:border-[#0F766E] focus:ring-[#0F766E]/15'
             }`}
           />
         </FormField>
@@ -94,7 +94,7 @@ export const SalesProductSelector = ({
             name="unit"
             value={formData.unit}
             onChange={onChange}
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none bg-white font-medium cursor-pointer"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none bg-white font-medium cursor-pointer"
           >
             {STANDARD_UNITS.map((u) => (
               <option key={u} value={u}>
@@ -114,14 +114,14 @@ export const SalesProductSelector = ({
             value={formData.rate}
             onChange={onChange}
             placeholder="Price in ₹"
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none font-bold"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none font-bold"
           />
         </FormField>
 
         {/* Live Subtotal */}
-        <div className="p-2.5 rounded-xl bg-slate-50 border border-brand-border flex flex-col justify-center h-[42px]">
-          <span className="text-[10px] text-brand-muted font-semibold uppercase">Sales Subtotal</span>
-          <span className="text-sm font-extrabold text-brand-primary truncate">
+        <div className="p-2.5 rounded-xl bg-slate-50 border border-[#E2E8F0] flex flex-col justify-center h-[42px]">
+          <span className="text-[10px] text-[#64748B] font-semibold uppercase">Sales Subtotal</span>
+          <span className="text-sm font-extrabold text-[#0F766E] truncate">
             {formatINR(subtotal)}
           </span>
         </div>

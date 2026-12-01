@@ -25,7 +25,7 @@ export const PurchaseProductDetails = ({
             name="cropName"
             value={formData.cropName}
             onChange={onChange}
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none bg-white font-medium cursor-pointer"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none bg-white font-medium cursor-pointer"
           >
             <option value="">Select Crop</option>
             {CROP_LIST.map((crop) => (
@@ -45,7 +45,7 @@ export const PurchaseProductDetails = ({
             value={formData.variety}
             onChange={onChange}
             placeholder="Select or enter variety"
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
           />
           <datalist id="variety-list">
             {availableVarieties.map((v) => (
@@ -60,7 +60,7 @@ export const PurchaseProductDetails = ({
             name="quality"
             value={formData.quality}
             onChange={onChange}
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none bg-white font-medium cursor-pointer"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none bg-white font-medium cursor-pointer"
           >
             {QUALITY_GRADES.map((grade) => (
               <option key={grade} value={grade}>
@@ -82,7 +82,7 @@ export const PurchaseProductDetails = ({
             value={formData.quantity}
             onChange={onChange}
             placeholder="e.g. 100"
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none font-bold"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none font-bold"
           />
         </FormField>
 
@@ -92,7 +92,7 @@ export const PurchaseProductDetails = ({
             name="unit"
             value={formData.unit}
             onChange={onChange}
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none bg-white font-medium cursor-pointer"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none bg-white font-medium cursor-pointer"
           >
             {STANDARD_UNITS.map((u) => (
               <option key={u} value={u}>
@@ -112,14 +112,14 @@ export const PurchaseProductDetails = ({
             value={formData.rate}
             onChange={onChange}
             placeholder="Rate in ₹"
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none font-bold"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none font-bold"
           />
         </FormField>
 
         {/* Dynamic Subtotal Display */}
-        <div className="p-2.5 rounded-xl bg-slate-50 border border-brand-border flex flex-col justify-center h-[42px]">
-          <span className="text-[10px] text-brand-muted font-semibold uppercase">Product Subtotal</span>
-          <span className="text-sm font-extrabold text-brand-primary truncate">
+        <div className="p-2.5 rounded-xl bg-slate-50 border border-[#E2E8F0] flex flex-col justify-center h-[42px]">
+          <span className="text-[10px] text-[#64748B] font-semibold uppercase">Product Subtotal</span>
+          <span className="text-sm font-extrabold text-[#0F766E] truncate">
             {formatINR(subtotal)}
           </span>
         </div>

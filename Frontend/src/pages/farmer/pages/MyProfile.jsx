@@ -522,9 +522,9 @@ export default function MyProfile() {
                 setPasswordError('');
                 setIsPasswordModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl text-xs font-semibold bg-white border border-brand-border text-brand-text hover:bg-brand-background hover:text-brand-primary transition-all duration-200 cursor-pointer shadow-2xs"
+              className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl text-xs font-semibold bg-white border border-[#E2E8F0] text-[#0F172A] hover:bg-[#F8FAFC] hover:text-[#0F766E] transition-all duration-200 cursor-pointer shadow-2xs"
             >
-              <Lock className="w-3.5 h-3.5 text-brand-primary" />
+              <Lock className="w-3.5 h-3.5 text-[#0F766E]" />
               <span>Change Password</span>
             </button>
 
@@ -532,9 +532,9 @@ export default function MyProfile() {
               <button
                 type="button"
                 onClick={handleStartEditing}
-                className="inline-flex items-center gap-1.5 px-4 h-9 rounded-xl text-xs font-semibold bg-brand-primary text-white hover:bg-brand-primary-dark transition-all duration-200 cursor-pointer shadow-xs"
+                className="inline-flex items-center gap-1.5 px-4 h-9 rounded-xl text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] transition-all duration-200 cursor-pointer shadow-xs"
               >
-                <Pencil className="w-3.5 h-3.5 stroke-2 shrink-0" />
+                <Pencil className="w-3.5 h-3.5 stroke-[2] shrink-0" />
                 <span>Edit Profile</span>
               </button>
             ) : (
@@ -543,7 +543,7 @@ export default function MyProfile() {
                   type="button"
                   onClick={handleCancelEditing}
                   disabled={isSavingProfile}
-                  className="inline-flex items-center gap-1 px-3.5 h-9 rounded-xl text-xs font-semibold bg-white border border-brand-border text-brand-muted hover:text-brand-text hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3.5 h-9 rounded-xl text-xs font-semibold bg-white border border-[#E2E8F0] text-[#64748B] hover:text-[#0F172A] hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                   <span>Cancel</span>
@@ -552,7 +552,7 @@ export default function MyProfile() {
                   type="button"
                   onClick={handleSave}
                   disabled={isSavingProfile || isPinLookupLoading}
-                  className="inline-flex items-center gap-1.5 px-4 h-9 rounded-xl text-xs font-semibold bg-brand-primary text-white hover:bg-brand-primary-dark transition-colors cursor-pointer shadow-xs disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 h-9 rounded-xl text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer shadow-xs disabled:opacity-50"
                 >
                   {isSavingProfile ? (
                     <>
@@ -575,21 +575,21 @@ export default function MyProfile() {
       {/* Loading banner if refreshing from server */}
       {isLoadingProfile && (
         <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2.5">
-          <Loader2 className="w-4 h-4 animate-spin text-brand-primary shrink-0" />
+          <Loader2 className="w-4 h-4 animate-spin text-[#0F766E] shrink-0" />
           <span>Synchronizing verified agricultural producer records with backend ERP...</span>
         </div>
       )}
 
       {/* Producer Identity Summary Card (Matches Vendor Enterprise Identity Card) */}
-      <div className="bg-white border border-brand-border rounded-2xl p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
+      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="flex items-start sm:items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-brand-primary text-white flex items-center justify-center font-extrabold text-xl shrink-0 shadow-sm shadow-brand-primary/20">
+          <div className="w-16 h-16 rounded-2xl bg-[#0F766E] text-white flex items-center justify-center font-extrabold text-xl shrink-0 shadow-sm shadow-[#0F766E]/20">
             {initials}
           </div>
 
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-xl font-extrabold text-brand-text">
+              <h2 className="text-xl font-extrabold text-[#0F172A]">
                 {profile.farmerName || 'Farmer Producer'}
               </h2>
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -598,60 +598,60 @@ export default function MyProfile() {
               </span>
             </div>
 
-            <p className="text-xs text-brand-muted flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex items-center gap-1 font-semibold text-brand-text">
-                <Building2 className="w-3.5 h-3.5 text-brand-primary" />
+            <p className="text-xs text-[#64748B] flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center gap-1 font-semibold text-[#0F172A]">
+                <Building2 className="w-3.5 h-3.5 text-[#0F766E]" />
                 {profile.farmName || 'Kisan Agro Enterprise'}
               </span>
               <span>•</span>
               <span className="inline-flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 text-brand-primary" />
+                <MapPin className="w-3.5 h-3.5 text-[#0F766E]" />
                 {[profile.village, profile.mandal, profile.district, profile.state].filter(Boolean).join(', ') || 'Location not added'}
                 {profile.pinCode ? ` - ${profile.pinCode}` : ''}
               </span>
             </p>
 
             <div className="flex flex-wrap items-center gap-2.5 pt-1 text-xs">
-              <span className="px-2.5 py-0.5 rounded-lg bg-brand-light text-brand-primary font-mono font-bold">
+              <span className="px-2.5 py-0.5 rounded-lg bg-[#CCFBF1] text-[#0F766E] font-mono font-bold">
                 Kisan ID: {profile.farmerId || 'AG-FARM-01'}
               </span>
-              <span className="px-2.5 py-0.5 rounded-lg bg-brand-background border border-brand-border font-semibold text-brand-text">
+              <span className="px-2.5 py-0.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] font-semibold text-[#0F172A]">
                 Total Land: <strong>{profile.totalLandArea || '—'}</strong>
               </span>
-              <span className="px-2.5 py-0.5 rounded-lg bg-brand-background border border-brand-border font-semibold text-brand-text">
+              <span className="px-2.5 py-0.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] font-semibold text-[#0F172A]">
                 Rating: <strong>{profile.rating || '4.9 ★'}</strong>
               </span>
             </div>
           </div>
         </div>
 
-        <div className="p-4 rounded-xl bg-brand-light/40 border border-brand-primary/20 text-xs space-y-1 shrink-0">
-          <div className="flex items-center gap-1.5 font-bold text-brand-primary">
-            <ShieldCheck className="w-4 h-4 stroke-2" />
+        <div className="p-4 rounded-xl bg-[#CCFBF1]/40 border border-[#0F766E]/20 text-xs space-y-1 shrink-0">
+          <div className="flex items-center gap-1.5 font-bold text-[#0F766E]">
+            <ShieldCheck className="w-4 h-4 stroke-[2]" />
             <span>Mandi Settlement Status</span>
           </div>
-          <p className="text-brand-text font-medium">
+          <p className="text-[#0F172A] font-medium">
             Direct Bank ECS &amp; Buyer OTP Verification Enabled
           </p>
-          <p className="text-[11px] text-brand-muted">
+          <p className="text-[11px] text-[#64748B]">
             Primary Mandi: Kurnool Agricultural Market Committee
           </p>
         </div>
       </div>
 
       {/* Section 1: Personal & Contact Information */}
-      <div className="bg-white rounded-2xl border border-brand-border p-6 shadow-xs space-y-5">
-        <div className="border-b border-brand-border pb-3 flex items-center justify-between">
+      <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 shadow-xs space-y-5">
+        <div className="border-b border-[#E2E8F0] pb-3 flex items-center justify-between">
           <div>
-            <h3 className="text-base font-bold text-brand-primary tracking-tight">
+            <h3 className="text-base font-bold text-[#0F766E] tracking-tight">
               1. Personal &amp; Contact Credentials
             </h3>
-            <p className="text-xs text-brand-muted mt-0.5">
+            <p className="text-xs text-[#64748B] mt-0.5">
               Verified identity details used for buyer communication, notifications, and transaction SMS
             </p>
           </div>
           {isEditing && (
-            <span className="text-xs font-semibold text-brand-primary bg-brand-light px-2.5 py-0.5 rounded-full">
+            <span className="text-xs font-semibold text-[#0F766E] bg-[#CCFBF1] px-2.5 py-0.5 rounded-full">
               Editing Mode
             </span>
           )}
@@ -659,7 +659,7 @@ export default function MyProfile() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               Farmer Full Name *
             </label>
             <input
@@ -669,25 +669,25 @@ export default function MyProfile() {
               onChange={handleChange}
               disabled={!isEditing}
               placeholder="Enter farmer full name"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all disabled:bg-brand-background disabled:text-brand-muted"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               Kisan / Registry ID (Official)
             </label>
             <input
               type="text"
               value={formData.farmerId || ''}
               disabled
-              className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm font-mono text-brand-muted bg-brand-background"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm font-mono text-[#64748B] bg-[#F8FAFC]"
             />
           </div>
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted">
+              <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B]">
                 Registered Mobile (SMS &amp; OTP) *
               </label>
               {isEditing && (
@@ -717,14 +717,14 @@ export default function MyProfile() {
                 onChange={handleChange}
                 disabled={!isEditing}
                 placeholder="10-digit mobile number"
-                className="flex-1 px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all disabled:bg-brand-background disabled:text-brand-muted"
+                className="flex-1 px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
               />
               {isEditing && hasPhoneChanged && !isPhoneCurrentlyVerified && (
                 <button
                   type="button"
                   onClick={handleSendOtp}
                   disabled={formCleanPhone.length !== 10 || isSendingOtp || otpCooldown > 0}
-                  className="px-3.5 py-2.5 rounded-xl bg-brand-primary hover:bg-brand-primary-dark text-white text-xs font-bold transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                  className="px-3.5 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-bold transition-colors cursor-pointer shrink-0 disabled:opacity-50"
                 >
                   {isSendingOtp ? 'Sending...' : otpCooldown > 0 ? `Resend (${otpCooldown}s)` : 'Send OTP'}
                 </button>
@@ -754,13 +754,13 @@ export default function MyProfile() {
                     value={otpInput}
                     onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     placeholder="Enter 6-digit OTP"
-                    className="flex-1 px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-sm font-mono tracking-widest text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-primary/30"
+                    className="flex-1 px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-sm font-mono tracking-widest text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30"
                   />
                   <button
                     type="button"
                     onClick={handleVerifyOtp}
                     disabled={otpInput.length !== 6 || isVerifyingOtp}
-                    className="px-4 py-2 rounded-xl bg-brand-primary hover:bg-brand-primary-dark text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                    className="px-4 py-2 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
                   >
                     {isVerifyingOtp ? 'Verifying...' : 'Verify'}
                   </button>
@@ -776,7 +776,7 @@ export default function MyProfile() {
                     type="button"
                     onClick={handleResendOtp}
                     disabled={!canResend || isSendingOtp}
-                    className="font-bold text-brand-primary hover:underline cursor-pointer disabled:opacity-50"
+                    className="font-bold text-[#0F766E] hover:underline cursor-pointer disabled:opacity-50"
                   >
                     Resend Code {otpCooldown > 0 ? `(${otpCooldown}s)` : ''}
                   </button>
@@ -786,7 +786,7 @@ export default function MyProfile() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               Alternate Contact Number
             </label>
             <input
@@ -796,12 +796,12 @@ export default function MyProfile() {
               onChange={handleChange}
               disabled={!isEditing}
               placeholder="e.g. +91 94401 23456"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all disabled:bg-brand-background disabled:text-brand-muted"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
 
           <div className="md:col-span-2">
-            <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               Email Address (Optional)
             </label>
             <input
@@ -811,26 +811,26 @@ export default function MyProfile() {
               onChange={handleChange}
               disabled={!isEditing}
               placeholder="farmer@kisanagri.org"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all disabled:bg-brand-background disabled:text-brand-muted"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
         </div>
       </div>
 
       {/* Section 2: Farm & Agricultural Details */}
-      <div className="bg-white rounded-2xl border border-brand-border p-6 shadow-xs space-y-5">
-        <div className="border-b border-brand-border pb-3">
-          <h3 className="text-base font-bold text-brand-primary tracking-tight">
+      <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 shadow-xs space-y-5">
+        <div className="border-b border-[#E2E8F0] pb-3">
+          <h3 className="text-base font-bold text-[#0F766E] tracking-tight">
             2. Farm Landholding &amp; Agricultural Specifications
           </h3>
-          <p className="text-xs text-brand-muted mt-0.5">
+          <p className="text-xs text-[#64748B] mt-0.5">
             Geographical location, soil composition, and crop acreage for Mandi crop quota compliance
           </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               Farm / Enterprise Name
             </label>
             <input
@@ -840,12 +840,12 @@ export default function MyProfile() {
               onChange={handleChange}
               disabled={!isEditing}
               placeholder="e.g. Reddy Agro Farms & Greenfields"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all disabled:bg-brand-background disabled:text-brand-muted"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               Total Land Area (Acres)
             </label>
             <input
@@ -855,12 +855,12 @@ export default function MyProfile() {
               onChange={handleChange}
               disabled={!isEditing}
               placeholder="e.g. 18.5 Acres"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all disabled:bg-brand-background disabled:text-brand-muted"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               Soil Composition / Type
             </label>
             <input
@@ -870,12 +870,12 @@ export default function MyProfile() {
               onChange={handleChange}
               disabled={!isEditing}
               placeholder="e.g. Black Cotton & Red Loamy"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all disabled:bg-brand-background disabled:text-brand-muted"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               Primary Harvested Crops
             </label>
             <input
@@ -889,14 +889,14 @@ export default function MyProfile() {
               onChange={handleChange}
               disabled={!isEditing}
               placeholder="e.g. Paddy (BPT 5204), Turmeric, Groundnut, Cotton"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all disabled:bg-brand-background disabled:text-brand-muted"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               Village / City / Locality
             </label>
             <input
@@ -906,12 +906,12 @@ export default function MyProfile() {
               onChange={handleChange}
               disabled={!isEditing}
               placeholder="Auto-filled from PIN code"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all disabled:bg-brand-background disabled:text-brand-muted"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               Mandal / Taluk
             </label>
             <input
@@ -921,12 +921,12 @@ export default function MyProfile() {
               onChange={handleChange}
               disabled={!isEditing}
               placeholder="Mandal name"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all disabled:bg-brand-background disabled:text-brand-muted"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               District
             </label>
             {isEditing ? (
@@ -934,7 +934,7 @@ export default function MyProfile() {
                 name="district"
                 value={formData.district || ''}
                 onChange={handleChange}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all cursor-pointer"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all cursor-pointer"
               >
                 <option value="">Select district</option>
                 {districtOptions.map((dist) => (
@@ -948,13 +948,13 @@ export default function MyProfile() {
                 type="text"
                 value={formData.district || ''}
                 disabled
-                className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-muted bg-brand-background"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#64748B] bg-[#F8FAFC]"
               />
             )}
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               State
             </label>
             {isEditing ? (
@@ -962,7 +962,7 @@ export default function MyProfile() {
                 name="state"
                 value={formData.state || ''}
                 onChange={handleChange}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all cursor-pointer"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all cursor-pointer"
               >
                 <option value="">Select state</option>
                 {stateOptions.map((st) => (
@@ -976,16 +976,16 @@ export default function MyProfile() {
                 type="text"
                 value={formData.state || ''}
                 disabled
-                className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-muted bg-brand-background"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#64748B] bg-[#F8FAFC]"
               />
             )}
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               PIN Code
               {isPinLookupLoading && (
-                <span className="ml-2 inline-flex items-center gap-1 normal-case font-medium text-brand-primary">
+                <span className="ml-2 inline-flex items-center gap-1 normal-case font-medium text-[#0F766E]">
                   <Loader2 className="w-3 h-3 animate-spin" />
                   Detecting location...
                 </span>
@@ -1000,10 +1000,10 @@ export default function MyProfile() {
               onChange={handleChange}
               disabled={!isEditing}
               placeholder="Enter 6 digits to auto-detect location"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all disabled:bg-brand-background disabled:text-brand-muted"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
             {pinLookupStatus && (
-              <p className={`mt-1 text-[11px] font-medium ${pinLookupStatus.type === 'success' ? 'text-brand-primary' : 'text-brand-error'}`}>
+              <p className={`mt-1 text-[11px] font-medium ${pinLookupStatus.type === 'success' ? 'text-[#0F766E]' : 'text-[#DC2626]'}`}>
                 {pinLookupStatus.message}
               </p>
             )}
@@ -1012,16 +1012,16 @@ export default function MyProfile() {
       </div>
 
       {/* Section 3: Bank Account for Direct Settlements */}
-      <div className="bg-white rounded-2xl border border-brand-border p-6 shadow-xs space-y-5">
-        <div className="border-b border-brand-border pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 shadow-xs space-y-5">
+        <div className="border-b border-[#E2E8F0] pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <Landmark className="w-5 h-5 text-brand-primary" />
-              <h3 className="text-base font-bold text-brand-primary tracking-tight">
+              <Landmark className="w-5 h-5 text-[#0F766E]" />
+              <h3 className="text-base font-bold text-[#0F766E] tracking-tight">
                 3. Settlement Bank Account Details
               </h3>
             </div>
-            <p className="text-xs text-brand-muted mt-0.5">
+            <p className="text-xs text-[#64748B] mt-0.5">
               Authorizes direct Mandi ECS, RTGS, and vendor payment deposits into your verified farmer account
             </p>
           </div>
@@ -1030,7 +1030,7 @@ export default function MyProfile() {
             <button
               type="button"
               onClick={handleStartEditingBank}
-              className="inline-flex items-center gap-1.5 px-3.5 h-8 rounded-xl text-xs font-semibold border border-brand-border bg-white text-brand-primary hover:bg-brand-background transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
+              className="inline-flex items-center gap-1.5 px-3.5 h-8 rounded-xl text-xs font-semibold border border-[#E2E8F0] bg-white text-[#0F766E] hover:bg-[#F8FAFC] transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
             >
               <Pencil className="w-3.5 h-3.5" />
               <span>Update Bank Account</span>
@@ -1041,7 +1041,7 @@ export default function MyProfile() {
                 type="button"
                 onClick={handleCancelEditingBank}
                 disabled={isSavingBank}
-                className="px-3 h-8 rounded-xl text-xs font-semibold border border-brand-border bg-white text-brand-muted hover:text-brand-text transition-colors cursor-pointer"
+                className="px-3 h-8 rounded-xl text-xs font-semibold border border-[#E2E8F0] bg-white text-[#64748B] hover:text-[#0F172A] transition-colors cursor-pointer"
               >
                 Cancel
               </button>
@@ -1049,7 +1049,7 @@ export default function MyProfile() {
                 type="button"
                 onClick={handleSaveBankDetails}
                 disabled={isSavingBank}
-                className="inline-flex items-center gap-1 px-3.5 h-8 rounded-xl text-xs font-semibold bg-brand-primary text-white hover:bg-brand-primary-dark transition-colors cursor-pointer shadow-xs disabled:opacity-50"
+                className="inline-flex items-center gap-1 px-3.5 h-8 rounded-xl text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer shadow-xs disabled:opacity-50"
               >
                 {isSavingBank ? 'Saving...' : 'Save Bank Details'}
               </button>
@@ -1059,7 +1059,7 @@ export default function MyProfile() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               Bank Name *
             </label>
             <input
@@ -1069,12 +1069,12 @@ export default function MyProfile() {
               onChange={handleBankChange}
               disabled={!isEditingBank}
               placeholder="e.g. State Bank of India"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all disabled:bg-brand-background disabled:text-brand-muted"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               Account Holder Name *
             </label>
             <input
@@ -1084,12 +1084,12 @@ export default function MyProfile() {
               onChange={handleBankChange}
               disabled={!isEditingBank}
               placeholder="Full name as printed on passbook"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all disabled:bg-brand-background disabled:text-brand-muted"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               Account Number *
             </label>
             <input
@@ -1099,12 +1099,12 @@ export default function MyProfile() {
               onChange={handleBankChange}
               disabled={!isEditingBank}
               placeholder="e.g. 3084920194820"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm font-mono text-brand-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all disabled:bg-brand-background disabled:text-brand-muted"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm font-mono text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               IFSC Code *
             </label>
             <input
@@ -1114,12 +1114,12 @@ export default function MyProfile() {
               onChange={handleBankChange}
               disabled={!isEditingBank}
               placeholder="e.g. SBIN0000842"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm font-mono uppercase text-brand-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all disabled:bg-brand-background disabled:text-brand-muted"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm font-mono uppercase text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               Branch Name
             </label>
             <input
@@ -1129,12 +1129,12 @@ export default function MyProfile() {
               onChange={handleBankChange}
               disabled={!isEditingBank}
               placeholder="e.g. Kurnool Main Mandi Branch"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all disabled:bg-brand-background disabled:text-brand-muted"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               UPI VPA ID (Optional)
             </label>
             <input
@@ -1144,7 +1144,7 @@ export default function MyProfile() {
               onChange={handleBankChange}
               disabled={!isEditingBank}
               placeholder="farmer@sbi"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all disabled:bg-brand-background disabled:text-brand-muted"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
         </div>
@@ -1153,13 +1153,13 @@ export default function MyProfile() {
       {/* Change Password Modal */}
       {isPasswordModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl border border-brand-border shadow-2xl max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between pb-3 border-b border-brand-border">
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-brand-light text-brand-primary flex items-center justify-center">
-                  <Lock className="w-4 h-4 stroke-2" />
+                <div className="w-8 h-8 rounded-xl bg-[#CCFBF1] text-[#0F766E] flex items-center justify-center">
+                  <Lock className="w-4 h-4 stroke-[2]" />
                 </div>
-                <h3 className="text-base font-bold text-brand-text">
+                <h3 className="text-base font-bold text-[#0F172A]">
                   Change Account Password
                 </h3>
               </div>
@@ -1180,7 +1180,7 @@ export default function MyProfile() {
               )}
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1">
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1">
                   Current Password *
                 </label>
                 <input
@@ -1191,12 +1191,12 @@ export default function MyProfile() {
                   }
                   required
                   placeholder="Enter current password"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1">
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1">
                   New Password *
                 </label>
                 <input
@@ -1208,12 +1208,12 @@ export default function MyProfile() {
                   required
                   minLength={6}
                   placeholder="At least 6 characters"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-brand-muted mb-1">
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1">
                   Confirm New Password *
                 </label>
                 <input
@@ -1224,23 +1224,23 @@ export default function MyProfile() {
                   }
                   required
                   placeholder="Re-enter new password"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-sm text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
                 />
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-brand-border">
+              <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-[#E2E8F0]">
                 <button
                   type="button"
                   onClick={() => setIsPasswordModalOpen(false)}
                   disabled={isChangingPassword}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold border border-brand-border text-brand-muted hover:text-brand-text hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] text-[#64748B] hover:text-[#0F172A] hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isChangingPassword}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-white hover:bg-brand-primary-dark transition-colors cursor-pointer shadow-xs disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer shadow-xs disabled:opacity-50"
                 >
                   {isChangingPassword ? 'Updating...' : 'Update Password'}
                 </button>

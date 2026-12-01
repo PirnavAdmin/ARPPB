@@ -31,35 +31,35 @@ function DashboardKpiCard({
     <Wrapper
       type={onClick ? 'button' : undefined}
       onClick={onClick || undefined}
-      className={`group w-full h-[148px] text-left rounded-2xl bg-white border border-brand-border p-5 shadow-xs flex flex-col justify-between transition-all duration-200 ${
+      className={`group w-full h-[148px] text-left rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-xs flex flex-col justify-between transition-all duration-200 ${
         onClick
-          ? 'hover:border-brand-secondary hover:shadow-md hover:-translate-y-0.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand-primary/20'
+          ? 'hover:border-[#14B8A6] hover:shadow-md hover:-translate-y-0.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20'
           : ''
       }`}
     >
       {/* Top Section: KPI Title on Left, Uniform Icon Container on Right */}
       <div className="flex items-center justify-between gap-2.5 w-full">
-        <span className="text-xs font-bold uppercase tracking-wide text-brand-muted leading-snug">
+        <span className="text-xs font-bold uppercase tracking-wide text-[#64748B] leading-snug">
           {title}
         </span>
 
         {Icon && (
-          <div className="w-10 h-10 min-w-[2.5rem] min-h-[2.5rem] rounded-xl bg-brand-light text-brand-primary border border-brand-secondary/25 flex items-center justify-center shrink-0 group-hover:bg-brand-primary group-hover:text-white transition-colors duration-200">
-            <Icon className="w-5 h-5 stroke-2 shrink-0" />
+          <div className="w-10 h-10 min-w-[2.5rem] min-h-[2.5rem] rounded-xl bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/25 flex items-center justify-center shrink-0 group-hover:bg-[#0F766E] group-hover:text-white transition-colors duration-200">
+            <Icon className="w-5 h-5 stroke-[2] shrink-0" />
           </div>
         )}
       </div>
 
       {/* Middle Section: Full-Width Large KPI Value */}
       <div className="my-1 w-full">
-        <p className="text-xl xl:text-[21px] 2xl:text-2xl font-extrabold text-brand-primary tracking-tight leading-tight whitespace-nowrap truncate">
+        <p className="text-xl xl:text-[21px] 2xl:text-2xl font-extrabold text-[#0F766E] tracking-tight leading-tight whitespace-nowrap truncate">
           {value}
         </p>
       </div>
 
       {/* Bottom Section: Supporting Info, Growth Indicator & Directional Arrow */}
-      <div className="pt-2.5 border-t border-brand-border flex items-center justify-between gap-2 w-full">
-        <span className="text-xs font-medium text-brand-muted truncate">
+      <div className="pt-2.5 border-t border-[#E2E8F0] flex items-center justify-between gap-2 w-full">
+        <span className="text-xs font-medium text-[#64748B] truncate">
           {description}
         </span>
 
@@ -69,7 +69,7 @@ function DashboardKpiCard({
               className={`inline-flex items-center gap-0.5 text-[11px] font-bold px-2 py-0.5 rounded-full ${
                 trend.direction === 'down'
                   ? 'bg-red-50 text-red-600'
-                  : 'bg-brand-success-light text-brand-success'
+                  : 'bg-[#DCFCE7] text-[#16A34A]'
               }`}
             >
               {trend.direction === 'down' ? (
@@ -82,7 +82,7 @@ function DashboardKpiCard({
           ) : null}
 
           {onClick && (
-            <ArrowUpRight className="w-3.5 h-3.5 text-brand-muted group-hover:text-brand-primary group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all duration-200 shrink-0" />
+            <ArrowUpRight className="w-3.5 h-3.5 text-[#64748B] group-hover:text-[#0F766E] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all duration-200 shrink-0" />
           )}
         </div>
       </div>
@@ -204,7 +204,7 @@ export function DashboardStats({ stats }) {
             onClick={() => setActiveGroup(0)}
             aria-label="Back to primary metrics"
             title="Back to primary metrics"
-            className="group shrink-0 w-10 h-10 rounded-full border border-brand-border bg-white text-brand-primary hover:bg-brand-light hover:border-brand-secondary shadow-xs hover:shadow-md flex items-center justify-center transition-all duration-200 cursor-pointer"
+            className="group shrink-0 w-10 h-10 rounded-full border border-[#E2E8F0] bg-white text-[#0F766E] hover:bg-[#CCFBF1] hover:border-[#14B8A6] shadow-xs hover:shadow-md flex items-center justify-center transition-all duration-200 cursor-pointer"
           >
             <ChevronLeft className="w-5 h-5 stroke-[2.2] transition-transform duration-200 group-hover:-translate-x-0.5" />
           </button>
@@ -250,7 +250,7 @@ export function DashboardStats({ stats }) {
             onClick={() => setActiveGroup(1)}
             aria-label="View additional metrics"
             title="View additional metrics"
-            className="group shrink-0 w-10 h-10 rounded-full border border-brand-border bg-white text-brand-primary hover:bg-brand-light hover:border-brand-secondary shadow-xs hover:shadow-md flex items-center justify-center transition-all duration-200 cursor-pointer"
+            className="group shrink-0 w-10 h-10 rounded-full border border-[#E2E8F0] bg-white text-[#0F766E] hover:bg-[#CCFBF1] hover:border-[#14B8A6] shadow-xs hover:shadow-md flex items-center justify-center transition-all duration-200 cursor-pointer"
           >
             <ChevronRight className="w-5 h-5 stroke-[2.2] transition-transform duration-200 group-hover:translate-x-0.5" />
           </button>
@@ -259,7 +259,7 @@ export function DashboardStats({ stats }) {
 
       {/* Subtle Carousel Pagination Indicator */}
       <div className="flex items-center justify-end gap-2.5 px-1">
-        <span className="text-[11px] font-semibold text-brand-muted">
+        <span className="text-[11px] font-semibold text-[#64748B]">
           {activeGroup === 0
             ? 'Primary Metrics – 1/2'
             : 'Additional Metrics – 2/2'}
@@ -272,8 +272,8 @@ export function DashboardStats({ stats }) {
             title="Primary Metrics – 1/2"
             className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
               activeGroup === 0
-                ? 'w-5 bg-brand-primary'
-                : 'w-2 bg-[#CBD5E1] hover:bg-brand-secondary'
+                ? 'w-5 bg-[#0F766E]'
+                : 'w-2 bg-[#CBD5E1] hover:bg-[#14B8A6]'
             }`}
           />
           <button
@@ -283,8 +283,8 @@ export function DashboardStats({ stats }) {
             title="Additional Metrics – 2/2"
             className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
               activeGroup === 1
-                ? 'w-5 bg-brand-primary'
-                : 'w-2 bg-[#CBD5E1] hover:bg-brand-secondary'
+                ? 'w-5 bg-[#0F766E]'
+                : 'w-2 bg-[#CBD5E1] hover:bg-[#14B8A6]'
             }`}
           />
         </div>

@@ -513,11 +513,7 @@ export const FarmerSales = {
 };
 
 export const FarmerMarketPrices = {
-  getStates: "/api/v1/farmer/market-prices/states",
   getAll: "/api/v1/farmer/market-prices",
-  getChart: (id) => `/api/v1/farmer/market-prices/${encodeURIComponent(id)}/chart`,
-  getById: (id) => `/api/v1/farmer/market-prices/${encodeURIComponent(id)}`,
-  getCommodities: "/api/v1/farmer/market-prices/commodities",
 };
 
 // --------------------------------------------------

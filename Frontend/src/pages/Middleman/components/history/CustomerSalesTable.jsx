@@ -12,24 +12,24 @@ export const CustomerSalesTable = ({
   const navigate = useNavigate();
 
   return (
-    <div className="w-full overflow-x-auto rounded-xl border border-brand-border bg-white">
+    <div className="w-full overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
       <table className="w-full text-left border-collapse min-w-[1000px]">
         <thead>
-          <tr className="bg-slate-50/80 border-b border-brand-border">
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase">Order ID</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase">Customer Name</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase">Crop</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase text-right">Quantity</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase text-right">Rate</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase text-right">Total</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase text-right">Received</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase text-right">Due Balance</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase">Date</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase text-center">Payment Status</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase text-center">Action</th>
+          <tr className="bg-slate-50/80 border-b border-[#E2E8F0]">
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Order ID</th>
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Customer Name</th>
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Crop</th>
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Quantity</th>
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Rate</th>
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Total</th>
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Received</th>
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Due Balance</th>
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Date</th>
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-center">Payment Status</th>
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-center">Action</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-brand-border text-xs text-[#1F2937]">
+        <tbody className="divide-y divide-[#E2E8F0] text-xs text-[#1F2937]">
           {sales.map((s) => {
             const total = Number(s.finalAmount ?? s.totalAmount ?? 0);
             const received = Number(s.paidAmount ?? 0);
@@ -42,7 +42,7 @@ export const CustomerSalesTable = ({
               <tr key={s.saleId} className="hover:bg-slate-50/60 transition-colors">
                 <td
                   onClick={() => onViewDetails && onViewDetails(s)}
-                  className="py-3 px-3.5 font-mono font-bold text-brand-primary cursor-pointer hover:underline"
+                  className="py-3 px-3.5 font-mono font-bold text-[#0F766E] cursor-pointer hover:underline"
                 >
                   {s.saleId}
                 </td>
@@ -51,11 +51,11 @@ export const CustomerSalesTable = ({
                 </td>
                 <td className="py-3 px-3.5 font-medium">{s.cropName || ''}</td>
                 <td className="py-3 px-3.5 text-right font-medium">{formatQuantity(s.quantity, s.unit)}</td>
-                <td className="py-3 px-3.5 text-right text-brand-muted">{formatINR(s.rate ?? s.price ?? 0)}</td>
-                <td className="py-3 px-3.5 text-right font-bold text-brand-primary">{formatINR(total)}</td>
+                <td className="py-3 px-3.5 text-right text-[#64748B]">{formatINR(s.rate ?? s.price ?? 0)}</td>
+                <td className="py-3 px-3.5 text-right font-bold text-[#0F766E]">{formatINR(total)}</td>
                 <td className="py-3 px-3.5 text-right font-bold text-emerald-600">{formatINR(received)}</td>
                 <td className="py-3 px-3.5 text-right font-bold text-amber-600">{formatINR(due)}</td>
-                <td className="py-3 px-3.5 text-brand-muted whitespace-nowrap">{formatDate(s.salesDate)}</td>
+                <td className="py-3 px-3.5 text-[#64748B] whitespace-nowrap">{formatDate(s.salesDate)}</td>
                 <td className="py-3 px-3.5 text-center">
                   <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] ${getPaymentStatusBadgeClasses(payStatus)}`}>
                     {payStatus}
@@ -66,7 +66,7 @@ export const CustomerSalesTable = ({
                     <button
                       type="button"
                       onClick={() => onViewDetails && onViewDetails(s)}
-                      className="p-1 rounded-lg hover:bg-slate-100 text-brand-primary cursor-pointer"
+                      className="p-1 rounded-lg hover:bg-slate-100 text-[#0F766E] cursor-pointer"
                       title="View Details"
                     >
                       <Eye className="w-3.5 h-3.5" />
@@ -74,7 +74,7 @@ export const CustomerSalesTable = ({
                     <button
                       type="button"
                       onClick={() => navigate('/middleman/ledger', { state: { partyFilter: s.customerId || s.customerName } })}
-                      className="p-1 rounded-lg hover:bg-slate-100 text-brand-warning cursor-pointer"
+                      className="p-1 rounded-lg hover:bg-slate-100 text-[#D97706] cursor-pointer"
                       title="View Related Ledger"
                     >
                       <BookOpen className="w-3.5 h-3.5" />

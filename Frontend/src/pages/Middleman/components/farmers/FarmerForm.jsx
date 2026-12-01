@@ -26,14 +26,11 @@ export const FarmerForm = ({
   });
 
   const [errors, setErrors] = useState({});
-  const [saveError, setSaveError] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
     if (errors[name]) setErrors((prev) => ({ ...prev, [name]: null }));
-    setSaveError('');
   };
 
   const handleCropToggle = (crop) => {
@@ -45,22 +42,14 @@ export const FarmerForm = ({
     if (errors.crops) setErrors((prev) => ({ ...prev, crops: null }));
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     const { isValid, errors: validationErrors } = validateFarmerForm(formData);
     if (!isValid) {
       setErrors(validationErrors);
       return;
     }
-    setIsSaving(true);
-    setSaveError('');
-    try {
-      await onSave(formData);
-    } catch (error) {
-      setSaveError(error?.message || 'Failed to save farmer details.');
-    } finally {
-      setIsSaving(false);
-    }
+    onSave(formData);
   };
 
   return (
@@ -69,14 +58,14 @@ export const FarmerForm = ({
         {/* Farmer Name */}
         <FormField label="Farmer Name" name="name" required error={errors.name}>
           <div className="relative">
-            <User className="w-4 h-4 text-brand-muted absolute left-3 top-3 pointer-events-none" />
+            <User className="w-4 h-4 text-[#64748B] absolute left-3 top-3 pointer-events-none" />
             <input
               type="text"
               name="name"
               value={formData.name}
               onChange={handleChange}
               placeholder="e.g. M. Chenna Reddy"
-              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none"
+              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
             />
           </div>
         </FormField>
@@ -84,7 +73,7 @@ export const FarmerForm = ({
         {/* Mobile Number */}
         <FormField label="Mobile Number" name="mobile" required error={errors.mobile}>
           <div className="relative">
-            <Phone className="w-4 h-4 text-brand-muted absolute left-3 top-3 pointer-events-none" />
+            <Phone className="w-4 h-4 text-[#64748B] absolute left-3 top-3 pointer-events-none" />
             <input
               type="tel"
               name="mobile"
@@ -92,7 +81,7 @@ export const FarmerForm = ({
               value={formData.mobile}
               onChange={handleChange}
               placeholder="10-digit mobile number"
-              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none"
+              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
             />
           </div>
         </FormField>
@@ -102,14 +91,14 @@ export const FarmerForm = ({
         {/* Email (Optional) */}
         <FormField label="Email Address" name="email" optional error={errors.email}>
           <div className="relative">
-            <Mail className="w-4 h-4 text-brand-muted absolute left-3 top-3 pointer-events-none" />
+            <Mail className="w-4 h-4 text-[#64748B] absolute left-3 top-3 pointer-events-none" />
             <input
               type="email"
               name="email"
               value={formData.email}
               onChange={handleChange}
               placeholder="farmer@example.com"
-              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none"
+              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
             />
           </div>
         </FormField>
@@ -122,7 +111,7 @@ export const FarmerForm = ({
             value={formData.village}
             onChange={handleChange}
             placeholder="Village / Town name"
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
           />
         </FormField>
       </div>
@@ -136,7 +125,7 @@ export const FarmerForm = ({
             value={formData.mandal}
             onChange={handleChange}
             placeholder="Mandal / Tehsil"
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
           />
         </FormField>
 
@@ -148,7 +137,7 @@ export const FarmerForm = ({
             value={formData.district}
             onChange={handleChange}
             placeholder="e.g. Guntur"
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
           />
         </FormField>
 
@@ -158,7 +147,7 @@ export const FarmerForm = ({
             name="state"
             value={formData.state}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none bg-white cursor-pointer"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none bg-white cursor-pointer"
           >
             <option value="Andhra Pradesh">Andhra Pradesh</option>
             <option value="Telangana">Telangana</option>
@@ -178,7 +167,7 @@ export const FarmerForm = ({
             value={formData.pinCode}
             onChange={handleChange}
             placeholder="522xxx"
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
           />
         </FormField>
 
@@ -186,14 +175,14 @@ export const FarmerForm = ({
         <div className="sm:col-span-2">
           <FormField label="Complete Address" name="completeAddress">
             <div className="relative">
-              <MapPin className="w-4 h-4 text-brand-muted absolute left-3 top-3 pointer-events-none" />
+              <MapPin className="w-4 h-4 text-[#64748B] absolute left-3 top-3 pointer-events-none" />
               <input
                 type="text"
                 name="completeAddress"
                 value={formData.completeAddress}
                 onChange={handleChange}
                 placeholder="Door No, Street, Landmarks"
-                className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none"
+                className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
               />
             </div>
           </FormField>
@@ -212,8 +201,8 @@ export const FarmerForm = ({
                 onClick={() => handleCropToggle(crop)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-all flex items-center gap-1.5 ${
                   isSelected
-                    ? 'bg-brand-primary text-white shadow-xs'
-                    : 'bg-slate-50 border border-brand-border text-[#1F2937] hover:bg-slate-100'
+                    ? 'bg-[#0F766E] text-white shadow-xs'
+                    : 'bg-slate-50 border border-[#E2E8F0] text-[#1F2937] hover:bg-slate-100'
                 }`}
               >
                 {isSelected && <Check className="w-3.5 h-3.5" />}
@@ -232,31 +221,24 @@ export const FarmerForm = ({
           value={formData.notes}
           onChange={handleChange}
           placeholder="e.g. Cultivates premium Teja chilli, reliable irrigation..."
-          className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none"
+          className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
         />
       </FormField>
 
       {/* Action Buttons */}
-      {saveError && (
-        <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
-          {saveError}
-        </p>
-      )}
-      <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-brand-border">
+      <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#E2E8F0]">
         <button
           type="button"
           onClick={onCancel}
-          disabled={isSaving}
-          className="px-4 py-2 rounded-xl text-xs font-semibold border border-brand-border hover:bg-slate-50 text-[#1F2937] cursor-pointer transition-colors"
+          className="px-4 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] hover:bg-slate-50 text-[#1F2937] cursor-pointer transition-colors"
         >
           Cancel
         </button>
         <button
           type="submit"
-          disabled={isSaving}
-          className="px-5 py-2 rounded-xl text-xs font-semibold bg-brand-primary hover:bg-brand-primary-dark text-white shadow-xs cursor-pointer transition-colors"
+          className="px-5 py-2 rounded-xl text-xs font-semibold bg-[#0F766E] hover:bg-[#115E59] text-white shadow-xs cursor-pointer transition-colors"
         >
-          {isSaving ? 'Saving…' : isEdit ? 'Update Farmer' : 'Save Farmer'}
+          {isEdit ? 'Update Farmer' : 'Save Farmer'}
         </button>
       </div>
     </form>

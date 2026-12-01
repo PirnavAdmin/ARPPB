@@ -703,7 +703,7 @@ export function MyProfile() {
             <button
               type="button"
               onClick={handleStartEdit}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-brand-primary text-white hover:bg-brand-primary-dark transition-colors cursor-pointer shadow-xs"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer shadow-xs"
             >
               <Pencil className="w-3.5 h-3.5" />
               <span>Edit Profile</span>
@@ -713,37 +713,37 @@ export function MyProfile() {
       />
 
       {/* Profile Identity Card */}
-      <div className="bg-white border border-brand-border rounded-2xl p-5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-start sm:items-center gap-4">
           {displayPhoto ? (
             <img
               src={displayPhoto}
               alt={profile.fullName}
-              className="w-16 h-16 rounded-2xl object-cover border border-brand-border shrink-0"
+              className="w-16 h-16 rounded-2xl object-cover border border-[#E2E8F0] shrink-0"
             />
           ) : (
-            <div className="w-16 h-16 rounded-2xl bg-brand-primary text-white flex items-center justify-center font-extrabold text-xl shrink-0">
+            <div className="w-16 h-16 rounded-2xl bg-[#0F766E] text-white flex items-center justify-center font-extrabold text-xl shrink-0">
               {initials}
             </div>
           )}
 
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-extrabold text-brand-text">
+              <h2 className="text-lg font-extrabold text-[#0F172A]">
                 {profile.fullName}
               </h2>
               <CustomerStatusBadge status="Active" size="xs" />
             </div>
 
-            <div className="text-xs text-brand-muted flex flex-wrap items-center gap-3">
+            <div className="text-xs text-[#64748B] flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center gap-1">
-                <Phone className="w-3.5 h-3.5 text-brand-primary" />
+                <Phone className="w-3.5 h-3.5 text-[#0F766E]" />
                 +91 {profile.mobileNumber}
               </span>
               <button
                 type="button"
                 onClick={openMobileUpdateModal}
-                className="px-3 py-1.5 rounded-lg text-xs font-bold text-brand-primary border border-brand-primary hover:bg-brand-primary hover:text-white transition-colors cursor-pointer"
+                className="px-3 py-1.5 rounded-lg text-xs font-bold text-[#0F766E] border border-[#0F766E] hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
               >
                 Update
               </button>
@@ -751,35 +751,35 @@ export function MyProfile() {
                 <>
                   <span>&bull;</span>
                   <span className="inline-flex items-center gap-1">
-                    <Mail className="w-3.5 h-3.5 text-brand-primary" />
+                    <Mail className="w-3.5 h-3.5 text-[#0F766E]" />
                     {profile.email}
                   </span>
                 </>
               )}
               <span>&bull;</span>
               <span className="inline-flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 text-brand-primary" />
+                <MapPin className="w-3.5 h-3.5 text-[#0F766E]" />
                 {profile.district}, {profile.state} - {profile.pinCode}
               </span>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-              <span className="px-2.5 py-0.5 rounded-md bg-brand-light text-brand-primary font-mono font-bold">
+              <span className="px-2.5 py-0.5 rounded-md bg-[#CCFBF1] text-[#0F766E] font-mono font-bold">
                 Customer ID: {profile.customerId}
               </span>
-              <span className="px-2.5 py-0.5 rounded-md bg-brand-background border border-brand-border text-brand-muted font-medium">
+              <span className="px-2.5 py-0.5 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-[#64748B] font-medium">
                 Member Since: {formatDate(profile.memberSince || '2025-01-15')}
               </span>
             </div>
           </div>
         </div>
 
-        <div className="p-3.5 rounded-xl bg-brand-light/40 border border-brand-secondary/30 text-xs space-y-1 shrink-0">
-          <div className="flex items-center gap-1.5 font-bold text-brand-primary">
+        <div className="p-3.5 rounded-xl bg-[#CCFBF1]/40 border border-[#14B8A6]/30 text-xs space-y-1 shrink-0">
+          <div className="flex items-center gap-1.5 font-bold text-[#0F766E]">
             <ShieldCheck className="w-4 h-4" />
             <span>Verified Buyer Account</span>
           </div>
-          <p className="text-brand-text">
+          <p className="text-[#0F172A]">
             {(profile.deliveryAddresses || []).length} Saved Delivery Address(es)
           </p>
         </div>
@@ -788,14 +788,14 @@ export function MyProfile() {
       {/* Personal Information & Photo Form */}
       <form
         onSubmit={handleSaveProfile}
-        className="bg-white border border-brand-border rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xs"
+        className="bg-white border border-[#E2E8F0] rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xs"
       >
-        <div className="flex items-center justify-between border-b border-brand-border pb-3">
+        <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
           <div>
-            <h3 className="text-base font-bold text-brand-text">
+            <h3 className="text-base font-bold text-[#0F172A]">
               Customer Account Information
             </h3>
-            <p className="text-xs text-brand-muted">
+            <p className="text-xs text-[#64748B]">
               Update contact details, photo, and primary address
             </p>
           </div>
@@ -803,7 +803,7 @@ export function MyProfile() {
             <button
               type="button"
               onClick={handleStartEdit}
-              className="text-xs font-bold text-brand-primary hover:underline cursor-pointer"
+              className="text-xs font-bold text-[#0F766E] hover:underline cursor-pointer"
             >
               Edit Fields
             </button>
@@ -812,23 +812,23 @@ export function MyProfile() {
 
         {/* Profile Photo Upload Control (visible & interactive in Edit mode) */}
         {isEditing && (
-          <div className="p-4 rounded-xl bg-brand-background border border-brand-border flex flex-wrap items-center justify-between gap-4">
+          <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               {formData.profilePhoto ? (
                 <img
                   src={formData.profilePhoto}
                   alt="Preview"
-                  className="w-12 h-12 rounded-xl object-cover border border-brand-border"
+                  className="w-12 h-12 rounded-xl object-cover border border-[#E2E8F0]"
                 />
               ) : (
-                <div className="w-12 h-12 rounded-xl bg-brand-light text-brand-primary flex items-center justify-center font-bold text-sm">
+                <div className="w-12 h-12 rounded-xl bg-[#CCFBF1] text-[#0F766E] flex items-center justify-center font-bold text-sm">
                   {initials}
                 </div>
               )}
               <div className="text-xs">
-                <p className="font-bold text-brand-text">Profile Photo</p>
-                <p className="text-brand-muted">PNG or JPG image up to 2MB</p>
-                {photoError && <p className="text-brand-error font-semibold mt-0.5">{photoError}</p>}
+                <p className="font-bold text-[#0F172A]">Profile Photo</p>
+                <p className="text-[#64748B]">PNG or JPG image up to 2MB</p>
+                {photoError && <p className="text-[#DC2626] font-semibold mt-0.5">{photoError}</p>}
               </div>
             </div>
 
@@ -843,7 +843,7 @@ export function MyProfile() {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand-light text-brand-primary hover:bg-brand-secondary hover:text-white transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#CCFBF1] text-[#0F766E] hover:bg-[#14B8A6] hover:text-white transition-colors cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>Upload Photo</span>
@@ -852,7 +852,7 @@ export function MyProfile() {
                 <button
                   type="button"
                   onClick={() => setFormData((prev) => ({ ...prev, profilePhoto: '' }))}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-red-200 text-brand-error hover:bg-brand-error-light cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-red-200 text-[#DC2626] hover:bg-[#FEE2E2] cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Remove</span>
@@ -865,21 +865,21 @@ export function MyProfile() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {/* Customer ID (Read-only) */}
           <div>
-            <label className="block text-xs font-semibold text-brand-text mb-1">
+            <label className="block text-xs font-semibold text-[#0F172A] mb-1">
               Customer ID
             </label>
             <input
               type="text"
               readOnly
               value={profile.customerId}
-              className="w-full px-3 py-2 text-sm font-mono font-bold rounded-lg border border-brand-border bg-brand-background text-brand-primary cursor-not-allowed"
+              className="w-full px-3 py-2 text-sm font-mono font-bold rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F766E] cursor-not-allowed"
             />
           </div>
 
           {/* Full Name */}
           <div>
-            <label htmlFor="fullName" className="block text-xs font-semibold text-brand-text mb-1">
-              Full Name <span className="text-brand-error">*</span>
+            <label htmlFor="fullName" className="block text-xs font-semibold text-[#0F172A] mb-1">
+              Full Name <span className="text-[#DC2626]">*</span>
             </label>
             <input
               id="fullName"
@@ -888,17 +888,17 @@ export function MyProfile() {
               value={isEditing ? formData.fullName : profile.fullName}
               onChange={handleFieldChange}
               disabled={!isEditing}
-              className="w-full px-3 py-2 text-sm rounded-lg border border-brand-border bg-white text-brand-text disabled:bg-brand-background disabled:text-brand-muted focus:outline-none focus:ring-2 focus:ring-brand-primary"
+              className="w-full px-3 py-2 text-sm rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] disabled:bg-[#F8FAFC] disabled:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
             />
             {errors.fullName && (
-              <p className="text-[11px] font-medium text-brand-error mt-1">{errors.fullName}</p>
+              <p className="text-[11px] font-medium text-[#DC2626] mt-1">{errors.fullName}</p>
             )}
           </div>
 
           {/* Email (Optional) */}
           <div>
-            <label htmlFor="email" className="block text-xs font-semibold text-brand-text mb-1">
-              Email Address <span className="text-brand-muted font-normal">(Optional)</span>
+            <label htmlFor="email" className="block text-xs font-semibold text-[#0F172A] mb-1">
+              Email Address <span className="text-[#64748B] font-normal">(Optional)</span>
             </label>
             <input
               id="email"
@@ -908,17 +908,17 @@ export function MyProfile() {
               value={isEditing ? formData.email : profile.email}
               onChange={handleFieldChange}
               disabled={!isEditing}
-              className="w-full px-3 py-2 text-sm rounded-lg border border-brand-border bg-white text-brand-text disabled:bg-brand-background disabled:text-brand-muted focus:outline-none focus:ring-2 focus:ring-brand-primary"
+              className="w-full px-3 py-2 text-sm rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] disabled:bg-[#F8FAFC] disabled:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
             />
             {errors.email && (
-              <p className="text-[11px] font-medium text-brand-error mt-1">{errors.email}</p>
+              <p className="text-[11px] font-medium text-[#DC2626] mt-1">{errors.email}</p>
             )}
           </div>
 
           {/* Mobile Number */}
           <div>
-            <label htmlFor="mobileNumber" className="block text-xs font-semibold text-brand-text mb-1">
-              Mobile Number <span className="text-brand-error">*</span>
+            <label htmlFor="mobileNumber" className="block text-xs font-semibold text-[#0F172A] mb-1">
+              Mobile Number <span className="text-[#DC2626]">*</span>
             </label>
             <div className="space-y-2">
               <div className="flex items-center gap-2">
@@ -930,14 +930,14 @@ export function MyProfile() {
                   value={isEditing ? formData.mobileNumber : profile.mobileNumber}
                   onChange={handleFieldChange}
                   disabled={!isEditing}
-                  className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-brand-border bg-white text-brand-text disabled:bg-brand-background disabled:text-brand-muted focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                  className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] disabled:bg-[#F8FAFC] disabled:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
                 />
                 {isEditing && isMobileChanged && !isNewMobileVerified && (
                   <button
                     type="button"
                     onClick={handleVerifyNewNumber}
                     disabled={isSending || !isValidNewMobile}
-                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-brand-primary text-white hover:bg-brand-primary-dark disabled:opacity-50 cursor-pointer"
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-[#0F766E] text-white hover:bg-[#115E59] disabled:opacity-50 cursor-pointer"
                   >
                     {isSending ? (
                       <>
@@ -955,14 +955,14 @@ export function MyProfile() {
               </div>
 
               {(errors.mobileNumber || phoneValidationError || (!isOtpSent && otpError)) && (
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-brand-error">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#DC2626]">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                   <span>{errors.mobileNumber || phoneValidationError || otpError}</span>
                 </div>
               )}
 
               {!isMobileChanged && savedMobile && (
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-brand-primary">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#0F766E]">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>
                     {phoneSuccessBanner || 'Registered & verified mobile number'}
@@ -984,20 +984,20 @@ export function MyProfile() {
               )}
 
               {isEditing && isMobileChanged && isOtpSent && !isNewMobileVerified && (
-                <div className="p-3 rounded-xl bg-brand-background border border-brand-primary/30 space-y-2.5">
+                <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#0F766E]/30 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-brand-primary">
+                    <span className="text-[11px] font-bold text-[#0F766E]">
                       {statusMessage || 'OTP sent successfully to your new mobile number.'}
                     </span>
                     {import.meta.env.DEV && demoOtp && (
-                      <span className="text-xs font-semibold text-brand-primary bg-brand-light px-2 py-0.5 rounded border border-brand-secondary/30">
+                      <span className="text-xs font-semibold text-[#0F766E] bg-[#CCFBF1] px-2 py-0.5 rounded border border-[#14B8A6]/30">
                         OTP: <span className="font-mono font-bold tracking-wider">{demoOtp}</span>
                       </span>
                     )}
                   </div>
 
-                  <p className="text-[11px] text-brand-muted">
-                    Enter the 6-digit OTP sent to <strong className="font-mono text-brand-text">+91 {currentMobile}</strong> (valid for 5 minutes).
+                  <p className="text-[11px] text-[#64748B]">
+                    Enter the 6-digit OTP sent to <strong className="font-mono text-[#0F172A]">+91 {currentMobile}</strong> (valid for 5 minutes).
                   </p>
 
                   <div className="flex items-center gap-2">
@@ -1011,13 +1011,13 @@ export function MyProfile() {
                         setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6));
                         if (otpError) setOtpError(null);
                       }}
-                      className="w-full px-3 py-1.5 text-xs font-mono tracking-widest rounded-lg border border-brand-border bg-white text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                      className="w-full px-3 py-1.5 text-xs font-mono tracking-widest rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
                     />
                     {import.meta.env.DEV && demoOtp && (
                       <button
                         type="button"
                         onClick={() => setOtpCode(demoOtp)}
-                        className="px-2.5 py-1.5 rounded-lg bg-brand-light text-brand-primary font-mono text-xs font-bold hover:bg-brand-secondary hover:text-white cursor-pointer transition-colors shrink-0"
+                        className="px-2.5 py-1.5 rounded-lg bg-[#CCFBF1] text-[#0F766E] font-mono text-xs font-bold hover:bg-[#14B8A6] hover:text-white cursor-pointer transition-colors shrink-0"
                         title="Click to auto-fill Dev OTP"
                       >
                         Auto-Fill
@@ -1027,7 +1027,7 @@ export function MyProfile() {
                       type="button"
                       onClick={handleConfirmOtp}
                       disabled={isVerifying || otpCode.length !== 6}
-                      className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-primary text-white hover:bg-brand-primary-dark disabled:opacity-50 cursor-pointer"
+                      className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#0F766E] text-white hover:bg-[#115E59] disabled:opacity-50 cursor-pointer"
                     >
                       {isVerifying ? (
                         <>
@@ -1041,20 +1041,20 @@ export function MyProfile() {
                   </div>
 
                   {otpError && (
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-brand-error">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#DC2626]">
                       <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                       <span>{otpError}</span>
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between text-[11px] text-brand-muted pt-0.5">
+                  <div className="flex items-center justify-between text-[11px] text-[#64748B] pt-0.5">
                     <span>Didn&apos;t receive the code?</span>
                     {canResend ? (
                       <button
                         type="button"
                         onClick={handleResendOtp}
                         disabled={isSending}
-                        className="inline-flex items-center gap-1 font-bold text-brand-primary hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 font-bold text-[#0F766E] hover:underline cursor-pointer"
                       >
                         <RefreshCw className="w-3 h-3" />
                         <span>Resend OTP</span>
@@ -1070,7 +1070,7 @@ export function MyProfile() {
 
           {/* Alternate Mobile Number */}
           <div>
-            <label htmlFor="alternateMobileNumber" className="block text-xs font-semibold text-brand-text mb-1">
+            <label htmlFor="alternateMobileNumber" className="block text-xs font-semibold text-[#0F172A] mb-1">
               Alternate Mobile Number
             </label>
             <input
@@ -1082,10 +1082,10 @@ export function MyProfile() {
               onChange={handleFieldChange}
               disabled={!isEditing}
               placeholder="Optional 10-digit number"
-              className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-brand-border bg-white text-brand-text disabled:bg-brand-background disabled:text-brand-muted focus:outline-none focus:ring-2 focus:ring-brand-primary"
+              className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] disabled:bg-[#F8FAFC] disabled:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
             />
             {errors.alternateMobileNumber && (
-              <p className="text-[11px] font-medium text-brand-error mt-1">
+              <p className="text-[11px] font-medium text-[#DC2626] mt-1">
                 {errors.alternateMobileNumber}
               </p>
             )}
@@ -1094,11 +1094,11 @@ export function MyProfile() {
           {/* PIN Code */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label htmlFor="pinCode" className="block text-xs font-semibold text-brand-text">
-                PIN Code <span className="text-brand-error">*</span>
+              <label htmlFor="pinCode" className="block text-xs font-semibold text-[#0F172A]">
+                PIN Code <span className="text-[#DC2626]">*</span>
               </label>
               {isProfilePinLoading && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-primary">
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0F766E]">
                   <Loader2 className="w-3 h-3 animate-spin" />
                   <span>Detecting...</span>
                 </span>
@@ -1114,25 +1114,25 @@ export function MyProfile() {
                 onChange={handleFieldChange}
                 disabled={!isEditing}
                 placeholder="6-digit PIN code"
-                className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-brand-border bg-white text-brand-text disabled:bg-brand-background disabled:text-brand-muted focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] disabled:bg-[#F8FAFC] disabled:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
               />
               {isProfilePinLoading && (
                 <div className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
-                  <Loader2 className="w-3.5 h-3.5 text-brand-primary animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 text-[#0F766E] animate-spin" />
                 </div>
               )}
             </div>
             {profilePinStatus && (
               <p
                 className={`text-[11px] font-medium mt-1 ${
-                  profilePinStatus.type === 'success' ? 'text-brand-primary' : 'text-brand-error'
+                  profilePinStatus.type === 'success' ? 'text-[#0F766E]' : 'text-[#DC2626]'
                 }`}
               >
                 {profilePinStatus.message}
               </p>
             )}
             {errors.pinCode && !profilePinStatus && (
-              <p className="text-[11px] font-medium text-brand-error mt-1">{errors.pinCode}</p>
+              <p className="text-[11px] font-medium text-[#DC2626] mt-1">{errors.pinCode}</p>
             )}
           </div>
         </div>
@@ -1140,8 +1140,8 @@ export function MyProfile() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {/* Address */}
           <div className="md:col-span-1">
-            <label htmlFor="address" className="block text-xs font-semibold text-brand-text mb-1">
-              Address <span className="text-brand-error">*</span>
+            <label htmlFor="address" className="block text-xs font-semibold text-[#0F172A] mb-1">
+              Address <span className="text-[#DC2626]">*</span>
             </label>
             <input
               id="address"
@@ -1150,17 +1150,17 @@ export function MyProfile() {
               value={isEditing ? formData.address : profile.address}
               onChange={handleFieldChange}
               disabled={!isEditing}
-              className="w-full px-3 py-2 text-sm rounded-lg border border-brand-border bg-white text-brand-text disabled:bg-brand-background disabled:text-brand-muted focus:outline-none focus:ring-2 focus:ring-brand-primary"
+              className="w-full px-3 py-2 text-sm rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] disabled:bg-[#F8FAFC] disabled:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
             />
             {errors.address && (
-              <p className="text-[11px] font-medium text-brand-error mt-1">{errors.address}</p>
+              <p className="text-[11px] font-medium text-[#DC2626] mt-1">{errors.address}</p>
             )}
           </div>
 
           {/* District */}
           <div>
-            <label htmlFor="district" className="block text-xs font-semibold text-brand-text mb-1">
-              District <span className="text-brand-error">*</span>
+            <label htmlFor="district" className="block text-xs font-semibold text-[#0F172A] mb-1">
+              District <span className="text-[#DC2626]">*</span>
             </label>
             <select
               id="district"
@@ -1168,7 +1168,7 @@ export function MyProfile() {
               value={isEditing ? formData.district : profile.district}
               onChange={handleFieldChange}
               disabled={!isEditing}
-              className="w-full px-3 py-2 text-sm rounded-lg border border-brand-border bg-white text-brand-text disabled:bg-brand-background disabled:text-brand-muted focus:outline-none focus:ring-2 focus:ring-brand-primary"
+              className="w-full px-3 py-2 text-sm rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] disabled:bg-[#F8FAFC] disabled:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
             >
               <option value="">Select District</option>
               {Array.from(new Set([...AP_DISTRICTS, 'Warangal', 'Hyderabad', 'Vijayawada', formData.district, profile.district].filter(Boolean))).map(
@@ -1180,14 +1180,14 @@ export function MyProfile() {
               )}
             </select>
             {errors.district && (
-              <p className="text-[11px] font-medium text-brand-error mt-1">{errors.district}</p>
+              <p className="text-[11px] font-medium text-[#DC2626] mt-1">{errors.district}</p>
             )}
           </div>
 
           {/* State */}
           <div>
-            <label htmlFor="state" className="block text-xs font-semibold text-brand-text mb-1">
-              State <span className="text-brand-error">*</span>
+            <label htmlFor="state" className="block text-xs font-semibold text-[#0F172A] mb-1">
+              State <span className="text-[#DC2626]">*</span>
             </label>
             <select
               id="state"
@@ -1195,7 +1195,7 @@ export function MyProfile() {
               value={isEditing ? formData.state : profile.state}
               onChange={handleFieldChange}
               disabled={!isEditing}
-              className="w-full px-3 py-2 text-sm rounded-lg border border-brand-border bg-white text-brand-text disabled:bg-brand-background disabled:text-brand-muted focus:outline-none focus:ring-2 focus:ring-brand-primary"
+              className="w-full px-3 py-2 text-sm rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] disabled:bg-[#F8FAFC] disabled:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
             >
               <option value="">Select State</option>
               {Array.from(new Set([...INDIAN_STATES, formData.state, profile.state].filter(Boolean))).map((st) => (
@@ -1205,17 +1205,17 @@ export function MyProfile() {
               ))}
             </select>
             {errors.state && (
-              <p className="text-[11px] font-medium text-brand-error mt-1">{errors.state}</p>
+              <p className="text-[11px] font-medium text-[#DC2626] mt-1">{errors.state}</p>
             )}
           </div>
         </div>
 
         {isEditing && (
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-brand-border">
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
             <button
               type="button"
               onClick={handleCancelEdit}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl border border-brand-border bg-white text-brand-text hover:bg-brand-background cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
               <span>Cancel</span>
@@ -1223,7 +1223,7 @@ export function MyProfile() {
             <button
               type="submit"
               disabled={isMobileChanged && !isNewMobileVerified}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-brand-primary text-white hover:bg-brand-primary-dark disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-[#0F766E] text-white hover:bg-[#115E59] disabled:opacity-50 cursor-pointer"
             >
               <Save className="w-4 h-4" />
               <span>Save Changes</span>
@@ -1233,17 +1233,17 @@ export function MyProfile() {
       </form>
 
       {/* Multiple Delivery Addresses Section */}
-      <section className="bg-white border border-brand-border rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xs">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-brand-border">
+      <section className="bg-white border border-[#E2E8F0] rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-brand-light text-brand-primary flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-[#CCFBF1] text-[#0F766E] flex items-center justify-center">
               <MapPin className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-brand-text">
+              <h3 className="text-base font-bold text-[#0F172A]">
                 Saved Delivery Addresses
               </h3>
-              <p className="text-xs text-brand-muted">
+              <p className="text-xs text-[#64748B]">
                 Manage multiple warehouses, stores, or home drop-off locations for your orders
               </p>
             </div>
@@ -1252,7 +1252,7 @@ export function MyProfile() {
           <button
             type="button"
             onClick={openAddAddress}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-brand-light text-brand-primary border border-brand-secondary/30 hover:bg-brand-primary hover:text-white transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Add Delivery Address</span>
@@ -1265,15 +1265,15 @@ export function MyProfile() {
               <div
                 key={addr.id}
                 className={`p-4 rounded-xl border flex flex-col justify-between gap-3 transition-all ${addr.isDefault
-                    ? 'bg-brand-light/25 border-brand-primary ring-1 ring-brand-primary/20'
-                    : 'bg-brand-background/60 border-brand-border'
+                    ? 'bg-[#CCFBF1]/25 border-[#0F766E] ring-1 ring-[#0F766E]/20'
+                    : 'bg-[#F8FAFC]/60 border-[#E2E8F0]'
                   }`}
               >
                 <div className="space-y-1.5 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-sm text-brand-text">{addr.label}</span>
+                    <span className="font-bold text-sm text-[#0F172A]">{addr.label}</span>
                     {addr.isDefault ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-primary text-white">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0F766E] text-white">
                         <CheckCircle2 className="w-3 h-3" />
                         Default
                       </span>
@@ -1281,26 +1281,26 @@ export function MyProfile() {
                       <button
                         type="button"
                         onClick={() => setDefaultDeliveryAddress(addr.id)}
-                        className="text-[11px] font-bold text-brand-primary hover:underline cursor-pointer"
+                        className="text-[11px] font-bold text-[#0F766E] hover:underline cursor-pointer"
                       >
                         Set as Default
                       </button>
                     )}
                   </div>
 
-                  <p className="font-semibold text-brand-text">{addr.recipientName}</p>
-                  <p className="text-brand-muted">{addr.addressLine}</p>
-                  <p className="text-brand-text font-medium">
+                  <p className="font-semibold text-[#0F172A]">{addr.recipientName}</p>
+                  <p className="text-[#64748B]">{addr.addressLine}</p>
+                  <p className="text-[#0F172A] font-medium">
                     {addr.district}, {addr.state} - {addr.pinCode}
                   </p>
-                  <p className="text-brand-muted font-mono">Phone: +91 {addr.contactNumber}</p>
+                  <p className="text-[#64748B] font-mono">Phone: +91 {addr.contactNumber}</p>
                 </div>
 
-                <div className="pt-2.5 border-t border-brand-border flex items-center justify-end gap-2">
+                <div className="pt-2.5 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => openEditAddress(addr)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-brand-border text-brand-primary hover:bg-brand-light transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-[#E2E8F0] text-[#0F766E] hover:bg-[#CCFBF1] transition-colors cursor-pointer"
                   >
                     <Pencil className="w-3 h-3" />
                     <span>Edit</span>
@@ -1309,7 +1309,7 @@ export function MyProfile() {
                     type="button"
                     disabled={(profile.deliveryAddresses || []).length <= 1}
                     onClick={() => deleteDeliveryAddress(addr.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-red-200 text-brand-error hover:bg-brand-error-light disabled:opacity-40 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-red-200 text-[#DC2626] hover:bg-[#FEE2E2] disabled:opacity-40 cursor-pointer"
                   >
                     <Trash2 className="w-3 h-3" />
                     <span>Remove</span>
@@ -1319,8 +1319,8 @@ export function MyProfile() {
             ))
           ) : (
             <div className="col-span-full flex flex-col items-center justify-center py-12 text-center">
-              <MapPin className="w-8 h-8 text-brand-border mb-3" />
-              <p className="text-sm text-brand-muted">No saved delivery addresses yet.</p>
+              <MapPin className="w-8 h-8 text-[#E2E8F0] mb-3" />
+              <p className="text-sm text-[#64748B]">No saved delivery addresses yet.</p>
             </div>
           )}
         </div>
@@ -1338,14 +1338,14 @@ export function MyProfile() {
             <button
               type="button"
               onClick={() => setIsAddressModalOpen(false)}
-              className="px-4 py-2 text-xs font-semibold rounded-xl border border-brand-border bg-white text-brand-text hover:bg-brand-background cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={handleSaveAddress}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-brand-primary text-white hover:bg-brand-primary-dark cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-[#0F766E] text-white hover:bg-[#115E59] cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
               <span>Save Address</span>
@@ -1356,7 +1356,7 @@ export function MyProfile() {
         <div className="space-y-3 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-brand-text mb-1">
+              <label className="block font-semibold text-[#0F172A] mb-1">
                 Address Label *
               </label>
               <input
@@ -1364,31 +1364,31 @@ export function MyProfile() {
                 value={addrForm.label}
                 onChange={(e) => setAddrForm((p) => ({ ...p, label: e.target.value }))}
                 placeholder="e.g., Main Warehouse / Store"
-                className="w-full px-3 py-2 text-xs rounded-lg border border-brand-border bg-white text-brand-text"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A]"
               />
               {addrErrors.label && (
-                <p className="text-[11px] text-brand-error mt-0.5">{addrErrors.label}</p>
+                <p className="text-[11px] text-[#DC2626] mt-0.5">{addrErrors.label}</p>
               )}
             </div>
             <div>
-              <label className="block font-semibold text-brand-text mb-1">
+              <label className="block font-semibold text-[#0F172A] mb-1">
                 Recipient Name *
               </label>
               <input
                 type="text"
                 value={addrForm.recipientName}
                 onChange={(e) => setAddrForm((p) => ({ ...p, recipientName: e.target.value }))}
-                className="w-full px-3 py-2 text-xs rounded-lg border border-brand-border bg-white text-brand-text"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A]"
               />
               {addrErrors.recipientName && (
-                <p className="text-[11px] text-brand-error mt-0.5">{addrErrors.recipientName}</p>
+                <p className="text-[11px] text-[#DC2626] mt-0.5">{addrErrors.recipientName}</p>
               )}
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-brand-text mb-1">
+              <label className="block font-semibold text-[#0F172A] mb-1">
                 Contact Number *
               </label>
               <input
@@ -1398,19 +1398,19 @@ export function MyProfile() {
                 onChange={(e) =>
                   setAddrForm((p) => ({ ...p, contactNumber: e.target.value }))
                 }
-                className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-brand-border bg-white text-brand-text"
+                className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A]"
               />
               {addrErrors.contactNumber && (
-                <p className="text-[11px] text-brand-error mt-0.5">{addrErrors.contactNumber}</p>
+                <p className="text-[11px] text-[#DC2626] mt-0.5">{addrErrors.contactNumber}</p>
               )}
             </div>
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block font-semibold text-brand-text">
+                <label className="block font-semibold text-[#0F172A]">
                   PIN Code *
                 </label>
                 {isAddrPinLoading && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-primary">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0F766E]">
                     <Loader2 className="w-3 h-3 animate-spin" />
                     <span>Detecting location...</span>
                   </span>
@@ -1423,11 +1423,11 @@ export function MyProfile() {
                   value={addrForm.pinCode}
                   onChange={handleAddrPinChange}
                   placeholder="Enter 6-digit PIN code"
-                  className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-brand-border bg-white text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                  className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
                 />
                 {isAddrPinLoading && (
                   <div className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
-                    <Loader2 className="w-3.5 h-3.5 text-brand-primary animate-spin" />
+                    <Loader2 className="w-3.5 h-3.5 text-[#0F766E] animate-spin" />
                   </div>
                 )}
               </div>
@@ -1435,21 +1435,21 @@ export function MyProfile() {
                 <p
                   className={`text-[11px] font-medium mt-1 ${
                     addrPinStatus.type === 'success'
-                      ? 'text-brand-primary'
-                      : 'text-brand-error'
+                      ? 'text-[#0F766E]'
+                      : 'text-[#DC2626]'
                   }`}
                 >
                   {addrPinStatus.message}
                 </p>
               )}
               {addrErrors.pinCode && !addrPinStatus && (
-                <p className="text-[11px] text-brand-error mt-0.5">{addrErrors.pinCode}</p>
+                <p className="text-[11px] text-[#DC2626] mt-0.5">{addrErrors.pinCode}</p>
               )}
             </div>
           </div>
 
           <div>
-            <label className="block font-semibold text-brand-text mb-1">
+            <label className="block font-semibold text-[#0F172A] mb-1">
               Full Street / Warehouse Address *
             </label>
             <input
@@ -1457,33 +1457,33 @@ export function MyProfile() {
               value={addrForm.addressLine}
               onChange={(e) => setAddrForm((p) => ({ ...p, addressLine: e.target.value }))}
               placeholder="Plot number, market yard, street landmark..."
-              className="w-full px-3 py-2 text-xs rounded-lg border border-brand-border bg-white text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-primary"
+              className="w-full px-3 py-2 text-xs rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
             />
             {addrErrors.addressLine && (
-              <p className="text-[11px] text-brand-error mt-0.5">{addrErrors.addressLine}</p>
+              <p className="text-[11px] text-[#DC2626] mt-0.5">{addrErrors.addressLine}</p>
             )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-brand-text mb-1">District *</label>
+              <label className="block font-semibold text-[#0F172A] mb-1">District *</label>
               <input
                 type="text"
                 value={addrForm.district}
                 onChange={(e) => setAddrForm((p) => ({ ...p, district: e.target.value }))}
                 placeholder="District (auto-filled from PIN)"
-                className="w-full px-3 py-2 text-xs rounded-lg border border-brand-border bg-white text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
               />
               {addrErrors.district && (
-                <p className="text-[11px] text-brand-error mt-0.5">{addrErrors.district}</p>
+                <p className="text-[11px] text-[#DC2626] mt-0.5">{addrErrors.district}</p>
               )}
             </div>
             <div>
-              <label className="block font-semibold text-brand-text mb-1">State *</label>
+              <label className="block font-semibold text-[#0F172A] mb-1">State *</label>
               <select
                 value={addrForm.state}
                 onChange={(e) => setAddrForm((p) => ({ ...p, state: e.target.value }))}
-                className="w-full px-3 py-2 text-xs rounded-lg border border-brand-border bg-white text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
               >
                 <option value="">Select State</option>
                 {Array.from(new Set([...INDIAN_STATES, addrForm.state].filter(Boolean))).map((st) => (
@@ -1493,7 +1493,7 @@ export function MyProfile() {
                 ))}
               </select>
               {addrErrors.state && (
-                <p className="text-[11px] text-brand-error mt-0.5">{addrErrors.state}</p>
+                <p className="text-[11px] text-[#DC2626] mt-0.5">{addrErrors.state}</p>
               )}
             </div>
           </div>
@@ -1503,9 +1503,9 @@ export function MyProfile() {
               type="checkbox"
               checked={addrForm.isDefault}
               onChange={(e) => setAddrForm((p) => ({ ...p, isDefault: e.target.checked }))}
-              className="rounded border-brand-border text-brand-primary focus:ring-brand-primary"
+              className="rounded border-[#E2E8F0] text-[#0F766E] focus:ring-[#0F766E]"
             />
-            <span className="font-semibold text-brand-text">Set as default delivery address</span>
+            <span className="font-semibold text-[#0F172A]">Set as default delivery address</span>
           </label>
         </div>
       </CustomerModal>
@@ -1522,7 +1522,7 @@ export function MyProfile() {
             <button
               type="button"
               onClick={closeMobileUpdateModal}
-              className="px-4 py-2 text-xs font-semibold rounded-xl border border-brand-border bg-white text-brand-text hover:bg-brand-background cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
             >
               Cancel
             </button>
@@ -1530,7 +1530,7 @@ export function MyProfile() {
               type="button"
               onClick={handleSendOTP}
               disabled={isSendingOTP}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-brand-primary text-white hover:bg-brand-primary-dark disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-[#0F766E] text-white hover:bg-[#115E59] disabled:opacity-50 cursor-pointer"
             >
               {isSendingOTP ? (
                 <>
@@ -1549,7 +1549,7 @@ export function MyProfile() {
       >
         <div className="space-y-4 text-xs">
           <div>
-            <label className="block font-semibold text-brand-text mb-1">
+            <label className="block font-semibold text-[#0F172A] mb-1">
               New Mobile Number *
             </label>
             <input
@@ -1558,14 +1558,14 @@ export function MyProfile() {
               value={newMobileNumber}
               onChange={(e) => setNewMobileNumber(e.target.value.replace(/\D/g, ''))}
               placeholder="+91 9876543210"
-              className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-brand-border bg-white text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-primary"
+              className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
             />
             {newNumberErrors && (
-              <p className="text-[11px] text-brand-error mt-0.5">{newNumberErrors}</p>
+              <p className="text-[11px] text-[#DC2626] mt-0.5">{newNumberErrors}</p>
             )}
           </div>
-          <p className="text-[11px] text-brand-muted">
-            An OTP will be sent to <strong className="font-mono text-brand-text">+91 {newMobileNumber || ''}</strong> for verification.
+          <p className="text-[11px] text-[#64748B]">
+            An OTP will be sent to <strong className="font-mono text-[#0F172A]">+91 {newMobileNumber || ''}</strong> for verification.
           </p>
         </div>
       </CustomerModal>

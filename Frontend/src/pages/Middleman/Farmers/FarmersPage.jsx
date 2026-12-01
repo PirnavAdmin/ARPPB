@@ -21,14 +21,7 @@ import { mapMiddlemanPurchaseDto } from '../../../services/middlemanPurchaseServ
 export const FarmersPage = ({ initialOpenRegister = false }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const {
-    farmers,
-    farmersError,
-    farmersLoading,
-    refreshFarmers,
-    addFarmer,
-    updateFarmer,
-  } = useMiddleman();
+  const { farmers, addFarmer, updateFarmer, purchases } = useMiddleman();
 
   // Search & Filters state
   const [searchTerm, setSearchTerm] = useState('');
@@ -51,8 +44,6 @@ export const FarmersPage = ({ initialOpenRegister = false }) => {
   const [viewingFarmer, setViewingFarmer] = useState(null);
   const [historyFarmer, setHistoryFarmer] = useState(null);
   const [apiFarmerHistory, setApiFarmerHistory] = useState(null);
-  const [historyLoading, setHistoryLoading] = useState(false);
-  const [historyError, setHistoryError] = useState('');
 
   const handleViewFarmer = async (f) => {
     setViewingFarmer(f);
@@ -68,16 +59,8 @@ export const FarmersPage = ({ initialOpenRegister = false }) => {
   const handleViewHistory = async (f) => {
     setHistoryFarmer(f);
     setApiFarmerHistory(null);
-    setHistoryError('');
     const id = f?.id || f?.farmerId;
-    if (!id) {
-      setApiFarmerHistory([]);
-      setHistoryError('This farmer does not have a server record ID.');
-      return;
-    }
-
-    setHistoryLoading(true);
-    try {
+    if (id) {
       const hist = await fetchMiddlemanFarmerHistoryApi(id);
       const list = Array.isArray(hist?.items)
         ? hist.items
@@ -86,15 +69,9 @@ export const FarmersPage = ({ initialOpenRegister = false }) => {
         : Array.isArray(hist)
         ? hist
         : null;
-      if (!list) {
-        throw new Error('The purchase-history API returned an invalid response.');
+      if (list && list.length > 0) {
+        setApiFarmerHistory(list.map((p) => mapMiddlemanPurchaseDto(p)));
       }
-      setApiFarmerHistory(list.map((p) => mapMiddlemanPurchaseDto(p)));
-    } catch (error) {
-      setApiFarmerHistory([]);
-      setHistoryError(error?.message || 'Failed to load farmer purchase history.');
-    } finally {
-      setHistoryLoading(false);
     }
   };
 
@@ -167,7 +144,7 @@ export const FarmersPage = ({ initialOpenRegister = false }) => {
               setEditingFarmer(null);
               setIsFormOpen(true);
             }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-brand-primary text-white hover:bg-brand-primary-dark shadow-sm cursor-pointer transition-all"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] shadow-sm cursor-pointer transition-all"
           >
             <Plus className="w-4 h-4" />
             <span>Add Farmer</span>
@@ -175,22 +152,8 @@ export const FarmersPage = ({ initialOpenRegister = false }) => {
         }
       />
 
-      {farmersError && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-          <span>Farmers could not be loaded from the server: {farmersError}</span>
-          <button type="button" onClick={refreshFarmers} className="font-semibold underline">
-            Retry
-          </button>
-        </div>
-      )}
-      {farmersLoading && (
-        <p className="rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-500">
-          Loading farmers from the server…
-        </p>
-      )}
-
       {/* Search & Filters Row */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-brand-border">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-[#E2E8F0]">
         <SearchInput
           value={searchTerm}
           onChange={(val) => {
@@ -258,11 +221,11 @@ export const FarmersPage = ({ initialOpenRegister = false }) => {
       {/* Add / Edit Farmer Modal */}
       {isFormOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
-          <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-brand-border p-6 max-h-[90vh] overflow-y-auto">
+          <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-6 max-h-[90vh] overflow-y-auto">
             <h3 className="text-base sm:text-lg font-bold text-[#1F2937] mb-1">
               {editingFarmer ? 'Edit Farmer Details' : 'Register New Farmer'}
             </h3>
-            <p className="text-xs text-brand-muted mb-5">
+            <p className="text-xs text-[#64748B] mb-5">
               Fill in farmer contact, village location, and cultivated crops.
             </p>
             <FarmerForm
@@ -292,13 +255,13 @@ export const FarmersPage = ({ initialOpenRegister = false }) => {
       {historyFarmer && (
         <FarmerHistory
           farmer={historyFarmer}
-          purchases={apiFarmerHistory || []}
-          loading={historyLoading}
-          error={historyError}
+          purchases={
+            apiFarmerHistory ||
+            purchases.filter((p) => p.farmerId === historyFarmer.farmerId)
+          }
           onClose={() => {
             setHistoryFarmer(null);
             setApiFarmerHistory(null);
-            setHistoryError('');
           }}
         />
       )}

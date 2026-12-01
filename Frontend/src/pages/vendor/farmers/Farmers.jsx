@@ -31,6 +31,7 @@ import { CROP_OPTIONS, AP_DISTRICTS, INDIAN_STATES } from '../../../utils/consta
 import { formatCurrency, formatNumber } from '../../../utils/formatCurrency';
 import { generateNextId } from '../../../utils/generateTransactionId';
 import {
+  fetchVendorFarmerByIdApi,
   fetchVendorFarmerTransactionsApi,
   fetchVendorFarmerPaymentsApi,
   fetchVendorFarmerOtpConfirmationsApi,
@@ -47,11 +48,8 @@ export function Farmers() {
 
   const {
     farmers,
-    farmersError,
-    farmersLoading,
     purchases,
     ledger,
-    refreshVendorPortalData,
     fetchFarmerDetails,
     addFarmer,
     updateFarmer,
@@ -69,7 +67,6 @@ export function Farmers() {
   const [editingFarmer, setEditingFarmer] = useState(null);
   const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
   const [confirmDeactivate, setConfirmDeactivate] = useState(null);
-  const [farmerSaveError, setFarmerSaveError] = useState('');
 
   // Resolve active farmer for the full-page profile view (driven by URL query params)
   const activeProfileFarmer = useMemo(() => {
@@ -215,18 +212,13 @@ export function Farmers() {
   };
 
   const handleSaveFarmer = async (formData) => {
-    setFarmerSaveError('');
-    try {
-      if (editingFarmer) {
-        await updateFarmer(editingFarmer.id, formData);
-      } else {
-        await addFarmer(formData);
-      }
-      setIsFormOpen(false);
-      setEditingFarmer(null);
-    } catch (error) {
-      setFarmerSaveError(error?.message || 'Failed to save farmer with the server.');
+    if (editingFarmer) {
+      await updateFarmer(editingFarmer.id, formData);
+    } else {
+      await addFarmer(formData);
     }
+    setIsFormOpen(false);
+    setEditingFarmer(null);
   };
 
   const resetFilters = () => {
@@ -246,7 +238,7 @@ export function Farmers() {
         <button
           type="button"
           onClick={() => openProfile(row.id)}
-          className="font-mono font-bold text-brand-primary hover:underline cursor-pointer"
+          className="font-mono font-bold text-[#0F766E] hover:underline cursor-pointer"
         >
           {row.id}
         </button>
@@ -259,7 +251,7 @@ export function Farmers() {
       render: (row) => (
         <div>
           <p className="font-bold text-[#172B29]">{row.farmerName}</p>
-          <p className="text-[11px] text-brand-muted">
+          <p className="text-[11px] text-[#64748B]">
             S/o {row.fatherName || '—'} •{' '}
             {(row.availableCrops || []).slice(0, 2).join(', ')}
           </p>
@@ -282,7 +274,7 @@ export function Farmers() {
       render: (row) => (
         <div>
           <p className="font-semibold text-[#172B29]">{row.village}</p>
-          <p className="text-[11px] text-brand-muted">
+          <p className="text-[11px] text-[#64748B]">
             {row.district}, {row.state}
           </p>
         </div>
@@ -294,7 +286,7 @@ export function Farmers() {
       align: 'center',
       sortable: true,
       render: (row) => (
-        <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full bg-brand-light text-brand-primary text-xs font-bold">
+        <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full bg-[#CCFBF1] text-[#0F766E] text-xs font-bold">
           {formatNumber(row.totalPurchases, 0)}
         </span>
       ),
@@ -318,7 +310,7 @@ export function Farmers() {
       sortable: true,
       render: (row) => (
         <div>
-          <p className="font-bold text-brand-primary whitespace-nowrap">
+          <p className="font-bold text-[#0F766E] whitespace-nowrap">
             {formatCurrency(row.totalPurchaseValue)}
           </p>
           {row.pendingPayables > 0 && (
@@ -346,7 +338,7 @@ export function Farmers() {
             type="button"
             onClick={() => openProfile(row.id)}
             title="View Complete Farmer Profile & Procurement Transactions"
-            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg border border-brand-secondary/30 bg-brand-light text-brand-primary hover:bg-brand-primary hover:text-white transition-colors cursor-pointer"
+            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg border border-[#14B8A6]/30 bg-[#CCFBF1] text-[#0F766E] hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
           >
             <Eye className="w-4 h-4 shrink-0 !max-w-none" />
           </button>
@@ -354,7 +346,7 @@ export function Farmers() {
             type="button"
             onClick={() => openProfile(row.id, 'new-purchase')}
             title="Record Purchase from this Farmer"
-            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg bg-[#F5FAF8] border border-brand-border text-brand-primary hover:bg-brand-light transition-colors cursor-pointer"
+            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg bg-[#F5FAF8] border border-[#E2E8F0] text-[#0F766E] hover:bg-[#CCFBF1] transition-colors cursor-pointer"
           >
             <Tractor className="w-4 h-4 shrink-0 !max-w-none" />
           </button>
@@ -362,7 +354,7 @@ export function Farmers() {
             type="button"
             onClick={() => handleOpenEdit(row)}
             title="Edit Farmer"
-            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg bg-[#F5FAF8] border border-brand-border text-[#172B29] hover:bg-brand-light hover:text-brand-primary transition-colors cursor-pointer"
+            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg bg-[#F5FAF8] border border-[#E2E8F0] text-[#172B29] hover:bg-[#CCFBF1] hover:text-[#0F766E] transition-colors cursor-pointer"
           >
             <Edit3 className="w-4 h-4 shrink-0 !max-w-none" />
           </button>
@@ -375,7 +367,7 @@ export function Farmers() {
             className={`w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg border transition-colors cursor-pointer ${
               row.status === 'Active'
                 ? 'bg-red-50 border-red-200 text-red-600 hover:bg-red-600 hover:text-white'
-                : 'bg-brand-success-light border-brand-success/20 text-brand-success hover:bg-brand-success hover:text-white'
+                : 'bg-[#DCFCE7] border-[#16A34A]/20 text-[#16A34A] hover:bg-[#16A34A] hover:text-white'
             }`}
           >
             <Power className="w-4 h-4 shrink-0 !max-w-none" />
@@ -403,40 +395,25 @@ export function Farmers() {
             <button
               type="button"
               onClick={() => setIsPurchaseModalOpen(true)}
-              className="inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-xl text-xs font-semibold bg-brand-light text-brand-primary border border-brand-secondary/30 hover:bg-brand-primary-dark hover:text-white transition-all duration-200 cursor-pointer shadow-2xs"
+              className="inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-xl text-xs font-semibold bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#115E59] hover:text-white transition-all duration-200 cursor-pointer shadow-2xs"
             >
-              <Tractor className="w-4 h-4 stroke-2" />
+              <Tractor className="w-4 h-4 stroke-[2]" />
               <span>Record Farmer Purchase</span>
             </button>
             <button
               type="button"
               onClick={() => {
                 setEditingFarmer(null);
-                setFarmerSaveError('');
                 setIsFormOpen(true);
               }}
-              className="inline-flex items-center justify-center gap-2 h-9 px-4 rounded-xl text-xs font-semibold bg-brand-primary text-white hover:bg-brand-primary-dark transition-all duration-200 cursor-pointer shadow-xs"
+              className="inline-flex items-center justify-center gap-2 h-9 px-4 rounded-xl text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] transition-all duration-200 cursor-pointer shadow-xs"
             >
-              <Plus className="w-4 h-4 stroke-2" />
+              <Plus className="w-4 h-4 stroke-[2]" />
               <span>Add Farmer</span>
             </button>
           </div>
         }
       />
-
-      {farmersError && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-          <span>Farmers could not be loaded from the server: {farmersError}</span>
-          <button type="button" onClick={() => refreshVendorPortalData(false)} className="font-semibold underline">
-            Retry
-          </button>
-        </div>
-      )}
-      {farmersLoading && (
-        <p className="rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-500">
-          Loading farmers from the server…
-        </p>
-      )}
 
       {/* 5 Farmer Summary KPI Cards (Vendor Dashboard Design System) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 items-stretch">
@@ -473,7 +450,7 @@ export function Farmers() {
       </div>
 
       {/* Search & Filters */}
-      <div className="bg-white p-4 rounded-2xl border border-brand-border shadow-xs flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
+      <div className="bg-white p-4 rounded-2xl border border-[#E2E8F0] shadow-xs flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
         <VendorSearch
           value={search}
           onChange={setSearch}
@@ -552,7 +529,6 @@ export function Farmers() {
         onClose={() => {
           setIsFormOpen(false);
           setEditingFarmer(null);
-          setFarmerSaveError('');
         }}
         title={
           editingFarmer
@@ -562,11 +538,6 @@ export function Farmers() {
         subtitle="Enter farmer identity, village location, available crops, and optional bank details."
         size="lg"
       >
-        {farmerSaveError && (
-          <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
-            {farmerSaveError}
-          </p>
-        )}
         <FarmerForm
           initialData={editingFarmer}
           nextFarmerId={nextFarmerId}
@@ -602,10 +573,10 @@ export function Farmers() {
       <VendorConfirmDialog
         isOpen={Boolean(confirmDeactivate)}
         onClose={() => setConfirmDeactivate(null)}
-        onConfirm={async () => {
+        onConfirm={() => {
           if (confirmDeactivate) {
-            const updated = await toggleFarmerStatus(confirmDeactivate.id);
-            if (updated) setConfirmDeactivate(null);
+            toggleFarmerStatus(confirmDeactivate.id);
+            setConfirmDeactivate(null);
           }
         }}
         title={

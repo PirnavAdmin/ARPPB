@@ -11,28 +11,28 @@ export const FarmerTable = ({
   onViewLedger,
 }) => {
   return (
-    <div className="w-full overflow-x-auto rounded-xl border border-brand-border bg-white">
+    <div className="w-full overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
       <table className="w-full text-left border-collapse min-w-[850px]">
         <thead>
-          <tr className="bg-slate-50/80 border-b border-brand-border">
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase">Farmer ID</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase">Farmer Name</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase">Mobile</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase">Village</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase">District</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase">Available Crops</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase text-center">Purchases</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase text-right">Payables Due</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase">Status</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase text-center">Actions</th>
+          <tr className="bg-slate-50/80 border-b border-[#E2E8F0]">
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Farmer ID</th>
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Farmer Name</th>
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Mobile</th>
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Village</th>
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">District</th>
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Available Crops</th>
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-center">Purchases</th>
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Payables Due</th>
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Status</th>
+            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-center">Actions</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-brand-border text-xs text-[#1F2937]">
+        <tbody className="divide-y divide-[#E2E8F0] text-xs text-[#1F2937]">
           {farmers.map((farmer) => (
             <tr key={farmer.farmerId} className="hover:bg-slate-50/60 transition-colors">
-              <td className="py-3 px-3.5 font-mono font-bold text-brand-primary">{farmer.farmerId}</td>
+              <td className="py-3 px-3.5 font-mono font-bold text-[#0F766E]">{farmer.farmerId}</td>
               <td className="py-3 px-3.5 font-bold text-[#1F2937]">{farmer.name}</td>
-              <td className="py-3 px-3.5 font-mono text-brand-muted">{farmer.mobile}</td>
+              <td className="py-3 px-3.5 font-mono text-[#64748B]">{farmer.mobile}</td>
               <td className="py-3 px-3.5">{farmer.village}</td>
               <td className="py-3 px-3.5">{farmer.district}</td>
               <td className="py-3 px-3.5">
@@ -40,7 +40,7 @@ export const FarmerTable = ({
                   {farmer.crops?.map((c) => (
                     <span
                       key={c}
-                      className="px-1.5 py-0.5 text-[10px] rounded-md bg-teal-50 text-brand-primary font-medium border border-teal-100"
+                      className="px-1.5 py-0.5 text-[10px] rounded-md bg-teal-50 text-[#0F766E] font-medium border border-teal-100"
                     >
                       {c}
                     </span>
@@ -61,7 +61,7 @@ export const FarmerTable = ({
                   <button
                     type="button"
                     onClick={() => onView(farmer)}
-                    className="p-1 rounded-lg hover:bg-slate-100 text-brand-primary cursor-pointer"
+                    className="p-1 rounded-lg hover:bg-slate-100 text-[#0F766E] cursor-pointer"
                     title="View Profile"
                   >
                     <Eye className="w-3.5 h-3.5" />
@@ -69,7 +69,7 @@ export const FarmerTable = ({
                   <button
                     type="button"
                     onClick={() => onEdit(farmer)}
-                    className="p-1 rounded-lg hover:bg-slate-100 text-brand-secondary cursor-pointer"
+                    className="p-1 rounded-lg hover:bg-slate-100 text-[#14B8A6] cursor-pointer"
                     title="Edit Farmer"
                   >
                     <Edit2 className="w-3.5 h-3.5" />
@@ -85,7 +85,7 @@ export const FarmerTable = ({
                   <button
                     type="button"
                     onClick={() => onViewLedger(farmer)}
-                    className="p-1 rounded-lg hover:bg-slate-100 text-brand-warning cursor-pointer"
+                    className="p-1 rounded-lg hover:bg-slate-100 text-[#D97706] cursor-pointer"
                     title="Farmer Ledger"
                   >
                     <BookOpen className="w-3.5 h-3.5" />

@@ -212,7 +212,7 @@ export const LoginPage = () => {
 
       {/* Success Notification */}
       {successMessage && (
-        <div className="mb-5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-brand-success text-xs flex items-center gap-2 font-medium">
+        <div className="mb-5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-[#16A34A] text-xs flex items-center gap-2 font-medium">
           <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
           <span>{successMessage}</span>
         </div>
@@ -220,7 +220,7 @@ export const LoginPage = () => {
 
       {/* General Form Error */}
       {submitError && (
-        <div className="mb-5 p-3 rounded-xl bg-red-50 border border-red-200 text-brand-error text-xs flex items-center gap-2 font-medium">
+        <div className="mb-5 p-3 rounded-xl bg-red-50 border border-red-200 text-[#DC2626] text-xs flex items-center gap-2 font-medium">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span>{submitError}</span>
         </div>
@@ -262,14 +262,14 @@ export const LoginPage = () => {
               name="rememberMe"
               checked={formData.rememberMe}
               onChange={handleChange}
-              className="w-4 h-4 rounded border-[#DCE3EA] text-brand-primary focus:ring-brand-primary/20 cursor-pointer accent-brand-primary"
+              className="w-4 h-4 rounded border-[#DCE3EA] text-[#0F766E] focus:ring-[#0F766E]/20 cursor-pointer accent-[#0F766E]"
             />
             <span className="font-medium">Remember me</span>
           </label>
 
           <Link
             to="/forgot-password"
-            className="font-semibold text-brand-primary hover:text-brand-primary-dark hover:underline transition-colors"
+            className="font-semibold text-[#0F766E] hover:text-[#115E59] hover:underline transition-colors"
           >
             Forgot Password?
           </Link>
@@ -288,11 +288,11 @@ export const LoginPage = () => {
         </div>
 
         {/* Link to Registration */}
-        <div className="pt-3 text-center text-xs text-brand-muted">
+        <div className="pt-3 text-center text-xs text-[#64748B]">
           <span>Don&apos;t have an account? </span>
           <Link
             to="/register"
-            className="font-semibold text-brand-primary hover:text-brand-primary-dark hover:underline transition-colors"
+            className="font-semibold text-[#0F766E] hover:text-[#115E59] hover:underline transition-colors"
           >
             Create Account
           </Link>

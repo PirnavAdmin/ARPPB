@@ -53,15 +53,15 @@ export const OTPVerification = ({
     >
       {/* Notice Header */}
       {notice && (
-        <div className="flex items-start gap-2 text-xs text-brand-primary bg-white/80 p-2.5 rounded-xl border border-teal-100 shadow-2xs">
-          <Info className="w-4 h-4 text-brand-primary flex-shrink-0 mt-0.5" />
+        <div className="flex items-start gap-2 text-xs text-[#0F766E] bg-white/80 p-2.5 rounded-xl border border-teal-100 shadow-2xs">
+          <Info className="w-4 h-4 text-[#0F766E] flex-shrink-0 mt-0.5" />
           <div className="leading-snug flex-1">
             <span className="font-semibold block">{notice}</span>
-            <span className="text-[11px] text-brand-muted block">
+            <span className="text-[11px] text-[#64748B] block">
               Code sent to <span className="font-medium text-[#1F2937]">+91 {phone}</span>
             </span>
             {demoOtp && (
-              <div className="mt-2 inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-brand-light/80 border border-brand-primary/30 text-brand-primary">
+              <div className="mt-2 inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-[#CCFBF1]/80 border border-[#0F766E]/30 text-[#0F766E]">
                 <span className="text-[11px] font-semibold">Demo OTP:</span>
                 <span
                   data-testid="registration-demo-otp"
@@ -70,7 +70,7 @@ export const OTPVerification = ({
                   {demoOtp}
                 </span>
                 {rawDevOtp && rawDevOtp !== demoOtp && (
-                  <span className="text-[10px] text-brand-primary/80 font-medium">
+                  <span className="text-[10px] text-[#0F766E]/80 font-medium">
                     ({rawDevOtp})
                   </span>
                 )}
@@ -95,7 +95,7 @@ export const OTPVerification = ({
 
       {/* Error Message */}
       {displayError && (
-        <p className="text-xs text-brand-error flex items-center justify-center gap-1 font-medium bg-red-50/80 p-2 rounded-lg border border-red-100">
+        <p className="text-xs text-[#DC2626] flex items-center justify-center gap-1 font-medium bg-red-50/80 p-2 rounded-lg border border-red-100">
           <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
           <span>{displayError}</span>
         </p>
@@ -105,15 +105,15 @@ export const OTPVerification = ({
       <div className="flex items-center justify-between gap-3 pt-1">
         <div className="text-xs">
           {timer > 0 ? (
-            <span className="text-brand-muted">
-              Resend in <span className="font-semibold text-brand-primary">{timer}s</span>
+            <span className="text-[#64748B]">
+              Resend in <span className="font-semibold text-[#0F766E]">{timer}s</span>
             </span>
           ) : (
             <button
               type="button"
               onClick={handleResend}
               disabled={isSending}
-              className="inline-flex items-center gap-1 font-semibold text-brand-primary hover:text-brand-primary-dark hover:underline cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1 font-semibold text-[#0F766E] hover:text-[#115E59] hover:underline cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSending ? 'animate-spin' : ''}`} />
               <span>Resend OTP</span>

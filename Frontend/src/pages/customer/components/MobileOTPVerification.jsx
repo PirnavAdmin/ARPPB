@@ -237,36 +237,36 @@ export function MobileOTPVerification({
       role="dialog"
       aria-modal="true"
       aria-labelledby="mobile-otp-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-brand-text/50 backdrop-blur-xs overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/50 backdrop-blur-xs overflow-y-auto"
     >
-      <div className="relative w-full max-w-md bg-white rounded-2xl border border-brand-border shadow-xl my-8 overflow-hidden flex flex-col max-h-[90vh]">
-        <div className="flex items-start justify-between gap-4 px-6 py-4 bg-brand-light/40 border-b border-brand-border shrink-0">
+      <div className="relative w-full max-w-md bg-white rounded-2xl border border-[#E2E8F0] shadow-xl my-8 overflow-hidden flex flex-col max-h-[90vh]">
+        <div className="flex items-start justify-between gap-4 px-6 py-4 bg-[#CCFBF1]/40 border-b border-[#E2E8F0] shrink-0">
           <div>
-            <h2 id="mobile-otp-modal-title" className="text-lg font-bold text-brand-primary">
+            <h2 id="mobile-otp-modal-title" className="text-lg font-bold text-[#0F766E]">
               Verify Mobile Number
             </h2>
-            <p className="text-xs text-brand-muted mt-0.5">
+            <p className="text-xs text-[#64748B] mt-0.5">
               Enter the 6-digit OTP sent to{' '}
-              <span className="font-mono font-bold text-brand-text">{maskedNumber}</span>
+              <span className="font-mono font-bold text-[#0F172A]">{maskedNumber}</span>
             </p>
           </div>
           <button
             type="button"
             onClick={handleCancel}
             aria-label="Close modal"
-            className="p-1.5 rounded-lg text-brand-muted hover:text-brand-primary hover:bg-brand-light transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F766E] hover:bg-[#CCFBF1] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-6 overflow-y-auto flex-1 text-brand-text">
+        <div className="p-6 overflow-y-auto flex-1 text-[#0F172A]">
           {/* Dev OTP banner when returned by backend in Development mode */}
           {import.meta.env.DEV && (
-            <div className="mb-4 rounded-lg border border-brand-secondary/30 bg-brand-light/20 p-3 text-xs">
+            <div className="mb-4 rounded-lg border border-[#14B8A6]/30 bg-[#CCFBF1]/20 p-3 text-xs">
               <div className="flex items-start gap-2">
-                <span className="text-brand-primary font-semibold">Developer Preview</span>
-                <span className="text-brand-muted">
+                <span className="text-[#0F766E] font-semibold">Developer Preview</span>
+                <span className="text-[#64748B]">
                   OTP display is available only when provided by the backend in development mode.
                   Production verification uses the profile service.
                 </span>
@@ -274,17 +274,17 @@ export function MobileOTPVerification({
             </div>
           )}
           {import.meta.env.DEV && activeDemoOtp && (
-            <div className="mb-4 rounded-lg border border-brand-secondary/30 bg-brand-light/20 p-3 text-xs flex items-center justify-between gap-2">
+            <div className="mb-4 rounded-lg border border-[#14B8A6]/30 bg-[#CCFBF1]/20 p-3 text-xs flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="text-brand-primary font-semibold">Developer OTP:</span>
-                <span className="font-mono font-bold text-brand-primary text-sm">
+                <span className="text-[#0F766E] font-semibold">Developer OTP:</span>
+                <span className="font-mono font-bold text-[#0F766E] text-sm">
                   {activeDemoOtp}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setOtpInput(activeDemoOtp)}
-                className="px-2.5 py-1 rounded-md bg-brand-primary text-white font-semibold text-[11px] cursor-pointer"
+                className="px-2.5 py-1 rounded-md bg-[#0F766E] text-white font-semibold text-[11px] cursor-pointer"
               >
                 Auto-fill
               </button>
@@ -296,10 +296,10 @@ export function MobileOTPVerification({
             <div
               className={`mb-4 rounded-lg p-3 text-xs font-medium ${
                 feedback.type === 'success'
-                  ? 'bg-brand-success-light border border-brand-success/20 text-brand-success'
+                  ? 'bg-[#DCFCE7] border border-[#16A34A]/20 text-[#16A34A]'
                   : feedback.type === 'info'
-                    ? 'bg-brand-light border border-brand-secondary/30 text-brand-primary'
-                    : 'bg-brand-error-light border border-brand-error/20 text-brand-error'
+                    ? 'bg-[#CCFBF1] border border-[#14B8A6]/30 text-[#0F766E]'
+                    : 'bg-[#FEE2E2] border border-[#DC2626]/20 text-[#DC2626]'
               }`}
             >
               <div className="flex items-start gap-2">
@@ -319,11 +319,11 @@ export function MobileOTPVerification({
 
           {/* OTP input label & small dev OTP label */}
           <div className="mb-2 flex items-center justify-between">
-            <label className="text-xs font-semibold text-brand-text">
+            <label className="text-xs font-semibold text-[#0F172A]">
               Enter 6-Digit Verification Code
             </label>
             {import.meta.env.DEV && activeDemoOtp && (
-              <span className="text-xs font-semibold text-brand-primary bg-brand-light px-2 py-0.5 rounded border border-brand-secondary/30">
+              <span className="text-xs font-semibold text-[#0F766E] bg-[#CCFBF1] px-2 py-0.5 rounded border border-[#14B8A6]/30">
                 OTP: <span className="font-mono font-bold tracking-wider">{activeDemoOtp}</span>
               </span>
             )}
@@ -346,9 +346,9 @@ export function MobileOTPVerification({
                 disabled={isVerifying}
                 aria-label={`OTP digit ${index + 1}`}
                 autoComplete="one-time-code"
-                className={`w-9 h-11 sm:w-11 sm:h-12 text-center text-base sm:text-lg font-bold rounded-xl border transition-all duration-150 outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20 disabled:bg-slate-100 disabled:text-slate-400 cursor-not-allowed ${
+                className={`w-9 h-11 sm:w-11 sm:h-12 text-center text-base sm:text-lg font-bold rounded-xl border transition-all duration-150 outline-none focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/20 disabled:bg-slate-100 disabled:text-slate-400 cursor-not-allowed ${
                   digit
-                    ? 'border-brand-primary bg-teal-50/20 text-brand-primary'
+                    ? 'border-[#0F766E] bg-teal-50/20 text-[#0F766E]'
                     : 'border-[#DCE3EA] bg-white text-[#1F2937]'
                 } ${isLocked || isExpired ? 'opacity-50' : ''}`}
               />
@@ -358,13 +358,13 @@ export function MobileOTPVerification({
           {/* Status indicators */}
           <div className="flex items-center justify-between gap-3 mb-6 text-xs">
             <div className="flex items-center gap-1.5">
-              <Phone className="w-4 h-4 text-brand-primary" />
-              <span className="font-medium text-brand-text">
+              <Phone className="w-4 h-4 text-[#0F766E]" />
+              <span className="font-medium text-[#0F172A]">
                 {displayNumber}
               </span>
             </div>
             {expirySeconds > 0 && !isLocked && !isExpired && (
-              <div className="flex items-center gap-1 text-brand-muted">
+              <div className="flex items-center gap-1 text-[#64748B]">
                 <Clock className="w-3.5 h-3.5" />
                 <span className="font-mono">{formatCountdown(expirySeconds)}</span>
               </div>
@@ -372,26 +372,26 @@ export function MobileOTPVerification({
           </div>
 
           {isLocked && (
-            <div className="mb-4 p-3 rounded-lg bg-brand-error-light border border-brand-error/20 text-xs text-brand-error">
+            <div className="mb-4 p-3 rounded-lg bg-[#FEE2E2] border border-[#DC2626]/20 text-xs text-[#DC2626]">
               <AlertCircle className="w-4 h-4 inline mr-2" />
               Maximum attempts reached. Please request a new OTP.
             </div>
           )}
 
           {isExpired && (
-            <div className="mb-4 p-3 rounded-lg bg-brand-error-light border border-brand-error/20 text-xs text-brand-error">
+            <div className="mb-4 p-3 rounded-lg bg-[#FEE2E2] border border-[#DC2626]/20 text-xs text-[#DC2626]">
               <AlertCircle className="w-4 h-4 inline mr-2" />
               OTP has expired. Please request a new OTP.
             </div>
           )}
         </div>
 
-        <div className="px-6 py-3.5 bg-brand-background border-t border-brand-border flex items-center justify-between gap-2.5 shrink-0">
+        <div className="px-6 py-3.5 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-between gap-2.5 shrink-0">
           <button
             type="button"
             onClick={handleCancel}
             disabled={isVerifying}
-            className="px-4 py-2 text-xs font-semibold rounded-xl border border-brand-border bg-white text-brand-text disabled:opacity-60 disabled:cursor-not-allowed hover:bg-brand-background cursor-pointer transition-colors"
+            className="px-4 py-2 text-xs font-semibold rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] disabled:opacity-60 disabled:cursor-not-allowed hover:bg-[#F8FAFC] cursor-pointer transition-colors"
           >
             Cancel
           </button>
@@ -403,8 +403,8 @@ export function MobileOTPVerification({
               disabled={resendCooldown > 0 || isVerifying || isLocked || isExpired}
               className={`text-xs font-semibold rounded-xl px-3 py-1.5 transition-colors cursor-pointer ${
                 resendCooldown > 0
-                  ? 'text-brand-muted bg-brand-background cursor-not-allowed'
-                  : 'text-brand-primary hover:text-white hover:bg-brand-primary'
+                  ? 'text-[#64748B] bg-[#F8FAFC] cursor-not-allowed'
+                  : 'text-[#0F766E] hover:text-white hover:bg-[#0F766E]'
               }`}
             >
               {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend OTP'}
@@ -418,8 +418,8 @@ export function MobileOTPVerification({
               }
               className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                 otpInput.length === 6 && !isVerifying && !isLocked && !isExpired
-                  ? 'bg-brand-primary text-white hover:bg-brand-primary-dark'
-                  : 'border border-brand-border bg-white text-brand-muted'
+                  ? 'bg-[#0F766E] text-white hover:bg-[#115E59]'
+                  : 'border border-[#E2E8F0] bg-white text-[#64748B]'
               }`}
             >
               {isVerifying ? (

@@ -78,22 +78,22 @@ export function CustomerOrderTable({
   }
 
   return (
-    <div className="bg-white rounded-xl border border-brand-border shadow-2xs overflow-hidden">
+    <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="bg-brand-light/45 border-b border-brand-border">
+            <tr className="bg-[#CCFBF1]/45 border-b border-[#E2E8F0]">
               {columns.map((col) => (
                 <th
                   key={col.key}
                   onClick={() => handleSort(col)}
-                  className={`px-4 py-3 text-xs font-bold text-brand-primary uppercase tracking-wider whitespace-nowrap ${
+                  className={`px-4 py-3 text-xs font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap ${
                     col.align === 'right'
                       ? 'text-right'
                       : col.align === 'center'
                       ? 'text-center'
                       : 'text-left'
-                  } ${col.sortable ? 'cursor-pointer select-none hover:bg-brand-light/80' : ''}`}
+                  } ${col.sortable ? 'cursor-pointer select-none hover:bg-[#CCFBF1]/80' : ''}`}
                 >
                   <div
                     className={`inline-flex items-center gap-1 ${
@@ -102,7 +102,7 @@ export function CustomerOrderTable({
                   >
                     <span>{col.header || col.label}</span>
                     {col.sortable && (
-                      <span className="text-brand-primary/70 shrink-0">
+                      <span className="text-[#0F766E]/70 shrink-0">
                         {sortConfig.key === col.key ? (
                           sortConfig.direction === 'asc' ? (
                             <ArrowUp className="w-3.5 h-3.5 shrink-0" />
@@ -120,7 +120,7 @@ export function CustomerOrderTable({
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-brand-border">
+          <tbody className="divide-y divide-[#E2E8F0]">
             {rowsToDisplay.map((row, idx) => {
               const keyVal =
                 typeof rowKey === 'function' ? rowKey(row) : row?.[rowKey] || `row-${idx}`;
@@ -128,14 +128,14 @@ export function CustomerOrderTable({
                 <tr
                   key={keyVal}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
-                  className={`transition-colors hover:bg-brand-light/25 ${
+                  className={`transition-colors hover:bg-[#CCFBF1]/25 ${
                     onRowClick ? 'cursor-pointer' : ''
                   }`}
                 >
                   {columns.map((col) => (
                     <td
                       key={col.key}
-                      className={`px-4 py-3 text-sm text-brand-text align-middle ${
+                      className={`px-4 py-3 text-sm text-[#0F172A] align-middle ${
                         col.align === 'right'
                           ? 'text-right'
                           : col.align === 'center'

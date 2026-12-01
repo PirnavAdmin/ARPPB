@@ -9,7 +9,7 @@ export const MiddlemanLayout = () => {
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#F7FAF9] text-[#1F2937] flex selection:bg-brand-light selection:text-brand-primary">
+    <div className="min-h-screen bg-[#F7FAF9] text-[#1F2937] flex selection:bg-[#CCFBF1] selection:text-[#0F766E]">
       {/* Desktop Fixed Sidebar */}
       <MiddlemanSidebar
         isCollapsed={isSidebarCollapsed}

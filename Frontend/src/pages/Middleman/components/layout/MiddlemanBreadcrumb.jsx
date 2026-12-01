@@ -24,10 +24,10 @@ export const MiddlemanBreadcrumb = () => {
   const pathnames = location.pathname.split('/').filter((x) => x);
 
   return (
-    <nav className="flex items-center space-x-1 text-xs text-brand-muted" aria-label="Breadcrumb">
+    <nav className="flex items-center space-x-1 text-xs text-[#64748B]" aria-label="Breadcrumb">
       <Link
         to="/middleman/dashboard"
-        className="inline-flex items-center gap-1 hover:text-brand-primary transition-colors"
+        className="inline-flex items-center gap-1 hover:text-[#0F766E] transition-colors"
       >
         <Home className="w-3.5 h-3.5" />
         <span className="hidden sm:inline">Home</span>
@@ -44,7 +44,7 @@ export const MiddlemanBreadcrumb = () => {
             {isLast ? (
               <span className="font-semibold text-[#1F2937] truncate">{label}</span>
             ) : (
-              <Link to={to} className="hover:text-brand-primary transition-colors truncate">
+              <Link to={to} className="hover:text-[#0F766E] transition-colors truncate">
                 {label}
               </Link>
             )}

@@ -166,7 +166,7 @@ export function MiddlemanDetails({
         <button
           type="button"
           onClick={() => setSelectedPurchaseId(row.id)}
-          className="font-mono font-bold text-brand-primary hover:underline cursor-pointer"
+          className="font-mono font-bold text-[#0F766E] hover:underline cursor-pointer"
         >
           {row.id}
         </button>
@@ -188,7 +188,7 @@ export function MiddlemanDetails({
       render: (row) => (
         <div>
           <p className="font-bold text-[#172B29]">{row.crop}</p>
-          <p className="text-[11px] text-brand-muted">
+          <p className="text-[11px] text-[#64748B]">
             {row.variety} • {row.qualityGrade || 'Standard'}
           </p>
         </div>
@@ -222,7 +222,7 @@ export function MiddlemanDetails({
       align: 'right',
       sortable: true,
       render: (row) => (
-        <span className="font-bold text-brand-primary whitespace-nowrap">
+        <span className="font-bold text-[#0F766E] whitespace-nowrap">
           {formatCurrency(row.totalAmount)}
         </span>
       ),
@@ -238,7 +238,7 @@ export function MiddlemanDetails({
         return (
           <div className="text-xs">
             <VendorStatusBadge status={row.paymentStatus} size="xs" />
-            <p className="text-[11px] text-brand-muted mt-0.5 whitespace-nowrap">
+            <p className="text-[11px] text-[#64748B] mt-0.5 whitespace-nowrap">
               Paid: {formatCurrency(row.paidAmount)}
               {due > 0 ? ` • Due: ${formatCurrency(due)}` : ''}
             </p>
@@ -266,7 +266,7 @@ export function MiddlemanDetails({
             type="button"
             onClick={() => setSelectedPurchaseId(row.id)}
             title="View Complete Transaction Details"
-            className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-semibold bg-brand-light text-brand-primary border border-brand-secondary/30 hover:bg-brand-primary hover:text-white transition-colors cursor-pointer shrink-0"
+            className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-semibold bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer shrink-0"
           >
             <Eye className="w-3.5 h-3.5 shrink-0 !max-w-none" />
             <span>Details</span>
@@ -295,7 +295,7 @@ export function MiddlemanDetails({
               )
             }
             title="Print Voucher"
-            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg border border-brand-border bg-white text-brand-muted hover:bg-brand-light hover:text-brand-primary transition-colors cursor-pointer"
+            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg border border-[#E2E8F0] bg-white text-[#64748B] hover:bg-[#CCFBF1] hover:text-[#0F766E] transition-colors cursor-pointer"
           >
             <Printer className="w-4 h-4 shrink-0 !max-w-none" />
           </button>
@@ -310,7 +310,7 @@ export function MiddlemanDetails({
       header: 'Voucher ID',
       sortable: true,
       render: (row) => (
-        <span className="font-mono font-bold text-brand-primary">{row.id}</span>
+        <span className="font-mono font-bold text-[#0F766E]">{row.id}</span>
       ),
     },
     {
@@ -323,7 +323,7 @@ export function MiddlemanDetails({
       key: 'transactionType',
       header: 'Transaction Type',
       render: (row) => (
-        <span className="px-2 py-0.5 rounded-md bg-brand-light/70 text-brand-primary text-xs font-semibold">
+        <span className="px-2 py-0.5 rounded-md bg-[#CCFBF1]/70 text-[#0F766E] text-xs font-semibold">
           {row.transactionType}
         </span>
       ),
@@ -356,7 +356,7 @@ export function MiddlemanDetails({
       align: 'right',
       render: (row) =>
         row.debit > 0 ? (
-          <span className="font-bold text-brand-success">
+          <span className="font-bold text-[#16A34A]">
             {formatCurrency(row.debit)}
           </span>
         ) : (
@@ -398,14 +398,14 @@ export function MiddlemanDetails({
   return (
     <div className="space-y-6">
       {/* Top Profile Identity Banner */}
-      <div className="p-5 rounded-2xl bg-[#F5FAF8] border border-brand-secondary/30 flex flex-wrap items-start justify-between gap-4">
+      <div className="p-5 rounded-2xl bg-[#F5FAF8] border border-[#14B8A6]/30 flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-brand-primary text-white flex items-center justify-center font-bold text-lg shrink-0 shadow-xs">
+          <div className="w-12 h-12 rounded-2xl bg-[#0F766E] text-white flex items-center justify-center font-bold text-lg shrink-0 shadow-xs">
             {middleman.businessName?.charAt(0) || 'M'}
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="px-2.5 py-0.5 rounded-md bg-brand-primary text-white font-mono text-xs font-bold">
+              <span className="px-2.5 py-0.5 rounded-md bg-[#0F766E] text-white font-mono text-xs font-bold">
                 {middleman.id}
               </span>
               <h3 className="text-lg font-bold text-[#172B29]">
@@ -413,7 +413,7 @@ export function MiddlemanDetails({
               </h3>
               <VendorStatusBadge status={middleman.status} size="xs" />
             </div>
-            <p className="text-xs text-brand-muted mt-1">
+            <p className="text-xs text-[#64748B] mt-1">
               Owner: <strong>{middleman.ownerName}</strong> • GSTIN:{' '}
               <strong>{middleman.gstNumber || 'Unregistered'}</strong> • PAN:{' '}
               <strong>{middleman.pan || '—'}</strong> • Registered:{' '}
@@ -429,7 +429,7 @@ export function MiddlemanDetails({
               setSelectedPurchaseId('');
               setActiveTab('new-purchase');
             }}
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-semibold bg-brand-primary text-white hover:bg-brand-primary-dark transition-colors cursor-pointer shadow-xs"
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer shadow-xs"
           >
             <Handshake className="w-4 h-4" />
             <span>Record Purchase</span>
@@ -438,7 +438,7 @@ export function MiddlemanDetails({
             <button
               type="button"
               onClick={() => onEdit(middleman)}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-semibold bg-white border border-brand-border text-brand-primary hover:bg-brand-light/60 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-semibold bg-white border border-[#E2E8F0] text-[#0F766E] hover:bg-[#CCFBF1]/60 transition-colors cursor-pointer"
             >
               Edit Profile
             </button>
@@ -448,57 +448,57 @@ export function MiddlemanDetails({
 
       {/* 4 Profile Summary KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-white border border-brand-border shadow-2xs">
-          <span className="text-[11px] font-bold uppercase tracking-wide text-brand-muted">
+        <div className="p-4 rounded-2xl bg-white border border-[#E2E8F0] shadow-2xs">
+          <span className="text-[11px] font-bold uppercase tracking-wide text-[#64748B]">
             Total Transactions
           </span>
-          <p className="text-xl font-extrabold text-brand-primary mt-1">
+          <p className="text-xl font-extrabold text-[#0F766E] mt-1">
             {midPurchases.length} ({formatNumber(totalQty)} Qtl)
           </p>
-          <span className="text-[11px] text-brand-muted mt-1 block">
+          <span className="text-[11px] text-[#64748B] mt-1 block">
             {confirmedPurchases.length} confirmed bulk lots
           </span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white border border-brand-border shadow-2xs">
-          <span className="text-[11px] font-bold uppercase tracking-wide text-brand-muted">
+        <div className="p-4 rounded-2xl bg-white border border-[#E2E8F0] shadow-2xs">
+          <span className="text-[11px] font-bold uppercase tracking-wide text-[#64748B]">
             Total Transaction Amount
           </span>
-          <p className="text-xl font-extrabold text-brand-primary mt-1">
+          <p className="text-xl font-extrabold text-[#0F766E] mt-1">
             {formatCurrency(totalPurchaseAmount)}
           </p>
-          <span className="text-[11px] text-brand-muted mt-1 block">
+          <span className="text-[11px] text-[#64748B] mt-1 block">
             Opening Bal: {formatCurrency(openingBal)}
           </span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white border border-brand-border shadow-2xs">
-          <span className="text-[11px] font-bold uppercase tracking-wide text-brand-muted">
+        <div className="p-4 rounded-2xl bg-white border border-[#E2E8F0] shadow-2xs">
+          <span className="text-[11px] font-bold uppercase tracking-wide text-[#64748B]">
             Payments Settled
           </span>
-          <p className="text-xl font-extrabold text-brand-success mt-1">
+          <p className="text-xl font-extrabold text-[#16A34A] mt-1">
             {formatCurrency(totalPaidAmount)}
           </p>
-          <span className="text-[11px] text-brand-muted mt-1 block">
+          <span className="text-[11px] text-[#64748B] mt-1 block">
             Paid via RTGS / NEFT / UPI
           </span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#F5FAF8] border border-brand-secondary/35 shadow-2xs">
-          <span className="text-[11px] font-bold uppercase tracking-wide text-brand-primary">
+        <div className="p-4 rounded-2xl bg-[#F5FAF8] border border-[#14B8A6]/35 shadow-2xs">
+          <span className="text-[11px] font-bold uppercase tracking-wide text-[#0F766E]">
             Outstanding Payables
           </span>
           <p className="text-xl font-extrabold text-amber-600 mt-1">
             {formatCurrency(outstandingPayables)}
           </p>
-          <span className="text-[11px] text-brand-muted mt-1 block">
+          <span className="text-[11px] text-[#64748B] mt-1 block">
             Net balance due to middleman
           </span>
         </div>
       </div>
 
       {/* Profile Navigation Tabs */}
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-brand-border pb-2">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-[#E2E8F0] pb-2">
         {[
           { id: 'overview', label: 'Overview & Compliance', icon: Building2 },
           {
@@ -534,8 +534,8 @@ export function MiddlemanDetails({
               }}
               className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 isActive
-                  ? 'bg-brand-primary text-white shadow-xs'
-                  : 'bg-[#F5FAF8] text-brand-muted hover:text-brand-primary hover:bg-brand-light/50'
+                  ? 'bg-[#0F766E] text-white shadow-xs'
+                  : 'bg-[#F5FAF8] text-[#64748B] hover:text-[#0F766E] hover:bg-[#CCFBF1]/50'
               }`}
             >
               <TabIcon className="w-3.5 h-3.5" />
@@ -549,34 +549,34 @@ export function MiddlemanDetails({
       {activeTab === 'overview' && (
         <div className="space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div className="p-5 rounded-2xl bg-white border border-brand-border space-y-3">
-              <h4 className="font-bold text-brand-primary uppercase tracking-wider text-xs">
+            <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] space-y-3">
+              <h4 className="font-bold text-[#0F766E] uppercase tracking-wider text-xs">
                 Business, Owner &amp; Market Yard Location
               </h4>
               <div className="grid grid-cols-2 gap-3 pt-1">
                 <div>
-                  <span className="text-brand-muted block">Business Name</span>
+                  <span className="text-[#64748B] block">Business Name</span>
                   <strong className="text-[#172B29] text-sm">
                     {middleman.businessName}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-brand-muted block">Owner / Proprietor</span>
+                  <span className="text-[#64748B] block">Owner / Proprietor</span>
                   <strong className="text-[#172B29]">
                     {middleman.ownerName}
                   </strong>
                 </div>
                 <div className="flex items-center gap-2 text-[#172B29]">
-                  <Phone className="w-3.5 h-3.5 text-brand-primary" />
+                  <Phone className="w-3.5 h-3.5 text-[#0F766E]" />
                   <span>+91 {middleman.mobileNumber}</span>
                 </div>
                 <div className="flex items-center gap-2 text-[#172B29]">
-                  <Mail className="w-3.5 h-3.5 text-brand-primary" />
+                  <Mail className="w-3.5 h-3.5 text-[#0F766E]" />
                   <span className="truncate">{middleman.email || '—'}</span>
                 </div>
               </div>
-              <div className="pt-2 border-t border-brand-border flex items-start gap-2 text-[#172B29]">
-                <MapPin className="w-4 h-4 text-brand-primary shrink-0 mt-0.5" />
+              <div className="pt-2 border-t border-[#E2E8F0] flex items-start gap-2 text-[#172B29]">
+                <MapPin className="w-4 h-4 text-[#0F766E] shrink-0 mt-0.5" />
                 <span>
                   {middleman.address},{' '}
                   {middleman.village ? `${middleman.village}, ` : ''}
@@ -586,41 +586,41 @@ export function MiddlemanDetails({
               </div>
             </div>
 
-            <div className="p-5 rounded-2xl bg-white border border-brand-border space-y-3">
-              <h4 className="font-bold text-brand-primary uppercase tracking-wider text-xs flex items-center gap-1.5">
+            <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] space-y-3">
+              <h4 className="font-bold text-[#0F766E] uppercase tracking-wider text-xs flex items-center gap-1.5">
                 <Landmark className="w-4 h-4" />
                 GST Registration &amp; Bank Settlement Details
               </h4>
               <div className="grid grid-cols-2 gap-3 pt-1">
                 <div>
-                  <span className="text-brand-muted block">GSTIN</span>
-                  <strong className="font-mono text-brand-primary">
+                  <span className="text-[#64748B] block">GSTIN</span>
+                  <strong className="font-mono text-[#0F766E]">
                     {middleman.gstNumber || 'N/A'}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-brand-muted block">PAN Number</span>
+                  <span className="text-[#64748B] block">PAN Number</span>
                   <strong className="font-mono text-[#172B29]">
                     {middleman.pan || 'N/A'}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-brand-muted block">Bank Name</span>
+                  <span className="text-[#64748B] block">Bank Name</span>
                   <strong className="text-[#172B29]">
                     {middleman.bankName || 'Not provided'}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-brand-muted block">Account &amp; IFSC</span>
+                  <span className="text-[#64748B] block">Account &amp; IFSC</span>
                   <strong className="font-mono text-[#172B29]">
                     {maskIdentifier(middleman.accountNumber, 4)} (
                     {middleman.ifscCode || '—'})
                   </strong>
                 </div>
               </div>
-              <div className="pt-2 border-t border-brand-border flex items-center justify-between text-brand-muted">
+              <div className="pt-2 border-t border-[#E2E8F0] flex items-center justify-between text-[#64748B]">
                 <span className="inline-flex items-center gap-1.5">
-                  <FileText className="w-3.5 h-3.5 text-brand-primary" />
+                  <FileText className="w-3.5 h-3.5 text-[#0F766E]" />
                   Registered on {formatDate(middleman.createdAt)}
                 </span>
                 <span>
@@ -632,13 +632,13 @@ export function MiddlemanDetails({
 
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-brand-primary">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F766E]">
                 Associated Middleman Procurement Transactions ({midPurchases.length})
               </h4>
               <button
                 type="button"
                 onClick={() => setActiveTab('transactions')}
-                className="text-xs font-semibold text-brand-primary hover:underline cursor-pointer"
+                className="text-xs font-semibold text-[#0F766E] hover:underline cursor-pointer"
               >
                 Open Full Transactions View →
               </button>
@@ -662,12 +662,12 @@ export function MiddlemanDetails({
               <button
                 type="button"
                 onClick={() => setSelectedPurchaseId('')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-light text-brand-primary hover:bg-brand-primary hover:text-white text-xs font-semibold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#CCFBF1] text-[#0F766E] hover:bg-[#0F766E] hover:text-white text-xs font-semibold transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Back to All {middleman.businessName} Transactions
               </button>
-              <div className="p-4 rounded-2xl bg-white border border-brand-border">
+              <div className="p-4 rounded-2xl bg-white border border-[#E2E8F0]">
                 <PurchaseDetails
                   purchase={selectedPurchase}
                   onClose={() => setSelectedPurchaseId('')}
@@ -691,13 +691,13 @@ export function MiddlemanDetails({
           {outstandingPayables > 0 && (
             <form
               onSubmit={handleSettlePayable}
-              className="p-4 rounded-2xl bg-[#F5FAF8] border border-brand-secondary/35 flex flex-wrap items-end justify-between gap-4 text-xs"
+              className="p-4 rounded-2xl bg-[#F5FAF8] border border-[#14B8A6]/35 flex flex-wrap items-end justify-between gap-4 text-xs"
             >
               <div>
-                <h4 className="font-bold text-brand-primary text-sm">
+                <h4 className="font-bold text-[#0F766E] text-sm">
                   Settle Outstanding Middleman Payable ({formatCurrency(outstandingPayables)})
                 </h4>
-                <p className="text-brand-muted mt-0.5">
+                <p className="text-[#64748B] mt-0.5">
                   Record bank/RTGS payment to {middleman.businessName} ({middleman.id}) and update the vendor ledger.
                 </p>
               </div>
@@ -705,7 +705,7 @@ export function MiddlemanDetails({
                 <select
                   value={paymentMode}
                   onChange={(e) => setPaymentMode(e.target.value)}
-                  className="h-9 px-3 rounded-xl bg-white border border-brand-border text-xs font-semibold text-[#172B29]"
+                  className="h-9 px-3 rounded-xl bg-white border border-[#E2E8F0] text-xs font-semibold text-[#172B29]"
                 >
                   <option value="NEFT / RTGS">NEFT / RTGS</option>
                   <option value="UPI / IMPS">UPI / IMPS</option>
@@ -719,11 +719,11 @@ export function MiddlemanDetails({
                   value={settlementAmount}
                   onChange={(e) => setSettlementAmount(e.target.value)}
                   placeholder={`Amount (up to ₹${outstandingPayables})`}
-                  className="h-9 px-3 rounded-xl bg-white border border-brand-border text-xs w-48"
+                  className="h-9 px-3 rounded-xl bg-white border border-[#E2E8F0] text-xs w-48"
                 />
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-brand-primary text-white hover:bg-brand-primary-dark font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[#0F766E] text-white hover:bg-[#115E59] font-semibold cursor-pointer"
                 >
                   <IndianRupee className="w-3.5 h-3.5" />
                   Record Payment
@@ -745,7 +745,7 @@ export function MiddlemanDetails({
       {activeTab === 'otp' && (
         <div className="space-y-3">
           {midConfirmations.length === 0 ? (
-            <div className="p-8 rounded-2xl bg-[#F5FAF8] border border-brand-border text-center text-xs text-brand-muted">
+            <div className="p-8 rounded-2xl bg-[#F5FAF8] border border-[#E2E8F0] text-center text-xs text-[#64748B]">
               No OTP confirmation records found for {middleman.businessName}.
             </div>
           ) : (
@@ -759,15 +759,15 @@ export function MiddlemanDetails({
                 return (
                   <div
                     key={otp.id}
-                    className="p-4 rounded-2xl bg-white border border-brand-border shadow-2xs space-y-3 text-xs"
+                    className="p-4 rounded-2xl bg-white border border-[#E2E8F0] shadow-2xs space-y-3 text-xs"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-brand-primary">
+                          <span className="font-mono font-bold text-[#0F766E]">
                             {otp.id}
                           </span>
-                          <span className="text-brand-muted">•</span>
+                          <span className="text-[#64748B]">•</span>
                           <span className="font-mono font-semibold text-[#172B29]">
                             {otp.transactionId}
                           </span>
@@ -775,9 +775,9 @@ export function MiddlemanDetails({
                         <p className="font-bold text-[#172B29] mt-1">
                           {otp.product} ({otp.quantity})
                         </p>
-                        <p className="text-brand-muted">
+                        <p className="text-[#64748B]">
                           Mobile: {maskMobileNumber(otp.mobileNumber)} • Value:{' '}
-                          <strong className="text-brand-primary">
+                          <strong className="text-[#0F766E]">
                             {formatCurrency(otp.amount)}
                           </strong>
                         </p>
@@ -785,7 +785,7 @@ export function MiddlemanDetails({
                       <VendorStatusBadge status={otp.otpStatus} size="xs" />
                     </div>
 
-                    <div className="pt-2 border-t border-brand-border flex items-center justify-between text-[11px] text-brand-muted">
+                    <div className="pt-2 border-t border-[#E2E8F0] flex items-center justify-between text-[11px] text-[#64748B]">
                       <span>Initiated: {otp.initiatedDate}</span>
                       <span>
                         {otp.verifiedAt
@@ -795,7 +795,7 @@ export function MiddlemanDetails({
                     </div>
 
                     {!isVerified && (
-                      <div className="pt-2 border-t border-brand-border flex items-center gap-2">
+                      <div className="pt-2 border-t border-[#E2E8F0] flex items-center gap-2">
                         <input
                           type="text"
                           maxLength={6}
@@ -807,12 +807,12 @@ export function MiddlemanDetails({
                             }))
                           }
                           placeholder="6-digit OTP"
-                          className="h-8 px-2.5 rounded-lg border border-brand-border font-mono font-bold tracking-widest w-28"
+                          className="h-8 px-2.5 rounded-lg border border-[#E2E8F0] font-mono font-bold tracking-widest w-28"
                         />
                         <button
                           type="button"
                           onClick={() => verifyTransactionOtp(otp.id, currentVal)}
-                          className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-brand-primary text-white hover:bg-brand-primary-dark font-semibold cursor-pointer"
+                          className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-[#0F766E] text-white hover:bg-[#115E59] font-semibold cursor-pointer"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           Verify OTP
@@ -820,7 +820,7 @@ export function MiddlemanDetails({
                         <button
                           type="button"
                           onClick={() => resendTransactionOtp(otp.id)}
-                          className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-brand-light text-brand-primary hover:bg-brand-primary hover:text-white font-semibold cursor-pointer"
+                          className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-[#CCFBF1] text-[#0F766E] hover:bg-[#0F766E] hover:text-white font-semibold cursor-pointer"
                         >
                           <Send className="w-3 h-3" />
                           Resend

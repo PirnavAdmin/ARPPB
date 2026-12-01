@@ -152,8 +152,8 @@ export function PurchaseHistory() {
       sortable: true,
       render: (row) => (
         <div>
-          <span className="font-bold text-brand-primary block">{row.transactionId}</span>
-          <span className="text-[11px] font-mono text-brand-muted">{row.orderId}</span>
+          <span className="font-bold text-[#0F766E] block">{row.transactionId}</span>
+          <span className="text-[11px] font-mono text-[#64748B]">{row.orderId}</span>
         </div>
       ),
     },
@@ -169,8 +169,8 @@ export function PurchaseHistory() {
       sortable: true,
       render: (row) => (
         <div>
-          <span className="font-semibold text-brand-text block">{row.productName}</span>
-          <span className="text-[11px] text-brand-muted">{row.category}</span>
+          <span className="font-semibold text-[#0F172A] block">{row.productName}</span>
+          <span className="text-[11px] text-[#64748B]">{row.category}</span>
         </div>
       ),
     },
@@ -192,7 +192,7 @@ export function PurchaseHistory() {
       align: 'right',
       sortable: true,
       render: (row) => (
-        <span className="font-bold text-brand-primary">
+        <span className="font-bold text-[#0F766E]">
           {formatCurrency(row.totalAmount)}
         </span>
       ),
@@ -217,7 +217,7 @@ export function PurchaseHistory() {
         <button
           type="button"
           onClick={() => setSelectedTxn(row)}
-          className="h-8 inline-flex items-center gap-1.5 px-2.5 text-xs font-semibold rounded-lg bg-brand-light text-brand-primary border border-brand-secondary/30 hover:bg-brand-primary hover:text-white transition-colors cursor-pointer"
+          className="h-8 inline-flex items-center gap-1.5 px-2.5 text-xs font-semibold rounded-lg bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
         >
           <Eye className="w-3.5 h-3.5" />
           <span>Details</span>
@@ -266,7 +266,7 @@ export function PurchaseHistory() {
       </div>
 
       {/* Search, Filters & Custom Date Range */}
-      <div className="bg-white border border-brand-border rounded-xl p-4 space-y-4 shadow-xs">
+      <div className="bg-white border border-[#E2E8F0] rounded-xl p-4 space-y-4 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="w-full md:w-96">
             <CustomerSearch
@@ -278,7 +278,7 @@ export function PurchaseHistory() {
               placeholder="Search Transaction ID, Order ID, Product, Location..."
             />
           </div>
-          <div className="text-xs text-brand-muted">
+          <div className="text-xs text-[#64748B]">
             Showing <strong>{filteredHistory.length}</strong> verified purchase records
           </div>
         </div>
@@ -289,8 +289,8 @@ export function PurchaseHistory() {
           onReset={handleResetFilters}
         >
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs text-brand-muted inline-flex items-center gap-1">
-              <Calendar className="w-3.5 h-3.5 text-brand-primary" />
+            <span className="text-xs text-[#64748B] inline-flex items-center gap-1">
+              <Calendar className="w-3.5 h-3.5 text-[#0F766E]" />
               From:
             </span>
             <input
@@ -302,9 +302,9 @@ export function PurchaseHistory() {
                 setDatePreset('custom');
                 pagination.goToPage(1);
               }}
-              className="px-2.5 py-1.5 text-xs bg-white border border-brand-border rounded-lg text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary"
+              className="px-2.5 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
             />
-            <span className="text-xs text-brand-muted">To:</span>
+            <span className="text-xs text-[#64748B]">To:</span>
             <input
               type="date"
               aria-label="Purchase history end date"
@@ -314,14 +314,14 @@ export function PurchaseHistory() {
                 setDatePreset('custom');
                 pagination.goToPage(1);
               }}
-              className="px-2.5 py-1.5 text-xs bg-white border border-brand-border rounded-lg text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary"
+              className="px-2.5 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
             />
           </div>
         </CustomerFilters>
       </div>
 
       {/* Purchase History Table */}
-      <div className="bg-white border border-brand-border rounded-xl overflow-hidden shadow-xs">
+      <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-xs">
         <CustomerOrderTable
           columns={columns}
           data={pagination.paginatedData}
@@ -350,7 +350,7 @@ export function PurchaseHistory() {
           <button
             type="button"
             onClick={() => setSelectedTxn(null)}
-            className="px-4 py-2 text-xs font-semibold rounded-xl border border-brand-border bg-white text-brand-text hover:bg-brand-background cursor-pointer"
+            className="px-4 py-2 text-xs font-semibold rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
           >
             Close
           </button>
@@ -358,59 +358,59 @@ export function PurchaseHistory() {
       >
         {selectedTxn && (
           <div className="space-y-4 text-xs">
-            <div className="p-4 rounded-xl bg-brand-background border border-brand-border grid grid-cols-2 gap-3">
+            <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] grid grid-cols-2 gap-3">
               <div>
-                <span className="text-brand-muted block">Transaction ID</span>
-                <span className="font-bold text-brand-primary">{selectedTxn.transactionId}</span>
+                <span className="text-[#64748B] block">Transaction ID</span>
+                <span className="font-bold text-[#0F766E]">{selectedTxn.transactionId}</span>
               </div>
               <div>
-                <span className="text-brand-muted block">Status</span>
+                <span className="text-[#64748B] block">Status</span>
                 <div className="mt-0.5">
                   <CustomerStatusBadge status={selectedTxn.status} size="xs" />
                 </div>
               </div>
               <div>
-                <span className="text-brand-muted block">Purchase Date</span>
-                <span className="font-semibold text-brand-text">
+                <span className="text-[#64748B] block">Purchase Date</span>
+                <span className="font-semibold text-[#0F172A]">
                   {formatDate(selectedTxn.purchaseDate)}
                 </span>
               </div>
               <div>
-                <span className="text-brand-muted block">Expected Payment Date</span>
-                <span className="font-semibold text-brand-primary">
+                <span className="text-[#64748B] block">Expected Payment Date</span>
+                <span className="font-semibold text-[#0F766E]">
                   {formatDate(selectedTxn.expectedPaymentDate)}
                 </span>
               </div>
             </div>
 
-            <div className="p-4 rounded-xl border border-brand-border space-y-2.5">
-              <h4 className="font-bold text-brand-text flex items-center gap-1.5">
-                <Package className="w-4 h-4 text-brand-primary" />
+            <div className="p-4 rounded-xl border border-[#E2E8F0] space-y-2.5">
+              <h4 className="font-bold text-[#0F172A] flex items-center gap-1.5">
+                <Package className="w-4 h-4 text-[#0F766E]" />
                 Product &amp; Transaction Breakdown
               </h4>
               <div className="flex justify-between">
-                <span className="text-brand-muted">Product Name</span>
-                <span className="font-bold text-brand-text">{selectedTxn.productName}</span>
+                <span className="text-[#64748B]">Product Name</span>
+                <span className="font-bold text-[#0F172A]">{selectedTxn.productName}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-brand-muted">Category</span>
-                <span className="font-semibold text-brand-text">{selectedTxn.category}</span>
+                <span className="text-[#64748B]">Category</span>
+                <span className="font-semibold text-[#0F172A]">{selectedTxn.category}</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-brand-muted inline-flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-brand-primary" /> Source Region
+                <span className="text-[#64748B] inline-flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5 text-[#0F766E]" /> Source Region
                 </span>
-                <span className="font-medium text-brand-text">{selectedTxn.location}</span>
+                <span className="font-medium text-[#0F172A]">{selectedTxn.location}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-brand-muted">Quantity</span>
+                <span className="text-[#64748B]">Quantity</span>
                 <span className="font-semibold">{selectedTxn.quantity}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-brand-muted">Unit Price</span>
+                <span className="text-[#64748B]">Unit Price</span>
                 <span className="font-semibold">{formatCurrency(selectedTxn.unitPrice)}</span>
               </div>
-              <div className="pt-2 border-t border-brand-border flex justify-between text-sm font-extrabold text-brand-primary">
+              <div className="pt-2 border-t border-[#E2E8F0] flex justify-between text-sm font-extrabold text-[#0F766E]">
                 <span>Total Amount</span>
                 <span>{formatCurrency(selectedTxn.totalAmount)}</span>
               </div>

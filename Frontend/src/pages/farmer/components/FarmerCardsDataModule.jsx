@@ -623,8 +623,8 @@ function SearchableDropdown({
 
   return (
     <div className="relative w-full" ref={dropdownRef}>
-      <label className="text-[11px] font-bold text-brand-muted uppercase tracking-wider  mb-1.5 flex items-center gap-1.5">
-        {Icon && <Icon className="w-3.5 h-3.5 text-brand-primary" />}
+      <label className="text-[11px] font-bold text-[#64748B] uppercase tracking-wider block mb-1.5 flex items-center gap-1.5">
+        {Icon && <Icon className="w-3.5 h-3.5 text-[#0F766E]" />}
         <span>{label}</span>
       </label>
 
@@ -636,10 +636,10 @@ function SearchableDropdown({
         }}
         className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer select-none ${
           isOpen
-            ? 'border-brand-primary ring-2 ring-brand-primary/20 bg-white text-brand-text'
+            ? 'border-[#0F766E] ring-2 ring-[#0F766E]/20 bg-white text-[#0F172A]'
             : value
-            ? 'border-brand-secondary bg-emerald-50/40 text-brand-primary'
-            : 'border-brand-border bg-brand-background text-brand-text hover:bg-white hover:border-slate-300'
+            ? 'border-[#14B8A6] bg-emerald-50/40 text-[#0F766E]'
+            : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] hover:bg-white hover:border-slate-300'
         }`}
       >
         <span className="truncate">
@@ -662,8 +662,8 @@ function SearchableDropdown({
             </button>
           )}
           <ChevronDown
-            className={`w-4 h-4 text-brand-muted transition-transform duration-200 ${
-              isOpen ? 'rotate-180 text-brand-primary' : ''
+            className={`w-4 h-4 text-[#64748B] transition-transform duration-200 ${
+              isOpen ? 'rotate-180 text-[#0F766E]' : ''
             }`}
           />
         </div>
@@ -671,7 +671,7 @@ function SearchableDropdown({
 
       {/* Floating Dropdown Menu */}
       {isOpen && (
-        <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white rounded-xl border border-brand-border shadow-xl p-2 max-h-64 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-150 min-w-60">
+        <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white rounded-xl border border-[#E2E8F0] shadow-xl p-2 max-h-64 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-150 min-w-[240px]">
           {/* Internal Search Input */}
           <div className="relative mb-2 shrink-0">
             <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -680,7 +680,7 @@ function SearchableDropdown({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={`Search ${label.toLowerCase()}...`}
-              className="w-full pl-8 pr-3 py-1.5 text-xs bg-brand-background border border-brand-border rounded-lg text-brand-text placeholder:text-[#94A3B8] focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary focus:bg-white transition-all"
+              className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-1 focus:ring-[#0F766E] focus:border-[#0F766E] focus:bg-white transition-all"
               autoFocus
               onClick={(e) => e.stopPropagation()}
             />
@@ -707,12 +707,12 @@ function SearchableDropdown({
                     }}
                     className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-brand-light text-brand-primary'
-                        : 'text-[#334155] hover:bg-[#F1F5F9] hover:text-brand-text'
+                        ? 'bg-[#CCFBF1] text-[#0F766E]'
+                        : 'text-[#334155] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
                     }`}
                   >
                     <span className="truncate">{opt}</span>
-                    {isSelected && <Check className="w-3.5 h-3.5 text-brand-primary shrink-0 stroke-3" />}
+                    {isSelected && <Check className="w-3.5 h-3.5 text-[#0F766E] shrink-0 stroke-[3]" />}
                   </button>
                 );
               })
@@ -833,20 +833,20 @@ export default function FarmerCardsDataModule({ onNavigate }) {
   return (
     <div className="space-y-5">
       {/* Cards Data Header & Overview */}
-      <div className="bg-white rounded-2xl border border-brand-border p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-brand-light text-brand-primary border border-brand-secondary/25">
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/25">
               Cards Data Reverse Engine
             </span>
-            <span className="text-xs text-brand-muted">
-              Total Records: <strong className="text-brand-text">{totalRecords}</strong> Cards
+            <span className="text-xs text-[#64748B]">
+              Total Records: <strong className="text-[#0F172A]">{totalRecords}</strong> Cards
             </span>
           </div>
-          <h3 className="text-base font-bold text-brand-primary mt-1 tracking-tight">
+          <h3 className="text-base font-bold text-[#0F766E] mt-1 tracking-tight">
             Agricultural Intelligence &amp; Data Operations Hub
           </h3>
-          <p className="text-xs text-brand-muted mt-0.5">
+          <p className="text-xs text-[#64748B] mt-0.5">
             Filter, search, and paginate through agricultural data cards across state jurisdictions and commodity categories.
           </p>
         </div>
@@ -856,16 +856,16 @@ export default function FarmerCardsDataModule({ onNavigate }) {
           <button
             type="button"
             onClick={handleExportAllCards}
-            className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl text-xs font-semibold bg-white border border-brand-border text-brand-text hover:bg-brand-background hover:text-brand-primary transition-all duration-200 cursor-pointer shadow-xs shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl text-xs font-semibold bg-white border border-[#E2E8F0] text-[#0F172A] hover:bg-[#F8FAFC] hover:text-[#0F766E] transition-all duration-200 cursor-pointer shadow-xs shrink-0"
           >
-            <Download className="w-3.5 h-3.5 stroke-2 shrink-0" />
+            <Download className="w-3.5 h-3.5 stroke-[2] shrink-0" />
             <span>Export CSV ({totalRecords})</span>
           </button>
         </div>
       </div>
 
       {/* FILTER & SEARCH SECTION (Strict Expected Layout Order: 1. State, 2. Crop Category, 3. Search Bar) */}
-      <div className="bg-white rounded-2xl border border-brand-border p-5 shadow-xs space-y-4">
+      <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-xs space-y-4">
         {/* 1 & 2: Left-Side Filters (Select State & Crop Category Dropdowns) */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
           {/* 1. Select State Dropdown (Left Side) */}
@@ -912,9 +912,9 @@ export default function FarmerCardsDataModule({ onNavigate }) {
 
         {/* 3. Search Bar (Below the Two Dropdown Filters) */}
         <div className="w-full pt-1">
-          <label className="text-[11px] font-bold text-brand-muted uppercase tracking-wider  mb-1.5 flex items-center justify-between">
+          <label className="text-[11px] font-bold text-[#64748B] uppercase tracking-wider block mb-1.5 flex items-center justify-between">
             <span className="flex items-center gap-1.5">
-              <Search className="w-3.5 h-3.5 text-brand-primary" />
+              <Search className="w-3.5 h-3.5 text-[#0F766E]" />
               <span>Search Cards &amp; Commodities</span>
             </span>
             {searchQuery && (
@@ -925,14 +925,14 @@ export default function FarmerCardsDataModule({ onNavigate }) {
           </label>
 
           <div className="relative w-full">
-            <Search className="w-4 h-4 text-brand-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Escape' && setSearchQuery('')}
               placeholder="Search by crop name, card title, or relevant keywords (e.g. Paddy, Seeds, Irrigation, Fertilizer, Land, PM-KISAN)..."
-              className="w-full pl-10 pr-9 py-2.5 text-xs bg-brand-background border border-brand-border rounded-xl text-brand-text placeholder:text-brand-muted focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary focus:bg-white transition-all shadow-xs"
+              className="w-full pl-10 pr-9 py-2.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] focus:bg-white transition-all shadow-xs"
             />
             {searchQuery && (
               <button
@@ -950,10 +950,10 @@ export default function FarmerCardsDataModule({ onNavigate }) {
         {/* Active Filter Indicators */}
         {hasActiveFilters && (
           <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#F1F5F9]">
-            <span className="text-[11px] font-medium text-brand-muted">Active Filters:</span>
+            <span className="text-[11px] font-medium text-[#64748B]">Active Filters:</span>
 
             {selectedState && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-brand-light text-brand-primary border border-brand-secondary/30">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30">
                 <MapPin className="w-3 h-3" />
                 <span>State: {selectedState}</span>
                 <button
@@ -1009,18 +1009,18 @@ export default function FarmerCardsDataModule({ onNavigate }) {
       <div>
         {paginatedCards.length === 0 ? (
           /* User-Friendly Empty State */
-          <div className="bg-white rounded-2xl border border-brand-border p-12 text-center shadow-xs flex flex-col items-center justify-center max-w-lg mx-auto my-6">
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] p-12 text-center shadow-xs flex flex-col items-center justify-center max-w-lg mx-auto my-6">
             <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mb-4 shadow-2xs">
-              <SearchX className="w-7 h-7 stroke-2" />
+              <SearchX className="w-7 h-7 stroke-[2]" />
             </div>
-            <h4 className="text-base font-bold text-brand-text">No Matching Cards Found</h4>
-            <p className="text-xs text-brand-muted mt-1.5 mb-5 max-w-sm">
+            <h4 className="text-base font-bold text-[#0F172A]">No Matching Cards Found</h4>
+            <p className="text-xs text-[#64748B] mt-1.5 mb-5 max-w-sm">
               We couldn&apos;t find any agricultural cards matching your selected state, crop category, or search keywords.
             </p>
             <button
               type="button"
               onClick={handleResetFilters}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-white hover:bg-brand-primary-dark transition-all cursor-pointer shadow-xs"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-[#0F766E] text-white hover:bg-[#115E59] transition-all cursor-pointer shadow-xs"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset Filters &amp; View All Cards</span>
@@ -1036,29 +1036,29 @@ export default function FarmerCardsDataModule({ onNavigate }) {
                   key={card.id}
                   type="button"
                   onClick={() => setSelectedCard(card)}
-                  className="group w-full h-[148px] text-left rounded-2xl bg-white border border-brand-border p-5 shadow-xs flex flex-col justify-between transition-all duration-200 hover:border-brand-secondary hover:shadow-md hover:-translate-y-0.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
+                  className="group w-full h-[148px] text-left rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-xs flex flex-col justify-between transition-all duration-200 hover:border-[#14B8A6] hover:shadow-md hover:-translate-y-0.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20"
                 >
                   {/* Top Section: Title on Left, Uniform Icon Container on Right */}
                   <div className="flex items-center justify-between gap-2.5 w-full">
-                    <span className="text-xs font-bold uppercase tracking-wide text-brand-muted leading-snug truncate">
+                    <span className="text-xs font-bold uppercase tracking-wide text-[#64748B] leading-snug truncate">
                       {card.title}
                     </span>
 
-                    <div className="w-10 h-10 min-w-[2.5rem] min-h-[2.5rem] rounded-xl bg-brand-light text-brand-primary border border-brand-secondary/25 flex items-center justify-center shrink-0 group-hover:bg-brand-primary group-hover:text-white transition-colors duration-200">
-                      <Icon className="w-5 h-5 stroke-2 shrink-0" />
+                    <div className="w-10 h-10 min-w-[2.5rem] min-h-[2.5rem] rounded-xl bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/25 flex items-center justify-center shrink-0 group-hover:bg-[#0F766E] group-hover:text-white transition-colors duration-200">
+                      <Icon className="w-5 h-5 stroke-[2] shrink-0" />
                     </div>
                   </div>
 
                   {/* Middle Section: Full-Width Large KPI Value */}
                   <div className="my-1 w-full">
-                    <p className="text-xl xl:text-[21px] 2xl:text-2xl font-extrabold text-brand-primary tracking-tight leading-tight whitespace-nowrap truncate">
+                    <p className="text-xl xl:text-[21px] 2xl:text-2xl font-extrabold text-[#0F766E] tracking-tight leading-tight whitespace-nowrap truncate">
                       {card.value}
                     </p>
                   </div>
 
                   {/* Bottom Section: Supporting Info & Directional Arrow */}
-                  <div className="pt-2.5 border-t border-brand-border flex items-center justify-between gap-2 w-full">
-                    <span className="text-xs font-medium text-brand-muted truncate">
+                  <div className="pt-2.5 border-t border-[#E2E8F0] flex items-center justify-between gap-2 w-full">
+                    <span className="text-xs font-medium text-[#64748B] truncate">
                       {card.description}
                     </span>
 
@@ -1068,7 +1068,7 @@ export default function FarmerCardsDataModule({ onNavigate }) {
                           className={`inline-flex items-center gap-0.5 text-[11px] font-bold px-2 py-0.5 rounded-full ${
                             card.trend.direction === 'down'
                               ? 'bg-amber-50 text-amber-700'
-                              : 'bg-brand-success-light text-brand-success'
+                              : 'bg-[#DCFCE7] text-[#16A34A]'
                           }`}
                         >
                           {card.trend.direction === 'down' ? (
@@ -1079,7 +1079,7 @@ export default function FarmerCardsDataModule({ onNavigate }) {
                           {card.trend.value}
                         </span>
                       )}
-                      <ArrowUpRight className="w-3.5 h-3.5 text-brand-muted group-hover:text-brand-primary group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all duration-200 shrink-0" />
+                      <ArrowUpRight className="w-3.5 h-3.5 text-[#64748B] group-hover:text-[#0F766E] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all duration-200 shrink-0" />
                     </div>
                   </div>
                 </button>
@@ -1090,17 +1090,17 @@ export default function FarmerCardsDataModule({ onNavigate }) {
       </div>
 
       {/* 5. PAGINATION (At the Bottom of the Cards Section) */}
-      <div className="bg-white rounded-2xl border border-brand-border p-4 px-5 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 px-5 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
         {/* Total Records & Current Page Information */}
-        <div className="flex flex-wrap items-center gap-2 text-xs text-brand-muted">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
           <span>
-            Showing <strong className="text-brand-text">{totalRecords === 0 ? 0 : startIndex + 1}</strong> to{' '}
-            <strong className="text-brand-text">{endIndex}</strong> of{' '}
-            <strong className="text-brand-text">{totalRecords}</strong> records
+            Showing <strong className="text-[#0F172A]">{totalRecords === 0 ? 0 : startIndex + 1}</strong> to{' '}
+            <strong className="text-[#0F172A]">{endIndex}</strong> of{' '}
+            <strong className="text-[#0F172A]">{totalRecords}</strong> records
           </span>
           <span className="hidden sm:inline-block text-slate-300">•</span>
           <span className="hidden sm:inline-block font-medium">
-            Page <strong className="text-brand-text">{currentPage}</strong> of <strong className="text-brand-text">{totalPages}</strong>
+            Page <strong className="text-[#0F172A]">{currentPage}</strong> of <strong className="text-[#0F172A]">{totalPages}</strong>
           </span>
         </div>
 
@@ -1108,14 +1108,14 @@ export default function FarmerCardsDataModule({ onNavigate }) {
         <div className="flex flex-wrap items-center gap-3">
           {/* Records Per Page Selector (10, 20, 50) */}
           <div className="flex items-center gap-1.5">
-            <span className="text-xs text-brand-muted font-medium">Show:</span>
+            <span className="text-xs text-[#64748B] font-medium">Show:</span>
             <select
               value={recordsPerPage}
               onChange={(e) => {
                 setRecordsPerPage(Number(e.target.value));
                 setCurrentPage(1);
               }}
-              className="px-2.5 py-1.5 text-xs font-bold bg-brand-background border border-brand-border rounded-xl text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all cursor-pointer shadow-2xs"
+              className="px-2.5 py-1.5 text-xs font-bold bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all cursor-pointer shadow-2xs"
             >
               <option value={10}>10 / page</option>
               <option value={20}>20 / page</option>
@@ -1130,7 +1130,7 @@ export default function FarmerCardsDataModule({ onNavigate }) {
               type="button"
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               disabled={currentPage === 1}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-brand-border text-brand-text hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-2xs"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-[#E2E8F0] text-[#0F172A] hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-2xs"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Prev</span>
@@ -1146,8 +1146,8 @@ export default function FarmerCardsDataModule({ onNavigate }) {
                   onClick={() => setCurrentPage(num)}
                   className={`w-8 h-8 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     isActive
-                      ? 'bg-brand-primary text-white shadow-xs'
-                      : 'bg-white border border-brand-border text-brand-muted hover:text-brand-text hover:bg-slate-50'
+                      ? 'bg-[#0F766E] text-white shadow-xs'
+                      : 'bg-white border border-[#E2E8F0] text-[#64748B] hover:text-[#0F172A] hover:bg-slate-50'
                   }`}
                 >
                   {num}
@@ -1160,7 +1160,7 @@ export default function FarmerCardsDataModule({ onNavigate }) {
               type="button"
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               disabled={currentPage === totalPages || totalRecords === 0}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-brand-border text-brand-text hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-2xs"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-[#E2E8F0] text-[#0F172A] hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-2xs"
             >
               <span className="hidden sm:inline">Next</span>
               <ChevronRight className="w-3.5 h-3.5" />
@@ -1176,23 +1176,23 @@ export default function FarmerCardsDataModule({ onNavigate }) {
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white rounded-2xl shadow-2xl border border-brand-border max-w-lg w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+          <div className="bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] max-w-lg w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             {/* Modal Header */}
-            <div className="p-5 border-b border-brand-border flex items-center justify-between gap-3 bg-brand-background">
+            <div className="p-5 border-b border-[#E2E8F0] flex items-center justify-between gap-3 bg-[#F8FAFC]">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-xl bg-brand-light text-brand-primary border border-brand-secondary/25 flex items-center justify-center shrink-0">
-                  {React.createElement(selectedCard.icon, { className: 'w-6 h-6 stroke-2' })}
+                <div className="w-11 h-11 rounded-xl bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/25 flex items-center justify-center shrink-0">
+                  {React.createElement(selectedCard.icon, { className: 'w-6 h-6 stroke-[2]' })}
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-brand-muted uppercase tracking-wide">
+                    <span className="text-xs font-bold text-[#64748B] uppercase tracking-wide">
                       {selectedCard.category}
                     </span>
-                    <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-brand-success-light text-brand-success">
+                    <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-[#DCFCE7] text-[#16A34A]">
                       {selectedCard.trend?.value || 'Verified'}
                     </span>
                   </div>
-                  <h3 className="text-base font-extrabold text-brand-primary">{selectedCard.title}</h3>
+                  <h3 className="text-base font-extrabold text-[#0F766E]">{selectedCard.title}</h3>
                 </div>
               </div>
 
@@ -1208,16 +1208,16 @@ export default function FarmerCardsDataModule({ onNavigate }) {
             {/* Modal Body */}
             <div className="p-5 sm:p-6 space-y-4">
               {/* Highlight Metric Box */}
-              <div className="bg-linear-to-br from-brand-light/30 to-[#F0FDFA] p-4 rounded-xl border border-brand-secondary/20 flex items-center justify-between">
+              <div className="bg-linear-to-br from-[#CCFBF1]/30 to-[#F0FDFA] p-4 rounded-xl border border-[#14B8A6]/20 flex items-center justify-between">
                 <div>
-                  <span className="text-xs font-bold text-brand-primary uppercase tracking-wider block">
+                  <span className="text-xs font-bold text-[#0F766E] uppercase tracking-wider block">
                     Current Operational Status
                   </span>
-                  <div className="text-2xl font-black text-brand-primary tracking-tight mt-0.5">
+                  <div className="text-2xl font-black text-[#0F766E] tracking-tight mt-0.5">
                     {selectedCard.value}
                   </div>
                 </div>
-                <span className="text-xs font-medium text-brand-muted text-right max-w-[180px]">
+                <span className="text-xs font-medium text-[#64748B] text-right max-w-[180px]">
                   {selectedCard.description}
                 </span>
               </div>
@@ -1229,19 +1229,19 @@ export default function FarmerCardsDataModule({ onNavigate }) {
 
               {/* Specific Sub-Metrics Grid */}
               <div className="space-y-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-brand-muted block">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#64748B] block">
                   Cluster Breakdown &amp; Quotas
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {selectedCard.details.metrics.map((item, idx) => (
                     <div
                       key={idx}
-                      className="bg-brand-background p-2.5 rounded-xl border border-brand-border flex flex-col justify-between"
+                      className="bg-[#F8FAFC] p-2.5 rounded-xl border border-[#E2E8F0] flex flex-col justify-between"
                     >
-                      <span className="text-[11px] text-brand-muted font-medium leading-snug">
+                      <span className="text-[11px] text-[#64748B] font-medium leading-snug">
                         {item.label}
                       </span>
-                      <strong className="text-xs font-bold text-brand-text mt-1">
+                      <strong className="text-xs font-bold text-[#0F172A] mt-1">
                         {item.value}
                       </strong>
                     </div>
@@ -1251,13 +1251,13 @@ export default function FarmerCardsDataModule({ onNavigate }) {
 
               {/* Recent Activity Alert */}
               <div className="bg-[#F0FDF4] p-3 rounded-xl border border-[#BBF7D0] text-xs text-[#166534] flex items-start gap-2">
-                <Check className="w-4 h-4 text-brand-success shrink-0 mt-0.5" />
+                <Check className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" />
                 <span>{selectedCard.details.recentActivity}</span>
               </div>
             </div>
 
             {/* Modal Footer */}
-            <div className="p-4 border-t border-brand-border bg-brand-background flex items-center justify-between gap-3">
+            <div className="p-4 border-t border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={() => {
@@ -1275,9 +1275,9 @@ export default function FarmerCardsDataModule({ onNavigate }) {
                   );
                   toast.success(`Exported ${selectedCard.title} report.`);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-brand-border text-brand-text hover:bg-slate-50 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-[#E2E8F0] text-[#0F172A] hover:bg-slate-50 transition-colors cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5 stroke-2" />
+                <Download className="w-3.5 h-3.5 stroke-[2]" />
                 <span>Export Audit</span>
               </button>
 
@@ -1290,7 +1290,7 @@ export default function FarmerCardsDataModule({ onNavigate }) {
                       setSelectedCard(null);
                       onNavigate(target);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-brand-primary text-white hover:bg-brand-primary-dark transition-colors cursor-pointer shadow-xs"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer shadow-xs"
                   >
                     <span>View Section</span>
                     <ExternalLink className="w-3 h-3" />

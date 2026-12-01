@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { MiddlemanContext } from './context';
 import { INITIAL_PROFILE } from '../../data/mock/middleman/profileData';
+import { INITIAL_FARMERS } from '../../data/mock/middleman/farmerData';
 import { INITIAL_VENDORS } from '../../data/mock/middleman/vendorData';
 import { INITIAL_CUSTOMERS } from '../../data/mock/middleman/customerData';
+import { INITIAL_PURCHASES } from '../../data/mock/middleman/purchaseData';
 import { INITIAL_INVENTORY_BATCHES } from '../../data/mock/middleman/inventoryData';
 import { INITIAL_VENDOR_SALES, INITIAL_CUSTOMER_SALES } from '../../data/mock/middleman/salesData';
 import { INITIAL_CONFIRMATIONS } from '../../data/mock/middleman/confirmationData';
+import { INITIAL_LEDGER_ENTRIES } from '../../data/mock/middleman/ledgerData';
 import { INITIAL_NOTIFICATIONS } from '../../data/mock/middleman/notificationData';
 import { generateId } from '../../utils/middleman/transactionHelpers';
 import { allocateInventoryFIFO, calculateGrossProfit, calculateOutstandingPosition } from '../../utils/middleman/calculations';
@@ -52,6 +55,7 @@ import {
   fetchMiddlemanConfirmationsApi,
   verifyMiddlemanOtpApi,
   rejectMiddlemanOtpApi,
+  resendMiddlemanOtpApi,
 } from '../../services/middlemanConfirmationsService';
 import {
   fetchMiddlemanCustomersApi,
@@ -124,9 +128,14 @@ export const MiddlemanProvider = ({ children }) => {
     }));
   }
 
-  const [farmers, setFarmers] = useState([]);
-  const [farmersLoading, setFarmersLoading] = useState(false);
-  const [farmersError, setFarmersError] = useState('');
+  const [farmers, setFarmers] = useState(() => {
+    try {
+      const saved = localStorage.getItem(`${STORAGE_KEY}_farmers`);
+      return saved ? JSON.parse(saved) : INITIAL_FARMERS;
+    } catch {
+      return INITIAL_FARMERS;
+    }
+  });
 
   const [vendors, setVendors] = useState(() => {
     try {
@@ -146,7 +155,14 @@ export const MiddlemanProvider = ({ children }) => {
     }
   });
 
-  const [purchases, setPurchases] = useState([]);
+  const [purchases, setPurchases] = useState(() => {
+    try {
+      const saved = localStorage.getItem(`${STORAGE_KEY}_purchases`);
+      return saved ? JSON.parse(saved) : INITIAL_PURCHASES;
+    } catch {
+      return INITIAL_PURCHASES;
+    }
+  });
 
   const [inventory, setInventory] = useState(() => {
     try {
@@ -184,7 +200,14 @@ export const MiddlemanProvider = ({ children }) => {
     }
   });
 
-  const [ledger, setLedger] = useState([]);
+  const [ledger, setLedger] = useState(() => {
+    try {
+      const saved = localStorage.getItem(`${STORAGE_KEY}_ledger`);
+      return saved ? JSON.parse(saved) : INITIAL_LEDGER_ENTRIES;
+    } catch {
+      return INITIAL_LEDGER_ENTRIES;
+    }
+  });
 
   const [notifications, setNotifications] = useState(() => {
     try {
@@ -293,21 +316,13 @@ export const MiddlemanProvider = ({ children }) => {
 
   // Fetch Middleman Farmers from backend API (GET /api/v1/middleman/farmers)
   const refreshFarmers = useCallback(async () => {
-    setFarmersLoading(true);
-    setFarmersError('');
     try {
       const apiFarmers = await fetchMiddlemanFarmersApi();
-      if (!Array.isArray(apiFarmers)) {
-        throw new Error('The farmers API did not return a valid list.');
+      if (apiFarmers && Array.isArray(apiFarmers) && apiFarmers.length > 0) {
+        setFarmers(apiFarmers);
       }
-      setFarmers(apiFarmers);
-      return apiFarmers;
-    } catch (error) {
-      setFarmers([]);
-      setFarmersError(error?.message || 'Failed to load farmers from the server.');
-      return null;
-    } finally {
-      setFarmersLoading(false);
+    } catch {
+      // fallback smoothly to existing state
     }
   }, []);
 
@@ -315,13 +330,11 @@ export const MiddlemanProvider = ({ children }) => {
   const refreshPurchases = useCallback(async () => {
     try {
       const apiPurchases = await fetchMiddlemanPurchasesApi();
-      if (Array.isArray(apiPurchases)) {
+      if (apiPurchases && Array.isArray(apiPurchases) && apiPurchases.length > 0) {
         setPurchases(apiPurchases);
-      } else {
-        setPurchases([]);
       }
     } catch {
-      setPurchases([]);
+      // fallback smoothly to existing state
     }
   }, []);
 
@@ -354,13 +367,11 @@ export const MiddlemanProvider = ({ children }) => {
   const refreshLedger = useCallback(async () => {
     try {
       const apiLedger = await fetchMiddlemanLedgerApi();
-      if (Array.isArray(apiLedger)) {
+      if (apiLedger && Array.isArray(apiLedger) && apiLedger.length > 0) {
         setLedger(apiLedger);
-      } else {
-        setLedger([]);
       }
     } catch {
-      setLedger([]);
+      // fallback smoothly to existing state
     }
   }, []);
 
@@ -531,11 +542,9 @@ export const MiddlemanProvider = ({ children }) => {
 
   // Farmer actions
   const addFarmer = useCallback(async (data) => {
-    const saved = await registerMiddlemanFarmerApi(data);
-    if (!saved || (!saved.farmerId && !saved.id)) {
-      throw new Error('The farmers API did not confirm the new farmer.');
-    }
-    const savedFarmer = {
+    const tempId = generateId('FAR');
+    const newFarmer = {
+      farmerId: tempId,
       totalPurchases: 0,
       totalQuantityPurchased: 0,
       totalPurchaseValue: 0,
@@ -543,9 +552,21 @@ export const MiddlemanProvider = ({ children }) => {
       pendingConfirmations: 0,
       status: 'Active',
       ...data,
-      ...saved,
     };
-    setFarmers((prev) => [savedFarmer, ...prev]);
+    setFarmers((prev) => [newFarmer, ...prev]);
+
+    let savedFarmer = newFarmer;
+    try {
+      const saved = await registerMiddlemanFarmerApi(data);
+      if (saved && (saved.farmerId || saved.id)) {
+        savedFarmer = { ...newFarmer, ...saved };
+        setFarmers((prev) =>
+          prev.map((f) => (f.farmerId === tempId ? savedFarmer : f))
+        );
+      }
+    } catch (err) {
+      console.warn('Syncing farmer to backend API had non-blocking issue:', err);
+    }
 
     addNotification({
       title: 'Farmer Registered',
@@ -559,17 +580,17 @@ export const MiddlemanProvider = ({ children }) => {
   }, [addNotification]);
 
   const updateFarmer = useCallback(async (id, data) => {
-    const saved = await updateMiddlemanFarmerApi(id, data);
-    if (!saved) {
-      throw new Error('The farmers API did not confirm the farmer update.');
+    setFarmers((prev) => prev.map((f) => (f.farmerId === id ? { ...f, ...data } : f)));
+    try {
+      const saved = await updateMiddlemanFarmerApi(id, data);
+      if (saved && (saved.farmerId || saved.id)) {
+        setFarmers((prev) =>
+          prev.map((f) => (f.farmerId === id ? { ...f, ...saved } : f))
+        );
+      }
+    } catch (err) {
+      console.warn('Updating farmer in backend API had non-blocking issue:', err);
     }
-    setFarmers((prev) =>
-      prev.map((farmer) =>
-        farmer.farmerId === id || String(farmer.id) === String(id)
-          ? { ...farmer, ...saved }
-          : farmer
-      )
-    );
   }, []);
 
   // Vendor actions
@@ -2022,15 +2043,15 @@ export const MiddlemanProvider = ({ children }) => {
         localStorage.removeItem(`${STORAGE_KEY}_notifications`);
 
         setProfile(INITIAL_PROFILE);
-        setFarmers([]);
+        setFarmers(INITIAL_FARMERS);
         setVendors(INITIAL_VENDORS);
         setCustomers(INITIAL_CUSTOMERS);
-        setPurchases([]);
+        setPurchases(INITIAL_PURCHASES);
         setInventory(INITIAL_INVENTORY_BATCHES);
         setVendorSales(INITIAL_VENDOR_SALES);
         setCustomerSales(INITIAL_CUSTOMER_SALES);
         setConfirmations(INITIAL_CONFIRMATIONS);
-        setLedger([]);
+        setLedger(INITIAL_LEDGER_ENTRIES);
         setNotifications(INITIAL_NOTIFICATIONS);
       }, []);
 
@@ -2042,8 +2063,6 @@ export const MiddlemanProvider = ({ children }) => {
         refreshDashboard,
         farmers: enrichedFarmers,
         rawFarmers: farmers,
-        farmersLoading,
-        farmersError,
         refreshFarmers,
         addFarmer,
         updateFarmer,

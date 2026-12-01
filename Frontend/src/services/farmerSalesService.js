@@ -105,7 +105,7 @@ export function mapSaleDtoToSale(dto = {}, existing = {}) {
   const quantity = Number(dto.quantity ?? dto.sellingQuantity ?? existing.quantity ?? 0);
   const unit = dto.unit || existing.unit || 'Quintals';
   const rate = Number(dto.rate ?? dto.pricePerUnit ?? existing.rate ?? 0);
-  const totalAmount = Number(dto.totalAmount ?? existing.totalAmount ?? (quantity * rate));
+  const totalAmount = Number(dto.totalAmount ?? (quantity * rate) ?? existing.totalAmount ?? 0);
 
   const rawStatus = String(dto.transactionStatus || dto.status || existing.transactionStatus || 'Pending Confirmation');
   const lowerStatus = rawStatus.toLowerCase();
@@ -359,13 +359,7 @@ export async function createFarmerSaleApi(saleFormData, userId, profile) {
     const res = await api.post(primaryUrl, payload, { params });
     const body = res?.data;
     const data = body?.data || body;
-    if (body?.success === false) {
-      throw new Error(body?.message || 'The server rejected the sale order.');
-    }
     const createdId = data?.id ?? data?.saleId ?? data?.transactionId;
-    if (createdId === undefined || createdId === null || createdId === '') {
-      throw new Error('The sales API did not return a created sale ID.');
-    }
     const mapped = mapSaleDtoToSale(data, { ...payload, id: createdId });
 
     return {
@@ -374,9 +368,6 @@ export async function createFarmerSaleApi(saleFormData, userId, profile) {
       saleId: createdId,
       transaction: mapped,
       devOtp: data?.devOtp || data?.otpCode || data?.otp || null,
-      expiresAt: data?.expiresAt || data?.otpExpiresAt || null,
-      expiresInMinutes: data?.expiresInMinutes ?? data?.otpExpiresInMinutes ?? null,
-      attemptsLeft: data?.attemptsLeft ?? data?.remainingAttempts ?? null,
       message: body?.message || 'Sale created successfully. Awaiting OTP confirmation.',
       raw: body,
     };
@@ -387,13 +378,7 @@ export async function createFarmerSaleApi(saleFormData, userId, profile) {
         const res2 = await api.post(altUrl, payload, { params });
         const body2 = res2?.data;
         const data2 = body2?.data || body2;
-        if (body2?.success === false) {
-          throw new Error(body2?.message || 'The server rejected the sale order.');
-        }
         const createdId2 = data2?.id ?? data2?.saleId ?? data2?.transactionId;
-        if (createdId2 === undefined || createdId2 === null || createdId2 === '') {
-          throw new Error('The sales API did not return a created sale ID.');
-        }
         const mapped2 = mapSaleDtoToSale(data2, { ...payload, id: createdId2 });
 
         return {
@@ -402,9 +387,6 @@ export async function createFarmerSaleApi(saleFormData, userId, profile) {
           saleId: createdId2,
           transaction: mapped2,
           devOtp: data2?.devOtp || data2?.otpCode || data2?.otp || null,
-          expiresAt: data2?.expiresAt || data2?.otpExpiresAt || null,
-          expiresInMinutes: data2?.expiresInMinutes ?? data2?.otpExpiresInMinutes ?? null,
-          attemptsLeft: data2?.attemptsLeft ?? data2?.remainingAttempts ?? null,
           message: body2?.message || 'Sale created successfully.',
           raw: body2,
         };
@@ -441,9 +423,6 @@ export async function verifyFarmerSaleOtpApi(saleId, otpCode, userId) {
       const res = await api.post(ep, payload, { params });
       const body = res?.data;
       const data = body?.data || body;
-      if (body?.success === false) {
-        throw new Error(body?.message || 'The server rejected the OTP verification.');
-      }
       return {
         success: true,
         data: mapSaleDtoToSale(data),
@@ -482,15 +461,9 @@ export async function resendFarmerSaleOtpApi(saleId, userId) {
       const res = await api.post(ep, {}, { params });
       const body = res?.data;
       const data = body?.data || body;
-      if (body?.success === false) {
-        throw new Error(body?.message || 'The server could not resend the OTP.');
-      }
       return {
         success: true,
         devOtp: data?.devOtp || data?.otpCode || null,
-        expiresAt: data?.expiresAt || data?.otpExpiresAt || null,
-        expiresInMinutes: data?.expiresInMinutes ?? data?.otpExpiresInMinutes ?? null,
-        attemptsLeft: data?.attemptsLeft ?? data?.remainingAttempts ?? null,
         message: body?.message || 'A fresh OTP has been sent.',
         raw: body,
       };

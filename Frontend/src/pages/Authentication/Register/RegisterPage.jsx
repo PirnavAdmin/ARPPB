@@ -191,7 +191,7 @@ export const RegisterPage = () => {
 
       {/* Success Notification */}
       {successMessage && (
-        <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-brand-success text-xs flex items-center gap-2 font-medium animate-fadeIn">
+        <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-[#16A34A] text-xs flex items-center gap-2 font-medium animate-fadeIn">
           <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
           <span>{successMessage}</span>
         </div>
@@ -199,7 +199,7 @@ export const RegisterPage = () => {
 
       {/* General Submission Error */}
       {submitError && (
-        <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-brand-error text-xs flex items-start gap-2 font-medium animate-fadeIn">
+        <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-[#DC2626] text-xs flex items-start gap-2 font-medium animate-fadeIn">
           <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
           <div className="flex-1 leading-relaxed">
             <span>{submitError}</span>
@@ -207,7 +207,7 @@ export const RegisterPage = () => {
               <Link
                 to="/login"
                 state={{ contactNumber: formData.phone }}
-                className="inline-block font-bold text-brand-primary hover:text-brand-primary-dark underline ml-1.5"
+                className="inline-block font-bold text-[#0F766E] hover:text-[#115E59] underline ml-1.5"
               >
                 Login with existing account →
               </Link>
@@ -323,12 +323,12 @@ export const RegisterPage = () => {
         </div>
 
         {/* Navigation to Login */}
-        <div className="pt-2 text-center text-xs text-brand-muted">
+        <div className="pt-2 text-center text-xs text-[#64748B]">
           <span>Already have an account? </span>
           <Link
             to="/login"
             state={{ contactNumber: formData.phone }}
-            className="font-semibold text-brand-primary hover:text-brand-primary-dark hover:underline transition-colors"
+            className="font-semibold text-[#0F766E] hover:text-[#115E59] hover:underline transition-colors"
           >
             Sign In
           </Link>

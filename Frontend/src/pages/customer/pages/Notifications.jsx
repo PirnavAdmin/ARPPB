@@ -152,7 +152,7 @@ export function Notifications() {
             <button
               type="button"
               onClick={markAllNotificationsRead}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-brand-primary text-white hover:bg-brand-primary-dark transition-colors cursor-pointer shadow-xs"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer shadow-xs"
             >
               <CheckCheck className="w-4 h-4" />
               <span>Mark All as Read ({stats.unread})</span>
@@ -190,7 +190,7 @@ export function Notifications() {
       </div>
 
       {/* Search & Filters */}
-      <div className="bg-white border border-brand-border rounded-xl p-4 space-y-4 shadow-xs">
+      <div className="bg-white border border-[#E2E8F0] rounded-xl p-4 space-y-4 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="w-full md:w-96">
             <CustomerSearch
@@ -202,7 +202,7 @@ export function Notifications() {
               placeholder="Search notifications by title, type, order, or TXN ID..."
             />
           </div>
-          <div className="text-xs text-brand-muted">
+          <div className="text-xs text-[#64748B]">
             Showing <strong>{filteredNotifications.length}</strong> notifications
           </div>
         </div>
@@ -215,7 +215,7 @@ export function Notifications() {
       </div>
 
       {/* Notifications List */}
-      <div className="bg-white border border-brand-border rounded-xl p-4 space-y-3 shadow-xs">
+      <div className="bg-white border border-[#E2E8F0] rounded-xl p-4 space-y-3 shadow-xs">
         {pagination.paginatedData.length > 0 ? (
           <>
             <div className="space-y-3">
@@ -232,16 +232,16 @@ export function Notifications() {
                     }}
                     className={`p-4 rounded-xl border transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                       isUnread
-                        ? 'bg-brand-light/35 border-brand-primary/40 shadow-xs'
-                        : 'bg-white border-brand-border hover:bg-brand-background'
+                        ? 'bg-[#CCFBF1]/35 border-[#0F766E]/40 shadow-xs'
+                        : 'bg-white border-[#E2E8F0] hover:bg-[#F8FAFC]'
                     }`}
                   >
                     <div className="flex items-start gap-3.5">
                       <div
                         className={`p-2.5 rounded-xl shrink-0 mt-0.5 ${
                           isUnread
-                            ? 'bg-brand-primary text-white'
-                            : 'bg-brand-light text-brand-primary'
+                            ? 'bg-[#0F766E] text-white'
+                            : 'bg-[#CCFBF1] text-[#0F766E]'
                         }`}
                       >
                         <Icon className="w-5 h-5" />
@@ -252,36 +252,36 @@ export function Notifications() {
                           {isUnread && (
                             <span
                               aria-label="Unread notification"
-                              className="w-2 h-2 rounded-full bg-brand-primary shrink-0"
+                              className="w-2 h-2 rounded-full bg-[#0F766E] shrink-0"
                             />
                           )}
                           <h4
                             className={`text-sm ${
                               isUnread
-                                ? 'font-extrabold text-brand-text'
-                                : 'font-semibold text-brand-text'
+                                ? 'font-extrabold text-[#0F172A]'
+                                : 'font-semibold text-[#0F172A]'
                             }`}
                           >
                             {notif.title}
                           </h4>
-                          <span className="px-2 py-0.5 rounded-md bg-brand-background border border-brand-border text-[11px] font-semibold text-brand-primary">
+                          <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] font-semibold text-[#0F766E]">
                             {notif.type}
                           </span>
                           <CustomerStatusBadge status={notif.priority} size="xs" />
                         </div>
 
-                        <p className="text-xs text-brand-muted leading-relaxed">
+                        <p className="text-xs text-[#64748B] leading-relaxed">
                           {notif.description}
                         </p>
 
-                        <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-brand-muted">
+                        <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-[#64748B]">
                           <span className="inline-flex items-center gap-1">
                             <Clock className="w-3 h-3" />
                             {formatDateTime(notif.timestamp)}
                           </span>
 
                           {notif.relatedId && (
-                            <span className="font-mono font-bold text-brand-primary">
+                            <span className="font-mono font-bold text-[#0F766E]">
                               Ref: {notif.relatedId}
                             </span>
                           )}
@@ -294,7 +294,7 @@ export function Notifications() {
                                 if (isUnread) markNotificationRead(notif.id);
                                 navigate(notif.targetPath);
                               }}
-                              className="inline-flex items-center gap-1 text-brand-primary font-semibold hover:underline cursor-pointer"
+                              className="inline-flex items-center gap-1 text-[#0F766E] font-semibold hover:underline cursor-pointer"
                             >
                               <span>Open Screen</span>
                               <ExternalLink className="w-3 h-3" />
@@ -312,7 +312,7 @@ export function Notifications() {
                         <button
                           type="button"
                           onClick={() => markNotificationRead(notif.id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-lg bg-brand-primary text-white hover:bg-brand-primary-dark transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-lg bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" />
                           <span>Mark as Read</span>
@@ -323,7 +323,7 @@ export function Notifications() {
                         onClick={() => deleteNotification(notif.id)}
                         title="Dismiss notification"
                         aria-label="Delete notification"
-                        className="p-1.5 rounded-lg border border-brand-border text-brand-muted hover:text-brand-error hover:bg-brand-error-light transition-colors cursor-pointer"
+                        className="p-1.5 rounded-lg border border-[#E2E8F0] text-[#64748B] hover:text-[#DC2626] hover:bg-[#FEE2E2] transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

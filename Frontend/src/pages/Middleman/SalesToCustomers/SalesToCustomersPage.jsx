@@ -72,9 +72,9 @@ export const SalesToCustomersPage = ({ initialDraftSaved = false }) => {
               <button
                 type="button"
                 onClick={() => navigate('/middleman/sales-history', { state: { activeTab: 'customer' } })}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-brand-border bg-white hover:bg-slate-50 text-[#1F2937] shadow-2xs transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-[#E2E8F0] bg-white hover:bg-slate-50 text-[#1F2937] shadow-2xs transition-all cursor-pointer"
               >
-                <History className="w-3.5 h-3.5 text-brand-primary" />
+                <History className="w-3.5 h-3.5 text-[#0F766E]" />
                 <span>Customer Sales History</span>
               </button>
             }
@@ -91,8 +91,8 @@ export const SalesToCustomersPage = ({ initialDraftSaved = false }) => {
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
               <div className="w-full max-w-[440px] bg-white rounded-3xl shadow-2xl border border-slate-100 p-7 text-center">
                 {/* Circular Green Badge with checkmark icon matching Screenshot 2026-11-20 104645.png */}
-                <div className="w-14 h-14 rounded-2xl bg-[#E6F4EA] flex items-center justify-center mx-auto mb-4 text-brand-primary">
-                  <div className="w-7 h-7 rounded-full border-2 border-brand-primary flex items-center justify-center">
+                <div className="w-14 h-14 rounded-2xl bg-[#E6F4EA] flex items-center justify-center mx-auto mb-4 text-[#0F766E]">
+                  <div className="w-7 h-7 rounded-full border-2 border-[#0F766E] flex items-center justify-center">
                     <Check className="w-4 h-4 stroke-[2.5]" />
                   </div>
                 </div>
@@ -100,33 +100,33 @@ export const SalesToCustomersPage = ({ initialDraftSaved = false }) => {
                 <h3 className="text-xl font-bold text-[#1E293B]">
                   {submittedTxn.otpStatus === 'Draft' ? 'Order Draft Saved' : 'Customer Sale Request Created!'}
                 </h3>
-                <p className="text-xs sm:text-sm text-brand-muted mt-1.5 font-medium">
-                  Transaction ID: <span className="font-bold text-brand-primary font-mono">{submittedTxn.saleId}</span>
+                <p className="text-xs sm:text-sm text-[#64748B] mt-1.5 font-medium">
+                  Transaction ID: <span className="font-bold text-[#0F766E] font-mono">{submittedTxn.saleId}</span>
                 </p>
 
-                <div className="bg-brand-background rounded-2xl p-4 sm:p-5 my-5 text-xs sm:text-sm space-y-3 text-left border border-slate-100">
+                <div className="bg-[#F8FAFC] rounded-2xl p-4 sm:p-5 my-5 text-xs sm:text-sm space-y-3 text-left border border-slate-100">
                   <div className="flex justify-between items-center">
-                    <span className="text-brand-muted">Customer:</span>
+                    <span className="text-[#64748B]">Customer:</span>
                     <span className="font-semibold text-[#1E293B]">{submittedTxn.customerName || 'Direct Customer'}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-brand-muted">Quantity:</span>
+                    <span className="text-[#64748B]">Quantity:</span>
                     <span className="font-semibold text-[#1E293B]">
                       {submittedTxn.quantity ?? 0} {submittedTxn.unit || 'Quintal'}
                       {submittedTxn.cropName ? ` ${submittedTxn.cropName}` : ''}
                     </span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-brand-muted">Final Amount:</span>
-                    <span className="font-bold text-brand-primary">{formatINR(submittedTxn.finalAmount || 0)}</span>
+                    <span className="text-[#64748B]">Final Amount:</span>
+                    <span className="font-bold text-[#0F766E]">{formatINR(submittedTxn.finalAmount || 0)}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-brand-muted">OTP Status:</span>
-                    <span className="font-bold text-brand-warning">{submittedTxn.otpStatus}</span>
+                    <span className="text-[#64748B]">OTP Status:</span>
+                    <span className="font-bold text-[#D97706]">{submittedTxn.otpStatus}</span>
                   </div>
                 </div>
 
-                <p className="text-xs text-brand-muted text-center mb-6 leading-relaxed">
+                <p className="text-xs text-[#64748B] text-center mb-6 leading-relaxed">
                   {submittedTxn.otpStatus === 'Draft'
                     ? 'Draft saved. You can reopen and finalize later.'
                     : 'Customer OTP confirmation request logged. Inventory will be updated on delivery confirmation.'}
@@ -144,7 +144,7 @@ export const SalesToCustomersPage = ({ initialDraftSaved = false }) => {
                   <button
                     type="button"
                     onClick={() => navigate('/middleman/confirmations')}
-                    className="py-3 px-4 rounded-xl text-sm font-bold bg-brand-primary hover:bg-brand-primary-dark text-white inline-flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition-colors"
+                    className="py-3 px-4 rounded-xl text-sm font-bold bg-[#0F766E] hover:bg-[#115E59] text-white inline-flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition-colors"
                   >
                     <span>Confirmations</span>
                     <ArrowRight className="w-4 h-4" />

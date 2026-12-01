@@ -138,18 +138,18 @@ export default function OTPConfirmations() {
               type="button"
               onClick={() => refreshOtpRequests?.()}
               disabled={isOtpLoading}
-              className="inline-flex items-center gap-1.5 px-3 h-9 rounded-xl text-xs font-semibold bg-white border border-brand-border text-brand-text hover:bg-brand-background hover:text-brand-primary transition-all duration-200 cursor-pointer shadow-xs disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-3 h-9 rounded-xl text-xs font-semibold bg-white border border-[#E2E8F0] text-[#0F172A] hover:bg-[#F8FAFC] hover:text-[#0F766E] transition-all duration-200 cursor-pointer shadow-xs disabled:opacity-60"
               title="Sync OTP Confirmations from backend"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isOtpLoading ? 'animate-spin text-brand-primary' : 'text-brand-muted'}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${isOtpLoading ? 'animate-spin text-[#0F766E]' : 'text-[#64748B]'}`} />
               <span>{isOtpLoading ? 'Syncing...' : 'Sync'}</span>
             </button>
             <button
               type="button"
               onClick={handleExportCSV}
-              className="inline-flex items-center gap-1.5 px-4 h-9 rounded-xl text-xs font-semibold bg-brand-primary text-white hover:bg-brand-primary-dark transition-all duration-200 cursor-pointer shadow-xs"
+              className="inline-flex items-center gap-1.5 px-4 h-9 rounded-xl text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] transition-all duration-200 cursor-pointer shadow-xs"
             >
-              <Download className="w-3.5 h-3.5 stroke-2 shrink-0" />
+              <Download className="w-3.5 h-3.5 stroke-[2] shrink-0" />
               <span>Export Audit Log</span>
             </button>
           </div>
@@ -205,7 +205,7 @@ export default function OTPConfirmations() {
       </div>
 
       {/* Filter Tabs and Search Bar */}
-      <div className="bg-white rounded-2xl border border-brand-border p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         {/* Status Tab Pills with Badge Counts */}
         <div className="flex flex-wrap items-center gap-2">
           {TABS.map((tab) => {
@@ -219,8 +219,8 @@ export default function OTPConfirmations() {
                 onClick={() => setActiveTab(tab.id)}
                 className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   isActive
-                    ? 'bg-brand-primary text-white shadow-xs'
-                    : 'bg-brand-background border border-brand-border text-brand-muted hover:text-brand-text hover:bg-slate-100'
+                    ? 'bg-[#0F766E] text-white shadow-xs'
+                    : 'bg-[#F8FAFC] border border-[#E2E8F0] text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100'
                 }`}
               >
                 <span>{tab.label}</span>
@@ -243,7 +243,7 @@ export default function OTPConfirmations() {
           <select
             value={buyerCategoryFilter}
             onChange={(e) => setBuyerCategoryFilter(e.target.value)}
-            className="px-3 py-1.5 text-xs bg-brand-background border border-brand-border rounded-xl text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary focus:bg-white transition-all cursor-pointer"
+            className="px-3 py-1.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] focus:bg-white transition-all cursor-pointer"
           >
             <option value="All">All Buyer Channels</option>
             {Array.isArray(otpChannels) && otpChannels.length > 0 ? (
@@ -266,24 +266,24 @@ export default function OTPConfirmations() {
           </select>
 
           <div className="relative w-full sm:w-64">
-            <Search className="w-4 h-4 text-brand-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={internalSearch}
               onChange={(e) => setInternalSearch(e.target.value)}
               placeholder="Search OTP ID, buyer, crop..."
-              className="w-full pl-9 pr-4 py-1.5 text-xs bg-brand-background border border-brand-border rounded-xl text-brand-text placeholder:text-brand-muted focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary focus:bg-white transition-all"
+              className="w-full pl-9 pr-4 py-1.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] focus:bg-white transition-all"
             />
           </div>
         </div>
       </div>
 
       {/* OTP Confirmations Data Table */}
-      <div className="bg-white rounded-2xl border border-brand-border shadow-xs overflow-hidden">
+      <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-brand-background border-b border-brand-border text-brand-muted uppercase tracking-wider font-bold">
+              <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B] uppercase tracking-wider font-bold">
                 <th className="py-3 px-4">OTP ID</th>
                 <th className="py-3 px-4">Linked Txn</th>
                 <th className="py-3 px-4">Buyer Information</th>
@@ -296,19 +296,19 @@ export default function OTPConfirmations() {
                 <th className="py-3 px-4 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-brand-border">
+            <tbody className="divide-y divide-[#E2E8F0]">
               {isOtpLoading && filteredRequests.length === 0 ? (
                 <tr>
-                  <td colSpan="10" className="py-12 text-center text-xs text-brand-muted">
+                  <td colSpan="10" className="py-12 text-center text-xs text-[#64748B]">
                     <div className="flex flex-col items-center justify-center gap-2">
-                      <div className="w-6 h-6 border-2 border-brand-primary border-t-transparent rounded-full animate-spin" />
+                      <div className="w-6 h-6 border-2 border-[#0F766E] border-t-transparent rounded-full animate-spin" />
                       <span>Loading OTP authorizations from backend...</span>
                     </div>
                   </td>
                 </tr>
               ) : filteredRequests.length === 0 ? (
                 <tr>
-                  <td colSpan="10" className="py-12 text-center text-xs text-brand-muted">
+                  <td colSpan="10" className="py-12 text-center text-xs text-[#64748B]">
                     No OTP verification records match your selected tab or search query.
                   </td>
                 </tr>
@@ -322,26 +322,26 @@ export default function OTPConfirmations() {
                   return (
                     <tr
                       key={row.id}
-                      className="hover:bg-brand-light/20 transition-colors"
+                      className="hover:bg-[#CCFBF1]/20 transition-colors"
                     >
-                      <td className="py-3.5 px-4 font-mono font-bold text-brand-primary">
+                      <td className="py-3.5 px-4 font-mono font-bold text-[#0F766E]">
                         {row.id}
                       </td>
-                      <td className="py-3.5 px-4 font-mono font-semibold text-brand-text">
+                      <td className="py-3.5 px-4 font-mono font-semibold text-[#0F172A]">
                         <button
                           type="button"
                           onClick={() => {
                             const match = sales.find((s) => s.id === row.transactionId);
                             if (match) setSelectedTransaction(match);
                           }}
-                          className="hover:text-brand-primary hover:underline cursor-pointer"
+                          className="hover:text-[#0F766E] hover:underline cursor-pointer"
                         >
                           {row.transactionId}
                         </button>
                       </td>
                       <td className="py-3.5 px-4">
-                        <div className="font-bold text-brand-text">{row.buyerName}</div>
-                        <div className="text-[11px] text-brand-muted font-mono">{row.buyerMobile}</div>
+                        <div className="font-bold text-[#0F172A]">{row.buyerName}</div>
+                        <div className="text-[11px] text-[#64748B] font-mono">{row.buyerMobile}</div>
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <span
@@ -352,18 +352,18 @@ export default function OTPConfirmations() {
                         </span>
                       </td>
                       <td className="py-3.5 px-4">
-                        <div className="font-bold text-brand-text">{row.crop}</div>
-                        <div className="text-[11px] text-brand-muted font-medium">
+                        <div className="font-bold text-[#0F172A]">{row.crop}</div>
+                        <div className="text-[11px] text-[#64748B] font-medium">
                           {row.quantity} {row.unit}
                         </div>
                       </td>
-                      <td className="py-3.5 px-4 text-brand-muted whitespace-nowrap">
+                      <td className="py-3.5 px-4 text-[#64748B] whitespace-nowrap">
                         {formatCurrency(row.rate)}/{row.unit}
                       </td>
-                      <td className="py-3.5 px-4 font-extrabold text-brand-primary text-sm whitespace-nowrap">
+                      <td className="py-3.5 px-4 font-extrabold text-[#0F766E] text-sm whitespace-nowrap">
                         {formatCurrency(row.totalAmount)}
                       </td>
-                      <td className="py-3.5 px-4 text-brand-muted whitespace-nowrap">
+                      <td className="py-3.5 px-4 text-[#64748B] whitespace-nowrap">
                         {row.requestDate}
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
@@ -386,9 +386,9 @@ export default function OTPConfirmations() {
                           <button
                             type="button"
                             onClick={() => setActiveOtpRequest(row)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl bg-brand-primary hover:bg-brand-primary-dark text-white shadow-xs transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white shadow-xs transition-colors cursor-pointer"
                           >
-                            <KeyRound className="w-3.5 h-3.5 stroke-2" />
+                            <KeyRound className="w-3.5 h-3.5 stroke-[2]" />
                             <span>Enter OTP</span>
                           </button>
                         ) : (
@@ -398,9 +398,9 @@ export default function OTPConfirmations() {
                               const match = sales.find((s) => s.id === row.transactionId);
                               if (match) setSelectedTransaction(match);
                             }}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-xl border border-brand-border bg-white text-brand-text hover:bg-brand-background hover:text-brand-primary transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC] hover:text-[#0F766E] transition-colors cursor-pointer"
                           >
-                            <Eye className="w-3.5 h-3.5 text-brand-muted" />
+                            <Eye className="w-3.5 h-3.5 text-[#64748B]" />
                             <span>Details</span>
                           </button>
                         )}

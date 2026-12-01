@@ -33,16 +33,16 @@ export const ConfirmationDetails = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
-      <div className="w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-brand-border p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between pb-3 border-b border-brand-border">
+      <div className="w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-base sm:text-lg font-bold text-[#1F2937]">
-                OTP Authorization &bull; <span className="font-mono text-brand-primary">{item.transactionId}</span>
+                OTP Authorization &bull; <span className="font-mono text-[#0F766E]">{item.transactionId}</span>
               </h3>
               <StatusBadge status={item.otpStatus} size="sm" />
             </div>
-            <p className="text-xs text-brand-muted">{item.transactionType} Confirmation Lifecycle</p>
+            <p className="text-xs text-[#64748B]">{item.transactionType} Confirmation Lifecycle</p>
           </div>
 
           <button
@@ -57,11 +57,11 @@ export const ConfirmationDetails = ({
         {/* Financial & Produce Card */}
         <div className="p-4 bg-teal-50/50 rounded-2xl border border-teal-100 flex items-center justify-between">
           <div>
-            <span className="text-xs text-brand-muted block">Transaction Value</span>
-            <span className="text-xl font-black text-brand-primary">{formatINR(item.transactionAmount)}</span>
+            <span className="text-xs text-[#64748B] block">Transaction Value</span>
+            <span className="text-xl font-black text-[#0F766E]">{formatINR(item.transactionAmount)}</span>
           </div>
           <div className="text-right">
-            <span className="text-xs text-brand-muted block">Product &amp; Quantity</span>
+            <span className="text-xs text-[#64748B] block">Product &amp; Quantity</span>
             <span className="text-sm font-bold text-[#1F2937]">
               {formatQuantity(item.quantity, item.unit)} {item.crop}
             </span>
@@ -71,29 +71,29 @@ export const ConfirmationDetails = ({
         {/* Party and Date Specs */}
         <div className="grid grid-cols-2 gap-3 text-xs">
           <div className="p-3 bg-slate-50 rounded-xl space-y-1">
-            <span className="text-[10px] font-bold text-brand-muted uppercase">Counterparty Info</span>
+            <span className="text-[10px] font-bold text-[#64748B] uppercase">Counterparty Info</span>
             <div className="font-bold text-[#1F2937]">{item.partyName}</div>
-            <div className="text-brand-muted flex items-center gap-1">
-              <Phone className="w-3 h-3 text-brand-primary" />
+            <div className="text-[#64748B] flex items-center gap-1">
+              <Phone className="w-3 h-3 text-[#0F766E]" />
               <span>+91 {item.partyMobile}</span>
             </div>
           </div>
 
           <div className="p-3 bg-slate-50 rounded-xl space-y-1">
-            <span className="text-[10px] font-bold text-brand-muted uppercase">Timeline Info</span>
-            <div className="text-brand-muted">Requested: <span className="text-[#1F2937] font-semibold">{item.requestDate}</span></div>
-            <div className="text-brand-muted">Expires: <span className="text-[#1F2937] font-semibold">{item.expiryDate}</span></div>
+            <span className="text-[10px] font-bold text-[#64748B] uppercase">Timeline Info</span>
+            <div className="text-[#64748B]">Requested: <span className="text-[#1F2937] font-semibold">{item.requestDate}</span></div>
+            <div className="text-[#64748B]">Expires: <span className="text-[#1F2937] font-semibold">{item.expiryDate}</span></div>
           </div>
         </div>
 
         {/* Simulated Demonstration Banner */}
         {item.otpStatus === 'Pending' && !isRejecting && (
           <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200 space-y-3">
-            <div className="flex items-start gap-2 text-xs text-brand-warning">
+            <div className="flex items-start gap-2 text-xs text-[#D97706]">
               <Clock className="w-4 h-4 flex-shrink-0 mt-0.5" />
               <div>
                 <span className="font-bold block">Frontend Demonstration Verification</span>
-                <span className="text-[11px] text-brand-muted">
+                <span className="text-[11px] text-[#64748B]">
                   Simulates party submitting the 6-digit SMS OTP to finalize the transaction.
                 </span>
               </div>
@@ -113,9 +113,9 @@ export const ConfirmationDetails = ({
                 type="button"
                 onClick={handleSimulateApprove}
                 disabled={isVerifying}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-white hover:bg-brand-primary-dark shadow-xs cursor-pointer flex items-center gap-1.5"
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-[#0F766E] text-white hover:bg-[#115E59] shadow-xs cursor-pointer flex items-center gap-1.5"
               >
-                <ShieldCheck className="w-3.5 h-3.5 text-brand-light" />
+                <ShieldCheck className="w-3.5 h-3.5 text-[#CCFBF1]" />
                 <span>{isVerifying ? 'Verifying...' : 'Authorize'}</span>
               </button>
             </div>
@@ -125,7 +125,7 @@ export const ConfirmationDetails = ({
         {/* Reject Input */}
         {isRejecting && (
           <div className="p-4 rounded-xl bg-red-50 border border-red-200 space-y-2">
-            <span className="text-xs font-bold text-brand-error block">Reason for Rejection</span>
+            <span className="text-xs font-bold text-[#DC2626] block">Reason for Rejection</span>
             <input
               type="text"
               value={rejectReason}
@@ -144,7 +144,7 @@ export const ConfirmationDetails = ({
               <button
                 type="button"
                 onClick={handleSimulateReject}
-                className="px-3 py-1.5 text-xs font-bold rounded-lg bg-brand-error text-white hover:bg-red-700 cursor-pointer"
+                className="px-3 py-1.5 text-xs font-bold rounded-lg bg-[#DC2626] text-white hover:bg-red-700 cursor-pointer"
               >
                 Confirm Rejection
               </button>
@@ -153,12 +153,12 @@ export const ConfirmationDetails = ({
         )}
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-between pt-3 border-t border-brand-border">
+        <div className="flex items-center justify-between pt-3 border-t border-[#E2E8F0]">
           {item.otpStatus === 'Pending' && !isRejecting ? (
             <button
               type="button"
               onClick={() => setIsRejecting(true)}
-              className="text-xs font-semibold text-brand-error hover:underline cursor-pointer"
+              className="text-xs font-semibold text-[#DC2626] hover:underline cursor-pointer"
             >
               Reject Verification
             </button>
