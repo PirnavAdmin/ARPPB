@@ -440,7 +440,7 @@ export function FarmerProvider({ children }) {
         fetchSalesSummaryApi(user?.userId),
       ]);
 
-      if (apiSales.status === 'fulfilled' && Array.isArray(apiSales.value) && apiSales.value.length > 0) {
+      if (apiSales.status === 'fulfilled' && Array.isArray(apiSales.value)) {
         setSales(apiSales.value);
       }
       if (summary.status === 'fulfilled' && summary.value) {
@@ -483,7 +483,7 @@ export function FarmerProvider({ children }) {
         fetchOtpChannelsApi(user?.userId),
       ]);
 
-      if (apiOtps.status === 'fulfilled' && Array.isArray(apiOtps.value) && apiOtps.value.length > 0) {
+      if (apiOtps.status === 'fulfilled' && Array.isArray(apiOtps.value)) {
         setOtpRequests(apiOtps.value);
       }
       if (summary.status === 'fulfilled' && summary.value) {

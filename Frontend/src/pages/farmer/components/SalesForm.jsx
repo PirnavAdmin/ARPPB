@@ -28,11 +28,10 @@ import {
   fetchFarmerContactByIdApi,
   saveContactToStorage,
   sanitizeAndCleanSavedContacts,
-  DEFAULT_FARMER_CONTACTS,
 } from '../../../services/farmerContactService';
 
 function SalesForm({ initialCategory, onSaleCreated }) {
-  const { crops, profile, sales, createSale, salesOptions, setActiveOtpRequest, pageParam, setPageParam } = useFarmer();
+  const { crops, profile, createSale, salesOptions, setActiveOtpRequest, pageParam, setPageParam } = useFarmer();
 
   const options = salesOptions || DEFAULT_SALES_OPTIONS;
   const buyerCategories = options.buyerCategories?.length ? options.buyerCategories : DEFAULT_SALES_OPTIONS.buyerCategories;
@@ -83,6 +82,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
   // Predictive Contact Auto-Complete States (with 300ms debounce & Farmer Contacts API)
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [matchingContacts, setMatchingContacts] = useState([]);
+  const [contactLoadError, setContactLoadError] = useState('');
   const [isLoadingContacts, setIsLoadingContacts] = useState(false);
   const [isLoadingContactDetails, setIsLoadingContactDetails] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -109,18 +109,22 @@ function SalesForm({ initialCategory, onSaleCreated }) {
     let isCurrent = true;
     const loadContacts = async () => {
       setIsLoadingContacts(true);
+      setContactLoadError('');
+      setMatchingContacts([]);
       try {
         const contacts = await fetchFarmerContactsApi({
           category: formData.buyerCategory,
           search: debouncedSearch,
           userId: profile?.id || profile?.farmerId || 1,
-          sales,
         });
         if (isCurrent) {
           setMatchingContacts(contacts);
         }
       } catch (err) {
-        console.warn('Failed to load contacts for autocomplete:', err);
+        if (isCurrent) {
+          setMatchingContacts([]);
+          setContactLoadError(err?.message || 'Registered buyer directory is unavailable.');
+        }
       } finally {
         if (isCurrent) {
           setIsLoadingContacts(false);
@@ -133,7 +137,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
     return () => {
       isCurrent = false;
     };
-  }, [debouncedSearch, formData.buyerCategory, profile?.id, profile?.farmerId, sales]);
+  }, [debouncedSearch, formData.buyerCategory, profile?.id, profile?.farmerId]);
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -198,7 +202,14 @@ function SalesForm({ initialCategory, onSaleCreated }) {
 
   const handleNameChange = (e) => {
     const val = e.target.value;
-    setFormData((prev) => ({ ...prev, buyerName: val }));
+    setFormData((prev) => ({
+      ...prev,
+      buyerName: val,
+      ...(autoFillNotice && val !== autoFillNotice.name ? { buyerMobile: '' } : {}),
+    }));
+    if (autoFillNotice && val !== autoFillNotice.name) {
+      setAutoFillNotice(null);
+    }
     setIsDropdownOpen(true);
     setActiveDropdownIndex(0);
 
@@ -255,8 +266,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
         const fetched = await fetchFarmerContactByIdApi(
           contact.id,
           profile?.id || profile?.farmerId || 1,
-          contact.category || formData.buyerCategory,
-          sales
+          contact.category || formData.buyerCategory
         );
         if (fetched && typeof fetched === 'object') {
           // Merge safely: ONLY overwrite with non-empty, non-ID values
@@ -282,20 +292,12 @@ function SalesForm({ initialCategory, onSaleCreated }) {
     }
 
     // Determine clean display name: NEVER an ID like CNT-V001 or pure numbers
-    let chosenName = fullDetails.name || fullDetails.businessName || fullDetails.contactPerson || '';
+    let chosenName = fullDetails.businessName || fullDetails.name || fullDetails.contactPerson || '';
     if (!chosenName || chosenName.startsWith('CNT-') || /^\d+$/.test(chosenName)) {
       chosenName = fullDetails.contactPerson || fullDetails.businessName || 'Agricultural Buyer';
     }
 
-    let chosenMobile = fullDetails.mobile || '';
-    if (!chosenMobile || chosenMobile.length !== 10) {
-      const match = (DEFAULT_FARMER_CONTACTS || []).find(
-        (c) => c.name?.toLowerCase() === chosenName.toLowerCase() || c.businessName?.toLowerCase() === chosenName.toLowerCase()
-      );
-      if (match?.mobile) {
-        chosenMobile = match.mobile;
-      }
-    }
+    const chosenMobile = fullDetails.mobile || '';
 
     const chosenCategory = fullDetails.category || formData.buyerCategory;
 
@@ -460,7 +462,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
     setSubmitError(null);
     setAutoFillNotice(null);
     setFormData({
-      buyerCategory: buyerCategories[0]?.code || 'Middleman',
+      buyerCategory: resolvedInitialCategory,
       buyerName: '',
       buyerMobile: '',
       cropId: crops[0]?.id || '',
@@ -663,40 +665,41 @@ function SalesForm({ initialCategory, onSaleCreated }) {
           </div>
 
           <form onSubmit={handleSubmit} autoComplete="off">
-            {/* Buyer Category Selector Tabs (Middleman, Vendor, Customer) */}
-            <div className="mb-5">
-              <div className="flex items-center justify-between mb-2">
-                <label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                  <span>Buyer Category *</span>
-                </label>
-                <span className="text-xs font-semibold text-slate-500">
-                  Selling to: <strong className="text-[#0F766E] font-bold">{formData.buyerCategory}</strong>
-                </span>
-              </div>
+            {!initialCategory && !pageParam && (
+              <div className="mb-5">
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                    <span>Buyer Category *</span>
+                  </label>
+                  <span className="text-xs font-semibold text-slate-500">
+                    Selling to: <strong className="text-[#0F766E] font-bold">{formData.buyerCategory}</strong>
+                  </span>
+                </div>
 
-              <div className="grid grid-cols-3 gap-2 p-1.5 bg-slate-100/90 rounded-2xl border border-slate-200 shadow-inner">
-                {buyerCategories.map((cat) => {
-                  const isSelected = formData.buyerCategory.toLowerCase() === cat.code.toLowerCase();
-                  const Icon = cat.code === 'Vendor' ? Building2 : cat.code === 'Customer' ? Users : UserCheck;
+                <div className="grid grid-cols-3 gap-2 p-1.5 bg-slate-100/90 rounded-2xl border border-slate-200 shadow-inner">
+                  {buyerCategories.map((cat) => {
+                    const isSelected = formData.buyerCategory.toLowerCase() === cat.code.toLowerCase();
+                    const Icon = cat.code === 'Vendor' ? Building2 : cat.code === 'Customer' ? Users : UserCheck;
 
-                  return (
-                    <button
-                      key={cat.code}
-                      type="button"
-                      onClick={() => handleCategoryChange(cat.code)}
-                      className={`py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-white text-[#0F766E] shadow-sm border border-slate-200 ring-2 ring-[#0F766E]/20'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-                      }`}
-                    >
-                      <Icon className={`w-4 h-4 ${isSelected ? 'text-[#0F766E]' : 'text-slate-400'}`} />
-                      <span>{cat.name || cat.code}</span>
-                    </button>
-                  );
-                })}
+                    return (
+                      <button
+                        key={cat.code}
+                        type="button"
+                        onClick={() => handleCategoryChange(cat.code)}
+                        className={`py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-white text-[#0F766E] shadow-sm border border-slate-200 ring-2 ring-[#0F766E]/20'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                        }`}
+                      >
+                        <Icon className={`w-4 h-4 ${isSelected ? 'text-[#0F766E]' : 'text-slate-400'}`} />
+                        <span>{cat.name || cat.code}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Buyer Name with Predictive Dropdown & Mobile Number with Live Validation */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
@@ -742,8 +745,9 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                     <button
                       type="button"
                       onClick={() => {
-                        setFormData((prev) => ({ ...prev, buyerName: '' }));
-                        setErrors((prev) => ({ ...prev, buyerName: '' }));
+                        setFormData((prev) => ({ ...prev, buyerName: '', buyerMobile: '' }));
+                        setErrors((prev) => ({ ...prev, buyerName: '', buyerMobile: '' }));
+                        setAutoFillNotice(null);
                         setIsDropdownOpen(false);
                       }}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
@@ -760,7 +764,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                         <span className="flex items-center gap-1.5">
                           <User className="w-3.5 h-3.5 text-[#0F766E]" />
                           <span>
-                            {formData.buyerCategory} Contacts ({matchingContacts.length})
+                            Registered {formData.buyerCategory} Accounts ({matchingContacts.length})
                           </span>
                         </span>
                         <span className="text-[10px] text-[#0F766E] normal-case">
@@ -875,10 +879,14 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                       {!isLoadingContacts && matchingContacts.length === 0 && (
                         <div className="p-4 text-center">
                           <p className="m-0 text-xs font-semibold text-slate-600">
-                            No {formData.buyerCategory} contacts found matching &quot;{formData.buyerName}&quot;
+                            {contactLoadError
+                              ? contactLoadError
+                              : formData.buyerName.trim()
+                              ? `No registered ${formData.buyerCategory} account matches "${formData.buyerName}".`
+                              : `No registered ${formData.buyerCategory} accounts found.`}
                           </p>
                           <p className="m-0 mt-1 text-[11px] text-slate-400">
-                            Manual entry enabled — continue typing buyer name &amp; mobile number.
+                            Enter buyer name and mobile number manually to continue.
                           </p>
                         </div>
                       )}
@@ -894,7 +902,9 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                     </span>
                   ) : (
                     <span className="text-slate-500">
-                      Type letters to search {formData.buyerCategory} contacts
+                      {contactLoadError
+                        ? 'Portal directory unavailable — manual entry is available.'
+                        : `Search registered ${formData.buyerCategory} accounts; enter manually if not listed.`}
                     </span>
                   )}
                 </div>

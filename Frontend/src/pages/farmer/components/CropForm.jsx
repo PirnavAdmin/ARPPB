@@ -1,6 +1,8 @@
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { useFarmer } from '../context/FarmerContext';
 import { DEFAULT_CROP_OPTIONS } from '../../../services/farmerCropService';
+
+const CUSTOM_CATEGORY_OPTION = '__custom_category__';
 
 function CropForm({ initialData = null, onSave, onCancel }) {
   const { profile, cropOptions } = useFarmer();
@@ -18,7 +20,7 @@ function CropForm({ initialData = null, onSave, onCancel }) {
     const found = categoryOptions.find(
       (c) => c.code.toLowerCase() === raw.toLowerCase() || raw.toLowerCase().includes(c.code.toLowerCase().slice(0, 4))
     );
-    return found ? found.code : categoryOptions[0]?.code || 'Cereals';
+    return found ? found.code : raw.trim() || categoryOptions[0]?.code || 'Cereals';
   };
 
   const resolveInitialSeason = () => {
@@ -47,9 +49,13 @@ function CropForm({ initialData = null, onSave, onCancel }) {
     return parts.join(', ');
   };
 
+  const initialCategory = resolveInitialCategory();
+  const [isCustomCategory, setIsCustomCategory] = useState(
+    !categoryOptions.some((option) => option.code.toLowerCase() === initialCategory.toLowerCase())
+  );
   const [formData, setFormData] = useState({
     name: initialData?.name || initialData?.cropName || '',
-    category: resolveInitialCategory(),
+    category: initialCategory,
     variety: initialData?.variety || initialData?.cropVariety || '',
     season: resolveInitialSeason(),
     cultivationArea: initialData?.cultivationArea ?? initialData?.cultivationAreaAcres ?? '',
@@ -71,8 +77,7 @@ function CropForm({ initialData = null, onSave, onCancel }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
+  const updateField = (name, value) => {
     setFormData((prev) => ({ ...prev, [name]: value }));
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: '' }));
@@ -82,9 +87,23 @@ function CropForm({ initialData = null, onSave, onCancel }) {
     }
   };
 
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    updateField(name, value);
+  };
+
+  const handleCategoryChange = (e) => {
+    const { value } = e.target;
+    const isCustom = value === CUSTOM_CATEGORY_OPTION;
+    setIsCustomCategory(isCustom);
+    updateField('category', isCustom ? '' : value);
+  };
+
   const validate = () => {
     const errs = {};
     if (!formData.name.trim()) errs.name = 'Crop name is required.';
+    if (!formData.category.trim()) errs.category = 'Crop category is required.';
+    if (formData.category.trim().length > 60) errs.category = 'Crop category cannot exceed 60 characters.';
     if (!formData.variety.trim()) errs.variety = 'Variety is required.';
     if (!initialData && (!formData.availableQuantity || Number(formData.availableQuantity) <= 0)) {
       errs.availableQuantity = 'Quantity must be greater than 0.';
@@ -191,9 +210,8 @@ function CropForm({ initialData = null, onSave, onCancel }) {
           <div className="farmer-form-group">
             <label>Crop Category *</label>
             <select
-              name="category"
-              value={formData.category}
-              onChange={handleChange}
+              value={isCustomCategory ? CUSTOM_CATEGORY_OPTION : formData.category}
+              onChange={handleCategoryChange}
               disabled={isSubmitting}
             >
               {categoryOptions.map((opt) => (
@@ -201,7 +219,21 @@ function CropForm({ initialData = null, onSave, onCancel }) {
                   {opt.label || opt.code}
                 </option>
               ))}
+              <option value={CUSTOM_CATEGORY_OPTION}>+ Add a new category</option>
             </select>
+            {isCustomCategory && (
+              <input
+                type="text"
+                name="category"
+                placeholder="Enter a new crop category"
+                value={formData.category}
+                onChange={handleChange}
+                maxLength={60}
+                disabled={isSubmitting}
+                style={{ marginTop: 8 }}
+              />
+            )}
+            {errors.category && <small style={{ color: 'var(--farmer-danger)' }}>{errors.category}</small>}
           </div>
         </div>
 

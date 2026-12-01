@@ -699,20 +699,21 @@ sanitizeAndCleanSavedContacts();
  * Normalizes a raw contact DTO from backend or fallback into canonical contact format.
  * Captures both businessName and contactPerson so both are preserved and searchable.
  */
-export function normalizeContactDto(dto = {}) {
+export function normalizeContactDto(dto = {}, { useDirectoryDefaults = true } = {}) {
   if (!dto || typeof dto !== 'object') return null;
 
   const id = dto.id ?? dto.contactId ?? dto.userId ?? dto.code ?? null;
   const idStr = id ? String(id).toLowerCase().trim() : '';
 
-  // Look up known default contact if id or name matches
-  const defaultMatch = DEFAULT_FARMER_CONTACTS.find(
-    (c) =>
-      (idStr && String(c.id).toLowerCase() === idStr) ||
-      (dto.name && c.name.toLowerCase() === String(dto.name).toLowerCase()) ||
-      (dto.businessName && c.businessName?.toLowerCase() === String(dto.businessName).toLowerCase()) ||
-      (dto.contactPerson && c.contactPerson?.toLowerCase() === String(dto.contactPerson).toLowerCase())
-  );
+  const defaultMatch = useDirectoryDefaults
+    ? DEFAULT_FARMER_CONTACTS.find(
+        (c) =>
+          (idStr && String(c.id).toLowerCase() === idStr) ||
+          (dto.name && c.name.toLowerCase() === String(dto.name).toLowerCase()) ||
+          (dto.businessName && c.businessName?.toLowerCase() === String(dto.businessName).toLowerCase()) ||
+          (dto.contactPerson && c.contactPerson?.toLowerCase() === String(dto.contactPerson).toLowerCase())
+      )
+    : null;
 
   let businessName = String(
     dto.businessName ||
@@ -772,9 +773,9 @@ export function normalizeContactDto(dto = {}) {
     '';
 
   const cropName = dto.cropName || dto.crop || dto.preferredCrop || dto.lastCrop || defaultMatch?.cropName || '';
-  const sellingQuantity = dto.sellingQuantity ?? dto.quantity ?? dto.lastQuantity ?? defaultMatch?.sellingQuantity ?? '25';
-  const rate = dto.rate ?? dto.pricePerUnit ?? dto.expectedPrice ?? defaultMatch?.rate ?? '910.01';
-  const qualityGrade = dto.qualityGrade || dto.grade || defaultMatch?.qualityGrade || 'Grade A';
+  const sellingQuantity = dto.sellingQuantity ?? dto.quantity ?? dto.lastQuantity ?? defaultMatch?.sellingQuantity ?? (useDirectoryDefaults ? '25' : '');
+  const rate = dto.rate ?? dto.pricePerUnit ?? dto.expectedPrice ?? defaultMatch?.rate ?? (useDirectoryDefaults ? '910.01' : '');
+  const qualityGrade = dto.qualityGrade || dto.grade || defaultMatch?.qualityGrade || (useDirectoryDefaults ? 'Grade A' : '');
   const totalPurchases = dto.totalPurchases || dto.totalPurchaseValue || defaultMatch?.totalPurchases || '';
   const lastOrder = dto.lastOrder || dto.lastTransactionDate || defaultMatch?.lastOrder || '';
 
@@ -787,8 +788,8 @@ export function normalizeContactDto(dto = {}) {
     category,
     pickupLocation,
     cropName,
-    sellingQuantity: sellingQuantity ? String(sellingQuantity) : '25',
-    rate: rate ? String(rate) : '910.01',
+    sellingQuantity: sellingQuantity ? String(sellingQuantity) : useDirectoryDefaults ? '25' : '',
+    rate: rate ? String(rate) : useDirectoryDefaults ? '910.01' : '',
     qualityGrade,
     totalPurchases,
     lastOrder,
@@ -961,9 +962,8 @@ export function getFallbackContactsList(category = '', externalSales = []) {
  * - prefix: contact name or person name search prefix
  * - limit: max 10
  * - userId: optional authenticated farmer id
- * - sales: optional active sales array from FarmerContext to merge recent buyers
  */
-export async function fetchFarmerContactsApi({ category = '', search = '', query = '', userId, sales = [] } = {}) {
+export async function fetchFarmerContactsApi({ category = '', search = '', query = '', userId } = {}) {
   const term = String(search || query || '').trim();
   const backendCategory = mapCategoryToBackend(category);
 
@@ -982,58 +982,42 @@ export async function fetchFarmerContactsApi({ category = '', search = '', query
 
   let rawList = null;
 
-  // 1. Try Primary endpoint: /api/v1/farmer/contacts
+  // Query portal-registered users first; manual entry is handled by the form when none match.
   try {
     const primaryUrl = Endpoints?.FARMER_CONTACTS?.BASE || '/api/v1/farmer/contacts';
     const res = await api.get(primaryUrl, { params });
     const body = res?.data;
     rawList = body?.data?.items || body?.items || body?.data || body;
   } catch (err1) {
-    // 2. If 404 or failed, try Fallback endpoint: /api/contacts
     if (err1?.response?.status === 404) {
       try {
         const altUrl = Endpoints?.FARMER_CONTACTS?.BASE_ALT || '/api/contacts';
         const res2 = await api.get(altUrl, { params });
         const body2 = res2?.data;
         rawList = body2?.data?.items || body2?.items || body2?.data || body2;
-      } catch {
-        // Fall back to offline dataset
+      } catch (err2) {
+        throw parseContactApiError(err2, 'Unable to load registered buyer accounts.');
       }
+    } else {
+      throw parseContactApiError(err1, 'Unable to load registered buyer accounts.');
     }
   }
 
-  // 3. Process records from API and merge with sales + directory contacts
-  const apiContacts = Array.isArray(rawList) ? rawList.map(normalizeContactDto).filter(Boolean) : [];
-  const fallbackContacts = getFallbackContactsList(category, sales);
+  if (!Array.isArray(rawList)) {
+    throw new Error('Registered buyer directory returned an invalid response.');
+  }
 
-  // Merge map by composite key: name + mobile + category
-  const contactMap = new Map();
+  let contacts = rawList
+    .map((contact) => normalizeContactDto(contact, { useDirectoryDefaults: false }))
+    .filter((contact) => contact && contact.name !== 'Agricultural Buyer');
 
-  // Load fallback contacts first (includes vardani, harsha, devi, and recent transaction parties)
-  fallbackContacts.forEach((c) => {
-    if (!c) return;
-    const key = `${(c.name || '').toLowerCase()}__${(c.mobile || '').slice(-10)}__${(c.category || '').toLowerCase()}`;
-    contactMap.set(key, c);
-  });
-
-  // Overlay API contacts (or add new ones)
-  apiContacts.forEach((c) => {
-    if (!c) return;
-    const key = `${(c.name || '').toLowerCase()}__${(c.mobile || '').slice(-10)}__${(c.category || '').toLowerCase()}`;
-    const existing = contactMap.get(key) || {};
-    contactMap.set(key, { ...existing, ...c });
-  });
-
-  let contacts = Array.from(contactMap.values());
-
-  // 4. Client-side Category Filtering (ensure only contacts matching selected category are returned)
+  // Ensure only portal users matching the selected category are shown.
   if (category) {
     const normalizedCat = mapCategoryToBackend(category).toLowerCase();
     contacts = contacts.filter((c) => (c.category || '').toLowerCase() === normalizedCat);
   }
 
-  // 5. Client-side Prefix & Substring Filtering
-  // Matches against: name, businessName, contactPerson, and mobile number!
+  // Client-side prefix and substring filtering across portal profile fields.
   if (term) {
     const q = term.toLowerCase();
     contacts = contacts
@@ -1080,7 +1064,7 @@ export async function fetchFarmerContactsApi({ category = '', search = '', query
       });
   }
 
-  // 6. Enforce maximum of 10 suggestions
+  // Enforce maximum of 10 portal suggestions.
   return contacts.slice(0, 10);
 }
 
@@ -1090,7 +1074,7 @@ export async function fetchFarmerContactsApi({ category = '', search = '', query
  * - Primary: GET /api/v1/farmer/contacts/{id}?category=...
  * - Fallback: GET /api/contacts/{id}?category=...
  */
-export async function fetchFarmerContactByIdApi(id, userId, category = '', sales = []) {
+export async function fetchFarmerContactByIdApi(id, userId, category = '') {
   if (!id) return null;
   const backendCategory = mapCategoryToBackend(category);
   const params = {};
@@ -1100,72 +1084,30 @@ export async function fetchFarmerContactByIdApi(id, userId, category = '', sales
   }
 
   const idStr = String(id).trim();
-  const isNumericId = /^[0-9]+$/.test(idStr);
+  if (!/^[0-9]+$/.test(idStr)) return null;
 
-  // 1. Try Primary endpoint: /api/v1/farmer/contacts/{id} ONLY if numeric ID
-  if (isNumericId) {
+  try {
+    const primaryUrl = Endpoints?.FARMER_CONTACTS?.BY_ID
+      ? Endpoints.FARMER_CONTACTS.BY_ID(idStr)
+      : `/api/v1/farmer/contacts/${idStr}`;
+    const res = await api.get(primaryUrl, { params });
+    const body = res?.data;
+    const data = body?.data || body;
+    return normalizeContactDto(data, { useDirectoryDefaults: false });
+  } catch (err1) {
+    if (err1?.response?.status !== 404) return null;
+
     try {
-      const primaryUrl = Endpoints?.FARMER_CONTACTS?.BY_ID
-        ? Endpoints.FARMER_CONTACTS.BY_ID(idStr)
-        : `/api/v1/farmer/contacts/${idStr}`;
-      const res = await api.get(primaryUrl, { params });
+      const altUrl = Endpoints?.FARMER_CONTACTS?.BY_ID_ALT
+        ? Endpoints.FARMER_CONTACTS.BY_ID_ALT(idStr)
+        : `/api/contacts/${idStr}`;
+      const res = await api.get(altUrl, { params });
       const body = res?.data;
       const data = body?.data || body;
-      const normalized = normalizeContactDto(data);
-      if (normalized && normalized.name && !normalized.name.startsWith('CNT-') && !/^\d+$/.test(normalized.name)) {
-        return normalized;
-      }
-    } catch (err1) {
-      // 2. If 404, try Fallback: /api/contacts/{id}
-      if (err1?.response?.status === 404) {
-        try {
-          const altUrl = Endpoints?.FARMER_CONTACTS?.BY_ID_ALT
-            ? Endpoints.FARMER_CONTACTS.BY_ID_ALT(idStr)
-            : `/api/contacts/${idStr}`;
-          const res2 = await api.get(altUrl, { params });
-          const body2 = res2?.data;
-          const data2 = body2?.data || body2;
-          const normalized2 = normalizeContactDto(data2);
-          if (normalized2 && normalized2.name && !normalized2.name.startsWith('CNT-') && !/^\d+$/.test(normalized2.name)) {
-            return normalized2;
-          }
-        } catch {
-          // Fall back to offline dataset
-        }
-      }
+      return normalizeContactDto(data, { useDirectoryDefaults: false });
+    } catch {
+      return null;
     }
   }
-
-  // 3. Fallback to local directory matching id, name, businessName, contactPerson, or mobile
-  const allFallback = getFallbackContactsList(category, sales);
-  const idLower = idStr.toLowerCase();
-
-  const found = allFallback.find((c) => {
-    return (
-      String(c.id).toLowerCase() === idLower ||
-      (c.name && c.name.toLowerCase() === idLower) ||
-      (c.businessName && c.businessName.toLowerCase() === idLower) ||
-      (c.contactPerson && c.contactPerson.toLowerCase() === idLower) ||
-      (c.mobile && c.mobile === idStr.replace(/\D/g, ''))
-    );
-  });
-
-  if (found) {
-    return found;
-  }
-
-  // Also check without category constraint
-  const globalFallback = getFallbackContactsList('', sales);
-  const globalFound = globalFallback.find((c) => {
-    return (
-      String(c.id).toLowerCase() === idLower ||
-      (c.name && c.name.toLowerCase() === idLower) ||
-      (c.businessName && c.businessName.toLowerCase() === idLower) ||
-      (c.contactPerson && c.contactPerson.toLowerCase() === idLower) ||
-      (c.mobile && c.mobile === idStr.replace(/\D/g, ''))
-    );
-  });
-
-  return globalFound || null;
 }
 

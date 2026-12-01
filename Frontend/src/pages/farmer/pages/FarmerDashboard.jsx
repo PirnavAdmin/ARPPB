@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard,
   Sprout,
@@ -15,7 +15,6 @@ import {
   ShoppingBag,
   RefreshCw,
   MapPin,
-  Calendar,
   Receipt,
   Eye,
 } from 'lucide-react';
@@ -24,7 +23,19 @@ import { useFarmer } from '../context/FarmerContext';
 import FarmerPageHeader from '../components/FarmerPageHeader';
 import FarmerStatCard from '../components/FarmerStatCard';
 import { formatCurrency, formatDate, buyerCategoryStyles } from '../utils/farmerHelpers';
-import FarmerCardsDataModule from '../components/FarmerCardsDataModule';
+import { fetchFarmerMarketPricesApi } from '../../../services/farmerMarketPriceService';
+
+const formatQuantitiesByUnit = (crops, field) => {
+  const totals = new Map();
+  crops.forEach((crop) => {
+    const unit = crop.unit || 'Quintals';
+    totals.set(unit, (totals.get(unit) || 0) + (Number(crop[field]) || 0));
+  });
+  if (!totals.size) return '0';
+  return Array.from(totals, ([unit, quantity]) =>
+    `${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(quantity)} ${unit}`
+  ).join(' · ');
+};
 
 export default function FarmerDashboard() {
   const {
@@ -35,43 +46,72 @@ export default function FarmerDashboard() {
     navigateTo,
     setSelectedTransaction,
     profile,
+    isCropsLoading,
+    cropsError,
+    refreshCrops,
+    isSalesLoading,
+    salesError,
+    refreshSales,
+    isOtpLoading,
+    otpError,
+    refreshOtpRequests,
   } = useFarmer();
 
-  const [dashboardView, setDashboardView] = useState('all-cards'); // 'all-cards' | 'farm-kpis'
-  const [activeChartMetric, setActiveChartMetric] = useState('value'); // 'value' or 'quantity'
-  const [lastRefreshed, setLastRefreshed] = useState(() => new Date());
+  const [activeChartMetric, setActiveChartMetric] = useState('value'); // 'value' or 'orders'
+  const [dashboardNow] = useState(() => new Date());
+  const [lastRefreshed, setLastRefreshed] = useState(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [marketPrices, setMarketPrices] = useState([]);
+  const [marketPricesError, setMarketPricesError] = useState('');
+  const [isMarketPricesLoading, setIsMarketPricesLoading] = useState(false);
+
+  const loadMarketPrices = useCallback(async () => {
+    setIsMarketPricesLoading(true);
+    setMarketPricesError('');
+    try {
+      const prices = await fetchFarmerMarketPricesApi({ limit: 3 });
+      setMarketPrices(prices);
+      return prices;
+    } catch (error) {
+      setMarketPricesError(error.message);
+      return null;
+    } finally {
+      setIsMarketPricesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadMarketPrices();
+  }, [loadMarketPrices]);
 
   // Summary Metrics Calculated in Real-Time
   const totalCropTypes = crops.length;
-  const totalAvailableStock = useMemo(
-    () => crops.reduce((sum, c) => sum + (Number(c.availableQuantity) || 0), 0),
-    [crops]
-  );
-  const totalQuantitySold = useMemo(
-    () => crops.reduce((sum, c) => sum + (Number(c.soldQuantity) || 0), 0),
-    [crops]
+  const confirmedSales = useMemo(
+    () => sales.filter((sale) => sale.transactionStatus === 'Confirmed'),
+    [sales]
   );
   const totalSalesAmount = useMemo(
     () =>
-      sales
-        .filter((s) => s.transactionStatus === 'Confirmed')
-        .reduce((sum, s) => sum + (Number(s.totalAmount) || 0), 0),
-    [sales]
+      confirmedSales.reduce((sum, sale) => sum + (Number(sale.totalAmount) || 0), 0),
+    [confirmedSales]
   );
   const expectedReceivables = useMemo(
-    () =>
-      sales
-        .filter(
-          (s) =>
-            s.transactionStatus === 'Confirmed' &&
-            s.paymentStatus === 'Payment Expected'
-        )
-        .reduce((sum, s) => sum + (Number(s.totalAmount) || 0), 0),
-    [sales]
+    () => confirmedSales
+      .filter((sale) => !/paid|settled|received/i.test(sale.paymentStatus || ''))
+      .reduce((sum, sale) => sum + (Number(sale.totalAmount) || 0), 0),
+    [confirmedSales]
   );
   const pendingOtpList = useMemo(
     () => otpRequests.filter((o) => o.otpStatus === 'Pending'),
     [otpRequests]
+  );
+  const availableStockLabel = useMemo(
+    () => formatQuantitiesByUnit(crops, 'availableQuantity'),
+    [crops]
+  );
+  const soldQuantityLabel = useMemo(
+    () => formatQuantitiesByUnit(crops, 'soldQuantity'),
+    [crops]
   );
 
   const searchTerm = (searchQuery || '').trim().toLowerCase();
@@ -96,42 +136,141 @@ export default function FarmerDashboard() {
     });
   }, [sales, searchTerm]);
 
-  // Monthly Sales Chart Data
-  const monthlyData = [
-    { month: 'Sep', qty: 110, value: 2.85 },
-    { month: 'Oct', qty: 160, value: 4.12 },
-    { month: 'Nov', qty: 195, value: 5.34 },
-    { month: 'Dec', qty: 240, value: 6.95 },
-    { month: 'Jan', qty: 310, value: 8.64 },
-    { month: 'Feb', qty: 380, value: 10.42 },
-  ];
+  const monthlyData = useMemo(() => {
+    const now = dashboardNow;
+    const months = Array.from({ length: 6 }, (_, index) =>
+      new Date(now.getFullYear(), now.getMonth() - 5 + index, 1)
+    );
+    const totals = new Map(
+      months.map((date) => [
+        `${date.getFullYear()}-${date.getMonth()}`,
+        { month: date.toLocaleString('en-IN', { month: 'short' }), orders: 0, amount: 0 },
+      ])
+    );
 
-  // Crop-wise Sales Breakdown
-  const cropSalesBreakdown = [
-    { name: 'Paddy', qty: 195, value: 4.38, pct: 36, color: '#0F766E' },
-    { name: 'Turmeric', qty: 40, value: 3.36, pct: 28, color: '#D97706' },
-    { name: 'Groundnut', qty: 70, value: 4.27, pct: 20, color: '#0284C7' },
-    { name: 'Maize', qty: 95, value: 2.51, pct: 10, color: '#EAB308' },
-    { name: 'Chilli & Cotton', qty: 45, value: 5.37, pct: 6, color: '#DC2626' },
-  ];
+    confirmedSales.forEach((sale) => {
+      const rawDate = sale.date || sale.createdAt || sale.saleDate;
+      const date = rawDate ? new Date(rawDate) : null;
+      if (!date || Number.isNaN(date.getTime())) return;
+      const month = totals.get(`${date.getFullYear()}-${date.getMonth()}`);
+      if (!month) return;
+      month.orders += 1;
+      month.amount += Number(sale.totalAmount) || 0;
+    });
 
-  // Sales Distribution by Buyer Category
-  const buyerDistribution = [
-    { category: 'Middlemen', count: 4, amount: 952500, share: 45, color: '#0284C7', icon: Users },
-    { category: 'Vendors', count: 5, amount: 812800, share: 38, color: '#7C3AED', icon: Building2 },
-    { category: 'Customers', count: 2, amount: 352500, share: 17, color: '#16A34A', icon: ShoppingBag },
-  ];
+    return Array.from(totals.values()).map((month) => ({
+      ...month,
+      value: month.amount / 100000,
+    }));
+  }, [confirmedSales, dashboardNow]);
+  const maxMonthlyValue = Math.max(0.1, ...monthlyData.map((month) => month.value));
+  const maxMonthlyOrders = Math.max(1, ...monthlyData.map((month) => month.orders));
 
-  // Expected Payments Status
-  const paymentBreakdown = [
-    { label: 'Expected (Within 3 Days)', amount: expectedReceivables, color: '#D97706', pct: 62 },
-    { label: 'Received & Settled', amount: 677800, color: '#16A34A', pct: 33 },
-    { label: 'Delayed / Audit Pending', amount: 75000, color: '#DC2626', pct: 5 },
-  ];
+  const cropSalesBreakdown = useMemo(() => {
+    const groups = new Map(
+      crops.map((crop) => [
+        crop.name,
+        { name: crop.name, qty: Number(crop.soldQuantity) || 0, unit: crop.unit || 'Quintals', value: 0 },
+      ])
+    );
 
-  const handleRefresh = () => {
-    setLastRefreshed(new Date());
-    toast.success('Farmer Dashboard refreshed successfully.');
+    confirmedSales.forEach((sale) => {
+      const saleCropName = sale.cropName || 'Other';
+      const cropName = crops.find(
+        (crop) =>
+          crop.name.toLowerCase() === saleCropName.toLowerCase() ||
+          crop.name.toLowerCase().includes(saleCropName.toLowerCase()) ||
+          saleCropName.toLowerCase().includes(crop.name.toLowerCase())
+      )?.name || saleCropName;
+      const crop = groups.get(cropName) || { name: cropName, qty: 0, unit: sale.unit || 'Quintals', value: 0 };
+      if (!groups.has(cropName)) crop.qty += Number(sale.quantity) || 0;
+      crop.value += Number(sale.totalAmount) || 0;
+      groups.set(cropName, crop);
+    });
+
+    const colors = ['#0F766E', '#D97706', '#0284C7', '#EAB308', '#DC2626'];
+    const rows = Array.from(groups.values())
+      .sort((a, b) => b.value - a.value || b.qty - a.qty)
+      .slice(0, 5);
+    const total = rows.reduce((sum, crop) => sum + crop.value, 0);
+
+    return rows.map((crop, index) => ({
+      ...crop,
+      pct: total > 0 ? Math.round((crop.value / total) * 100) : 0,
+      color: colors[index % colors.length],
+    }));
+  }, [crops, confirmedSales]);
+
+  const buyerDistribution = useMemo(() => {
+    const definitions = [
+      { category: 'Middleman', color: '#0284C7', icon: Users },
+      { category: 'Vendor', color: '#7C3AED', icon: Building2 },
+      { category: 'Customer', color: '#16A34A', icon: ShoppingBag },
+    ];
+    const groups = definitions.map((item) => ({ ...item, count: 0, amount: 0 }));
+
+    confirmedSales.forEach((sale) => {
+      const group = groups.find((item) =>
+        String(sale.buyerCategory || '').toLowerCase().includes(item.category.toLowerCase())
+      );
+      if (group) {
+        group.count += 1;
+        group.amount += Number(sale.totalAmount) || 0;
+      }
+    });
+
+    const total = groups.reduce((sum, item) => sum + item.amount, 0);
+    return groups.map((item) => ({
+      ...item,
+      share: total > 0 ? Math.round((item.amount / total) * 100) : 0,
+    }));
+  }, [confirmedSales]);
+
+  const paymentBreakdown = useMemo(() => {
+    const groups = [
+      { label: 'Expected', color: '#D97706', amount: 0 },
+      { label: 'Received & Settled', color: '#16A34A', amount: 0 },
+      { label: 'Delayed', color: '#DC2626', amount: 0 },
+    ];
+
+    confirmedSales.forEach((sale) => {
+      const status = String(sale.paymentStatus || '').toLowerCase();
+      const group = /paid|settled|received/.test(status)
+        ? groups[1]
+        : /delay|overdue/.test(status)
+        ? groups[2]
+        : groups[0];
+      group.amount += Number(sale.totalAmount) || 0;
+    });
+
+    const total = groups.reduce((sum, item) => sum + item.amount, 0);
+    return groups.map((item) => ({
+      ...item,
+      pct: total > 0 ? Math.round((item.amount / total) * 100) : 0,
+    }));
+  }, [confirmedSales]);
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      const results = await Promise.all([
+        refreshCrops(),
+        refreshSales(),
+        refreshOtpRequests(),
+        loadMarketPrices(),
+      ]);
+
+      if (results.every((result) => result !== null)) {
+        setLastRefreshed(new Date());
+        toast.success('Dashboard data refreshed from the server.');
+      } else {
+        toast.error('Some dashboard data could not be refreshed. Check the sync status below.');
+      }
+    } catch (error) {
+      toast.error(error?.message || 'Dashboard data could not be refreshed.');
+    } finally {
+      setIsRefreshing(false);
+    }
   };
 
   return (
@@ -152,9 +291,9 @@ export default function FarmerDashboard() {
       {/* Page Header (Matches VendorPageHeader & CustomerPageHeader) */}
       <FarmerPageHeader
         title="Farmer Dashboard"
-        subtitle="Overview of your agricultural harvest inventory, active mandi prices, dispatches, and bank settlements."
+        subtitle="Overview of crop stock, sales, pending dispatch verification, and mandi prices."
         icon={LayoutDashboard}
-        badge="Live Agricultural Trading Portal"
+        badge="Farmer Operations Overview"
         actions={
           <div className="flex flex-wrap items-center gap-2.5">
             <button
@@ -175,27 +314,27 @@ export default function FarmerDashboard() {
             </button>
             <button
               type="button"
-              onClick={() => setDashboardView((v) => (v === 'all-cards' ? 'farm-kpis' : 'all-cards'))}
-              className={`inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-xl text-xs font-semibold border transition-all duration-200 cursor-pointer shadow-2xs ${
-                dashboardView === 'all-cards'
-                  ? 'bg-[#0F766E] text-white border-[#0F766E]'
-                  : 'bg-white text-[#0F766E] border-[#E2E8F0] hover:bg-slate-50'
-              }`}
-            >
-              <LayoutDashboard className="w-3.5 h-3.5 stroke-[2] shrink-0" />
-              <span>{dashboardView === 'all-cards' ? 'View My Farm KPIs' : '15 Cards Data'}</span>
-            </button>
-            <button
-              type="button"
               onClick={handleRefresh}
+              disabled={isRefreshing}
               className="inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-xl text-xs font-semibold bg-white text-[#0F766E] border border-[#E2E8F0] hover:bg-slate-50 transition-all duration-200 cursor-pointer shadow-2xs"
             >
-              <RefreshCw className="w-3.5 h-3.5 stroke-[2] shrink-0" />
-              <span>Refresh</span>
+              <RefreshCw className={`w-3.5 h-3.5 stroke-[2] shrink-0 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <span>{isRefreshing ? 'Syncing...' : 'Refresh data'}</span>
             </button>
           </div>
         }
       />
+
+      {(cropsError || salesError || otpError || marketPricesError) && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+          Some data could not sync with the server. Cached data may be shown.
+          <ul className="mt-1 list-disc pl-5">
+            {[cropsError, salesError, otpError, marketPricesError].filter(Boolean).map((error, index) => (
+              <li key={`${index}-${error}`}>{error}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* Business & Farm Info Bar (Matches Vendor & Middleman info bars) */}
       <div className="bg-white rounded-2xl border border-[#E2E8F0] px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 text-xs text-[#64748B] shadow-xs">
@@ -205,7 +344,7 @@ export default function FarmerDashboard() {
               <Building2 className="w-4 h-4 stroke-[2]" />
             </span>
             <span className="font-bold text-sm text-[#0F766E]">
-              {profile.farmName || 'Kisan Agro Enterprise'}
+              {profile.farmName || 'Farm name not added'}
             </span>
           </div>
 
@@ -218,107 +357,49 @@ export default function FarmerDashboard() {
             <span>
               Village / Mandal:{' '}
               <strong className="font-semibold text-[#0F172A]">
-                {profile.village ? `${profile.village}, ${profile.district || 'Kurnool'}` : 'Kurnool Hub'}
+                {[profile.village, profile.mandal, profile.district].filter(Boolean).join(', ') || 'Location not added'}
               </strong>
-            </span>
-          </div>
-
-          <span className="hidden sm:inline-block h-4 w-px bg-[#E2E8F0]" aria-hidden="true" />
-
-          <div className="inline-flex items-center gap-2">
-            <span className="w-7 h-7 rounded-lg bg-[#F8FAFC] text-[#0F766E] border border-[#E2E8F0] flex items-center justify-center shrink-0">
-              <Calendar className="w-3.5 h-3.5 stroke-[2]" />
-            </span>
-            <span>
-              Current Crop Season:{' '}
-              <strong className="font-semibold text-[#0F172A]">Rabi / Kharif 2026</strong>
             </span>
           </div>
         </div>
 
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-medium text-[#64748B]">
-          <span className="w-2 h-2 rounded-full bg-[#16A34A]" aria-hidden="true" />
-          <span>Last synced: {lastRefreshed.toLocaleTimeString('en-IN')}</span>
+          <span className={`w-2 h-2 rounded-full ${isCropsLoading || isSalesLoading || isOtpLoading || isMarketPricesLoading ? 'bg-amber-500' : 'bg-[#16A34A]'}`} aria-hidden="true" />
+          <span>
+            {isCropsLoading || isSalesLoading || isOtpLoading || isMarketPricesLoading
+              ? 'Syncing dashboard data'
+              : lastRefreshed
+              ? `Last refreshed: ${lastRefreshed.toLocaleTimeString('en-IN')}`
+              : 'Use Refresh data to sync latest records'}
+          </span>
         </div>
       </div>
 
-      {/* Dashboard View Switcher: 15 Agricultural Operations Cards vs 6 Personal Farm Financial KPIs */}
-      <div className="bg-white rounded-2xl border border-[#E2E8F0] p-2.5 px-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setDashboardView('all-cards')}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              dashboardView === 'all-cards'
-                ? 'bg-[#0F766E] text-white shadow-xs'
-                : 'bg-[#F8FAFC] border border-[#E2E8F0] text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100'
-            }`}
-          >
-            <LayoutDashboard className="w-3.5 h-3.5" />
-            <span>15 Agricultural Operations Cards</span>
-            <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                dashboardView === 'all-cards' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-              }`}
-            >
-              15
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setDashboardView('farm-kpis')}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              dashboardView === 'farm-kpis'
-                ? 'bg-[#0F766E] text-white shadow-xs'
-                : 'bg-[#F8FAFC] border border-[#E2E8F0] text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100'
-            }`}
-          >
-            <Sprout className="w-3.5 h-3.5" />
-            <span>My Farm Financial KPIs</span>
-            <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                dashboardView === 'farm-kpis' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-              }`}
-            >
-              6
-            </span>
-          </button>
+      <div>
+        <div className="mb-3">
+          <h3 className="text-sm font-bold text-[#0F172A]">Farm overview</h3>
+          <p className="text-xs text-[#64748B] mt-0.5">Key inventory, sales and verification figures from your records</p>
         </div>
-
-        <span className="text-xs text-[#64748B] font-medium hidden md:inline-block">
-          {dashboardView === 'all-cards'
-            ? 'Interactive reverse-engineered card metrics across land, inputs & schemes'
-            : 'Personal harvest inventory, sales turnover & receivables metrics'}
-        </span>
-      </div>
-
-      {/* Conditionally Display 15 Agricultural Operations Cards OR 6 Summary KPI Cards */}
-      {dashboardView === 'all-cards' ? (
-        <FarmerCardsDataModule onNavigate={navigateTo} />
-      ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
           <FarmerStatCard
             title="Total Crops"
             value={`${totalCropTypes} Types`}
-            subtitle="Paddy, Turmeric, Groundnut"
+            subtitle="Registered crops"
             icon={Sprout}
-            trend={{ value: '+2 Season', direction: 'up' }}
             onClick={() => navigateTo('crops')}
           />
           <FarmerStatCard
             title="Available Stock"
-            value={`${totalAvailableStock} qtl`}
+            value={availableStockLabel}
             subtitle="Ready for dispatch"
             icon={Boxes}
             onClick={() => navigateTo('crops')}
           />
           <FarmerStatCard
             title="Quantity Sold"
-            value={`${totalQuantitySold} qtl`}
-            subtitle="Dispatched across orders"
+            value={soldQuantityLabel}
+            subtitle="Recorded crop quantities"
             icon={CheckCircle2}
-            trend={{ value: '+18.4% MoM', direction: 'up' }}
             onClick={() => navigateTo('sales')}
           />
           <FarmerStatCard
@@ -333,7 +414,6 @@ export default function FarmerDashboard() {
             value={formatCurrency(expectedReceivables)}
             subtitle="Pending settlement"
             icon={CreditCard}
-            trend={{ value: 'Expected', direction: 'up' }}
             onClick={() => navigateTo('sales')}
           />
           <FarmerStatCard
@@ -341,11 +421,11 @@ export default function FarmerDashboard() {
             value={`${pendingOtpList.length} Pending`}
             subtitle="Awaiting authorization"
             icon={ShieldCheck}
-            trend={pendingOtpList.length > 0 ? { value: 'Action req.', direction: 'down' } : null}
+            trend={pendingOtpList.length > 0 ? { value: 'Action needed', direction: 'down' } : null}
             onClick={() => navigateTo('otp')}
           />
         </div>
-      )}
+      </div>
 
       {/* Pending OTP Authorization Alert Bar if any */}
       {pendingOtpList.length > 0 && (
@@ -359,7 +439,7 @@ export default function FarmerDashboard() {
                 {pendingOtpList.length} Buyer OTP Confirmation{pendingOtpList.length > 1 ? 's' : ''} Awaiting Your Verification
               </h4>
               <p className="text-xs text-amber-700 mt-0.5">
-                Buyers have requested dispatch confirmation. Authorize the transaction to trigger instant ledger &amp; bank settlement.
+                Review buyer requests and confirm dispatch details from your OTP queue.
               </p>
             </div>
           </div>
@@ -374,6 +454,47 @@ export default function FarmerDashboard() {
         </div>
       )}
 
+      <section className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-xs">
+        <div className="flex items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+          <div>
+            <h3 className="text-sm font-bold text-[#0F766E]">Current Mandi Prices</h3>
+            <p className="text-xs text-[#64748B] mt-0.5">Latest rates returned by the market-price service</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigateTo('prices')}
+            className="text-xs text-[#0F766E] font-bold hover:underline cursor-pointer"
+          >
+            View all prices
+          </button>
+        </div>
+        {marketPrices.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-4">
+            {marketPrices.slice(0, 3).map((price) => (
+              <div key={price.id || `${price.commodity}-${price.market}`} className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#0F172A] truncate">{price.commodity || price.crop}</p>
+                    <p className="text-xs text-[#64748B] mt-1 truncate">{price.market} · {price.state}</p>
+                  </div>
+                  <span className={`text-xs font-bold ${String(price.trend).toLowerCase() === 'down' ? 'text-red-600' : 'text-emerald-700'}`}>
+                    {String(price.trend || 'stable').toUpperCase()}
+                  </span>
+                </div>
+                <p className="text-lg font-extrabold text-[#0F766E] mt-3">
+                  {formatCurrency(Number(price.modalPrice ?? price.todayPrice) || 0)}
+                  <span className="text-xs font-semibold text-[#64748B]"> / {price.unit || 'Quintal'}</span>
+                </p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="py-5 text-sm text-[#64748B]">
+            {isMarketPricesLoading ? 'Loading market rates...' : 'No market rates are available right now. Use Refresh data to retry.'}
+          </div>
+        )}
+      </section>
+
       {/* Charts & Visual Analytics Section (Grid of 2 Columns) */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* Chart 1: Monthly Sales & Production Performance */}
@@ -382,10 +503,10 @@ export default function FarmerDashboard() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
               <div>
                 <h3 className="text-sm sm:text-base font-bold text-[#0F766E] tracking-tight">
-                  Monthly Sales &amp; Production Performance
+                  Monthly Confirmed Sales
                 </h3>
                 <p className="text-xs text-[#64748B] mt-0.5">
-                  Last 6 months volume and revenue trends across AP &amp; Telangana Mandis
+                  Revenue and order volume from your confirmed sale records over the last six months
                 </p>
               </div>
 
@@ -403,14 +524,14 @@ export default function FarmerDashboard() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveChartMetric('quantity')}
+                  onClick={() => setActiveChartMetric('orders')}
                   className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    activeChartMetric === 'quantity'
+                    activeChartMetric === 'orders'
                       ? 'bg-[#0F766E] text-white shadow-xs'
                       : 'text-[#64748B] hover:text-[#0F172A]'
                   }`}
                 >
-                  Quantity (Qtl)
+                  Orders
                 </button>
               </div>
             </div>
@@ -418,21 +539,19 @@ export default function FarmerDashboard() {
             {/* Visual Bars Container */}
             <div className="pt-6 pb-2">
               <div className="flex items-end justify-between gap-3 sm:gap-6 h-48 px-2">
-                {monthlyData.map((d) => {
-                  const maxVal = 12;
-                  const maxQty = 400;
+                {monthlyData.some((month) => month.orders > 0 || month.value > 0) ? monthlyData.map((d) => {
                   const heightPct =
                     activeChartMetric === 'value'
-                      ? Math.round((d.value / maxVal) * 100)
-                      : Math.round((d.qty / maxQty) * 100);
+                      ? Math.round((d.value / maxMonthlyValue) * 100)
+                      : Math.round((d.orders / maxMonthlyOrders) * 100);
 
                   return (
                     <div key={d.month} className="flex-1 flex flex-col items-center gap-2 group h-full justify-end">
                       <div className="text-[11px] font-bold text-[#0F766E] opacity-0 group-hover:opacity-100 transition-opacity">
-                        {activeChartMetric === 'value' ? `₹${d.value}L` : `${d.qty}q`}
+                        {activeChartMetric === 'value' ? `₹${d.value.toFixed(2)}L` : `${d.orders} order${d.orders === 1 ? '' : 's'}`}
                       </div>
                       <div
-                        style={{ height: `${Math.max(12, heightPct)}%` }}
+                        style={{ height: `${heightPct > 0 ? Math.max(12, heightPct) : 0}%` }}
                         className="w-full max-w-[42px] rounded-t-xl bg-gradient-to-t from-[#0F766E] to-[#14B8A6] group-hover:brightness-110 transition-all duration-300 shadow-2xs relative"
                       />
                       <span className="text-xs font-bold text-[#64748B] uppercase tracking-wider">
@@ -440,13 +559,15 @@ export default function FarmerDashboard() {
                       </span>
                     </div>
                   );
-                })}
+                }) : (
+                  <p className="w-full self-center text-center text-sm text-[#64748B]">No confirmed sales in the last six months.</p>
+                )}
               </div>
             </div>
           </div>
 
           <div className="pt-4 border-t border-[#E2E8F0] flex items-center justify-between text-xs text-[#64748B]">
-            <span>Average monthly growth rate: <strong className="text-[#0F766E]">+16.8%</strong></span>
+            <span>{confirmedSales.length} confirmed sale{confirmedSales.length === 1 ? '' : 's'} in records</span>
             <button
               type="button"
               onClick={() => navigateTo('sales')}
@@ -464,10 +585,10 @@ export default function FarmerDashboard() {
             <div className="flex items-center justify-between pb-4 border-b border-[#E2E8F0]">
               <div>
                 <h3 className="text-sm sm:text-base font-bold text-[#0F766E] tracking-tight">
-                  Crop Harvest &amp; Revenue Distribution
+                  Crop Sales &amp; Revenue
                 </h3>
                 <p className="text-xs text-[#64748B] mt-0.5">
-                  Breakdown by harvested agricultural commodity
+                  Sold quantities and confirmed revenue by crop
                 </p>
               </div>
               <button
@@ -480,13 +601,13 @@ export default function FarmerDashboard() {
             </div>
 
             <div className="pt-4 space-y-3.5">
-              {cropSalesBreakdown.map((crop) => (
+              {cropSalesBreakdown.length ? cropSalesBreakdown.map((crop) => (
                 <div key={crop.name} className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-[#0F172A]">{crop.name}</span>
                     <div className="flex items-center gap-2">
-                      <span className="text-[#64748B] font-medium">{crop.qty} qtl</span>
-                      <span className="font-extrabold text-[#0F766E]">₹{crop.value} Lakh</span>
+                      <span className="text-[#64748B] font-medium">{crop.qty} {crop.unit}</span>
+                      <span className="font-extrabold text-[#0F766E]">{formatCurrency(crop.value)}</span>
                       <span className="px-1.5 py-0.2 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] font-bold text-[10px] text-[#64748B]">
                         {crop.pct}%
                       </span>
@@ -499,13 +620,15 @@ export default function FarmerDashboard() {
                     />
                   </div>
                 </div>
-              ))}
+              )) : (
+                <p className="py-6 text-center text-sm text-[#64748B]">No crop or sale records available yet.</p>
+              )}
             </div>
           </div>
 
           <div className="pt-4 border-t border-[#E2E8F0] flex items-center justify-between text-xs text-[#64748B]">
-            <span>Leading crop: <strong className="text-[#0F172A]">Paddy (BPT 5204 Samba)</strong></span>
-            <span>Total Harvest Value: <strong className="text-[#0F766E]">₹20.68 Lakh</strong></span>
+            <span>Leading crop: <strong className="text-[#0F172A]">{cropSalesBreakdown[0]?.name || '—'}</strong></span>
+            <span>Confirmed revenue: <strong className="text-[#0F766E]">{formatCurrency(totalSalesAmount)}</strong></span>
           </div>
         </div>
       </div>
@@ -520,11 +643,11 @@ export default function FarmerDashboard() {
                 Sales by Buyer Channel
               </h3>
               <p className="text-xs text-[#64748B] mt-0.5">
-                Procurement volume split between vendors, middlemen, and direct buyers
+                Confirmed orders grouped by buyer category
               </p>
             </div>
             <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#CCFBF1] text-[#0F766E]">
-              11 Orders
+              {confirmedSales.length} Orders
             </span>
           </div>
 
@@ -566,20 +689,16 @@ export default function FarmerDashboard() {
             <div className="flex items-center justify-between pb-4 border-b border-[#E2E8F0]">
               <div>
                 <h3 className="text-sm sm:text-base font-bold text-[#0F766E] tracking-tight">
-                  Bank Settlement Health
+                  Payment Status
                 </h3>
                 <p className="text-xs text-[#64748B] mt-0.5">
-                  Direct Mandi ECS and RTGS settlement timelines
+                  Confirmed sale totals by recorded payment status
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#16A34A]">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                Treasury Active
-              </span>
             </div>
 
             <div className="pt-4 space-y-3.5">
-              {paymentBreakdown.map((item) => (
+              {totalSalesAmount > 0 ? paymentBreakdown.map((item) => (
                 <div key={item.label} className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-[#0F172A]">{item.label}</span>
@@ -599,13 +718,21 @@ export default function FarmerDashboard() {
                     />
                   </div>
                 </div>
-              ))}
+              )) : (
+                <p className="py-6 text-center text-sm text-[#64748B]">No confirmed payments to summarize yet.</p>
+              )}
             </div>
           </div>
 
           <div className="pt-4 border-t border-[#E2E8F0] flex items-center justify-between text-xs text-[#64748B]">
-            <span>Bank: <strong className="text-[#0F172A]">{profile.bankDetails?.bankName || 'State Bank of India'}</strong></span>
-            <span>A/C: <strong className="font-mono text-[#0F766E]">•••• {String(profile.bankDetails?.accountNumber || '4820').slice(-4)}</strong></span>
+            <span>
+              Bank: <strong className="text-[#0F172A]">{profile.bankDetails?.bankName || 'Not added'}</strong>
+            </span>
+            {profile.bankDetails?.accountNumber && (
+              <span>
+                A/C: <strong className="font-mono text-[#0F766E]">•••• {String(profile.bankDetails.accountNumber).slice(-4)}</strong>
+              </span>
+            )}
           </div>
         </div>
       </div>
