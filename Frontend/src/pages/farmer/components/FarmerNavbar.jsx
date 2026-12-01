@@ -152,14 +152,14 @@ export function FarmerNavbar({ onOpenMobileSidebar, onToggleDesktopSidebar }) {
   const recentNotifications = (notifications || []).slice(0, 4);
 
   return (
-    <header className="sticky top-0 z-20 h-16 bg-white border-b border-[#E2E8F0] px-4 sm:px-6 flex items-center justify-between gap-4 shadow-2xs">
+    <header className="sticky top-0 z-20 h-16 bg-white border-b border-brand-border px-4 sm:px-6 flex items-center justify-between gap-4 shadow-2xs">
       {/* Left: Mobile & Desktop Sidebar Toggles + Breadcrumb */}
       <div className="flex items-center gap-3 min-w-0">
         <button
           type="button"
           onClick={onOpenMobileSidebar}
           aria-label="Open navigation menu"
-          className="lg:hidden p-2 rounded-lg text-[#0F766E] bg-[#CCFBF1]/60 hover:bg-[#CCFBF1] transition-colors cursor-pointer"
+          className="lg:hidden p-2 rounded-lg text-brand-primary bg-brand-light/60 hover:bg-brand-light transition-colors cursor-pointer"
         >
           <Menu className="w-5 h-5" />
         </button>
@@ -168,22 +168,22 @@ export function FarmerNavbar({ onOpenMobileSidebar, onToggleDesktopSidebar }) {
           type="button"
           onClick={onToggleDesktopSidebar}
           aria-label="Toggle desktop sidebar"
-          className="hidden lg:inline-flex p-2 rounded-lg text-[#0F766E] bg-[#CCFBF1]/50 hover:bg-[#CCFBF1] transition-colors cursor-pointer"
+          className="hidden lg:inline-flex p-2 rounded-lg text-brand-primary bg-brand-light/50 hover:bg-brand-light transition-colors cursor-pointer"
         >
           <Menu className="w-4 h-4" />
         </button>
 
-        <nav className="flex items-center gap-1.5 text-xs text-[#64748B] overflow-hidden whitespace-nowrap">
+        <nav className="flex items-center gap-1.5 text-xs text-brand-muted overflow-hidden whitespace-nowrap">
           <button
             type="button"
             onClick={() => navigateTo('dashboard')}
-            className="hover:text-[#0F766E] transition-colors flex items-center gap-1 font-medium cursor-pointer"
+            className="hover:text-brand-primary transition-colors flex items-center gap-1 font-medium cursor-pointer"
           >
             <Home className="w-3.5 h-3.5 shrink-0" />
             <span>AgriConnect</span>
           </button>
           <ChevronRight className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
-          <span className="font-semibold text-[#0F172A] truncate">
+          <span className="font-semibold text-brand-text truncate">
             {activePage === 'sell' && pageParam ? `Sell Products > ${pageParam}` : (PAGE_NAMES[activePage] || 'Farmer Portal')}
           </span>
         </nav>
@@ -192,7 +192,7 @@ export function FarmerNavbar({ onOpenMobileSidebar, onToggleDesktopSidebar }) {
       {/* Center: Global Search */}
       <div ref={searchRef} className="relative flex-1 max-w-md hidden sm:block">
         <div className="relative">
-          <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-brand-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={globalQuery}
@@ -203,18 +203,18 @@ export function FarmerNavbar({ onOpenMobileSidebar, onToggleDesktopSidebar }) {
             }}
             placeholder="Search crops, prices, sales, buyer parties..."
             aria-label="Global farmer portal search"
-            className="w-full pl-9 pr-4 py-1.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] focus:bg-white transition-all"
+            className="w-full pl-9 pr-4 py-1.5 text-xs bg-brand-background border border-brand-border rounded-xl text-brand-text placeholder:text-brand-muted focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary focus:bg-white transition-all"
           />
         </div>
 
         {isSearchOpen && globalQuery.trim() && (
-          <div className="absolute left-0 right-0 mt-2 bg-white rounded-xl border border-[#E2E8F0] shadow-xl overflow-hidden z-50">
+          <div className="absolute left-0 right-0 mt-2 bg-white rounded-xl border border-brand-border shadow-xl overflow-hidden z-50">
             {searchResults.length === 0 ? (
-              <div className="p-4 text-xs text-[#64748B] text-center">
+              <div className="p-4 text-xs text-brand-muted text-center">
                 No matching crops, sales, or modules for &quot;{globalQuery}&quot;
               </div>
             ) : (
-              <div className="divide-y divide-[#E2E8F0] max-h-80 overflow-y-auto">
+              <div className="divide-y divide-brand-border max-h-80 overflow-y-auto">
                 {searchResults.map((res) => (
                   <button
                     key={res.id}
@@ -224,15 +224,15 @@ export function FarmerNavbar({ onOpenMobileSidebar, onToggleDesktopSidebar }) {
                       setIsSearchOpen(false);
                       setGlobalQuery('');
                     }}
-                    className="w-full px-4 py-2.5 text-left hover:bg-[#CCFBF1]/40 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-2.5 text-left hover:bg-brand-light/40 flex items-center justify-between gap-3 transition-colors cursor-pointer"
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#0F172A] truncate">
+                      <p className="text-xs font-semibold text-brand-text truncate">
                         {res.title}
                       </p>
-                      <p className="text-[11px] text-[#64748B] truncate">{res.subtitle}</p>
+                      <p className="text-[11px] text-brand-muted truncate">{res.subtitle}</p>
                     </div>
-                    <span className="px-2 py-0.5 text-[10px] font-bold rounded-md bg-[#CCFBF1] text-[#0F766E] shrink-0">
+                    <span className="px-2 py-0.5 text-[10px] font-bold rounded-md bg-brand-light text-brand-primary shrink-0">
                       {res.category}
                     </span>
                   </button>
@@ -251,12 +251,12 @@ export function FarmerNavbar({ onOpenMobileSidebar, onToggleDesktopSidebar }) {
           onClick={() => navigateTo('otp')}
           title="Pending Buyer OTP Confirmations"
           aria-label="Open OTP Confirmations"
-          className="relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#CCFBF1]/70 text-[#0F766E] hover:bg-[#14B8A6] hover:text-white text-xs font-semibold transition-colors cursor-pointer"
+          className="relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-brand-light/70 text-brand-primary hover:bg-brand-secondary hover:text-white text-xs font-semibold transition-colors cursor-pointer"
         >
           <ShieldCheck className="w-4 h-4 shrink-0" />
           <span className="hidden md:inline">OTP Queue</span>
           {pendingOtpCount > 0 && (
-            <span className="px-1.5 py-0.2 rounded-full bg-[#0F766E] text-white text-[10px] font-bold">
+            <span className="px-1.5 py-0.2 rounded-full bg-brand-primary text-white text-[10px] font-bold">
               {pendingOtpCount}
             </span>
           )}
@@ -268,7 +268,7 @@ export function FarmerNavbar({ onOpenMobileSidebar, onToggleDesktopSidebar }) {
             type="button"
             onClick={() => setIsNotifOpen((prev) => !prev)}
             aria-label="View notifications"
-            className="relative p-2 rounded-xl text-[#64748B] hover:text-[#0F766E] hover:bg-[#F8FAFC] transition-colors cursor-pointer"
+            className="relative p-2 rounded-xl text-brand-muted hover:text-brand-primary hover:bg-brand-background transition-colors cursor-pointer"
           >
             <Bell className="w-5 h-5" />
             {unreadNotificationsCount > 0 && (
@@ -277,12 +277,12 @@ export function FarmerNavbar({ onOpenMobileSidebar, onToggleDesktopSidebar }) {
           </button>
 
           {isNotifOpen && (
-            <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] py-3 z-50">
-              <div className="flex items-center justify-between px-4 pb-2 border-b border-[#E2E8F0]">
+            <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-brand-border py-3 z-50">
+              <div className="flex items-center justify-between px-4 pb-2 border-b border-brand-border">
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-[#0F172A]">Notifications</span>
+                  <span className="text-sm font-bold text-brand-text">Notifications</span>
                   {unreadNotificationsCount > 0 && (
-                    <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-[#CCFBF1] text-[#0F766E]">
+                    <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-brand-light text-brand-primary">
                       {unreadNotificationsCount} new
                     </span>
                   )}
@@ -291,7 +291,7 @@ export function FarmerNavbar({ onOpenMobileSidebar, onToggleDesktopSidebar }) {
                   <button
                     type="button"
                     onClick={markAllNotificationsAsRead}
-                    className="text-xs text-[#0F766E] font-semibold hover:underline flex items-center gap-1 cursor-pointer"
+                    className="text-xs text-brand-primary font-semibold hover:underline flex items-center gap-1 cursor-pointer"
                   >
                     <CheckCheck className="w-3.5 h-3.5" />
                     Mark all read
@@ -299,9 +299,9 @@ export function FarmerNavbar({ onOpenMobileSidebar, onToggleDesktopSidebar }) {
                 )}
               </div>
 
-              <div className="divide-y divide-[#E2E8F0] max-h-80 overflow-y-auto">
+              <div className="divide-y divide-brand-border max-h-80 overflow-y-auto">
                 {recentNotifications.length === 0 ? (
-                  <div className="p-4 text-xs text-[#64748B] text-center">
+                  <div className="p-4 text-xs text-brand-muted text-center">
                     No notifications right now.
                   </div>
                 ) : (
@@ -313,19 +313,19 @@ export function FarmerNavbar({ onOpenMobileSidebar, onToggleDesktopSidebar }) {
                         if (notif.targetPage) navigateTo(notif.targetPage);
                         setIsNotifOpen(false);
                       }}
-                      className={`p-3 px-4 hover:bg-[#F8FAFC] transition-colors cursor-pointer ${
-                        !notif.read ? 'bg-[#CCFBF1]/20' : ''
+                      className={`p-3 px-4 hover:bg-brand-background transition-colors cursor-pointer ${
+                        !notif.read ? 'bg-brand-light/20' : ''
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <span className="text-xs font-bold text-[#0F172A] line-clamp-1">
+                        <span className="text-xs font-bold text-brand-text line-clamp-1">
                           {notif.title}
                         </span>
-                        <span className="text-[10px] text-[#64748B] shrink-0">
+                        <span className="text-[10px] text-brand-muted shrink-0">
                           {notif.time || 'Today'}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#64748B] mt-0.5 line-clamp-2">
+                      <p className="text-[11px] text-brand-muted mt-0.5 line-clamp-2">
                         {notif.detail}
                       </p>
                     </div>
@@ -333,14 +333,14 @@ export function FarmerNavbar({ onOpenMobileSidebar, onToggleDesktopSidebar }) {
                 )}
               </div>
 
-              <div className="pt-2 px-4 border-t border-[#E2E8F0] flex justify-center">
+              <div className="pt-2 px-4 border-t border-brand-border flex justify-center">
                 <button
                   type="button"
                   onClick={() => {
                     setIsNotifOpen(false);
                     navigateTo('notifications');
                   }}
-                  className="text-xs font-semibold text-[#0F766E] hover:underline cursor-pointer"
+                  className="text-xs font-semibold text-brand-primary hover:underline cursor-pointer"
                 >
                   View All Notifications
                 </button>
@@ -355,33 +355,33 @@ export function FarmerNavbar({ onOpenMobileSidebar, onToggleDesktopSidebar }) {
             type="button"
             onClick={() => setIsProfileOpen((prev) => !prev)}
             aria-label="User profile options"
-            className="flex items-center gap-2 p-1 pl-1.5 pr-2.5 rounded-xl border border-[#E2E8F0] hover:bg-[#F8FAFC] transition-colors cursor-pointer"
+            className="flex items-center gap-2 p-1 pl-1.5 pr-2.5 rounded-xl border border-brand-border hover:bg-brand-background transition-colors cursor-pointer"
           >
-            <div className="w-8 h-8 rounded-lg bg-[#0F766E] text-white flex items-center justify-center font-bold text-xs shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-brand-primary text-white flex items-center justify-center font-bold text-xs shrink-0">
               {initials}
             </div>
             <div className="hidden xl:flex flex-col text-left min-w-0">
-              <span className="text-xs font-bold text-[#0F172A] truncate max-w-[120px]">
+              <span className="text-xs font-bold text-brand-text truncate max-w-[120px]">
                 {profile?.farmerName || 'Farmer'}
               </span>
-              <span className="text-[10px] text-[#0F766E] font-medium truncate max-w-[120px]">
+              <span className="text-[10px] text-brand-primary font-medium truncate max-w-[120px]">
                 {profile?.farmName || 'Kisan Enterprise'}
               </span>
             </div>
-            <ChevronDown className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+            <ChevronDown className="w-3.5 h-3.5 text-brand-muted shrink-0" />
           </button>
 
           {isProfileOpen && (
-            <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] py-2 z-50">
-              <div className="px-4 py-3 border-b border-[#E2E8F0]">
-                <p className="text-xs font-bold text-[#0F172A] truncate">
+            <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-2xl border border-brand-border py-2 z-50">
+              <div className="px-4 py-3 border-b border-brand-border">
+                <p className="text-xs font-bold text-brand-text truncate">
                   {profile?.farmerName || 'Farmer'}
                 </p>
-                <p className="text-[11px] text-[#64748B] truncate mt-0.5">
+                <p className="text-[11px] text-brand-muted truncate mt-0.5">
                   ID: {profile?.farmerId || 'AG-FARM-01'}
                 </p>
-                <div className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#CCFBF1] text-[#0F766E] text-[10px] font-bold">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#0F766E]" />
+                <div className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-brand-light text-brand-primary text-[10px] font-bold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-brand-primary" />
                   Verified Agricultural Producer
                 </div>
               </div>
@@ -393,14 +393,14 @@ export function FarmerNavbar({ onOpenMobileSidebar, onToggleDesktopSidebar }) {
                     setIsProfileOpen(false);
                     navigateTo('profile');
                   }}
-                  className="w-full px-4 py-2 text-left text-xs text-[#0F172A] hover:bg-[#CCFBF1]/40 flex items-center gap-2.5 font-medium transition-colors cursor-pointer"
+                  className="w-full px-4 py-2 text-left text-xs text-brand-text hover:bg-brand-light/40 flex items-center gap-2.5 font-medium transition-colors cursor-pointer"
                 >
-                  <User className="w-4 h-4 text-[#0F766E]" />
+                  <User className="w-4 h-4 text-brand-primary" />
                   <span>View My Profile</span>
                 </button>
               </div>
 
-              <div className="pt-1 border-t border-[#E2E8F0]">
+              <div className="pt-1 border-t border-brand-border">
                 <button
                   type="button"
                   onClick={handleLogout}

@@ -78,7 +78,7 @@ export function mapOtpDtoToRequest(dto = {}, existing = {}) {
   const quantity = Number(dto.quantity ?? existing.quantity ?? 0);
   const unit = dto.unit || existing.unit || 'Quintals';
   const rate = Number(dto.rate ?? dto.pricePerUnit ?? existing.rate ?? 0);
-  const totalAmount = Number(dto.totalAmount ?? (quantity * rate) ?? existing.totalAmount ?? 0);
+  const totalAmount = Number(dto.totalAmount ?? existing.totalAmount ?? (quantity * rate));
 
   const rawStatus = String(dto.status || dto.otpStatus || existing.otpStatus || 'Pending');
   const lowerStatus = rawStatus.toLowerCase();
@@ -162,7 +162,7 @@ export async function fetchOtpChannelsApi(userId) {
     const data = body?.data || body;
     return Array.isArray(data) ? data : ['Middleman', 'Vendor', 'Customer'];
   } catch (err) {
-    return ['Middleman', 'Vendor', 'Customer'];
+    throw parseOtpApiError(err, 'Failed to fetch OTP confirmation channels.');
   }
 }
 
@@ -222,6 +222,9 @@ export async function verifyOtpConfirmationApi(id, otpCode, userId) {
   try {
     const res = await api.post(Endpoints.FARMER_OTP_CONFIRMATIONS.VERIFY(id), payload, { params });
     const body = res?.data;
+    if (body?.success === false) {
+      throw new Error(body?.message || 'The server rejected the OTP verification.');
+    }
     return {
       success: true,
       data: mapOtpDtoToRequest(body?.data || body),
@@ -233,6 +236,9 @@ export async function verifyOtpConfirmationApi(id, otpCode, userId) {
       try {
         const res2 = await api.post(Endpoints.FARMER_OTP_CONFIRMATIONS.VERIFY_ALT(id), payload, { params });
         const body2 = res2?.data;
+        if (body2?.success === false) {
+          throw new Error(body2?.message || 'The server rejected the OTP verification.');
+        }
         return {
           success: true,
           data: mapOtpDtoToRequest(body2?.data || body2),
@@ -258,9 +264,15 @@ export async function resendOtpConfirmationApi(id, userId) {
     const res = await api.post(Endpoints.FARMER_OTP_CONFIRMATIONS.RESEND(id), {}, { params });
     const body = res?.data;
     const data = body?.data || body;
+    if (body?.success === false) {
+      throw new Error(body?.message || 'The server could not resend the OTP.');
+    }
     return {
       success: true,
       devOtp: data?.devOtp || data?.otpCode || null,
+      expiresAt: data?.expiresAt || data?.otpExpiresAt || null,
+      expiresInMinutes: data?.expiresInMinutes ?? data?.otpExpiresInMinutes ?? null,
+      attemptsLeft: data?.attemptsLeft ?? data?.remainingAttempts ?? null,
       message: body?.message || 'A fresh OTP code was sent.',
       raw: body,
     };
@@ -270,9 +282,15 @@ export async function resendOtpConfirmationApi(id, userId) {
         const res2 = await api.post(Endpoints.FARMER_OTP_CONFIRMATIONS.RESEND_ALT(id), {}, { params });
         const body2 = res2?.data;
         const data2 = body2?.data || body2;
+        if (body2?.success === false) {
+          throw new Error(body2?.message || 'The server could not resend the OTP.');
+        }
         return {
           success: true,
           devOtp: data2?.devOtp || data2?.otpCode || null,
+          expiresAt: data2?.expiresAt || data2?.otpExpiresAt || null,
+          expiresInMinutes: data2?.expiresInMinutes ?? data2?.otpExpiresInMinutes ?? null,
+          attemptsLeft: data2?.attemptsLeft ?? data2?.remainingAttempts ?? null,
           message: body2?.message || 'A fresh OTP code was sent.',
           raw: body2,
         };
@@ -295,6 +313,9 @@ export async function rejectOtpConfirmationApi(id, reason, userId) {
   try {
     const res = await api.post(Endpoints.FARMER_OTP_CONFIRMATIONS.REJECT(id), payload, { params });
     const body = res?.data;
+    if (body?.success === false) {
+      throw new Error(body?.message || 'The server rejected the transaction update.');
+    }
     return {
       success: true,
       message: body?.message || 'Transaction rejected successfully.',
@@ -305,6 +326,9 @@ export async function rejectOtpConfirmationApi(id, reason, userId) {
       try {
         const res2 = await api.post(Endpoints.FARMER_OTP_CONFIRMATIONS.REJECT_ALT(id), payload, { params });
         const body2 = res2?.data;
+        if (body2?.success === false) {
+          throw new Error(body2?.message || 'The server rejected the transaction update.');
+        }
         return {
           success: true,
           message: body2?.message || 'Transaction rejected successfully.',

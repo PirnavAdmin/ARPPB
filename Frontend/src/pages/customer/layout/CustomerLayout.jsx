@@ -8,7 +8,7 @@ export function CustomerLayout() {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex">
+    <div className="min-h-screen bg-brand-background text-brand-text flex">
       <CustomerSidebar
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
@@ -30,7 +30,7 @@ export function CustomerLayout() {
           <Outlet />
         </main>
 
-        <footer className="px-6 py-3 border-t border-[#E2E8F0] bg-white text-xs text-[#64748B] flex flex-col sm:flex-row items-center justify-between gap-2">
+        <footer className="px-6 py-3 border-t border-brand-border bg-white text-xs text-brand-muted flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>
             AgriConnect ERP &bull; Customer Portal
           </span>

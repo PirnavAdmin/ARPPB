@@ -232,7 +232,7 @@ export function Customers() {
         <button
           type="button"
           onClick={() => openProfile(row.id)}
-          className="font-mono font-bold text-[#0F766E] hover:underline cursor-pointer"
+          className="font-mono font-bold text-brand-primary hover:underline cursor-pointer"
         >
           {row.id}
         </button>
@@ -245,7 +245,7 @@ export function Customers() {
       render: (row) => (
         <div>
           <p className="font-bold text-[#172B29]">{row.customerName}</p>
-          <p className="text-[11px] text-[#64748B]">
+          <p className="text-[11px] text-brand-muted">
             {row.businessName || 'Individual Buyer'} •{' '}
             {row.customerType || 'Wholesaler'}
           </p>
@@ -270,7 +270,7 @@ export function Customers() {
           <p className="font-semibold text-[#172B29]">
             {row.district}, {row.state}
           </p>
-          <p className="text-[11px] text-[#64748B] line-clamp-1 max-w-[180px]">
+          <p className="text-[11px] text-brand-muted line-clamp-1 max-w-[180px]">
             {row.address}
           </p>
         </div>
@@ -283,7 +283,7 @@ export function Customers() {
       align: 'center',
       sortable: true,
       render: (row) => (
-        <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full bg-[#CCFBF1] text-[#0F766E] text-xs font-bold">
+        <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full bg-brand-light text-brand-primary text-xs font-bold">
           {row.totalOrders}
         </span>
       ),
@@ -307,7 +307,7 @@ export function Customers() {
       sortable: true,
       render: (row) => (
         <div>
-          <p className="font-bold text-[#0F766E] whitespace-nowrap">
+          <p className="font-bold text-brand-primary whitespace-nowrap">
             {formatCurrency(row.totalPurchaseValue)}
           </p>
           {row.outstandingReceivables > 0 && (
@@ -335,7 +335,7 @@ export function Customers() {
             type="button"
             onClick={() => openProfile(row.id)}
             title="View Complete Customer Profile & Order Transactions"
-            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg border border-[#14B8A6]/30 bg-[#CCFBF1] text-[#0F766E] hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
+            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg border border-brand-secondary/30 bg-brand-light text-brand-primary hover:bg-brand-primary hover:text-white transition-colors cursor-pointer"
           >
             <Eye className="w-4 h-4 shrink-0 !max-w-none" />
           </button>
@@ -343,7 +343,7 @@ export function Customers() {
             type="button"
             onClick={() => navigate(`/vendor/sales/new?customerId=${row.id}`)}
             title="Sell Products to this Customer"
-            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg bg-[#F5FAF8] border border-[#E2E8F0] text-[#0F766E] hover:bg-[#CCFBF1] transition-colors cursor-pointer"
+            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg bg-[#F5FAF8] border border-brand-border text-brand-primary hover:bg-brand-light transition-colors cursor-pointer"
           >
             <ShoppingBag className="w-4 h-4 shrink-0 !max-w-none" />
           </button>
@@ -351,7 +351,7 @@ export function Customers() {
             type="button"
             onClick={() => handleOpenEdit(row)}
             title="Edit Customer"
-            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg bg-[#F5FAF8] border border-[#E2E8F0] text-[#172B29] hover:bg-[#CCFBF1] hover:text-[#0F766E] transition-colors cursor-pointer"
+            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg bg-[#F5FAF8] border border-brand-border text-[#172B29] hover:bg-brand-light hover:text-brand-primary transition-colors cursor-pointer"
           >
             <Edit3 className="w-4 h-4 shrink-0 !max-w-none" />
           </button>
@@ -366,7 +366,7 @@ export function Customers() {
             className={`w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg border transition-colors cursor-pointer ${
               row.status === 'Active'
                 ? 'bg-red-50 border-red-200 text-red-600 hover:bg-red-600 hover:text-white'
-                : 'bg-[#DCFCE7] border-[#16A34A]/20 text-[#16A34A] hover:bg-[#16A34A] hover:text-white'
+                : 'bg-brand-success-light border-brand-success/20 text-brand-success hover:bg-brand-success hover:text-white'
             }`}
           >
             <Power className="w-4 h-4 shrink-0 !max-w-none" />
@@ -394,9 +394,9 @@ export function Customers() {
             <button
               type="button"
               onClick={() => navigate('/vendor/sales/new')}
-              className="inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-xl text-xs font-semibold bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#115E59] hover:text-white transition-all duration-200 cursor-pointer shadow-2xs"
+              className="inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-xl text-xs font-semibold bg-brand-light text-brand-primary border border-brand-secondary/30 hover:bg-brand-primary-dark hover:text-white transition-all duration-200 cursor-pointer shadow-2xs"
             >
-              <ShoppingBag className="w-4 h-4 stroke-[2]" />
+              <ShoppingBag className="w-4 h-4 stroke-2" />
               <span>Create Customer Sale</span>
             </button>
             <button
@@ -405,9 +405,9 @@ export function Customers() {
                 setEditingCustomer(null);
                 setIsFormOpen(true);
               }}
-              className="inline-flex items-center justify-center gap-2 h-9 px-4 rounded-xl text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] transition-all duration-200 cursor-pointer shadow-xs"
+              className="inline-flex items-center justify-center gap-2 h-9 px-4 rounded-xl text-xs font-semibold bg-brand-primary text-white hover:bg-brand-primary-dark transition-all duration-200 cursor-pointer shadow-xs"
             >
-              <Plus className="w-4 h-4 stroke-[2]" />
+              <Plus className="w-4 h-4 stroke-2" />
               <span>Add Customer</span>
             </button>
           </div>
@@ -449,7 +449,7 @@ export function Customers() {
       </div>
 
       {/* Search & Filters */}
-      <div className="bg-white p-4 rounded-2xl border border-[#E2E8F0] shadow-xs flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
+      <div className="bg-white p-4 rounded-2xl border border-brand-border shadow-xs flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
         <VendorSearch
           value={search}
           onChange={setSearch}

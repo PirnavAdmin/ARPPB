@@ -115,7 +115,7 @@ export const ResetPasswordPage = () => {
 
       {/* Success Notification */}
       {successMessage && (
-        <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-[#16A34A] text-xs flex items-center gap-2 font-medium animate-fadeIn">
+        <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-brand-success text-xs flex items-center gap-2 font-medium animate-fadeIn">
           <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
           <span>{successMessage}</span>
         </div>
@@ -123,7 +123,7 @@ export const ResetPasswordPage = () => {
 
       {/* Error Notification */}
       {submitError && (
-        <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-[#DC2626] text-xs flex items-center gap-2 font-medium animate-fadeIn">
+        <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-brand-error text-xs flex items-center gap-2 font-medium animate-fadeIn">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span>{submitError}</span>
         </div>
@@ -166,7 +166,7 @@ export const ResetPasswordPage = () => {
         <div className="pt-2 text-center">
           <Link
             to="/login"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F766E] hover:text-[#115E59] hover:underline"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-primary hover:text-brand-primary-dark hover:underline"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back to Login</span>

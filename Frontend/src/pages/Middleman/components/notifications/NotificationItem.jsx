@@ -36,15 +36,15 @@ export const NotificationItem = ({
       className={`p-4 rounded-xl border transition-all cursor-pointer flex items-start justify-between gap-3 ${
         !notification.isRead
           ? 'bg-teal-50/30 border-teal-200/80 hover:bg-teal-50/50'
-          : 'bg-white border-[#E2E8F0] hover:bg-slate-50'
+          : 'bg-white border-brand-border hover:bg-slate-50'
       }`}
     >
       <div className="flex items-start gap-3">
         <div
           className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${
             notification.priority === 'high'
-              ? 'bg-amber-100 text-[#D97706]'
-              : 'bg-teal-50 text-[#0F766E]'
+              ? 'bg-amber-100 text-brand-warning'
+              : 'bg-teal-50 text-brand-primary'
           }`}
         >
           <CategoryIcon category={notification.category} className="w-5 h-5" />
@@ -54,14 +54,14 @@ export const NotificationItem = ({
           <div className="flex items-center gap-2">
             <h4 className="text-xs sm:text-sm font-bold text-[#1F2937]">{notification.title}</h4>
             {!notification.isRead && (
-              <span className="w-2 h-2 rounded-full bg-[#0F766E]" />
+              <span className="w-2 h-2 rounded-full bg-brand-primary" />
             )}
-            <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-[#64748B]">
+            <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-brand-muted">
               {notification.category}
             </span>
           </div>
 
-          <p className="text-xs text-[#64748B] mt-1 leading-relaxed">{notification.description}</p>
+          <p className="text-xs text-brand-muted mt-1 leading-relaxed">{notification.description}</p>
 
           <span className="text-[10px] text-[#94A3B8] block mt-1.5 font-medium">
             {notification.timestamp} &bull; {notification.partyName}
@@ -70,7 +70,7 @@ export const NotificationItem = ({
       </div>
 
       <div className="flex items-center gap-2 flex-shrink-0">
-        <ArrowRight className="w-4 h-4 text-[#94A3B8] group-hover:text-[#0F766E]" />
+        <ArrowRight className="w-4 h-4 text-[#94A3B8] group-hover:text-brand-primary" />
       </div>
     </div>
   );

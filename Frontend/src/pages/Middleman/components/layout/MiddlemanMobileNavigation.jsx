@@ -17,11 +17,11 @@ export const MiddlemanMobileNavigation = ({
       />
 
       {/* Drawer */}
-      <div className="relative flex flex-col w-72 max-w-[85vw] bg-[#0F766E] h-full shadow-2xl z-10">
+      <div className="relative flex flex-col w-72 max-w-[85vw] bg-brand-primary h-full shadow-2xl z-10">
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-4 right-3 p-1.5 rounded-lg text-[#CCFBF1] hover:text-white hover:bg-white/10 cursor-pointer z-20 transition-colors"
+          className="absolute top-4 right-3 p-1.5 rounded-lg text-brand-light hover:text-white hover:bg-white/10 cursor-pointer z-20 transition-colors"
           aria-label="Close navigation"
         >
           <X className="w-5 h-5" />

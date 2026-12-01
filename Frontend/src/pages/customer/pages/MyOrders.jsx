@@ -124,9 +124,9 @@ export function MyOrders() {
       sortable: true,
       render: (row) => (
         <div>
-          <span className="font-bold text-[#0F766E] block">{row.id}</span>
+          <span className="font-bold text-brand-primary block">{row.id}</span>
           {row.transactionId && (
-            <span className="text-[11px] font-mono text-[#64748B]">
+            <span className="text-[11px] font-mono text-brand-muted">
               {row.transactionId}
             </span>
           )}
@@ -145,10 +145,10 @@ export function MyOrders() {
       sortable: true,
       render: (row) => (
         <div className="space-y-0.5">
-          <span className="font-semibold text-[#0F172A] block">{row.product}</span>
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#64748B]">
+          <span className="font-semibold text-brand-text block">{row.product}</span>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-brand-muted">
             <span>{row.sellerName || 'Verified Seller'}</span>
-            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#CCFBF1] text-[#0F766E]">
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-brand-light text-brand-primary">
               {row.sellerType || 'Vendor'}
             </span>
           </div>
@@ -170,7 +170,7 @@ export function MyOrders() {
       align: 'right',
       sortable: true,
       render: (row) => (
-        <span className="font-bold text-[#0F766E]">
+        <span className="font-bold text-brand-primary">
           {formatCurrency(row.totalAmount)}
         </span>
       ),
@@ -182,8 +182,8 @@ export function MyOrders() {
         <div className="flex flex-col items-start gap-1">
           <CustomerStatusBadge status={row.orderStatus} size="xs" />
           {row.otpStatus && (
-            <span className="text-[10px] font-semibold text-[#64748B]">
-              OTP: <strong className="text-[#0F766E]">{row.otpStatus}</strong>
+            <span className="text-[10px] font-semibold text-brand-muted">
+              OTP: <strong className="text-brand-primary">{row.otpStatus}</strong>
             </span>
           )}
         </div>
@@ -211,7 +211,7 @@ export function MyOrders() {
         <button
           type="button"
           onClick={() => setSelectedOrderId(row.id)}
-          className="h-8 inline-flex items-center gap-1.5 px-2.5 text-xs font-semibold rounded-lg bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
+          className="h-8 inline-flex items-center gap-1.5 px-2.5 text-xs font-semibold rounded-lg bg-brand-light text-brand-primary border border-brand-secondary/30 hover:bg-brand-primary hover:text-white transition-colors cursor-pointer"
         >
           <Eye className="w-3.5 h-3.5" />
           <span>Details</span>
@@ -234,7 +234,7 @@ export function MyOrders() {
       />
 
       {ordersError && (
-        <div className="p-4 rounded-xl bg-[#FEE2E2] border border-[#DC2626]/20 text-xs text-[#DC2626] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="p-4 rounded-xl bg-brand-error-light border border-brand-error/20 text-xs text-brand-error flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <span className="inline-flex items-center gap-2 font-semibold">
             <AlertCircle className="w-4 h-4 shrink-0" />
             {ordersError}
@@ -242,7 +242,7 @@ export function MyOrders() {
           <button
             type="button"
             onClick={loadOrders}
-            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-white border border-[#DC2626]/30 font-bold hover:bg-red-50 cursor-pointer"
+            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-white border border-brand-error/30 font-bold hover:bg-red-50 cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             Retry
@@ -251,8 +251,8 @@ export function MyOrders() {
       )}
 
       {ordersLoading && (
-        <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] text-xs text-[#64748B] flex items-center gap-2">
-          <Loader2 className="w-4 h-4 animate-spin text-[#0F766E]" />
+        <div className="p-4 rounded-xl bg-white border border-brand-border text-xs text-brand-muted flex items-center gap-2">
+          <Loader2 className="w-4 h-4 animate-spin text-brand-primary" />
           <span>Refreshing orders...</span>
         </div>
       )}
@@ -286,7 +286,7 @@ export function MyOrders() {
       </div>
 
       {/* 9 Order Status Tabs */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl p-2 flex flex-wrap items-center gap-1.5 shadow-xs">
+      <div className="bg-white border border-brand-border rounded-xl p-2 flex flex-wrap items-center gap-1.5 shadow-xs">
         {CUSTOMER_ORDER_STATUSES.map((tab) => {
           const active = activeTab === tab;
           return (
@@ -299,14 +299,14 @@ export function MyOrders() {
               }}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 active
-                  ? 'bg-[#0F766E] text-white shadow-xs'
-                  : 'text-[#64748B] hover:bg-[#CCFBF1]/50 hover:text-[#0F766E]'
+                  ? 'bg-brand-primary text-white shadow-xs'
+                  : 'text-brand-muted hover:bg-brand-light/50 hover:text-brand-primary'
               }`}
             >
               <span>{tab}</span>
               <span
                 className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-                  active ? 'bg-white/20 text-white' : 'bg-[#F8FAFC] text-[#0F172A]'
+                  active ? 'bg-white/20 text-white' : 'bg-brand-background text-brand-text'
                 }`}
               >
                 {tabCounts[tab] || 0}
@@ -317,7 +317,7 @@ export function MyOrders() {
       </div>
 
       {/* Search & Filters */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl p-4 space-y-4 shadow-xs">
+      <div className="bg-white border border-brand-border rounded-xl p-4 space-y-4 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="w-full md:w-96">
             <CustomerSearch
@@ -329,7 +329,7 @@ export function MyOrders() {
               placeholder="Search Order ID, Transaction ID, Product, Category..."
             />
           </div>
-          <div className="text-xs text-[#64748B]">
+          <div className="text-xs text-brand-muted">
             Showing <strong>{filteredOrders.length}</strong> orders in{' '}
             <strong>{activeTab}</strong>
           </div>
@@ -343,7 +343,7 @@ export function MyOrders() {
       </div>
 
       {/* Orders Table */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-xs">
+      <div className="bg-white border border-brand-border rounded-xl overflow-hidden shadow-xs">
         <CustomerOrderTable
           columns={columns}
           data={pagination.paginatedData}

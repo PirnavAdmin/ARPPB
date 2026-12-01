@@ -19,20 +19,20 @@ export const FormField = ({
           className="block text-xs font-semibold text-[#1F2937] select-none"
         >
           {label}
-          {required && <span className="text-[#DC2626] ml-1">*</span>}
-          {optional && <span className="text-[#64748B] font-normal text-[11px] ml-1.5">(Optional)</span>}
+          {required && <span className="text-brand-error ml-1">*</span>}
+          {optional && <span className="text-brand-muted font-normal text-[11px] ml-1.5">(Optional)</span>}
         </label>
       )}
 
       {children}
 
       {error ? (
-        <p className="text-[11px] text-[#DC2626] flex items-center gap-1 font-medium">
+        <p className="text-[11px] text-brand-error flex items-center gap-1 font-medium">
           <AlertCircle className="w-3 h-3 flex-shrink-0" />
           <span>{error}</span>
         </p>
       ) : helperText ? (
-        <p className="text-[11px] text-[#64748B]">{helperText}</p>
+        <p className="text-[11px] text-brand-muted">{helperText}</p>
       ) : null}
     </div>
   );

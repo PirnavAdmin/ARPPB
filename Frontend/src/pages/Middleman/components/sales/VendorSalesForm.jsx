@@ -113,8 +113,8 @@ export const VendorSalesForm = ({
   return (
     <form onSubmit={(e) => handleSubmit(e, false)} className="space-y-6">
       {/* 1. Vendor Selection */}
-      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
+      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-brand-border shadow-xs space-y-4">
+        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-brand-primary border-b border-brand-border pb-2">
           1. Vendor Commercial Details
         </h3>
 
@@ -122,7 +122,7 @@ export const VendorSalesForm = ({
           <select
             value={formData.vendorId}
             onChange={(e) => handleVendorSelect(e.target.value)}
-            className="w-full px-3 py-2.5 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none bg-white font-medium cursor-pointer"
+            className="w-full px-3 py-2.5 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none bg-white font-medium cursor-pointer"
           >
             <option value="">-- Choose Registered Vendor --</option>
             {vendors.map((v) => (
@@ -136,23 +136,23 @@ export const VendorSalesForm = ({
         {selectedVendor && (
           <div className="p-3.5 bg-teal-50/40 rounded-xl border border-teal-100 flex flex-wrap items-center justify-between gap-3 text-xs animate-fadeIn">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-[#0F766E] text-white flex items-center justify-center font-bold text-xs">
+              <div className="w-8 h-8 rounded-lg bg-brand-primary text-white flex items-center justify-center font-bold text-xs">
                 <Building2 className="w-4 h-4" />
               </div>
               <div>
                 <span className="font-bold text-[#1F2937] block">{selectedVendor.businessName}</span>
-                <span className="text-[#64748B] flex items-center gap-1">
-                  <Phone className="w-3 h-3 text-[#0F766E]" />
+                <span className="text-brand-muted flex items-center gap-1">
+                  <Phone className="w-3 h-3 text-brand-primary" />
                   <span>+91 {selectedVendor.mobile} &bull; {selectedVendor.ownerName}</span>
                 </span>
               </div>
             </div>
 
             <div className="text-right">
-              <span className="text-[10px] font-mono text-[#64748B] block">
+              <span className="text-[10px] font-mono text-brand-muted block">
                 GSTIN: {selectedVendor.gstNumber || 'Unregistered'}
               </span>
-              <span className="text-[11px] font-medium text-[#0F766E]">
+              <span className="text-[11px] font-medium text-brand-primary">
                 {selectedVendor.address}, {selectedVendor.district}
               </span>
             </div>
@@ -161,8 +161,8 @@ export const VendorSalesForm = ({
       </div>
 
       {/* 2. Product Details */}
-      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
+      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-brand-border shadow-xs space-y-4">
+        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-brand-primary border-b border-brand-border pb-2">
           2. Produce Allocation from Inventory
         </h3>
         <SalesProductSelector
@@ -175,8 +175,8 @@ export const VendorSalesForm = ({
       </div>
 
       {/* 3. Additional Charges */}
-      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
+      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-brand-border shadow-xs space-y-4">
+        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-brand-primary border-b border-brand-border pb-2">
           3. Surcharges &amp; Logistics
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -188,7 +188,7 @@ export const VendorSalesForm = ({
               value={formData.transportation}
               onChange={handleChange}
               placeholder="0"
-              className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none font-medium"
+              className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none font-medium"
             />
           </FormField>
 
@@ -200,15 +200,15 @@ export const VendorSalesForm = ({
               value={formData.otherCharges}
               onChange={handleChange}
               placeholder="0"
-              className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none font-medium"
+              className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none font-medium"
             />
           </FormField>
         </div>
       </div>
 
       {/* 4. Transaction Dates & Delivery */}
-      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
+      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-brand-border shadow-xs space-y-4">
+        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-brand-primary border-b border-brand-border pb-2">
           4. Delivery &amp; Payment Due Dates
         </h3>
 
@@ -219,7 +219,7 @@ export const VendorSalesForm = ({
               name="salesDate"
               value={formData.salesDate}
               onChange={handleChange}
-              className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none cursor-pointer"
+              className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none cursor-pointer"
             />
           </FormField>
 
@@ -229,7 +229,7 @@ export const VendorSalesForm = ({
               name="expectedDeliveryDate"
               value={formData.expectedDeliveryDate}
               onChange={handleChange}
-              className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none cursor-pointer"
+              className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none cursor-pointer"
             />
           </FormField>
 
@@ -239,7 +239,7 @@ export const VendorSalesForm = ({
               name="expectedPaymentDate"
               value={formData.expectedPaymentDate}
               onChange={handleChange}
-              className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none cursor-pointer font-medium"
+              className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none cursor-pointer font-medium"
             />
           </FormField>
 
@@ -250,7 +250,7 @@ export const VendorSalesForm = ({
               value={formData.deliveryLocation}
               onChange={handleChange}
               placeholder="Mill site / Warehouse"
-              className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
+              className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none"
             />
           </FormField>
         </div>
@@ -262,7 +262,7 @@ export const VendorSalesForm = ({
             value={formData.notes}
             onChange={handleChange}
             placeholder="Vehicle number, driver contact, delivery instructions..."
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none"
           />
         </FormField>
       </div>
@@ -281,17 +281,17 @@ export const VendorSalesForm = ({
         <button
           type="button"
           onClick={(e) => handleSubmit(e, true)}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-[#E2E8F0] bg-white hover:bg-slate-50 text-[#1F2937] shadow-xs cursor-pointer"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-brand-border bg-white hover:bg-slate-50 text-[#1F2937] shadow-xs cursor-pointer"
         >
-          <Save className="w-4 h-4 text-[#64748B]" />
+          <Save className="w-4 h-4 text-brand-muted" />
           <span>Save Draft</span>
         </button>
 
         <button
           type="submit"
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-[#0F766E] hover:bg-[#115E59] text-white shadow-md shadow-[#0F766E]/20 cursor-pointer"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-brand-primary hover:bg-brand-primary-dark text-white shadow-md shadow-brand-primary/20 cursor-pointer"
         >
-          <Send className="w-4 h-4 text-[#CCFBF1]" />
+          <Send className="w-4 h-4 text-brand-light" />
           <span>Submit Sale &amp; Request Vendor OTP</span>
         </button>
       </div>

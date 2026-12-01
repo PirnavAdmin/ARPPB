@@ -15,7 +15,7 @@ export const AuthLayout = ({
 }) => {
   return (
     <div
-      className="relative min-h-screen w-full flex flex-col justify-between items-center bg-cover bg-center bg-no-repeat selection:bg-[#CCFBF1] selection:text-[#0F766E]"
+      className="relative min-h-screen w-full flex flex-col justify-between items-center bg-cover bg-center bg-no-repeat selection:bg-brand-light selection:text-brand-primary"
       style={{
         backgroundImage: `url(${bgImage})`,
       }}

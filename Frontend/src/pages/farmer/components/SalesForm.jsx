@@ -647,7 +647,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
             <div>
               <div className="flex items-center gap-2.5 flex-wrap">
                 <h3 className="text-xl font-bold text-slate-900 tracking-tight">Create Farmer Sale Order</h3>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/40 shadow-2xs">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-brand-light text-brand-primary border border-brand-secondary/40 shadow-2xs">
                   {formData.buyerCategory === 'Vendor' ? (
                     <Building2 className="w-3.5 h-3.5" />
                   ) : formData.buyerCategory === 'Customer' ? (
@@ -659,7 +659,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                Initiating sale order to <strong className="text-[#0F766E]">{formData.buyerCategory}</strong> parties with OTP stock deduction
+                Initiating sale order to <strong className="text-brand-primary">{formData.buyerCategory}</strong> parties with OTP stock deduction
               </p>
             </div>
           </div>
@@ -672,7 +672,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                     <span>Buyer Category *</span>
                   </label>
                   <span className="text-xs font-semibold text-slate-500">
-                    Selling to: <strong className="text-[#0F766E] font-bold">{formData.buyerCategory}</strong>
+                    Selling to: <strong className="text-brand-primary font-bold">{formData.buyerCategory}</strong>
                   </span>
                 </div>
 
@@ -688,11 +688,11 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                         onClick={() => handleCategoryChange(cat.code)}
                         className={`py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
                           isSelected
-                            ? 'bg-white text-[#0F766E] shadow-sm border border-slate-200 ring-2 ring-[#0F766E]/20'
+                            ? 'bg-white text-brand-primary shadow-sm border border-slate-200 ring-2 ring-brand-primary/20'
                             : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
                         }`}
                       >
-                        <Icon className={`w-4 h-4 ${isSelected ? 'text-[#0F766E]' : 'text-slate-400'}`} />
+                        <Icon className={`w-4 h-4 ${isSelected ? 'text-brand-primary' : 'text-slate-400'}`} />
                         <span>{cat.name || cat.code}</span>
                       </button>
                     );
@@ -711,7 +711,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                   </label>
                   {formData.buyerName.trim() && !errors.buyerName && (
                     <span className="text-[11px] font-bold text-emerald-600 flex items-center gap-1">
-                      <Check className="w-3 h-3 stroke-[3]" /> Valid
+                      <Check className="w-3 h-3 stroke-3" /> Valid
                     </span>
                   )}
                 </div>
@@ -733,12 +733,12 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                     onFocus={() => setIsDropdownOpen(true)}
                     onKeyDown={handleKeyDown}
                     disabled={isSubmitting}
-                    className={`w-full h-11 px-3.5 pr-8 bg-white border rounded-xl text-sm font-medium transition-all focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 ${
+                    className={`w-full h-11 px-3.5 pr-8 bg-white border rounded-xl text-sm font-medium transition-all focus:outline-none focus:ring-2 focus:ring-brand-primary/20 ${
                       errors.buyerName
                         ? 'border-rose-400 focus:border-rose-500'
                         : formData.buyerName.trim() && !errors.buyerName
                         ? 'border-emerald-500 focus:border-emerald-600'
-                        : 'border-slate-300 focus:border-[#0F766E]'
+                        : 'border-slate-300 focus:border-brand-primary'
                     }`}
                   />
                   {formData.buyerName && (
@@ -762,12 +762,12 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                     <div className="absolute top-[calc(100%+4px)] left-0 right-0 bg-white rounded-2xl shadow-xl border border-slate-200 z-50 max-h-72 overflow-y-auto">
                       <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between">
                         <span className="flex items-center gap-1.5">
-                          <User className="w-3.5 h-3.5 text-[#0F766E]" />
+                          <User className="w-3.5 h-3.5 text-brand-primary" />
                           <span>
                             Registered {formData.buyerCategory} Accounts ({matchingContacts.length})
                           </span>
                         </span>
-                        <span className="text-[10px] text-[#0F766E] normal-case">
+                        <span className="text-[10px] text-brand-primary normal-case">
                           {isLoadingContacts ? 'Searching...' : 'Click to auto-fill'}
                         </span>
                       </div>
@@ -775,7 +775,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                       {/* Loading State Spinner */}
                       {isLoadingContacts && (
                         <div className="p-4 text-center flex items-center justify-center gap-2 text-xs font-semibold text-slate-500">
-                          <div className="w-4 h-4 border-2 border-[#0F766E] border-t-transparent rounded-full animate-spin" />
+                          <div className="w-4 h-4 border-2 border-brand-primary border-t-transparent rounded-full animate-spin" />
                           <span>Searching {formData.buyerCategory} contacts...</span>
                         </div>
                       )}
@@ -804,7 +804,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                               return (
                                 <>
                                   {text.slice(0, matchIdx)}
-                                  <span className="text-[#0F766E] bg-[#CCFBF1] font-bold px-0.5 rounded">
+                                  <span className="text-brand-primary bg-brand-light font-bold px-0.5 rounded">
                                     {text.slice(matchIdx, matchIdx + queryStr.length)}
                                   </span>
                                   {text.slice(matchIdx + queryStr.length)}
@@ -818,13 +818,13 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                                 onClick={() => handleSelectContact(contact)}
                                 onMouseEnter={() => setActiveDropdownIndex(idx)}
                                 className={`p-2.5 rounded-xl cursor-pointer flex items-center justify-between gap-3 transition-colors ${
-                                  isSelected ? 'bg-[#CCFBF1]' : 'hover:bg-slate-50'
+                                  isSelected ? 'bg-brand-light' : 'hover:bg-slate-50'
                                 }`}
                               >
                                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
                                   <div
                                     className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 transition-colors ${
-                                      isSelected ? 'bg-[#0F766E] text-white' : 'bg-teal-50 text-teal-700 border border-teal-200'
+                                      isSelected ? 'bg-brand-primary text-white' : 'bg-teal-50 text-teal-700 border border-teal-200'
                                     }`}
                                   >
                                     {initials}
@@ -836,7 +836,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                                         {renderHighlight(displayName, query)}
                                       </span>
                                       {contactPerson && (
-                                        <span className="text-[11px] font-semibold text-[#0F766E] bg-teal-50 border border-teal-200 px-1.5 py-0.2 rounded-md inline-flex items-center gap-1">
+                                        <span className="text-[11px] font-semibold text-brand-primary bg-teal-50 border border-teal-200 px-1.5 py-0.2 rounded-md inline-flex items-center gap-1">
                                           👤 {renderHighlight(contactPerson, query)}
                                         </span>
                                       )}
@@ -844,7 +844,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
 
                                     <div className="text-xs text-slate-500 flex items-center gap-2 mt-0.5 flex-wrap">
                                       <span className="font-mono font-semibold text-slate-700 flex items-center gap-1">
-                                        <Phone className="w-2.5 h-2.5 text-[#0F766E]" /> {contact.mobile}
+                                        <Phone className="w-2.5 h-2.5 text-brand-primary" /> {contact.mobile}
                                       </span>
                                       {contact.pickupLocation && (
                                         <span className="truncate max-w-[130px]">
@@ -944,12 +944,12 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                     value={formData.buyerMobile}
                     onChange={handleMobileChange}
                     disabled={isSubmitting}
-                    className={`w-full h-11 pl-12 pr-10 bg-white border rounded-xl text-sm font-mono font-medium transition-all focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 ${
+                    className={`w-full h-11 pl-12 pr-10 bg-white border rounded-xl text-sm font-mono font-medium transition-all focus:outline-none focus:ring-2 focus:ring-brand-primary/20 ${
                       errors.buyerMobile
                         ? 'border-rose-400 focus:border-rose-500'
                         : formData.buyerMobile.length === 10 && /^[6-9]/.test(formData.buyerMobile)
                         ? 'border-emerald-500 focus:border-emerald-600'
-                        : 'border-slate-300 focus:border-[#0F766E]'
+                        : 'border-slate-300 focus:border-brand-primary'
                     }`}
                   />
                   {formData.buyerMobile.length === 10 && /^[6-9]/.test(formData.buyerMobile) && (
@@ -987,7 +987,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                   value={formData.cropName}
                   onChange={handleChange}
                   disabled={isSubmitting}
-                  className="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/20"
+                  className="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20"
                 >
                   {(crops || []).map((c) => (
                     <option key={c.id} value={c.name}>
@@ -1015,7 +1015,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                   value={formData.qualityGrade}
                   onChange={handleChange}
                   disabled={isSubmitting}
-                  className="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/20"
+                  className="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20"
                 >
                   {qualityGrades.map((g) => (
                     <option key={g.code} value={g.code}>
@@ -1046,8 +1046,8 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                   value={formData.sellingQuantity}
                   onChange={handleChange}
                   disabled={isSubmitting}
-                  className={`w-full h-11 px-3.5 bg-white border rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 ${
-                    errors.sellingQuantity ? 'border-rose-400 focus:border-rose-500' : 'border-slate-300 focus:border-[#0F766E]'
+                  className={`w-full h-11 px-3.5 bg-white border rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-primary/20 ${
+                    errors.sellingQuantity ? 'border-rose-400 focus:border-rose-500' : 'border-slate-300 focus:border-brand-primary'
                   }`}
                 />
                 <div className="min-h-[18px] mt-1.5 flex items-center text-xs">
@@ -1076,8 +1076,8 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                   value={formData.rate}
                   onChange={handleChange}
                   disabled={isSubmitting}
-                  className={`w-full h-11 px-3.5 bg-white border rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 ${
-                    errors.rate ? 'border-rose-400 focus:border-rose-500' : 'border-slate-300 focus:border-[#0F766E]'
+                  className={`w-full h-11 px-3.5 bg-white border rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-primary/20 ${
+                    errors.rate ? 'border-rose-400 focus:border-rose-500' : 'border-slate-300 focus:border-brand-primary'
                   }`}
                 />
                 <div className="min-h-[18px] mt-1.5 flex items-center text-xs">
@@ -1107,7 +1107,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                   value={formData.pickupLocation}
                   onChange={handleChange}
                   disabled={isSubmitting}
-                  className="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/20"
+                  className="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20"
                 />
                 <div className="min-h-[18px] mt-1.5 flex items-center text-xs text-slate-500">
                   Farm gate or primary collection center
@@ -1126,8 +1126,8 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                   value={formData.expectedPickupDate}
                   onChange={handleChange}
                   disabled={isSubmitting}
-                  className={`w-full h-11 px-3.5 bg-white border rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 ${
-                    errors.expectedPickupDate ? 'border-rose-400 focus:border-rose-500' : 'border-slate-300 focus:border-[#0F766E]'
+                  className={`w-full h-11 px-3.5 bg-white border rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-primary/20 ${
+                    errors.expectedPickupDate ? 'border-rose-400 focus:border-rose-500' : 'border-slate-300 focus:border-brand-primary'
                   }`}
                 />
                 <div className="min-h-[18px] mt-1.5 flex items-center text-xs">
@@ -1156,7 +1156,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                 value={formData.notes}
                 onChange={handleChange}
                 disabled={isSubmitting}
-                className="w-full p-3 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/20 resize-y"
+                className="w-full p-3 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20 resize-y"
               />
               <div className="min-h-[18px] mt-1 flex items-center text-xs text-slate-500">
                 Included in the digital bill of loading and SMS verification dispatch note
@@ -1175,7 +1175,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-6 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D625C] text-white font-bold text-sm shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer disabled:opacity-70"
+                className="px-6 py-2.5 rounded-xl bg-brand-primary hover:bg-[#0D625C] text-white font-bold text-sm shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer disabled:opacity-70"
               >
                 {isSubmitting ? 'Submitting Sale...' : 'Submit Sale & Send OTP Request'}
               </button>
@@ -1244,7 +1244,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                 <span className="text-[11px] font-bold text-emerald-800 tracking-wider uppercase block">
                   Total Transaction Amount
                 </span>
-                <div className="text-3xl font-extrabold text-[#0F766E] tracking-tight my-1">
+                <div className="text-3xl font-extrabold text-brand-primary tracking-tight my-1">
                   {formatCurrency(totalAmount)}
                 </div>
                 <span className="text-xs text-emerald-700/90 block">
@@ -1254,7 +1254,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
 
               <div className="rounded-xl p-3.5 bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed">
                 <div className="flex items-center gap-1.5 font-bold text-slate-800 mb-1">
-                  <ShieldCheck className="w-4 h-4 text-[#0F766E] shrink-0" />
+                  <ShieldCheck className="w-4 h-4 text-brand-primary shrink-0" />
                   <span>Security &amp; Stock Guarantee</span>
                 </div>
                 <p className="m-0">

@@ -11,7 +11,7 @@ export const NotificationFilters = ({
   unreadCount = 0,
 }) => {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-[#E2E8F0]">
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-brand-border">
       {/* Read Status Chips */}
       <div className="flex items-center gap-1.5">
         {[
@@ -25,8 +25,8 @@ export const NotificationFilters = ({
             onClick={() => onStatusChange(tab.key)}
             className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
               statusFilter === tab.key
-                ? 'bg-[#0F766E] text-white shadow-xs'
-                : 'bg-slate-50 border border-[#E2E8F0] text-[#64748B] hover:text-[#1F2937]'
+                ? 'bg-brand-primary text-white shadow-xs'
+                : 'bg-slate-50 border border-brand-border text-brand-muted hover:text-[#1F2937]'
             }`}
           >
             {tab.label}
@@ -39,7 +39,7 @@ export const NotificationFilters = ({
         <select
           value={categoryFilter}
           onChange={(e) => onCategoryChange(e.target.value)}
-          className="px-3 py-1.5 text-xs font-semibold rounded-xl border border-[#E2E8F0] bg-white text-[#1F2937] outline-none cursor-pointer"
+          className="px-3 py-1.5 text-xs font-semibold rounded-xl border border-brand-border bg-white text-[#1F2937] outline-none cursor-pointer"
         >
           <option value="ALL">All Categories</option>
           {NOTIFICATION_CATEGORIES.map((cat) => (
@@ -53,7 +53,7 @@ export const NotificationFilters = ({
           <button
             type="button"
             onClick={onMarkAllRead}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-teal-50 border border-teal-200 text-[#0F766E] hover:bg-teal-100/60 cursor-pointer transition-all"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-teal-50 border border-teal-200 text-brand-primary hover:bg-teal-100/60 cursor-pointer transition-all"
           >
             <CheckCheck className="w-3.5 h-3.5" />
             <span>Mark all read</span>

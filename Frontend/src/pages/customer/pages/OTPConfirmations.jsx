@@ -280,8 +280,8 @@ export function OTPConfirmations() {
       sortable: true,
       render: (row) => (
         <div>
-          <span className="font-bold text-[#0F766E] block">{row.transactionId}</span>
-          <span className="text-[11px] font-mono text-[#64748B]">
+          <span className="font-bold text-brand-primary block">{row.transactionId}</span>
+          <span className="text-[11px] font-mono text-brand-muted">
             {row.orderId || row.id}
           </span>
         </div>
@@ -291,7 +291,7 @@ export function OTPConfirmations() {
       key: 'product',
       label: 'Product',
       sortable: true,
-      render: (row) => <span className="font-medium text-[#0F172A]">{row.product}</span>,
+      render: (row) => <span className="font-medium text-brand-text">{row.product}</span>,
     },
     {
       key: 'quantity',
@@ -311,7 +311,7 @@ export function OTPConfirmations() {
       align: 'right',
       sortable: true,
       render: (row) => (
-        <span className="font-bold text-[#0F766E]">
+        <span className="font-bold text-brand-primary">
           {formatCurrency(row.totalAmount)}
         </span>
       ),
@@ -319,7 +319,7 @@ export function OTPConfirmations() {
     {
       key: 'requestDate',
       label: 'Request Date',
-      render: (row) => <span className="text-xs text-[#64748B]">{row.requestDate}</span>,
+      render: (row) => <span className="text-xs text-brand-muted">{row.requestDate}</span>,
     },
     {
       key: 'otpStatus',
@@ -333,7 +333,7 @@ export function OTPConfirmations() {
           <div className="space-y-1">
             <CustomerStatusBadge status={row.otpStatus} size="xs" />
             {active && displayOtp && (
-              <span className="block text-[10px] font-mono font-bold text-[#0F766E]">
+              <span className="block text-[10px] font-mono font-bold text-brand-primary">
                 Master OTP: {displayOtp}
               </span>
             )}
@@ -360,7 +360,7 @@ export function OTPConfirmations() {
                 <button
                   type="button"
                   onClick={() => openVerifyModal(row, false)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-brand-primary text-white hover:bg-brand-primary-dark transition-colors cursor-pointer"
                 >
                   <KeyRound className="w-3.5 h-3.5" />
                   <span>Enter OTP</span>
@@ -370,7 +370,7 @@ export function OTPConfirmations() {
                   onClick={() => openVerifyModal(row, true)}
                   title="Reject Purchase"
                   aria-label={`Reject ${row.transactionId}`}
-                  className="p-1.5 rounded-lg border border-red-200 text-[#DC2626] hover:bg-[#FEE2E2] transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg border border-red-200 text-brand-error hover:bg-brand-error-light transition-colors cursor-pointer"
                 >
                   <XCircle className="w-3.5 h-3.5" />
                 </button>
@@ -379,7 +379,7 @@ export function OTPConfirmations() {
             <button
               type="button"
               onClick={() => setDetailsId(row.id)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-[#CCFBF1] text-[#0F766E] hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-brand-light text-brand-primary hover:bg-brand-primary hover:text-white transition-colors cursor-pointer"
             >
               <Eye className="w-3.5 h-3.5" />
               <span>View Details</span>
@@ -430,7 +430,7 @@ export function OTPConfirmations() {
       </div>
 
       {/* Quick Filter Tabs */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl p-2 flex flex-wrap items-center gap-2 shadow-xs">
+      <div className="bg-white border border-brand-border rounded-xl p-2 flex flex-wrap items-center gap-2 shadow-xs">
         {[
           { id: 'All', label: 'All Requests', count: confirmations.length },
           { id: 'Pending', label: 'Pending OTP', count: stats.pending },
@@ -448,14 +448,14 @@ export function OTPConfirmations() {
               }}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 active
-                  ? 'bg-[#0F766E] text-white shadow-xs'
-                  : 'text-[#64748B] hover:bg-[#CCFBF1]/50 hover:text-[#0F766E]'
+                  ? 'bg-brand-primary text-white shadow-xs'
+                  : 'text-brand-muted hover:bg-brand-light/50 hover:text-brand-primary'
               }`}
             >
               <span>{tab.label}</span>
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] ${
-                  active ? 'bg-white/20 text-white' : 'bg-[#F8FAFC] text-[#0F172A]'
+                  active ? 'bg-white/20 text-white' : 'bg-brand-background text-brand-text'
                 }`}
               >
                 {tab.count}
@@ -466,7 +466,7 @@ export function OTPConfirmations() {
       </div>
 
       {/* Search & Filters */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl p-4 space-y-4 shadow-xs">
+      <div className="bg-white border border-brand-border rounded-xl p-4 space-y-4 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="w-full md:w-96">
             <CustomerSearch
@@ -478,7 +478,7 @@ export function OTPConfirmations() {
               placeholder="Search Transaction ID, Order ID, or Product..."
             />
           </div>
-          <div className="text-xs text-[#64748B]">
+          <div className="text-xs text-brand-muted">
             Showing <strong>{filteredConfirmations.length}</strong> confirmation records
           </div>
         </div>
@@ -491,7 +491,7 @@ export function OTPConfirmations() {
       </div>
 
       {/* Table */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-xs">
+      <div className="bg-white border border-brand-border rounded-xl overflow-hidden shadow-xs">
         <CustomerOrderTable
           columns={columns}
           data={pagination.paginatedData}
@@ -524,9 +524,9 @@ export function OTPConfirmations() {
         {verifyingRecord && (
           <form onSubmit={handleConfirmPurchase} className="space-y-4 text-xs">
             {/* Transaction Summary & Countdown */}
-            <div className="p-4 rounded-xl bg-[#CCFBF1]/35 border border-[#14B8A6]/40 space-y-2.5">
+            <div className="p-4 rounded-xl bg-brand-light/35 border border-brand-secondary/40 space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="font-bold text-[#0F766E] uppercase">
+                <span className="font-bold text-brand-primary uppercase">
                   {verifyingRecord.product}
                 </span>
                 <CustomerStatusBadge status={verifyingRecord.otpStatus} size="xs" />
@@ -534,30 +534,30 @@ export function OTPConfirmations() {
 
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <div>
-                  <span className="text-[#64748B] block">Quantity & Unit Price</span>
-                  <span className="font-semibold text-[#0F172A]">
+                  <span className="text-brand-muted block">Quantity & Unit Price</span>
+                  <span className="font-semibold text-brand-text">
                     {verifyingRecord.quantity} @ {formatCurrency(verifyingRecord.unitPrice)}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[#64748B] block">Total Amount</span>
-                  <span className="font-bold text-[#0F766E]">
+                  <span className="text-brand-muted block">Total Amount</span>
+                  <span className="font-bold text-brand-primary">
                     {formatCurrency(verifyingRecord.totalAmount)}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[#64748B] block">Attempts Used</span>
-                  <span className="font-semibold text-[#0F172A]">
+                  <span className="text-brand-muted block">Attempts Used</span>
+                  <span className="font-semibold text-brand-text">
                     {verifyingRecord.attemptsUsed || 0} / {verifyingRecord.maxAttempts || 3}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[#64748B] block">OTP Expiry Countdown</span>
+                  <span className="text-brand-muted block">OTP Expiry Countdown</span>
                   <span
                     className={`font-mono font-bold ${
                       expirySeconds <= 30 && expirySeconds > 0
-                        ? 'text-[#DC2626]'
-                        : 'text-[#0F766E]'
+                        ? 'text-brand-error'
+                        : 'text-brand-primary'
                     }`}
                   >
                     {verifyingRecord.otpStatus === 'Confirmed'
@@ -571,16 +571,16 @@ export function OTPConfirmations() {
 
               {isOtpActive(verifyingRecord, expirySeconds) && (
                   (overrideDemoOtp[verifyingRecord.id] || verifyingRecord.activeOtpCode || verifyingRecord.demoOtpCode) ? (
-                  <div className="pt-2 border-t border-[#14B8A6]/25 flex items-center justify-between">
-                    <span className="text-[#64748B] font-medium text-xs">
+                  <div className="pt-2 border-t border-brand-secondary/25 flex items-center justify-between">
+                    <span className="text-brand-muted font-medium text-xs">
                       Active Master OTP:
                     </span>
-                    <span className="px-2.5 py-0.5 rounded-md bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 font-mono text-xs font-bold tracking-wider">
+                    <span className="px-2.5 py-0.5 rounded-md bg-brand-light text-brand-primary border border-brand-secondary/30 font-mono text-xs font-bold tracking-wider">
                       {overrideDemoOtp[verifyingRecord.id] || verifyingRecord.activeOtpCode || verifyingRecord.demoOtpCode}
                     </span>
                   </div>
                   ) : (
-                    <p className="pt-2 border-t border-[#14B8A6]/25 text-xs text-[#64748B]">
+                    <p className="pt-2 border-t border-brand-secondary/25 text-xs text-brand-muted">
                       Enter the 6-digit Master OTP from your backend confirmation or click Resend OTP for a fresh code.
                     </p>
                   )
@@ -588,35 +588,35 @@ export function OTPConfirmations() {
             </div>
 
             {!isReceivingPartyAuthorized && (
-              <div className="p-3 rounded-xl bg-[#FEE2E2] border border-[#DC2626]/20 text-[#DC2626] font-semibold">
+              <div className="p-3 rounded-xl bg-brand-error-light border border-brand-error/20 text-brand-error font-semibold">
                 Only the receiving party ({verifyingRecord.receivingPartyId}) may confirm or reject this transaction.
               </div>
             )}
 
             {isCompletedModal ? (
-              <div className="p-4 rounded-xl bg-[#DCFCE7] border border-[#16A34A]/30 text-[#0F172A] space-y-2">
+              <div className="p-4 rounded-xl bg-brand-success-light border border-brand-success/30 text-brand-text space-y-2">
                 <div className="flex items-center gap-2 font-bold text-sm text-[#15803D]">
-                  <CheckCircle2 className="w-5 h-5 text-[#16A34A] shrink-0" />
+                  <CheckCircle2 className="w-5 h-5 text-brand-success shrink-0" />
                   <span>Transaction Confirmed Successfully!</span>
                 </div>
-                <p className="font-medium text-[#0F172A]">
+                <p className="font-medium text-brand-text">
                   Your payment is expected to be credited within 3 working days.
                 </p>
-                <p className="text-[11px] text-[#64748B]">
+                <p className="text-[11px] text-brand-muted">
                   Linked order {verifyingRecord.orderId || verifyingRecord.transactionId} and Purchase History have been updated.
                 </p>
                 <div className="flex justify-end pt-2">
                   <button
                     type="button"
                     onClick={() => setVerifyingId(null)}
-                    className="px-4 py-2 rounded-xl bg-[#0F766E] text-white font-bold hover:bg-[#115E59] cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-brand-primary text-white font-bold hover:bg-brand-primary-dark cursor-pointer"
                   >
                     Done
                   </button>
                 </div>
               </div>
             ) : verifyingRecord.otpStatus === 'Rejected' ? (
-              <div className="p-4 rounded-xl bg-[#FEE2E2] border border-[#DC2626]/20 text-[#DC2626] space-y-2">
+              <div className="p-4 rounded-xl bg-brand-error-light border border-brand-error/20 text-brand-error space-y-2">
                 <p className="font-bold">Purchase Rejected</p>
                 <p>{verifyingRecord.rejectionReason || 'Verification declined by customer.'}</p>
               </div>
@@ -626,13 +626,13 @@ export function OTPConfirmations() {
                   <div className="flex items-center justify-between mb-1.5">
                     <label
                       htmlFor="customer-otp-code-input"
-                      className="block text-xs font-bold text-[#0F172A]"
+                      className="block text-xs font-bold text-brand-text"
                     >
                       Enter 6-Digit OTP to Confirm Purchase
                     </label>
                     {isOtpActive(verifyingRecord, expirySeconds) &&
                       (overrideDemoOtp[verifyingRecord.id] || verifyingRecord.activeOtpCode || verifyingRecord.demoOtpCode) && (
-                      <span className="text-xs font-semibold text-[#0F766E] bg-[#CCFBF1] px-2 py-0.5 rounded border border-[#14B8A6]/30">
+                      <span className="text-xs font-semibold text-brand-primary bg-brand-light px-2 py-0.5 rounded border border-brand-secondary/30">
                         Master OTP: <span className="font-mono font-bold tracking-wider">{overrideDemoOtp[verifyingRecord.id] || verifyingRecord.activeOtpCode || verifyingRecord.demoOtpCode}</span>
                       </span>
                     )}
@@ -653,7 +653,7 @@ export function OTPConfirmations() {
                         verifyingRecord.otpStatus === 'Expired' ||
                         verifyingRecord.otpStatus === 'Failed'
                       }
-                      className="flex-1 px-3 py-2 text-sm font-mono font-bold tracking-[0.25em] rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E] disabled:bg-slate-100"
+                      className="flex-1 px-3 py-2 text-sm font-mono font-bold tracking-[0.25em] rounded-lg border border-brand-border bg-white text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-primary disabled:bg-slate-100"
                     />
                     {isOtpActive(verifyingRecord, expirySeconds) &&
                       (overrideDemoOtp[verifyingRecord.id] || verifyingRecord.activeOtpCode || verifyingRecord.demoOtpCode) && (
@@ -661,7 +661,7 @@ export function OTPConfirmations() {
                         type="button"
                         disabled={!isReceivingPartyAuthorized}
                         onClick={() => setOtpInput(overrideDemoOtp[verifyingRecord.id] || verifyingRecord.activeOtpCode || verifyingRecord.demoOtpCode)}
-                        className="px-3 py-2 text-xs font-semibold rounded-lg bg-[#CCFBF1] text-[#0F766E] hover:bg-[#14B8A6] hover:text-white disabled:opacity-40 transition-colors cursor-pointer"
+                        className="px-3 py-2 text-xs font-semibold rounded-lg bg-brand-light text-brand-primary hover:bg-brand-secondary hover:text-white disabled:opacity-40 transition-colors cursor-pointer"
                       >
                         Auto-Fill Code
                       </button>
@@ -670,24 +670,24 @@ export function OTPConfirmations() {
                 </div>
 
                 {feedback && !feedback.success && (
-                  <div className="p-3 rounded-lg bg-[#FEE2E2] border border-[#DC2626]/20 text-[#DC2626] font-semibold">
+                  <div className="p-3 rounded-lg bg-brand-error-light border border-brand-error/20 text-brand-error font-semibold">
                     {feedback.message}
                   </div>
                 )}
 
                 {feedback && feedback.isInfo && (
-                  <div className="p-3 rounded-lg bg-[#CCFBF1]/50 border border-[#14B8A6]/30 text-[#0F766E] font-semibold">
+                  <div className="p-3 rounded-lg bg-brand-light/50 border border-brand-secondary/30 text-brand-primary font-semibold">
                     {feedback.message}
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0]">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-brand-border">
                   <div className="flex items-center gap-3">
                     <button
                       type="button"
                       disabled={resendCooldown > 0}
                       onClick={() => handleResendOtp(verifyingRecord)}
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F766E] hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-primary hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
                       <span>
@@ -701,7 +701,7 @@ export function OTPConfirmations() {
                       type="button"
                       disabled={!isReceivingPartyAuthorized}
                       onClick={() => setIsRejectingMode(true)}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-[#DC2626] hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-brand-error hover:underline cursor-pointer"
                     >
                       <XCircle className="w-3.5 h-3.5" />
                       <span>Reject Purchase</span>
@@ -712,7 +712,7 @@ export function OTPConfirmations() {
                     <button
                       type="button"
                       onClick={() => setVerifyingId(null)}
-                      className="px-3.5 py-2 text-xs font-semibold rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
+                      className="px-3.5 py-2 text-xs font-semibold rounded-xl border border-brand-border bg-white text-brand-text hover:bg-brand-background cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -724,7 +724,7 @@ export function OTPConfirmations() {
                         verifyingRecord.otpStatus === 'Failed' ||
                         otpInput.length !== 6
                       }
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-[#0F766E] text-white hover:bg-[#115E59] disabled:opacity-45 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-brand-primary text-white hover:bg-brand-primary-dark disabled:opacity-45 cursor-pointer"
                     >
                       <KeyRound className="w-3.5 h-3.5" />
                       <span>Confirm Purchase</span>
@@ -733,8 +733,8 @@ export function OTPConfirmations() {
                 </div>
               </div>
             ) : (
-              <div className="p-4 rounded-xl bg-[#FEE2E2]/60 border border-[#DC2626]/20 space-y-3">
-                <span className="font-bold text-[#DC2626] block">
+              <div className="p-4 rounded-xl bg-brand-error-light/60 border border-brand-error/20 space-y-3">
+                <span className="font-bold text-brand-error block">
                   Reject Purchase Confirmation ({verifyingRecord.transactionId})
                 </span>
                 <input
@@ -742,20 +742,20 @@ export function OTPConfirmations() {
                   value={rejectReason}
                   onChange={(e) => setRejectReason(e.target.value)}
                   placeholder="Enter reason (e.g., quality discrepancy, rate mismatch)..."
-                  className="w-full px-3 py-2 rounded-lg border border-red-300 bg-white text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#DC2626]/30"
+                  className="w-full px-3 py-2 rounded-lg border border-red-300 bg-white text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-error/30"
                 />
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setIsRejectingMode(false)}
-                    className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] font-semibold cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg border border-brand-border bg-white text-brand-text font-semibold cursor-pointer"
                   >
                     Back
                   </button>
                   <button
                     type="button"
                     onClick={() => handleRejectPurchase(verifyingRecord, rejectReason)}
-                    className="px-3.5 py-1.5 rounded-lg bg-[#DC2626] text-white font-bold hover:bg-red-700 cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-lg bg-brand-error text-white font-bold hover:bg-red-700 cursor-pointer"
                   >
                     Confirm Rejection
                   </button>
@@ -781,7 +781,7 @@ export function OTPConfirmations() {
           <button
             type="button"
             onClick={() => setDetailsId(null)}
-            className="px-4 py-2 text-xs font-semibold rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
+            className="px-4 py-2 text-xs font-semibold rounded-xl border border-brand-border bg-white text-brand-text hover:bg-brand-background cursor-pointer"
           >
             Close
           </button>
@@ -789,49 +789,49 @@ export function OTPConfirmations() {
       >
         {detailsRecord && (
           <div className="space-y-4 text-xs">
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-4 rounded-xl bg-brand-background border border-brand-border">
               <div>
-                <span className="text-[#64748B] block">Transaction ID</span>
-                <span className="font-bold text-[#0F766E]">
+                <span className="text-brand-muted block">Transaction ID</span>
+                <span className="font-bold text-brand-primary">
                   {detailsRecord.transactionId}
                 </span>
               </div>
               <div>
-                <span className="text-[#64748B] block">Order Reference</span>
-                <span className="font-semibold text-[#0F172A]">
+                <span className="text-brand-muted block">Order Reference</span>
+                <span className="font-semibold text-brand-text">
                   {detailsRecord.orderId || '—'}
                 </span>
               </div>
               <div>
-                <span className="text-[#64748B] block">Product &amp; Quantity</span>
-                <span className="font-semibold text-[#0F172A]">
+                <span className="text-brand-muted block">Product &amp; Quantity</span>
+                <span className="font-semibold text-brand-text">
                   {detailsRecord.product} ({detailsRecord.quantity})
                 </span>
               </div>
               <div>
-                <span className="text-[#64748B] block">Unit Price</span>
+                <span className="text-brand-muted block">Unit Price</span>
                 <span className="font-semibold">
                   {formatCurrency(detailsRecord.unitPrice)}
                 </span>
               </div>
               <div>
-                <span className="text-[#64748B] block">Total Amount</span>
-                <span className="font-bold text-[#0F766E]">
+                <span className="text-brand-muted block">Total Amount</span>
+                <span className="font-bold text-brand-primary">
                   {formatCurrency(detailsRecord.totalAmount)}
                 </span>
               </div>
               <div>
-                <span className="text-[#64748B] block">Request Date</span>
+                <span className="text-brand-muted block">Request Date</span>
                 <span className="font-medium">{detailsRecord.requestDate}</span>
               </div>
               <div>
-                <span className="text-[#64748B] block">Receiving Customer ID</span>
-                <span className="font-mono font-bold text-[#0F172A]">
+                <span className="text-brand-muted block">Receiving Customer ID</span>
+                <span className="font-mono font-bold text-brand-text">
                   {detailsRecord.receivingPartyId}
                 </span>
               </div>
               <div>
-                <span className="text-[#64748B] block">OTP Status</span>
+                <span className="text-brand-muted block">OTP Status</span>
                 <div className="mt-0.5">
                   <CustomerStatusBadge status={detailsRecord.otpStatus} size="xs" />
                 </div>
@@ -839,17 +839,17 @@ export function OTPConfirmations() {
             </div>
 
             {detailsRecord.otpStatus === 'Confirmed' && (
-              <div className="p-3.5 rounded-xl bg-[#DCFCE7] border border-[#16A34A]/30 text-[#15803D] space-y-1">
+              <div className="p-3.5 rounded-xl bg-brand-success-light border border-brand-success/30 text-[#15803D] space-y-1">
                 <p className="font-bold">Transaction Confirmed Successfully!</p>
-                <p className="text-[#0F172A]">
+                <p className="text-brand-text">
                   Your payment is expected to be credited within 3 working days.
                 </p>
               </div>
             )}
 
-            <div className="p-4 rounded-xl border border-[#E2E8F0] bg-white space-y-2.5">
-              <h4 className="font-bold text-[#0F172A] flex items-center gap-1.5">
-                <History className="w-4 h-4 text-[#0F766E]" />
+            <div className="p-4 rounded-xl border border-brand-border bg-white space-y-2.5">
+              <h4 className="font-bold text-brand-text flex items-center gap-1.5">
+                <History className="w-4 h-4 text-brand-primary" />
                 OTP Attempt Log ({detailsRecord.attemptsUsed || 0} /{' '}
                 {detailsRecord.maxAttempts || 3} Attempts)
               </h4>
@@ -857,13 +857,13 @@ export function OTPConfirmations() {
                 {(detailsRecord.attemptHistory || []).map((log, i) => (
                   <div
                     key={`${log.status}-${i}`}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 py-2 border-b last:border-b-0 border-[#E2E8F0]"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 py-2 border-b last:border-b-0 border-brand-border"
                   >
                     <div className="flex items-center gap-2">
                       <CustomerStatusBadge status={log.status} size="xs" />
-                      <span className="font-medium text-[#0F172A]">{log.note}</span>
+                      <span className="font-medium text-brand-text">{log.note}</span>
                     </div>
-                    <span className="font-mono text-[11px] text-[#64748B]">
+                    <span className="font-mono text-[11px] text-brand-muted">
                       {log.timestamp}
                     </span>
                   </div>

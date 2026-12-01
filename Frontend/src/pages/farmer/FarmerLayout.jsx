@@ -56,7 +56,7 @@ function FarmerLayoutContent() {
   }, [activePage]);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex [&_svg]:!max-w-none [&_svg]:shrink-0 [&_.text-\[10px\]]:!text-[10px] [&_.text-\[11px\]]:!text-[11px] [&_.text-xs]:!text-xs [&_.text-sm]:!text-sm [&_.text-base]:!text-base [&_.text-lg]:!text-lg [&_.text-xl]:!text-xl [&_.sm\:text-sm]:sm:!text-sm [&_.font-normal]:!font-normal [&_.font-medium]:!font-medium [&_.font-semibold]:!font-semibold [&_.font-bold]:!font-bold [&_.font-extrabold]:!font-extrabold">
+    <div className="min-h-screen bg-brand-background text-brand-text flex [&_svg]:!max-w-none [&_svg]:shrink-0 [&_.text-\[10px\]]:!text-[10px] [&_.text-\[11px\]]:!text-[11px] [&_.text-xs]:!text-xs [&_.text-sm]:!text-sm [&_.text-base]:!text-base [&_.text-lg]:!text-lg [&_.text-xl]:!text-xl [&_.sm\:text-sm]:sm:!text-sm [&_.font-normal]:!font-normal [&_.font-medium]:!font-medium [&_.font-semibold]:!font-semibold [&_.font-bold]:!font-bold [&_.font-extrabold]:!font-extrabold">
       <FarmerSidebar
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
@@ -78,7 +78,7 @@ function FarmerLayoutContent() {
           {currentPage}
         </main>
 
-        <footer className="px-6 py-3 border-t border-[#E2E8F0] bg-white text-xs text-[#64748B] flex flex-col sm:flex-row items-center justify-between gap-2">
+        <footer className="px-6 py-3 border-t border-brand-border bg-white text-xs text-brand-muted flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>
             Agri Raw Product Purchase &amp; Billing Management ERP • Farmer Portal v2.4
           </span>
@@ -112,7 +112,7 @@ function FarmerLayoutContent() {
               ? 'border-emerald-200 text-emerald-800'
               : toast.type === 'error'
               ? 'border-red-200 text-red-800'
-              : 'border-[#14B8A6]/30 text-[#0F766E]'
+              : 'border-brand-secondary/30 text-brand-primary'
           }`}
         >
           <span className="text-lg">

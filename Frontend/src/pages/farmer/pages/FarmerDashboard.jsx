@@ -277,7 +277,7 @@ export default function FarmerDashboard() {
     <div className="space-y-6">
       {/* Search notification banner if filtered */}
       {searchTerm && (
-        <div className="bg-[#CCFBF1]/40 border border-[#0F766E]/20 rounded-xl p-3 px-4 flex items-center justify-between text-xs font-semibold text-[#0F766E]">
+        <div className="bg-brand-light/40 border border-brand-primary/20 rounded-xl p-3 px-4 flex items-center justify-between text-xs font-semibold text-brand-primary">
           <span className="flex items-center gap-1.5">
             <Search className="w-3.5 h-3.5" />
             Showing search results for &quot;<strong className="text-slate-900">{searchQuery}</strong>&quot;
@@ -299,26 +299,26 @@ export default function FarmerDashboard() {
             <button
               type="button"
               onClick={() => navigateTo('sell')}
-              className="inline-flex items-center justify-center gap-2 h-9 px-4 rounded-xl text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] transition-all duration-200 cursor-pointer shadow-xs"
+              className="inline-flex items-center justify-center gap-2 h-9 px-4 rounded-xl text-xs font-semibold bg-brand-primary text-white hover:bg-brand-primary-dark transition-all duration-200 cursor-pointer shadow-xs"
             >
-              <Plus className="w-3.5 h-3.5 stroke-[2] shrink-0" />
+              <Plus className="w-3.5 h-3.5 stroke-2 shrink-0" />
               <span>Create Sale Order</span>
             </button>
             <button
               type="button"
               onClick={() => navigateTo('prices')}
-              className="inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-xl text-xs font-semibold bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#115E59] hover:text-white transition-all duration-200 cursor-pointer shadow-2xs"
+              className="inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-xl text-xs font-semibold bg-brand-light text-brand-primary border border-brand-secondary/30 hover:bg-brand-primary-dark hover:text-white transition-all duration-200 cursor-pointer shadow-2xs"
             >
-              <TrendingUp className="w-3.5 h-3.5 stroke-[2] shrink-0" />
+              <TrendingUp className="w-3.5 h-3.5 stroke-2 shrink-0" />
               <span>Mandi Prices</span>
             </button>
             <button
               type="button"
               onClick={handleRefresh}
               disabled={isRefreshing}
-              className="inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-xl text-xs font-semibold bg-white text-[#0F766E] border border-[#E2E8F0] hover:bg-slate-50 transition-all duration-200 cursor-pointer shadow-2xs"
+              className="inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-xl text-xs font-semibold bg-white text-brand-primary border border-brand-border hover:bg-slate-50 transition-all duration-200 cursor-pointer shadow-2xs"
             >
-              <RefreshCw className={`w-3.5 h-3.5 stroke-[2] shrink-0 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 stroke-2 shrink-0 ${isRefreshing ? 'animate-spin' : ''}`} />
               <span>{isRefreshing ? 'Syncing...' : 'Refresh data'}</span>
             </button>
           </div>
@@ -337,34 +337,34 @@ export default function FarmerDashboard() {
       )}
 
       {/* Business & Farm Info Bar (Matches Vendor & Middleman info bars) */}
-      <div className="bg-white rounded-2xl border border-[#E2E8F0] px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 text-xs text-[#64748B] shadow-xs">
+      <div className="bg-white rounded-2xl border border-brand-border px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 text-xs text-brand-muted shadow-xs">
         <div className="flex flex-wrap items-center gap-4 sm:gap-5">
           <div className="inline-flex items-center gap-2">
-            <span className="w-7 h-7 rounded-lg bg-[#CCFBF1] text-[#0F766E] flex items-center justify-center shrink-0">
-              <Building2 className="w-4 h-4 stroke-[2]" />
+            <span className="w-7 h-7 rounded-lg bg-brand-light text-brand-primary flex items-center justify-center shrink-0">
+              <Building2 className="w-4 h-4 stroke-2" />
             </span>
-            <span className="font-bold text-sm text-[#0F766E]">
+            <span className="font-bold text-sm text-brand-primary">
               {profile.farmName || 'Farm name not added'}
             </span>
           </div>
 
-          <span className="hidden sm:inline-block h-4 w-px bg-[#E2E8F0]" aria-hidden="true" />
+          <span className="hidden sm:inline-block h-4 w-px bg-brand-border" aria-hidden="true" />
 
           <div className="inline-flex items-center gap-2">
-            <span className="w-7 h-7 rounded-lg bg-[#F8FAFC] text-[#0F766E] border border-[#E2E8F0] flex items-center justify-center shrink-0">
-              <MapPin className="w-3.5 h-3.5 stroke-[2]" />
+            <span className="w-7 h-7 rounded-lg bg-brand-background text-brand-primary border border-brand-border flex items-center justify-center shrink-0">
+              <MapPin className="w-3.5 h-3.5 stroke-2" />
             </span>
             <span>
               Village / Mandal:{' '}
-              <strong className="font-semibold text-[#0F172A]">
+              <strong className="font-semibold text-brand-text">
                 {[profile.village, profile.mandal, profile.district].filter(Boolean).join(', ') || 'Location not added'}
               </strong>
             </span>
           </div>
         </div>
 
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-medium text-[#64748B]">
-          <span className={`w-2 h-2 rounded-full ${isCropsLoading || isSalesLoading || isOtpLoading || isMarketPricesLoading ? 'bg-amber-500' : 'bg-[#16A34A]'}`} aria-hidden="true" />
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-background border border-brand-border text-xs font-medium text-brand-muted">
+          <span className={`w-2 h-2 rounded-full ${isCropsLoading || isSalesLoading || isOtpLoading || isMarketPricesLoading ? 'bg-amber-500' : 'bg-brand-success'}`} aria-hidden="true" />
           <span>
             {isCropsLoading || isSalesLoading || isOtpLoading || isMarketPricesLoading
               ? 'Syncing dashboard data'
@@ -377,8 +377,8 @@ export default function FarmerDashboard() {
 
       <div>
         <div className="mb-3">
-          <h3 className="text-sm font-bold text-[#0F172A]">Farm overview</h3>
-          <p className="text-xs text-[#64748B] mt-0.5">Key inventory, sales and verification figures from your records</p>
+          <h3 className="text-sm font-bold text-brand-text">Farm overview</h3>
+          <p className="text-xs text-brand-muted mt-0.5">Key inventory, sales and verification figures from your records</p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
           <FarmerStatCard
@@ -454,16 +454,16 @@ export default function FarmerDashboard() {
         </div>
       )}
 
-      <section className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-xs">
-        <div className="flex items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+      <section className="bg-white rounded-2xl border border-brand-border p-5 shadow-xs">
+        <div className="flex items-center justify-between gap-3 pb-4 border-b border-brand-border">
           <div>
-            <h3 className="text-sm font-bold text-[#0F766E]">Current Mandi Prices</h3>
-            <p className="text-xs text-[#64748B] mt-0.5">Latest rates returned by the market-price service</p>
+            <h3 className="text-sm font-bold text-brand-primary">Current Mandi Prices</h3>
+            <p className="text-xs text-brand-muted mt-0.5">Latest rates returned by the market-price service</p>
           </div>
           <button
             type="button"
             onClick={() => navigateTo('prices')}
-            className="text-xs text-[#0F766E] font-bold hover:underline cursor-pointer"
+            className="text-xs text-brand-primary font-bold hover:underline cursor-pointer"
           >
             View all prices
           </button>
@@ -471,25 +471,25 @@ export default function FarmerDashboard() {
         {marketPrices.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-4">
             {marketPrices.slice(0, 3).map((price) => (
-              <div key={price.id || `${price.commodity}-${price.market}`} className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+              <div key={price.id || `${price.commodity}-${price.market}`} className="rounded-xl border border-brand-border bg-brand-background p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-[#0F172A] truncate">{price.commodity || price.crop}</p>
-                    <p className="text-xs text-[#64748B] mt-1 truncate">{price.market} · {price.state}</p>
+                    <p className="text-sm font-bold text-brand-text truncate">{price.commodity || price.crop}</p>
+                    <p className="text-xs text-brand-muted mt-1 truncate">{price.market} · {price.state}</p>
                   </div>
                   <span className={`text-xs font-bold ${String(price.trend).toLowerCase() === 'down' ? 'text-red-600' : 'text-emerald-700'}`}>
                     {String(price.trend || 'stable').toUpperCase()}
                   </span>
                 </div>
-                <p className="text-lg font-extrabold text-[#0F766E] mt-3">
+                <p className="text-lg font-extrabold text-brand-primary mt-3">
                   {formatCurrency(Number(price.modalPrice ?? price.todayPrice) || 0)}
-                  <span className="text-xs font-semibold text-[#64748B]"> / {price.unit || 'Quintal'}</span>
+                  <span className="text-xs font-semibold text-brand-muted"> / {price.unit || 'Quintal'}</span>
                 </p>
               </div>
             ))}
           </div>
         ) : (
-          <div className="py-5 text-sm text-[#64748B]">
+          <div className="py-5 text-sm text-brand-muted">
             {isMarketPricesLoading ? 'Loading market rates...' : 'No market rates are available right now. Use Refresh data to retry.'}
           </div>
         )}
@@ -498,26 +498,26 @@ export default function FarmerDashboard() {
       {/* Charts & Visual Analytics Section (Grid of 2 Columns) */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* Chart 1: Monthly Sales & Production Performance */}
-        <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+        <div className="bg-white rounded-2xl border border-brand-border p-5 sm:p-6 shadow-xs flex flex-col justify-between">
           <div>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-brand-border">
               <div>
-                <h3 className="text-sm sm:text-base font-bold text-[#0F766E] tracking-tight">
+                <h3 className="text-sm sm:text-base font-bold text-brand-primary tracking-tight">
                   Monthly Confirmed Sales
                 </h3>
-                <p className="text-xs text-[#64748B] mt-0.5">
+                <p className="text-xs text-brand-muted mt-0.5">
                   Revenue and order volume from your confirmed sale records over the last six months
                 </p>
               </div>
 
-              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] shrink-0 self-start sm:self-auto">
+              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-brand-background border border-brand-border shrink-0 self-start sm:self-auto">
                 <button
                   type="button"
                   onClick={() => setActiveChartMetric('value')}
                   className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     activeChartMetric === 'value'
-                      ? 'bg-[#0F766E] text-white shadow-xs'
-                      : 'text-[#64748B] hover:text-[#0F172A]'
+                      ? 'bg-brand-primary text-white shadow-xs'
+                      : 'text-brand-muted hover:text-brand-text'
                   }`}
                 >
                   Revenue (₹ Lakh)
@@ -527,8 +527,8 @@ export default function FarmerDashboard() {
                   onClick={() => setActiveChartMetric('orders')}
                   className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     activeChartMetric === 'orders'
-                      ? 'bg-[#0F766E] text-white shadow-xs'
-                      : 'text-[#64748B] hover:text-[#0F172A]'
+                      ? 'bg-brand-primary text-white shadow-xs'
+                      : 'text-brand-muted hover:text-brand-text'
                   }`}
                 >
                   Orders
@@ -547,31 +547,31 @@ export default function FarmerDashboard() {
 
                   return (
                     <div key={d.month} className="flex-1 flex flex-col items-center gap-2 group h-full justify-end">
-                      <div className="text-[11px] font-bold text-[#0F766E] opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="text-[11px] font-bold text-brand-primary opacity-0 group-hover:opacity-100 transition-opacity">
                         {activeChartMetric === 'value' ? `₹${d.value.toFixed(2)}L` : `${d.orders} order${d.orders === 1 ? '' : 's'}`}
                       </div>
                       <div
                         style={{ height: `${heightPct > 0 ? Math.max(12, heightPct) : 0}%` }}
-                        className="w-full max-w-[42px] rounded-t-xl bg-gradient-to-t from-[#0F766E] to-[#14B8A6] group-hover:brightness-110 transition-all duration-300 shadow-2xs relative"
+                        className="w-full max-w-[42px] rounded-t-xl bg-gradient-to-t from-brand-primary to-brand-secondary group-hover:brightness-110 transition-all duration-300 shadow-2xs relative"
                       />
-                      <span className="text-xs font-bold text-[#64748B] uppercase tracking-wider">
+                      <span className="text-xs font-bold text-brand-muted uppercase tracking-wider">
                         {d.month}
                       </span>
                     </div>
                   );
                 }) : (
-                  <p className="w-full self-center text-center text-sm text-[#64748B]">No confirmed sales in the last six months.</p>
+                  <p className="w-full self-center text-center text-sm text-brand-muted">No confirmed sales in the last six months.</p>
                 )}
               </div>
             </div>
           </div>
 
-          <div className="pt-4 border-t border-[#E2E8F0] flex items-center justify-between text-xs text-[#64748B]">
+          <div className="pt-4 border-t border-brand-border flex items-center justify-between text-xs text-brand-muted">
             <span>{confirmedSales.length} confirmed sale{confirmedSales.length === 1 ? '' : 's'} in records</span>
             <button
               type="button"
               onClick={() => navigateTo('sales')}
-              className="text-[#0F766E] font-bold hover:underline flex items-center gap-1 cursor-pointer"
+              className="text-brand-primary font-bold hover:underline flex items-center gap-1 cursor-pointer"
             >
               <span>View Full Ledger</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -580,21 +580,21 @@ export default function FarmerDashboard() {
         </div>
 
         {/* Chart 2: Crop-wise Harvest & Sales Breakdown */}
-        <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+        <div className="bg-white rounded-2xl border border-brand-border p-5 sm:p-6 shadow-xs flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between pb-4 border-b border-[#E2E8F0]">
+            <div className="flex items-center justify-between pb-4 border-b border-brand-border">
               <div>
-                <h3 className="text-sm sm:text-base font-bold text-[#0F766E] tracking-tight">
+                <h3 className="text-sm sm:text-base font-bold text-brand-primary tracking-tight">
                   Crop Sales &amp; Revenue
                 </h3>
-                <p className="text-xs text-[#64748B] mt-0.5">
+                <p className="text-xs text-brand-muted mt-0.5">
                   Sold quantities and confirmed revenue by crop
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => navigateTo('crops')}
-                className="text-xs text-[#0F766E] font-bold hover:underline cursor-pointer"
+                className="text-xs text-brand-primary font-bold hover:underline cursor-pointer"
               >
                 Manage Crops
               </button>
@@ -604,11 +604,11 @@ export default function FarmerDashboard() {
               {cropSalesBreakdown.length ? cropSalesBreakdown.map((crop) => (
                 <div key={crop.name} className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-[#0F172A]">{crop.name}</span>
+                    <span className="font-bold text-brand-text">{crop.name}</span>
                     <div className="flex items-center gap-2">
-                      <span className="text-[#64748B] font-medium">{crop.qty} {crop.unit}</span>
-                      <span className="font-extrabold text-[#0F766E]">{formatCurrency(crop.value)}</span>
-                      <span className="px-1.5 py-0.2 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] font-bold text-[10px] text-[#64748B]">
+                      <span className="text-brand-muted font-medium">{crop.qty} {crop.unit}</span>
+                      <span className="font-extrabold text-brand-primary">{formatCurrency(crop.value)}</span>
+                      <span className="px-1.5 py-0.2 rounded-md bg-brand-background border border-brand-border font-bold text-[10px] text-brand-muted">
                         {crop.pct}%
                       </span>
                     </div>
@@ -621,14 +621,14 @@ export default function FarmerDashboard() {
                   </div>
                 </div>
               )) : (
-                <p className="py-6 text-center text-sm text-[#64748B]">No crop or sale records available yet.</p>
+                <p className="py-6 text-center text-sm text-brand-muted">No crop or sale records available yet.</p>
               )}
             </div>
           </div>
 
-          <div className="pt-4 border-t border-[#E2E8F0] flex items-center justify-between text-xs text-[#64748B]">
-            <span>Leading crop: <strong className="text-[#0F172A]">{cropSalesBreakdown[0]?.name || '—'}</strong></span>
-            <span>Confirmed revenue: <strong className="text-[#0F766E]">{formatCurrency(totalSalesAmount)}</strong></span>
+          <div className="pt-4 border-t border-brand-border flex items-center justify-between text-xs text-brand-muted">
+            <span>Leading crop: <strong className="text-brand-text">{cropSalesBreakdown[0]?.name || '—'}</strong></span>
+            <span>Confirmed revenue: <strong className="text-brand-primary">{formatCurrency(totalSalesAmount)}</strong></span>
           </div>
         </div>
       </div>
@@ -636,17 +636,17 @@ export default function FarmerDashboard() {
       {/* Distribution & Settlement Status Row (2 Columns) */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* Buyer Channel Distribution */}
-        <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-6 shadow-xs">
-          <div className="flex items-center justify-between pb-4 border-b border-[#E2E8F0]">
+        <div className="bg-white rounded-2xl border border-brand-border p-5 sm:p-6 shadow-xs">
+          <div className="flex items-center justify-between pb-4 border-b border-brand-border">
             <div>
-              <h3 className="text-sm sm:text-base font-bold text-[#0F766E] tracking-tight">
+              <h3 className="text-sm sm:text-base font-bold text-brand-primary tracking-tight">
                 Sales by Buyer Channel
               </h3>
-              <p className="text-xs text-[#64748B] mt-0.5">
+              <p className="text-xs text-brand-muted mt-0.5">
                 Confirmed orders grouped by buyer category
               </p>
             </div>
-            <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#CCFBF1] text-[#0F766E]">
+            <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-brand-light text-brand-primary">
               {confirmedSales.length} Orders
             </span>
           </div>
@@ -657,7 +657,7 @@ export default function FarmerDashboard() {
               return (
                 <div
                   key={item.category}
-                  className="p-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] flex flex-col justify-between space-y-2"
+                  className="p-4 rounded-xl border border-brand-border bg-brand-background flex flex-col justify-between space-y-2"
                 >
                   <div className="flex items-center justify-between">
                     <div
@@ -666,14 +666,14 @@ export default function FarmerDashboard() {
                     >
                       <Icon className="w-4 h-4" />
                     </div>
-                    <span className="text-xs font-extrabold text-[#0F766E]">{item.share}%</span>
+                    <span className="text-xs font-extrabold text-brand-primary">{item.share}%</span>
                   </div>
                   <div>
-                    <div className="text-xs font-bold text-[#0F172A]">{item.category}</div>
-                    <div className="text-sm font-extrabold text-[#0F766E] mt-0.5">
+                    <div className="text-xs font-bold text-brand-text">{item.category}</div>
+                    <div className="text-sm font-extrabold text-brand-primary mt-0.5">
                       {formatCurrency(item.amount)}
                     </div>
-                    <div className="text-[11px] text-[#64748B] mt-0.5">
+                    <div className="text-[11px] text-brand-muted mt-0.5">
                       {item.count} Confirmed Orders
                     </div>
                   </div>
@@ -684,14 +684,14 @@ export default function FarmerDashboard() {
         </div>
 
         {/* Payment Settlement Health */}
-        <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+        <div className="bg-white rounded-2xl border border-brand-border p-5 sm:p-6 shadow-xs flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between pb-4 border-b border-[#E2E8F0]">
+            <div className="flex items-center justify-between pb-4 border-b border-brand-border">
               <div>
-                <h3 className="text-sm sm:text-base font-bold text-[#0F766E] tracking-tight">
+                <h3 className="text-sm sm:text-base font-bold text-brand-primary tracking-tight">
                   Payment Status
                 </h3>
-                <p className="text-xs text-[#64748B] mt-0.5">
+                <p className="text-xs text-brand-muted mt-0.5">
                   Confirmed sale totals by recorded payment status
                 </p>
               </div>
@@ -701,12 +701,12 @@ export default function FarmerDashboard() {
               {totalSalesAmount > 0 ? paymentBreakdown.map((item) => (
                 <div key={item.label} className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#0F172A]">{item.label}</span>
+                    <span className="font-semibold text-brand-text">{item.label}</span>
                     <div className="flex items-center gap-2">
-                      <span className="font-extrabold text-[#0F766E]">
+                      <span className="font-extrabold text-brand-primary">
                         {formatCurrency(item.amount)}
                       </span>
-                      <span className="px-1.5 py-0.2 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] font-bold text-[10px] text-[#64748B]">
+                      <span className="px-1.5 py-0.2 rounded-md bg-brand-background border border-brand-border font-bold text-[10px] text-brand-muted">
                         {item.pct}%
                       </span>
                     </div>
@@ -719,18 +719,18 @@ export default function FarmerDashboard() {
                   </div>
                 </div>
               )) : (
-                <p className="py-6 text-center text-sm text-[#64748B]">No confirmed payments to summarize yet.</p>
+                <p className="py-6 text-center text-sm text-brand-muted">No confirmed payments to summarize yet.</p>
               )}
             </div>
           </div>
 
-          <div className="pt-4 border-t border-[#E2E8F0] flex items-center justify-between text-xs text-[#64748B]">
+          <div className="pt-4 border-t border-brand-border flex items-center justify-between text-xs text-brand-muted">
             <span>
-              Bank: <strong className="text-[#0F172A]">{profile.bankDetails?.bankName || 'Not added'}</strong>
+              Bank: <strong className="text-brand-text">{profile.bankDetails?.bankName || 'Not added'}</strong>
             </span>
             {profile.bankDetails?.accountNumber && (
               <span>
-                A/C: <strong className="font-mono text-[#0F766E]">•••• {String(profile.bankDetails.accountNumber).slice(-4)}</strong>
+                A/C: <strong className="font-mono text-brand-primary">•••• {String(profile.bankDetails.accountNumber).slice(-4)}</strong>
               </span>
             )}
           </div>
@@ -738,18 +738,18 @@ export default function FarmerDashboard() {
       </div>
 
       {/* Recent Sales Transactions Table (Matches VendorDataTable layout & design) */}
-      <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs overflow-hidden">
-        <div className="p-5 border-b border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-white rounded-2xl border border-brand-border shadow-xs overflow-hidden">
+        <div className="p-5 border-b border-brand-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2.5">
-              <h3 className="text-base font-bold text-[#0F766E] tracking-tight">
+              <h3 className="text-base font-bold text-brand-primary tracking-tight">
                 Recent Sales Transactions
               </h3>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30">
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-brand-light text-brand-primary border border-brand-secondary/30">
                 Latest {recentSales.length} Transactions
               </span>
             </div>
-            <p className="text-xs text-[#64748B] mt-0.5">
+            <p className="text-xs text-brand-muted mt-0.5">
               Track purchase orders, quantity dispatched, OTP clearance, and payment settlement dates
             </p>
           </div>
@@ -758,7 +758,7 @@ export default function FarmerDashboard() {
             <button
               type="button"
               onClick={() => navigateTo('sales')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E2E8F0] text-xs font-semibold text-[#0F766E] hover:bg-[#F8FAFC] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-brand-border text-xs font-semibold text-brand-primary hover:bg-brand-background transition-colors cursor-pointer"
             >
               <Receipt className="w-3.5 h-3.5" />
               <span>All Sales History</span>
@@ -770,7 +770,7 @@ export default function FarmerDashboard() {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B] uppercase tracking-wider font-bold">
+              <tr className="bg-brand-background border-b border-brand-border text-brand-muted uppercase tracking-wider font-bold">
                 <th className="py-3 px-4">Txn ID</th>
                 <th className="py-3 px-4">Date</th>
                 <th className="py-3 px-4">Crop Name</th>
@@ -785,10 +785,10 @@ export default function FarmerDashboard() {
                 <th className="py-3 px-4 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8F0]">
+            <tbody className="divide-y divide-brand-border">
               {recentSales.length === 0 ? (
                 <tr>
-                  <td colSpan="12" className="py-8 text-center text-xs text-[#64748B]">
+                  <td colSpan="12" className="py-8 text-center text-xs text-brand-muted">
                     No sales transactions match your search filter.
                   </td>
                 </tr>
@@ -802,9 +802,9 @@ export default function FarmerDashboard() {
                   return (
                     <tr
                       key={row.id}
-                      className="hover:bg-[#CCFBF1]/20 transition-colors"
+                      className="hover:bg-brand-light/20 transition-colors"
                     >
-                      <td className="py-3 px-4 font-mono font-bold text-[#0F766E]">
+                      <td className="py-3 px-4 font-mono font-bold text-brand-primary">
                         <button
                           type="button"
                           onClick={() => setSelectedTransaction(row)}
@@ -813,13 +813,13 @@ export default function FarmerDashboard() {
                           {row.id}
                         </button>
                       </td>
-                      <td className="py-3 px-4 text-[#64748B] whitespace-nowrap">
+                      <td className="py-3 px-4 text-brand-muted whitespace-nowrap">
                         {formatDate(row.date)}
                       </td>
-                      <td className="py-3 px-4 font-bold text-[#0F172A] whitespace-nowrap">
+                      <td className="py-3 px-4 font-bold text-brand-text whitespace-nowrap">
                         {row.cropName}
                       </td>
-                      <td className="py-3 px-4 font-medium text-[#0F172A] whitespace-nowrap">
+                      <td className="py-3 px-4 font-medium text-brand-text whitespace-nowrap">
                         {row.buyerName}
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
@@ -830,13 +830,13 @@ export default function FarmerDashboard() {
                           {row.buyerCategory}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-[#0F172A] whitespace-nowrap">
+                      <td className="py-3 px-4 text-brand-text whitespace-nowrap">
                         {row.quantity} {row.unit}
                       </td>
-                      <td className="py-3 px-4 text-[#64748B] whitespace-nowrap">
+                      <td className="py-3 px-4 text-brand-muted whitespace-nowrap">
                         {formatCurrency(row.rate)}/{row.unit}
                       </td>
-                      <td className="py-3 px-4 font-extrabold text-[#0F766E] whitespace-nowrap">
+                      <td className="py-3 px-4 font-extrabold text-brand-primary whitespace-nowrap">
                         {formatCurrency(row.totalAmount)}
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
@@ -854,7 +854,7 @@ export default function FarmerDashboard() {
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${
                             row.otpStatus === 'Confirmed'
-                              ? 'bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30'
+                              ? 'bg-brand-light text-brand-primary border border-brand-secondary/30'
                               : row.otpStatus === 'Pending'
                               ? 'bg-amber-50 text-amber-700 border border-amber-200 animate-pulse'
                               : 'bg-slate-100 text-slate-700'
@@ -863,14 +863,14 @@ export default function FarmerDashboard() {
                           {row.otpStatus}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-[#64748B] whitespace-nowrap">
+                      <td className="py-3 px-4 text-brand-muted whitespace-nowrap">
                         {formatDate(row.expectedPaymentDate)}
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => setSelectedTransaction(row)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC] hover:text-[#0F766E] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border border-brand-border bg-white text-brand-text hover:bg-brand-background hover:text-brand-primary transition-colors cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>Details</span>

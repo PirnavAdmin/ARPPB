@@ -96,7 +96,7 @@ export function Dashboard() {
       key: 'id',
       label: 'Order ID',
       render: (row) => (
-        <span className="font-bold text-[#0F766E]">{row.id}</span>
+        <span className="font-bold text-brand-primary">{row.id}</span>
       ),
     },
     {
@@ -109,8 +109,8 @@ export function Dashboard() {
       label: 'Product',
       render: (row) => (
         <div>
-          <span className="font-semibold text-[#0F172A] block">{row.product}</span>
-          <span className="text-[11px] text-[#64748B]">{row.category}</span>
+          <span className="font-semibold text-brand-text block">{row.product}</span>
+          <span className="text-[11px] text-brand-muted">{row.category}</span>
         </div>
       ),
     },
@@ -128,7 +128,7 @@ export function Dashboard() {
       label: 'Total Amount',
       align: 'right',
       render: (row) => (
-        <span className="font-bold text-[#0F766E]">
+        <span className="font-bold text-brand-primary">
           {formatCurrency(row.totalAmount)}
         </span>
       ),
@@ -146,7 +146,7 @@ export function Dashboard() {
         <button
           type="button"
           onClick={() => setSelectedOrder(row)}
-          className="h-8 inline-flex items-center gap-1.5 px-2.5 text-xs font-semibold rounded-lg bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
+          className="h-8 inline-flex items-center gap-1.5 px-2.5 text-xs font-semibold rounded-lg bg-brand-light text-brand-primary border border-brand-secondary/30 hover:bg-brand-primary hover:text-white transition-colors cursor-pointer"
         >
           <Eye className="w-3.5 h-3.5" />
           <span>View</span>
@@ -158,13 +158,13 @@ export function Dashboard() {
   return (
     <div className="space-y-6">
       {/* Personalized Welcome Banner + Product Search & Location Filter */}
-      <section className="rounded-2xl bg-gradient-to-br from-[#0F766E] via-[#0D6B63] to-[#115E59] text-white p-6 sm:p-7 shadow-md border border-[#14B8A6]/30">
+      <section className="rounded-2xl bg-gradient-to-br from-brand-primary via-[#0D6B63] to-brand-primary-dark text-white p-6 sm:p-7 shadow-md border border-brand-secondary/30">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5 max-w-3xl">
             <h1 className="text-xl sm:text-2xl lg:text-[28px] font-extrabold tracking-tight leading-snug text-white">
               Welcome, {customerName}!
             </h1>
-            <p className="text-xs sm:text-sm text-[#CCFBF1]/90">
+            <p className="text-xs sm:text-sm text-brand-light/90">
               Browse fresh raw agricultural products, check real-time stock availability, and track your orders.
             </p>
           </div>
@@ -173,7 +173,7 @@ export function Dashboard() {
             <button
               type="button"
               onClick={() => navigate('/customer/products')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#CCFBF1] text-[#0F766E] hover:bg-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-light text-brand-primary hover:bg-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
             >
               <span>Browse Products</span>
               <ArrowRight className="w-4 h-4" />
@@ -184,21 +184,21 @@ export function Dashboard() {
         {/* Product Search & Location Filter Bar */}
         <div className="mt-5 p-3 rounded-xl bg-white/95 border border-white shadow-sm flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-brand-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search raw agricultural products, categories, locations..."
               aria-label="Search raw agricultural products"
-              className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
+              className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-brand-background border border-brand-border rounded-lg text-brand-text placeholder:text-brand-muted focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear product search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-brand-muted hover:text-brand-text cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -206,12 +206,12 @@ export function Dashboard() {
           </div>
 
           <div className="relative md:w-56">
-            <MapPin className="w-4 h-4 text-[#0F766E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <MapPin className="w-4 h-4 text-brand-primary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <select
               aria-label="Filter by location"
               value={selectedLocation}
               onChange={(e) => setSelectedLocation(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] font-medium focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] cursor-pointer"
+              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm bg-brand-background border border-brand-border rounded-lg text-brand-text font-medium focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary cursor-pointer"
             >
               {locationOptions.map((loc) => (
                 <option key={loc} value={loc}>
@@ -231,7 +231,7 @@ export function Dashboard() {
                 },
               })
             }
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-brand-primary text-white hover:bg-brand-primary-dark transition-colors cursor-pointer shrink-0"
           >
             <Search className="w-3.5 h-3.5" />
             <span>Find Products</span>
@@ -279,15 +279,15 @@ export function Dashboard() {
       </section>
 
       {/* Popular Products (Raw Agricultural Products Only) */}
-      <section className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-6 shadow-2xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
+      <section className="bg-white rounded-2xl border border-brand-border p-5 sm:p-6 shadow-2xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-brand-border">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#CCFBF1] text-[#0F766E] flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-brand-light text-brand-primary flex items-center justify-center">
               <TrendingUp className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-bold text-[#0F172A]">Popular Products</h2>
-              <p className="text-xs text-[#64748B]">
+              <h2 className="text-base sm:text-lg font-bold text-brand-text">Popular Products</h2>
+              <p className="text-xs text-brand-muted">
                 High-demand raw agricultural harvests and oilseeds in stock
               </p>
             </div>
@@ -295,7 +295,7 @@ export function Dashboard() {
           <button
             type="button"
             onClick={() => navigate('/customer/products', { state: { initialSort: 'popular' } })}
-            className="inline-flex items-center gap-1 text-xs font-bold text-[#0F766E] hover:underline cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-bold text-brand-primary hover:underline cursor-pointer"
           >
             <span>View All Products</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -327,18 +327,18 @@ export function Dashboard() {
       </section>
 
       {/* Browse by Category (6 Raw Agricultural Categories Only) */}
-      <section className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-6 shadow-2xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
+      <section className="bg-white rounded-2xl border border-brand-border p-5 sm:p-6 shadow-2xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-brand-border">
           <div>
-            <h2 className="text-base sm:text-lg font-bold text-[#0F172A]">Browse by Category</h2>
-            <p className="text-xs text-[#64748B]">
+            <h2 className="text-base sm:text-lg font-bold text-brand-text">Browse by Category</h2>
+            <p className="text-xs text-brand-muted">
               Select a raw agricultural category to view available produce lots
             </p>
           </div>
           <button
             type="button"
             onClick={() => navigate('/customer/categories')}
-            className="inline-flex items-center gap-1 text-xs font-bold text-[#0F766E] hover:underline cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-bold text-brand-primary hover:underline cursor-pointer"
           >
             <span>Explore All 6 Categories</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -353,9 +353,9 @@ export function Dashboard() {
               onClick={() =>
                 navigate('/customer/categories', { state: { selectedCategory: cat.name } })
               }
-              className="group p-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]/60 hover:bg-[#CCFBF1]/40 hover:border-[#14B8A6] transition-all text-left flex flex-col gap-2 cursor-pointer"
+              className="group p-3 rounded-xl border border-brand-border bg-brand-background/60 hover:bg-brand-light/40 hover:border-brand-secondary transition-all text-left flex flex-col gap-2 cursor-pointer"
             >
-              <div className="w-full h-20 rounded-lg overflow-hidden border border-[#E2E8F0] bg-white">
+              <div className="w-full h-20 rounded-lg overflow-hidden border border-brand-border bg-white">
                 <img
                   src={cat.image}
                   alt={cat.name}
@@ -363,10 +363,10 @@ export function Dashboard() {
                 />
               </div>
               <div>
-                <h3 className="text-xs font-bold text-[#0F172A] group-hover:text-[#0F766E] line-clamp-2">
+                <h3 className="text-xs font-bold text-brand-text group-hover:text-brand-primary line-clamp-2">
                   {cat.name}
                 </h3>
-                <span className="text-[11px] text-[#64748B] block mt-0.5">
+                <span className="text-[11px] text-brand-muted block mt-0.5">
                   {categoryCounts[cat.name] || 0} products
                 </span>
               </div>
@@ -376,15 +376,15 @@ export function Dashboard() {
       </section>
 
       {/* Recently Added Products */}
-      <section className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-6 shadow-2xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
+      <section className="bg-white rounded-2xl border border-brand-border p-5 sm:p-6 shadow-2xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-brand-border">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#CCFBF1] text-[#0F766E] flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-brand-light text-brand-primary flex items-center justify-center">
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-bold text-[#0F172A]">Recently Added Products</h2>
-              <p className="text-xs text-[#64748B]">
+              <h2 className="text-base sm:text-lg font-bold text-brand-text">Recently Added Products</h2>
+              <p className="text-xs text-brand-muted">
                 Fresh raw harvest arrivals listed this week
               </p>
             </div>
@@ -392,7 +392,7 @@ export function Dashboard() {
           <button
             type="button"
             onClick={() => navigate('/customer/products', { state: { initialSort: 'recent' } })}
-            className="inline-flex items-center gap-1 text-xs font-bold text-[#0F766E] hover:underline cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-bold text-brand-primary hover:underline cursor-pointer"
           >
             <span>See New Arrivals</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -419,15 +419,15 @@ export function Dashboard() {
       </section>
 
       {/* Best Price Products */}
-      <section className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-6 shadow-2xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
+      <section className="bg-white rounded-2xl border border-brand-border p-5 sm:p-6 shadow-2xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-brand-border">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#CCFBF1] text-[#0F766E] flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-brand-light text-brand-primary flex items-center justify-center">
               <Tag className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-bold text-[#0F172A]">Best Price Products</h2>
-              <p className="text-xs text-[#64748B]">
+              <h2 className="text-base sm:text-lg font-bold text-brand-text">Best Price Products</h2>
+              <p className="text-xs text-brand-muted">
                 Competitive raw crop rates available for immediate purchase
               </p>
             </div>
@@ -435,7 +435,7 @@ export function Dashboard() {
           <button
             type="button"
             onClick={() => navigate('/customer/products', { state: { initialSort: 'price_asc' } })}
-            className="inline-flex items-center gap-1 text-xs font-bold text-[#0F766E] hover:underline cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-bold text-brand-primary hover:underline cursor-pointer"
           >
             <span>Compare Lowest Prices</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -462,18 +462,18 @@ export function Dashboard() {
       </section>
 
       {/* Recent Orders */}
-      <section className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-6 shadow-2xs space-y-4">
+      <section className="bg-white rounded-2xl border border-brand-border p-5 sm:p-6 shadow-2xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base sm:text-lg font-bold text-[#0F172A]">Recent Orders</h2>
-            <p className="text-xs text-[#64748B]">
+            <h2 className="text-base sm:text-lg font-bold text-brand-text">Recent Orders</h2>
+            <p className="text-xs text-brand-muted">
               Latest purchase orders and current fulfilment status
             </p>
           </div>
           <button
             type="button"
             onClick={() => navigate('/customer/orders')}
-            className="inline-flex items-center gap-1 text-xs font-bold text-[#0F766E] hover:underline cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-bold text-brand-primary hover:underline cursor-pointer"
           >
             <span>Manage All Orders</span>
             <ArrowRight className="w-3.5 h-3.5" />

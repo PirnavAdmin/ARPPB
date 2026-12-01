@@ -20,8 +20,8 @@ export function CustomerFilters({
 
   return (
     <div className="flex flex-wrap items-center gap-2.5">
-      <div className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-[#64748B] mr-1">
-        <Filter className="w-3.5 h-3.5 text-[#0F766E]" />
+      <div className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-brand-muted mr-1">
+        <Filter className="w-3.5 h-3.5 text-brand-primary" />
         <span>Filters:</span>
       </div>
 
@@ -45,7 +45,7 @@ export function CustomerFilters({
                   onFilterChange(filter.key, nextVal);
                 }
               }}
-              className="px-3 py-2 text-xs font-medium bg-white border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] cursor-pointer"
+              className="px-3 py-2 text-xs font-medium bg-white border border-brand-border rounded-lg text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary cursor-pointer"
             >
               {!hasBuiltInAll && <option value="All">{filter.label}: All</option>}
               {opts.map((opt) => {
@@ -68,7 +68,7 @@ export function CustomerFilters({
         <button
           type="button"
           onClick={onReset}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-[#CCFBF1] text-[#0F766E] hover:bg-[#14B8A6] hover:text-white transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-brand-light text-brand-primary hover:bg-brand-secondary hover:text-white transition-colors cursor-pointer"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           Reset

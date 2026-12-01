@@ -45,14 +45,14 @@ export const CustomerForm = ({
         {/* Customer Name */}
         <FormField label="Customer Name / Store" name="name" required error={errors.name}>
           <div className="relative">
-            <User className="w-4 h-4 text-[#64748B] absolute left-3 top-3 pointer-events-none" />
+            <User className="w-4 h-4 text-brand-muted absolute left-3 top-3 pointer-events-none" />
             <input
               type="text"
               name="name"
               value={formData.name}
               onChange={handleChange}
               placeholder="e.g. Raju Kirana & Agro Stores"
-              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
+              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none"
             />
           </div>
         </FormField>
@@ -60,7 +60,7 @@ export const CustomerForm = ({
         {/* Mobile Number */}
         <FormField label="Mobile Number" name="mobile" required error={errors.mobile}>
           <div className="relative">
-            <Phone className="w-4 h-4 text-[#64748B] absolute left-3 top-3 pointer-events-none" />
+            <Phone className="w-4 h-4 text-brand-muted absolute left-3 top-3 pointer-events-none" />
             <input
               type="tel"
               name="mobile"
@@ -68,7 +68,7 @@ export const CustomerForm = ({
               value={formData.mobile}
               onChange={handleChange}
               placeholder="10-digit mobile number"
-              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
+              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none"
             />
           </div>
         </FormField>
@@ -78,14 +78,14 @@ export const CustomerForm = ({
         {/* Email */}
         <FormField label="Email Address" name="email" optional error={errors.email}>
           <div className="relative">
-            <Mail className="w-4 h-4 text-[#64748B] absolute left-3 top-3 pointer-events-none" />
+            <Mail className="w-4 h-4 text-brand-muted absolute left-3 top-3 pointer-events-none" />
             <input
               type="email"
               name="email"
               value={formData.email}
               onChange={handleChange}
               placeholder="customer@example.com"
-              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
+              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none"
             />
           </div>
         </FormField>
@@ -93,14 +93,14 @@ export const CustomerForm = ({
         {/* Address */}
         <FormField label="Delivery Address" name="address">
           <div className="relative">
-            <MapPin className="w-4 h-4 text-[#64748B] absolute left-3 top-3 pointer-events-none" />
+            <MapPin className="w-4 h-4 text-brand-muted absolute left-3 top-3 pointer-events-none" />
             <input
               type="text"
               name="address"
               value={formData.address}
               onChange={handleChange}
               placeholder="Shop number, Street, Landmark"
-              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
+              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none"
             />
           </div>
         </FormField>
@@ -115,7 +115,7 @@ export const CustomerForm = ({
             value={formData.district}
             onChange={handleChange}
             placeholder="e.g. Guntur"
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none"
           />
         </FormField>
 
@@ -125,7 +125,7 @@ export const CustomerForm = ({
             name="state"
             value={formData.state}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none bg-white cursor-pointer"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none bg-white cursor-pointer"
           >
             <option value="Andhra Pradesh">Andhra Pradesh</option>
             <option value="Telangana">Telangana</option>
@@ -142,23 +142,23 @@ export const CustomerForm = ({
             value={formData.pinCode}
             onChange={handleChange}
             placeholder="522xxx"
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none"
           />
         </FormField>
       </div>
 
       {/* Action Buttons */}
-      <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#E2E8F0]">
+      <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-brand-border">
         <button
           type="button"
           onClick={onCancel}
-          className="px-4 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] hover:bg-slate-50 text-[#1F2937] cursor-pointer"
+          className="px-4 py-2 rounded-xl text-xs font-semibold border border-brand-border hover:bg-slate-50 text-[#1F2937] cursor-pointer"
         >
           Cancel
         </button>
         <button
           type="submit"
-          className="px-5 py-2 rounded-xl text-xs font-semibold bg-[#0F766E] hover:bg-[#115E59] text-white shadow-xs cursor-pointer"
+          className="px-5 py-2 rounded-xl text-xs font-semibold bg-brand-primary hover:bg-brand-primary-dark text-white shadow-xs cursor-pointer"
         >
           {isEdit ? 'Update Customer' : 'Save Customer'}
         </button>

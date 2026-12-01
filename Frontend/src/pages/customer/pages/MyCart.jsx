@@ -73,7 +73,7 @@ export function MyCart() {
           <button
             type="button"
             onClick={() => navigate('/customer/products')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-light text-brand-primary border border-brand-secondary/30 hover:bg-brand-primary hover:text-white transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Continue Browsing</span>
@@ -83,16 +83,16 @@ export function MyCart() {
 
       {/* Post-Review Submission Banner */}
       {orderSubmittedInfo && (
-        <div className="p-5 rounded-2xl bg-[#DCFCE7] border border-[#16A34A]/30 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs">
+        <div className="p-5 rounded-2xl bg-brand-success-light border border-brand-success/30 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#16A34A] text-white flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-brand-success text-white flex items-center justify-center shrink-0">
               <PackageCheck className="w-5 h-5" />
             </div>
-            <div className="text-xs sm:text-sm text-[#0F172A] space-y-1">
+            <div className="text-xs sm:text-sm text-brand-text space-y-1">
               <p className="font-bold text-[#15803D]">
                 Order Submitted for Customer Confirmation ({orderSubmittedInfo.orders.map((o) => o.id).join(', ')})
               </p>
-              <p className="text-[#0F172A]/80">
+              <p className="text-brand-text/80">
                 No online payment is processed at cart stage. Please verify the 6-digit OTP on the OTP Confirmations screen to confirm your purchase.
               </p>
             </div>
@@ -102,14 +102,14 @@ export function MyCart() {
             <button
               type="button"
               onClick={() => navigate('/customer/orders')}
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-[#E2E8F0] text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-brand-border text-brand-text hover:bg-brand-background cursor-pointer"
             >
               View My Orders
             </button>
             <button
               type="button"
               onClick={() => navigate('/customer/confirmations')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#0F766E] text-white hover:bg-[#115E59] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-white hover:bg-brand-primary-dark cursor-pointer"
             >
               <ShieldCheck className="w-4 h-4" />
               <span>Go to OTP Confirmations</span>
@@ -119,15 +119,15 @@ export function MyCart() {
       )}
 
       {cartError && (
-        <div className="p-4 rounded-2xl bg-[#FEE2E2] border border-[#DC2626]/20 text-xs text-[#DC2626] font-semibold flex items-center gap-2">
+        <div className="p-4 rounded-2xl bg-brand-error-light border border-brand-error/20 text-xs text-brand-error font-semibold flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{cartError}</span>
         </div>
       )}
 
       {cartLoading ? (
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-10 flex items-center justify-center gap-2.5 text-sm text-[#64748B]">
-          <Loader2 className="w-5 h-5 animate-spin text-[#0F766E]" />
+        <div className="bg-white border border-brand-border rounded-2xl p-10 flex items-center justify-center gap-2.5 text-sm text-brand-muted">
+          <Loader2 className="w-5 h-5 animate-spin text-brand-primary" />
           <span>Loading your shopping cart...</span>
         </div>
       ) : cartItems.length === 0 ? (
@@ -148,10 +148,10 @@ export function MyCart() {
               return (
               <article
                 key={itemActionKey}
-                className="bg-white rounded-2xl border border-[#E2E8F0] p-4 sm:p-5 shadow-2xs flex flex-col sm:flex-row gap-4 sm:items-center justify-between"
+                className="bg-white rounded-2xl border border-brand-border p-4 sm:p-5 shadow-2xs flex flex-col sm:flex-row gap-4 sm:items-center justify-between"
               >
                 <div className="flex items-start sm:items-center gap-4 min-w-0 flex-1">
-                  <div className="w-24 h-24 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] overflow-hidden shrink-0">
+                  <div className="w-24 h-24 rounded-xl border border-brand-border bg-brand-background overflow-hidden shrink-0">
                     <img
                       src={product.image}
                       alt={product.name}
@@ -161,46 +161,46 @@ export function MyCart() {
 
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#0F766E]">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-brand-primary">
                         {product.category}
                       </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-light text-brand-primary border border-brand-secondary/30">
                         {resolvedSellerType}
                       </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F8FAFC] border border-[#E2E8F0] text-[#0F172A]">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-brand-background border border-brand-border text-brand-text">
                         Lot {product.batchCode}
                       </span>
                     </div>
 
-                    <h3 className="text-sm sm:text-base font-bold text-[#0F172A] truncate">
+                    <h3 className="text-sm sm:text-base font-bold text-brand-text truncate">
                       {product.name}
                     </h3>
 
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#64748B]">
-                      <span className="inline-flex items-center gap-1 font-semibold text-[#0F172A]">
-                        <Store className="w-3.5 h-3.5 text-[#0F766E]" />
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-brand-muted">
+                      <span className="inline-flex items-center gap-1 font-semibold text-brand-text">
+                        <Store className="w-3.5 h-3.5 text-brand-primary" />
                         {product.sellerName || `Verified ${resolvedSellerType}`}
                       </span>
                       <span className="inline-flex items-center gap-1">
-                        <Award className="w-3.5 h-3.5 text-[#0F766E]" />
+                        <Award className="w-3.5 h-3.5 text-brand-primary" />
                         {product.qualityGrade}
                       </span>
                       <span className="inline-flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 text-[#14B8A6]" />
+                        <MapPin className="w-3.5 h-3.5 text-brand-secondary" />
                         {product.location}{product.state ? `, ${product.state}` : ''}
                       </span>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs pt-0.5">
-                      <span className="text-[#64748B]">
+                      <span className="text-brand-muted">
                         Available:{' '}
-                        <strong className="text-[#0F172A]">
+                        <strong className="text-brand-text">
                           {product.availableQuantity} {product.unit}
                         </strong>
                       </span>
-                      <span className="text-[#64748B]">
+                      <span className="text-brand-muted">
                         Unit Price:{' '}
-                        <strong className="text-[#0F766E]">
+                        <strong className="text-brand-primary">
                           {formatCurrency(product.price)} / {product.unit}
                         </strong>
                       </span>
@@ -209,27 +209,27 @@ export function MyCart() {
                 </div>
 
                 {/* Quantity Controls, Line Total & Remove */}
-                <div className="flex sm:flex-col items-center sm:items-end justify-between gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 border-[#E2E8F0] shrink-0">
+                <div className="flex sm:flex-col items-center sm:items-end justify-between gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 border-brand-border shrink-0">
                   <div className="text-left sm:text-right">
-                    <span className="text-[11px] text-[#64748B] block">Total Price</span>
-                    <strong className="text-base sm:text-lg font-extrabold text-[#0F766E]">
+                    <span className="text-[11px] text-brand-muted block">Total Price</span>
+                    <strong className="text-base sm:text-lg font-extrabold text-brand-primary">
                       {formatCurrency(lineTotal)}
                     </strong>
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <div className="flex items-center gap-1.5 px-2 py-1 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
+                    <div className="flex items-center gap-1.5 px-2 py-1 rounded-xl bg-brand-background border border-brand-border">
                       <button
                         type="button"
                         onClick={() => updateCartQuantity(itemActionKey, quantity - 1)}
                         disabled={quantity <= 1}
                         aria-label={`Decrease quantity of ${product.name}`}
-                        className="w-7 h-7 rounded-lg bg-white border border-[#E2E8F0] text-[#0F766E] flex items-center justify-center hover:bg-[#CCFBF1] disabled:opacity-40 cursor-pointer"
+                        className="w-7 h-7 rounded-lg bg-white border border-brand-border text-brand-primary flex items-center justify-center hover:bg-brand-light disabled:opacity-40 cursor-pointer"
                       >
                         <Minus className="w-3.5 h-3.5" />
                       </button>
 
-                      <span className="min-w-[44px] text-center text-xs font-bold text-[#0F172A]">
+                      <span className="min-w-[44px] text-center text-xs font-bold text-brand-text">
                         {quantity} {product.unit}
                       </span>
 
@@ -238,7 +238,7 @@ export function MyCart() {
                         onClick={() => updateCartQuantity(itemActionKey, quantity + 1)}
                         disabled={quantity >= product.availableQuantity}
                         aria-label={`Increase quantity of ${product.name}`}
-                        className="w-7 h-7 rounded-lg bg-white border border-[#E2E8F0] text-[#0F766E] flex items-center justify-center hover:bg-[#CCFBF1] disabled:opacity-40 cursor-pointer"
+                        className="w-7 h-7 rounded-lg bg-white border border-brand-border text-brand-primary flex items-center justify-center hover:bg-brand-light disabled:opacity-40 cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>
@@ -249,7 +249,7 @@ export function MyCart() {
                       onClick={() => removeFromCart(itemActionKey)}
                       aria-label={`Remove ${product.name} from cart`}
                       title="Remove Product"
-                      className="p-2 rounded-xl border border-red-200 text-[#DC2626] hover:bg-[#FEE2E2] transition-colors cursor-pointer"
+                      className="p-2 rounded-xl border border-red-200 text-brand-error hover:bg-brand-error-light transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -261,39 +261,39 @@ export function MyCart() {
           </div>
 
           {/* Right Column: Order Summary */}
-          <aside className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-2xs space-y-4 sticky top-20">
-            <div className="pb-3 border-b border-[#E2E8F0]">
-              <h2 className="text-base font-bold text-[#0F172A]">Cart Order Summary</h2>
-              <p className="text-xs text-[#64748B] mt-0.5">
+          <aside className="bg-white rounded-2xl border border-brand-border p-5 shadow-2xs space-y-4 sticky top-20">
+            <div className="pb-3 border-b border-brand-border">
+              <h2 className="text-base font-bold text-brand-text">Cart Order Summary</h2>
+              <p className="text-xs text-brand-muted mt-0.5">
                 Offline-settled agricultural procurement summary
               </p>
             </div>
 
             <div className="space-y-2.5 text-xs">
-              <div className="flex items-center justify-between text-[#64748B]">
+              <div className="flex items-center justify-between text-brand-muted">
                 <span>Selected Products</span>
-                <strong className="text-[#0F172A]">{cartItemCount}</strong>
+                <strong className="text-brand-text">{cartItemCount}</strong>
               </div>
-              <div className="flex items-center justify-between text-[#64748B]">
+              <div className="flex items-center justify-between text-brand-muted">
                 <span>Total Units Ordered</span>
-                <strong className="text-[#0F172A]">{cartTotalUnits}</strong>
+                <strong className="text-brand-text">{cartTotalUnits}</strong>
               </div>
-              <div className="flex items-center justify-between text-[#64748B]">
+              <div className="flex items-center justify-between text-brand-muted">
                 <span>Online Payment Gateway</span>
-                <span className="font-semibold text-[#0F766E]">Not Required</span>
+                <span className="font-semibold text-brand-primary">Not Required</span>
               </div>
-              <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-between text-sm font-extrabold text-[#0F766E]">
+              <div className="pt-3 border-t border-brand-border flex items-center justify-between text-sm font-extrabold text-brand-primary">
                 <span>Estimated Total</span>
                 <span>{formatCurrency(cartSubtotal)}</span>
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-[#CCFBF1]/35 border border-[#14B8A6]/30 text-[11px] text-[#0F172A] space-y-1">
-              <p className="font-bold text-[#0F766E] flex items-center gap-1.5">
+            <div className="p-3 rounded-xl bg-brand-light/35 border border-brand-secondary/30 text-[11px] text-brand-text space-y-1">
+              <p className="font-bold text-brand-primary flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 OTP Confirmation Workflow
               </p>
-              <p className="text-[#64748B]">
+              <p className="text-brand-muted">
                 Reviewing and submitting creates purchase orders confirmed through a 6-digit OTP verification step without online card/UPI checkout.
               </p>
             </div>
@@ -302,7 +302,7 @@ export function MyCart() {
               <button
                 type="button"
                 onClick={() => setIsReviewOpen(true)}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-[#0F766E] text-white hover:bg-[#115E59] shadow-xs transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-brand-primary text-white hover:bg-brand-primary-dark shadow-xs transition-colors cursor-pointer"
               >
                 <ClipboardCheck className="w-4 h-4" />
                 <span>Review Order</span>
@@ -311,7 +311,7 @@ export function MyCart() {
               <button
                 type="button"
                 onClick={() => navigate('/customer/products')}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] hover:bg-[#CCFBF1]/50 hover:text-[#0F766E] transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold border border-brand-border bg-brand-background text-brand-text hover:bg-brand-light/50 hover:text-brand-primary transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Continue Browsing</span>
@@ -330,9 +330,9 @@ export function MyCart() {
         size="lg"
         footer={
           <div className="flex flex-wrap items-center justify-between w-full gap-3">
-            <span className="text-xs text-[#64748B]">
+            <span className="text-xs text-brand-muted">
               Order Total:{' '}
-              <strong className="text-sm font-extrabold text-[#0F766E]">
+              <strong className="text-sm font-extrabold text-brand-primary">
                 {formatCurrency(cartSubtotal)}
               </strong>
             </span>
@@ -340,7 +340,7 @@ export function MyCart() {
               <button
                 type="button"
                 onClick={() => setIsReviewOpen(false)}
-                className="px-4 py-2 text-xs font-semibold rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold rounded-xl border border-brand-border bg-white text-brand-text hover:bg-brand-background cursor-pointer"
               >
                 Back to Cart
               </button>
@@ -348,7 +348,7 @@ export function MyCart() {
                 type="button"
                 disabled={checkoutLoading}
                 onClick={handleConfirmReviewOrder}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-[#0F766E] text-white hover:bg-[#115E59] disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-brand-primary text-white hover:bg-brand-primary-dark disabled:opacity-50 cursor-pointer"
               >
                 {checkoutLoading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -363,35 +363,35 @@ export function MyCart() {
       >
         <div className="space-y-5 text-xs">
           {checkoutError && (
-            <div className="p-3 rounded-xl bg-[#FEE2E2] border border-[#DC2626]/20 text-[#DC2626] font-semibold flex items-center gap-2">
+            <div className="p-3 rounded-xl bg-brand-error-light border border-brand-error/20 text-brand-error font-semibold flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{checkoutError}</span>
             </div>
           )}
 
           {/* Customer Information */}
-          <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
+          <div className="p-3.5 rounded-xl bg-brand-background border border-brand-border flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <UserCheck className="w-4 h-4 text-[#0F766E]" />
+              <UserCheck className="w-4 h-4 text-brand-primary" />
               <div>
-                <span className="text-[11px] text-[#64748B] block">Customer</span>
-                <strong className="text-[#0F172A]">{profile.fullName || 'Customer'}</strong>
+                <span className="text-[11px] text-brand-muted block">Customer</span>
+                <strong className="text-brand-text">{profile.fullName || 'Customer'}</strong>
               </div>
             </div>
             <div>
-              <span className="text-[11px] text-[#64748B] block">Customer ID</span>
-              <span className="font-mono font-semibold text-[#0F172A]">{profile.customerId || '—'}</span>
+              <span className="text-[11px] text-brand-muted block">Customer ID</span>
+              <span className="font-mono font-semibold text-brand-text">{profile.customerId || '—'}</span>
             </div>
             <div>
-              <span className="text-[11px] text-[#64748B] block">Contact</span>
-              <span className="font-semibold text-[#0F172A]">{profile.mobileNumber || '—'}</span>
+              <span className="text-[11px] text-brand-muted block">Contact</span>
+              <span className="font-semibold text-brand-text">{profile.mobileNumber || '—'}</span>
             </div>
           </div>
 
           {/* Delivery Address Selection */}
           <div className="space-y-2">
-            <label className="font-bold text-[#0F172A] flex items-center gap-1.5">
-              <MapPin className="w-4 h-4 text-[#0F766E]" />
+            <label className="font-bold text-brand-text flex items-center gap-1.5">
+              <MapPin className="w-4 h-4 text-brand-primary" />
               Select Delivery Address
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -404,20 +404,20 @@ export function MyCart() {
                     onClick={() => setSelectedAddressId(addr.id)}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       active
-                        ? 'bg-[#CCFBF1]/40 border-[#0F766E] ring-1 ring-[#0F766E]'
-                        : 'bg-[#F8FAFC] border-[#E2E8F0] hover:border-[#14B8A6]'
+                        ? 'bg-brand-light/40 border-brand-primary ring-1 ring-brand-primary'
+                        : 'bg-brand-background border-brand-border hover:border-brand-secondary'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="font-bold text-[#0F172A]">{addr.label}</span>
+                      <span className="font-bold text-brand-text">{addr.label}</span>
                       {addr.isDefault && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0F766E] text-white">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-primary text-white">
                           Default
                         </span>
                       )}
                     </div>
-                    <p className="text-[#64748B]">{addr.addressLine}</p>
-                    <p className="text-[#0F172A] font-medium mt-0.5">
+                    <p className="text-brand-muted">{addr.addressLine}</p>
+                    <p className="text-brand-text font-medium mt-0.5">
                       {addr.district}, {addr.state} - {addr.pinCode}
                     </p>
                   </button>
@@ -441,22 +441,22 @@ export function MyCart() {
                 return groups;
               }, {})
             ).map(([groupKey, group]) => (
-              <div key={groupKey} className="rounded-xl border border-[#E2E8F0] overflow-hidden">
-                <div className="px-3.5 py-2 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between gap-2">
+              <div key={groupKey} className="rounded-xl border border-brand-border overflow-hidden">
+                <div className="px-3.5 py-2 bg-brand-background border-b border-brand-border flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Store className="w-3.5 h-3.5 text-[#0F766E]" />
-                    <span className="font-bold text-[#0F172A]">{group.sellerName}</span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#CCFBF1] text-[#0F766E]">
+                    <Store className="w-3.5 h-3.5 text-brand-primary" />
+                    <span className="font-bold text-brand-text">{group.sellerName}</span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-light text-brand-primary">
                       {group.sellerType}
                     </span>
                   </div>
-                  <span className="font-bold text-[#0F766E]">
+                  <span className="font-bold text-brand-primary">
                     Seller Subtotal: {formatCurrency(group.subtotal)}
                   </span>
                 </div>
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="bg-[#CCFBF1]/35 border-b border-[#E2E8F0] text-[#0F766E]">
+                    <tr className="bg-brand-light/35 border-b border-brand-border text-brand-primary">
                       <th className="px-3.5 py-2 font-bold uppercase">Product</th>
                       <th className="px-3.5 py-2 font-bold uppercase">Grade &amp; Origin</th>
                       <th className="px-3.5 py-2 font-bold uppercase">Qty</th>
@@ -464,15 +464,15 @@ export function MyCart() {
                       <th className="px-3.5 py-2 font-bold uppercase text-right">Total</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E2E8F0]">
+                  <tbody className="divide-y divide-brand-border">
                     {group.items.map(({ cartKey, productId, quantity, product, lineTotal }) => (
                       <tr key={cartKey || productId}>
-                        <td className="px-3.5 py-2.5 font-semibold text-[#0F172A]">
+                        <td className="px-3.5 py-2.5 font-semibold text-brand-text">
                           {product.name}
                         </td>
                         <td className="px-3.5 py-2.5">
-                          <span className="block text-[#0F172A]">{product.qualityGrade}</span>
-                          <span className="text-[11px] text-[#64748B]">
+                          <span className="block text-brand-text">{product.qualityGrade}</span>
+                          <span className="text-[11px] text-brand-muted">
                             {product.location}{product.state ? `, ${product.state}` : ''}
                           </span>
                         </td>
@@ -482,7 +482,7 @@ export function MyCart() {
                         <td className="px-3.5 py-2.5 text-right">
                           {formatCurrency(product.price)}
                         </td>
-                        <td className="px-3.5 py-2.5 text-right font-bold text-[#0F766E]">
+                        <td className="px-3.5 py-2.5 text-right font-bold text-brand-primary">
                           {formatCurrency(lineTotal)}
                         </td>
                       </tr>

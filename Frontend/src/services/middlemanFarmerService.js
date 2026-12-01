@@ -77,11 +77,15 @@ export async function fetchMiddlemanFarmersApi(params = {}) {
       ? data.farmers
       : Array.isArray(data)
       ? data
-      : [];
+      : null;
+    if (!list) {
+      throw new Error('The farmers API returned an invalid list.');
+    }
     return list.map((item) => mapMiddlemanFarmerDto(item));
   } catch (err) {
-    console.warn('fetchMiddlemanFarmersApi fallback to local:', err?.message || err);
-    return null;
+    throw new Error(
+      err?.response?.data?.message || err?.message || 'Failed to load farmers from the server.'
+    );
   }
 }
 
@@ -158,7 +162,8 @@ export async function fetchMiddlemanFarmerHistoryApi(id) {
     const res = await api.get(Endpoints.MiddlemanFarmers.history(id));
     return res.data?.data ?? res.data ?? null;
   } catch (err) {
-    console.warn('fetchMiddlemanFarmerHistoryApi error:', err?.message || err);
-    return null;
+    throw new Error(
+      err?.response?.data?.message || err?.message || 'Failed to load farmer purchase history.'
+    );
   }
 }

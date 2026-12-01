@@ -901,7 +901,8 @@ export async function createVendorFarmerApi(payload = {}) {
     const reqBody = buildVendorFarmerRequestDto(payload);
     const res = await api.post(Endpoints.VendorFarmers.create, reqBody);
     const dto = res.data?.data ?? res.data;
-    return dto ? mapVendorFarmerDto(dto, payload) : null;
+    const persistedId = dto?.id ?? dto?.farmerId ?? dto?.farmerCode;
+    return dto && persistedId ? mapVendorFarmerDto(dto, payload) : null;
   } catch {
     return null;
   }
@@ -925,7 +926,12 @@ export async function updateVendorFarmerApi(id, payload = {}) {
     const reqBody = buildVendorFarmerRequestDto(payload);
     const res = await api.put(Endpoints.VendorFarmers.update(targetId), reqBody);
     const dto = res.data?.data ?? res.data;
-    return dto ? mapVendorFarmerDto(dto, payload) : null;
+    return dto
+      ? mapVendorFarmerDto(dto, payload)
+      : mapVendorFarmerDto(
+          { ...payload, id: payload.rawId || targetId, rawId: payload.rawId || targetId },
+          payload
+        );
   } catch {
     return null;
   }
@@ -938,7 +944,7 @@ export async function updateVendorFarmerStatusApi(id, status) {
       status,
       isActive: status === 'Active',
     });
-    return res.data?.data ?? res.data ?? null;
+    return res.data?.data ?? res.data ?? { status };
   } catch {
     return null;
   }
@@ -2290,20 +2296,12 @@ export async function updateVendorBankDetailsApi(payload = {}) {
 
 export async function requestVendorMobileOtpApi(newMobile) {
   const cleanPhone = String(newMobile || '').replace(/\D/g, '');
-  try {
-    const res = await api.post(Endpoints.VendorProfile.sendMobileOtp, { newMobile: cleanPhone });
-    return res.data ?? { success: true };
-  } catch (err) {
-    throw err;
-  }
+  const res = await api.post(Endpoints.VendorProfile.sendMobileOtp, { newMobile: cleanPhone });
+  return res.data ?? { success: true };
 }
 
 export async function verifyVendorMobileOtpApi(otp) {
-  try {
-    const res = await api.post(Endpoints.VendorProfile.verifyMobileOtp, { otp: String(otp || '').trim() });
-    return res.data ?? { success: true };
-  } catch (err) {
-    throw err;
-  }
+  const res = await api.post(Endpoints.VendorProfile.verifyMobileOtp, { otp: String(otp || '').trim() });
+  return res.data ?? { success: true };
 }
 

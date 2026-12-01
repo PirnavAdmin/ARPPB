@@ -228,7 +228,7 @@ export function Middlemen() {
         <button
           type="button"
           onClick={() => openProfile(row.id)}
-          className="font-mono font-bold text-[#0F766E] hover:underline cursor-pointer"
+          className="font-mono font-bold text-brand-primary hover:underline cursor-pointer"
         >
           {row.id}
         </button>
@@ -241,7 +241,7 @@ export function Middlemen() {
       render: (row) => (
         <div>
           <p className="font-bold text-[#172B29]">{row.ownerName}</p>
-          <p className="text-[11px] text-[#64748B]">{row.email || '—'}</p>
+          <p className="text-[11px] text-brand-muted">{row.email || '—'}</p>
         </div>
       ),
     },
@@ -261,7 +261,7 @@ export function Middlemen() {
       render: (row) => (
         <div>
           <p className="font-bold text-[#172B29]">{row.businessName}</p>
-          <p className="font-mono text-[11px] text-[#0F766E] font-semibold">
+          <p className="font-mono text-[11px] text-brand-primary font-semibold">
             GST: {row.gstNumber || 'Unregistered'}
           </p>
         </div>
@@ -276,7 +276,7 @@ export function Middlemen() {
           <p className="font-semibold text-[#172B29]">
             {row.district}, {row.state}
           </p>
-          <p className="text-[11px] text-[#64748B] line-clamp-1 max-w-[180px]">
+          <p className="text-[11px] text-brand-muted line-clamp-1 max-w-[180px]">
             {row.address}
           </p>
         </div>
@@ -290,10 +290,10 @@ export function Middlemen() {
       sortable: true,
       render: (row) => (
         <div className="text-center">
-          <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full bg-[#CCFBF1] text-[#0F766E] text-xs font-bold">
+          <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full bg-brand-light text-brand-primary text-xs font-bold">
             {row.totalPurchases}
           </span>
-          <p className="text-[11px] text-[#64748B] mt-0.5">
+          <p className="text-[11px] text-brand-muted mt-0.5">
             {formatNumber(row.totalQuantity)} Qtl
           </p>
         </div>
@@ -306,7 +306,7 @@ export function Middlemen() {
       sortable: true,
       render: (row) => (
         <div>
-          <p className="font-bold text-[#0F766E] whitespace-nowrap">
+          <p className="font-bold text-brand-primary whitespace-nowrap">
             {formatCurrency(row.purchaseValue)}
           </p>
           {row.outstandingPayables > 0 && (
@@ -334,7 +334,7 @@ export function Middlemen() {
             type="button"
             onClick={() => openProfile(row.id)}
             title="View Complete Middleman Profile & Procurement Transactions"
-            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg border border-[#14B8A6]/30 bg-[#CCFBF1] text-[#0F766E] hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
+            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg border border-brand-secondary/30 bg-brand-light text-brand-primary hover:bg-brand-primary hover:text-white transition-colors cursor-pointer"
           >
             <Eye className="w-4 h-4 shrink-0 !max-w-none" />
           </button>
@@ -342,7 +342,7 @@ export function Middlemen() {
             type="button"
             onClick={() => openProfile(row.id, 'new-purchase')}
             title="Record Purchase from this Middleman"
-            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg bg-[#F5FAF8] border border-[#E2E8F0] text-[#0F766E] hover:bg-[#CCFBF1] transition-colors cursor-pointer"
+            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg bg-[#F5FAF8] border border-brand-border text-brand-primary hover:bg-brand-light transition-colors cursor-pointer"
           >
             <Handshake className="w-4 h-4 shrink-0 !max-w-none" />
           </button>
@@ -350,7 +350,7 @@ export function Middlemen() {
             type="button"
             onClick={() => handleOpenEdit(row)}
             title="Edit Middleman"
-            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg bg-[#F5FAF8] border border-[#E2E8F0] text-[#172B29] hover:bg-[#CCFBF1] hover:text-[#0F766E] transition-colors cursor-pointer"
+            className="w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg bg-[#F5FAF8] border border-brand-border text-[#172B29] hover:bg-brand-light hover:text-brand-primary transition-colors cursor-pointer"
           >
             <Edit3 className="w-4 h-4 shrink-0 !max-w-none" />
           </button>
@@ -365,7 +365,7 @@ export function Middlemen() {
             className={`w-8 h-8 inline-flex items-center justify-center shrink-0 rounded-lg border transition-colors cursor-pointer ${
               row.status === 'Active'
                 ? 'bg-red-50 border-red-200 text-red-600 hover:bg-red-600 hover:text-white'
-                : 'bg-[#DCFCE7] border-[#16A34A]/20 text-[#16A34A] hover:bg-[#16A34A] hover:text-white'
+                : 'bg-brand-success-light border-brand-success/20 text-brand-success hover:bg-brand-success hover:text-white'
             }`}
           >
             <Power className="w-4 h-4 shrink-0 !max-w-none" />
@@ -393,9 +393,9 @@ export function Middlemen() {
             <button
               type="button"
               onClick={() => setIsPurchaseModalOpen(true)}
-              className="inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-xl text-xs font-semibold bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#115E59] hover:text-white transition-all duration-200 cursor-pointer shadow-2xs"
+              className="inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-xl text-xs font-semibold bg-brand-light text-brand-primary border border-brand-secondary/30 hover:bg-brand-primary-dark hover:text-white transition-all duration-200 cursor-pointer shadow-2xs"
             >
-              <Handshake className="w-4 h-4 stroke-[2]" />
+              <Handshake className="w-4 h-4 stroke-2" />
               <span>Record Middleman Purchase</span>
             </button>
             <button
@@ -404,9 +404,9 @@ export function Middlemen() {
                 setEditingMid(null);
                 setIsFormOpen(true);
               }}
-              className="inline-flex items-center justify-center gap-2 h-9 px-4 rounded-xl text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] transition-all duration-200 cursor-pointer shadow-xs"
+              className="inline-flex items-center justify-center gap-2 h-9 px-4 rounded-xl text-xs font-semibold bg-brand-primary text-white hover:bg-brand-primary-dark transition-all duration-200 cursor-pointer shadow-xs"
             >
-              <Plus className="w-4 h-4 stroke-[2]" />
+              <Plus className="w-4 h-4 stroke-2" />
               <span>Add Middleman</span>
             </button>
           </div>
@@ -448,7 +448,7 @@ export function Middlemen() {
       </div>
 
       {/* Search & Filters */}
-      <div className="bg-white p-4 rounded-2xl border border-[#E2E8F0] shadow-xs flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
+      <div className="bg-white p-4 rounded-2xl border border-brand-border shadow-xs flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
         <VendorSearch
           value={search}
           onChange={setSearch}

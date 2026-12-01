@@ -144,12 +144,12 @@ export const ForgotPasswordPage = () => {
 
       {/* Success Banner */}
       {successNotice && (
-        <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-[#16A34A] text-xs flex items-start gap-2 font-medium animate-fadeIn">
+        <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-brand-success text-xs flex items-start gap-2 font-medium animate-fadeIn">
           <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5" />
           <div className="flex-1 leading-snug">
             <span className="block">{successNotice}</span>
             {step === 2 && demoOtp && (
-              <div className="mt-2 inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-[#CCFBF1]/80 border border-[#0F766E]/30 text-[#0F766E]">
+              <div className="mt-2 inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-brand-light/80 border border-brand-primary/30 text-brand-primary">
                 <span className="text-[11px] font-semibold">Demo OTP:</span>
                 <span
                   data-testid="forgot-password-demo-otp"
@@ -158,7 +158,7 @@ export const ForgotPasswordPage = () => {
                   {demoOtp}
                 </span>
                 {rawDevOtp && rawDevOtp !== demoOtp && (
-                  <span className="text-[10px] text-[#0F766E]/80 font-medium">
+                  <span className="text-[10px] text-brand-primary/80 font-medium">
                     ({rawDevOtp})
                   </span>
                 )}
@@ -170,7 +170,7 @@ export const ForgotPasswordPage = () => {
 
       {/* Error Banner */}
       {errorNotice && (
-        <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-[#DC2626] text-xs flex items-center gap-2 font-medium animate-fadeIn">
+        <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-brand-error text-xs flex items-center gap-2 font-medium animate-fadeIn">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span>{errorNotice}</span>
         </div>
@@ -208,7 +208,7 @@ export const ForgotPasswordPage = () => {
           <div className="pt-2 text-center">
             <Link
               to="/login"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F766E] hover:text-[#115E59] hover:underline"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-primary hover:text-brand-primary-dark hover:underline"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Back to Login</span>
@@ -232,18 +232,18 @@ export const ForgotPasswordPage = () => {
             />
           </div>
 
-          <div className="flex items-center justify-between text-xs text-[#64748B]">
+          <div className="flex items-center justify-between text-xs text-brand-muted">
             <span>Didn&apos;t receive code?</span>
             {timer > 0 ? (
               <span>
-                Resend in <span className="font-semibold text-[#0F766E]">{timer}s</span>
+                Resend in <span className="font-semibold text-brand-primary">{timer}s</span>
               </span>
             ) : (
               <button
                 type="button"
                 onClick={handleResend}
                 disabled={isSending}
-                className="inline-flex items-center gap-1 font-semibold text-[#0F766E] hover:text-[#115E59] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 font-semibold text-brand-primary hover:text-brand-primary-dark hover:underline cursor-pointer"
               >
                 <RotateCw className={`w-3.5 h-3.5 ${isSending ? 'animate-spin' : ''}`} />
                 <span>Resend OTP</span>
@@ -270,7 +270,7 @@ export const ForgotPasswordPage = () => {
                 setOtpCode('');
                 setErrorNotice(null);
               }}
-              className="inline-flex items-center gap-1 text-[#64748B] hover:text-[#1F2937] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 text-brand-muted hover:text-[#1F2937] hover:underline cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Change Number</span>
@@ -278,7 +278,7 @@ export const ForgotPasswordPage = () => {
 
             <Link
               to="/login"
-              className="font-semibold text-[#0F766E] hover:text-[#115E59] hover:underline"
+              className="font-semibold text-brand-primary hover:text-brand-primary-dark hover:underline"
             >
               Back to Login
             </Link>

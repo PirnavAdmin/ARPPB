@@ -105,7 +105,7 @@ export const VendorsPage = ({ initialOpenRegister = false }) => {
               setIsFormOpen(true);
               navigate('/middleman/vendors/register');
             }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] shadow-sm cursor-pointer transition-all"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-brand-primary text-white hover:bg-brand-primary-dark shadow-sm cursor-pointer transition-all"
           >
             <Plus className="w-4 h-4" />
             <span>+ Add Vendor</span>
@@ -114,7 +114,7 @@ export const VendorsPage = ({ initialOpenRegister = false }) => {
       />
 
       {/* Filters Row */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-[#E2E8F0]">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-brand-border">
         <SearchInput
           value={searchTerm}
           onChange={(val) => {
@@ -172,11 +172,11 @@ export const VendorsPage = ({ initialOpenRegister = false }) => {
       {/* Add / Edit Modal */}
       {isFormOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
-          <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-6 max-h-[90vh] overflow-y-auto">
+          <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-brand-border p-6 max-h-[90vh] overflow-y-auto">
             <h3 className="text-base sm:text-lg font-bold text-[#1F2937] mb-1">
               {editingVendor ? 'Edit Vendor Details' : 'Register New Vendor'}
             </h3>
-            <p className="text-xs text-[#64748B] mb-5">
+            <p className="text-xs text-brand-muted mb-5">
               Enter agro-commercial buyer details, business entity type, and GSTIN.
             </p>
             <VendorForm

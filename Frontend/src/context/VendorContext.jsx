@@ -50,7 +50,6 @@ import {
   createVendorSaleApi,
   updateVendorSaleApi,
   deleteVendorSaleApi,
-  submitVendorSaleApi,
   fetchVendorOrdersApi,
   updateVendorOrderStatusApi,
   cancelVendorOrderApi,
@@ -104,18 +103,16 @@ if (typeof window !== 'undefined') {
 const EMPTY_LIST = [];
 
 export function VendorProvider({ children }) {
-  const [farmers, setFarmers] = useState(() =>
-    readStorage(STORAGE_KEYS.FARMERS, EMPTY_LIST)
-  );
+  const [farmers, setFarmers] = useState(EMPTY_LIST);
+  const [farmersLoading, setFarmersLoading] = useState(false);
+  const [farmersError, setFarmersError] = useState('');
   const [middlemen, setMiddlemen] = useState(() =>
     readStorage(STORAGE_KEYS.MIDDLEMEN, EMPTY_LIST)
   );
   const [customers, setCustomers] = useState(() =>
     readStorage(STORAGE_KEYS.CUSTOMERS, EMPTY_LIST)
   );
-  const [purchases, setPurchases] = useState(() =>
-    readStorage(STORAGE_KEYS.PURCHASES, EMPTY_LIST)
-  );
+  const [purchases, setPurchases] = useState(EMPTY_LIST);
   const [inventory, setInventory] = useState(() =>
     readStorage(STORAGE_KEYS.INVENTORY, EMPTY_LIST)
   );
@@ -137,12 +134,8 @@ export function VendorProvider({ children }) {
   const [orders, setOrders] = useState(() =>
     readStorage(STORAGE_KEYS.ORDERS, EMPTY_LIST)
   );
-  const [confirmations, setConfirmations] = useState(() =>
-    readStorage(STORAGE_KEYS.CONFIRMATIONS, EMPTY_LIST)
-  );
-  const [ledger, setLedger] = useState(() =>
-    readStorage(STORAGE_KEYS.LEDGER, EMPTY_LIST)
-  );
+  const [confirmations, setConfirmations] = useState(EMPTY_LIST);
+  const [ledger, setLedger] = useState(EMPTY_LIST);
   const [notifications, setNotifications] = useState(() =>
     readStorage(STORAGE_KEYS.NOTIFICATIONS, EMPTY_LIST)
   );
@@ -199,6 +192,8 @@ export function VendorProvider({ children }) {
 
       if (onlyCatalog) return;
 
+      setFarmersLoading(true);
+      setFarmersError('');
       const [farmersList, middlemenList, customersList, rawMovementsList] = await Promise.all([
         fetchVendorFarmersApi(),
         fetchVendorMiddlemenApi(),
@@ -221,32 +216,13 @@ export function VendorProvider({ children }) {
       ]);
 
       if (Array.isArray(farmersList)) {
-        updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, (prev = []) => {
-          const prevMap = new Map(
-            (prev || []).map((f) => [String(f.id || f.farmerCode || f.rawId), f])
-          );
-          return farmersList.map((apiF) => {
-            const existing =
-              prevMap.get(String(apiF.id)) ||
-              prevMap.get(String(apiF.farmerCode)) ||
-              prevMap.get(String(apiF.rawId));
-            if (!existing) return apiF;
-            return {
-              ...existing,
-              ...apiF,
-              bankName: existing.bankName || apiF.bankName || '',
-              accountNumber: existing.accountNumber || apiF.accountNumber || '',
-              ifscCode: existing.ifscCode || apiF.ifscCode || '',
-              aadhaarId: existing.aadhaarId || apiF.aadhaarId || '',
-              fatherName: existing.fatherName || apiF.fatherName || '',
-              address: existing.address || apiF.address || '',
-              mandal: existing.mandal || apiF.mandal || '',
-              pinCode: existing.pinCode || apiF.pinCode || '',
-              landAcres: existing.landAcres || apiF.landAcres || 0,
-            };
-          });
-        });
+        updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, farmersList);
+        setFarmersError('');
+      } else {
+        updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, []);
+        setFarmersError('The farmers API did not return a valid list.');
       }
+      setFarmersLoading(false);
       if (Array.isArray(middlemenList)) {
         updateStateAndStorage(setMiddlemen, STORAGE_KEYS.MIDDLEMEN, (prev = []) => {
           const prevMap = new Map(
@@ -314,49 +290,44 @@ export function VendorProvider({ children }) {
         updateStateAndStorage(setOrders, STORAGE_KEYS.ORDERS, ordersList);
       }
       const rawApiConfirmations =
-        Array.isArray(confirmationsList) && confirmationsList.length > 0
+        Array.isArray(confirmationsList)
           ? confirmationsList
           : Array.isArray(dashboardConfirmationsList)
           ? dashboardConfirmationsList
           : [];
-      if (rawApiConfirmations.length > 0) {
-        updateStateAndStorage(setConfirmations, STORAGE_KEYS.CONFIRMATIONS, (prev) => {
-          const prevMap = new Map(
-            (prev || []).map((c) => [String(c.id || c.rawId || c.transactionId), c])
-          );
-          return rawApiConfirmations.map((apiItem) => {
-            const existing =
-              prevMap.get(String(apiItem.id)) ||
-              prevMap.get(String(apiItem.rawId)) ||
-              prevMap.get(String(apiItem.transactionId));
-            return {
-              ...apiItem,
-              demoOtpCode:
-                apiItem.demoOtpCode ||
-                existing?.demoOtpCode ||
-                existing?.backendOtp ||
-                '123456',
-              backendOtp:
-                apiItem.backendOtp ||
-                existing?.backendOtp ||
-                existing?.demoOtpCode ||
-                '123456',
-            };
-          });
-        });
-      }
+      updateStateAndStorage(
+        setConfirmations,
+        STORAGE_KEYS.CONFIRMATIONS,
+        rawApiConfirmations.map((apiItem) => ({
+          ...apiItem,
+          demoOtpCode: apiItem.demoOtpCode || apiItem.backendOtp || null,
+          backendOtp: apiItem.backendOtp || apiItem.demoOtpCode || null,
+        }))
+      );
 
       if (Array.isArray(ledgerList)) {
         updateStateAndStorage(setLedger, STORAGE_KEYS.LEDGER, ledgerList);
+      } else {
+        updateStateAndStorage(setLedger, STORAGE_KEYS.LEDGER, []);
       }
       if (Array.isArray(notificationsList)) {
         updateStateAndStorage(setNotifications, STORAGE_KEYS.NOTIFICATIONS, notificationsList);
       }
       if (Array.isArray(backendPurchasesList)) {
         updateStateAndStorage(setPurchases, STORAGE_KEYS.PURCHASES, backendPurchasesList);
+      } else {
+        updateStateAndStorage(setPurchases, STORAGE_KEYS.PURCHASES, []);
       }
-    } catch {
-      // Keep local storage fallback silently
+    } catch (error) {
+      setFarmersLoading(false);
+      if (!onlyCatalog) {
+        updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, []);
+        updateStateAndStorage(setPurchases, STORAGE_KEYS.PURCHASES, []);
+        updateStateAndStorage(setLedger, STORAGE_KEYS.LEDGER, []);
+        updateStateAndStorage(setConfirmations, STORAGE_KEYS.CONFIRMATIONS, []);
+        setFarmersError(error?.message || 'Failed to load farmers from the server.');
+      }
+      console.error('Failed to refresh vendor portal data:', error);
     }
   }, []);
 
@@ -509,22 +480,22 @@ export function VendorProvider({ children }) {
         status: payload.status || 'Active',
         createdAt: dayjs().format('YYYY-MM-DD'),
       };
-      updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, (prev) => [newFarmer, ...prev]);
       try {
-        const created = await createVendorFarmerApi(newFarmer);
-        if (created) {
+        const created = await createVendorFarmerApi(payload);
+        if (created?.id) {
           const merged = { ...newFarmer, ...created };
-          updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, (prev) =>
-            prev.map((f) => (f.id === newId ? merged : f))
-          );
+          updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, (prev) => [
+            merged,
+            ...prev.filter((farmer) => farmer.id !== newId),
+          ]);
           toast.success(`Farmer ${newFarmer.farmerName} registered successfully.`);
           return merged;
         }
+        throw new Error('The farmers API did not return the created farmer record.');
       } catch (err) {
-        console.error('Failed to create farmer on backend:', err);
+        toast.error(err?.message || 'Failed to register farmer with the server.');
+        throw err;
       }
-      toast.success(`Farmer ${newFarmer.farmerName} registered successfully.`);
-      return newFarmer;
     },
     [farmers]
   );
@@ -535,18 +506,14 @@ export function VendorProvider({ children }) {
         (f) => f.id === id || f.farmerCode === id || String(f.rawId) === String(id)
       );
       const targetId = targetFarmer?.farmerCode || targetFarmer?.rawId || payload?.rawId || id;
-      const updatedLocal = { ...targetFarmer, ...payload, rawId: targetFarmer?.rawId };
-      updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, (prev) =>
-        prev.map((f) =>
-          f.id === id || f.farmerCode === id || String(f.rawId) === String(id)
-            ? updatedLocal
-            : f
-        )
-      );
       try {
-        const res = await updateVendorFarmerApi(targetId, updatedLocal);
+        const res = await updateVendorFarmerApi(targetId, {
+          ...targetFarmer,
+          ...payload,
+          rawId: targetFarmer?.rawId,
+        });
         if (res) {
-          const merged = { ...updatedLocal, ...res };
+          const merged = { ...targetFarmer, ...payload, ...res };
           updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, (prev) =>
             prev.map((f) =>
               f.id === id || f.farmerCode === id || String(f.rawId) === String(id)
@@ -557,28 +524,32 @@ export function VendorProvider({ children }) {
           toast.success(`Farmer ${id} updated successfully.`);
           return merged;
         }
+        throw new Error('The farmers API did not confirm the update.');
       } catch (err) {
-        console.error('Failed to update farmer on backend:', err);
+        toast.error(err?.message || 'Failed to update farmer on the server.');
+        throw err;
       }
-      toast.success(`Farmer ${id} updated successfully.`);
-      return updatedLocal;
     },
     [farmers]
   );
 
-  const toggleFarmerStatus = useCallback((id) => {
-    const targetFarmer = farmers.find((f) => f.id === id);
-    const targetId = targetFarmer?.farmerCode || targetFarmer?.rawId || id;
-    let nextStatus = 'Active';
-    updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, (prev) =>
-      prev.map((f) => {
-        if (f.id !== id) return f;
-        nextStatus = f.status === 'Active' ? 'Inactive' : 'Active';
-        return { ...f, status: nextStatus };
-      })
-    );
-    updateVendorFarmerStatusApi(targetId, nextStatus);
-    toast.info(`Farmer ${id} status updated.`);
+  const toggleFarmerStatus = useCallback(async (id) => {
+    const targetFarmer = farmers.find((farmer) => farmer.id === id);
+    if (!targetFarmer) return false;
+    const targetId = targetFarmer.farmerCode || targetFarmer.rawId || id;
+    const nextStatus = targetFarmer.status === 'Active' ? 'Inactive' : 'Active';
+    try {
+      const result = await updateVendorFarmerStatusApi(targetId, nextStatus);
+      if (!result) throw new Error('The farmers API did not confirm the status update.');
+      updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, (prev) =>
+        prev.map((farmer) => farmer.id === id ? { ...farmer, ...result, status: nextStatus } : farmer)
+      );
+      toast.info(`Farmer ${id} status updated.`);
+      return true;
+    } catch (error) {
+      toast.error(error?.message || 'Failed to update farmer status.');
+      return false;
+    }
   }, [farmers]);
 
   const deleteFarmer = useCallback((id) => {
@@ -3112,6 +3083,8 @@ export function VendorProvider({ children }) {
   const value = useMemo(
     () => ({
       farmers: enrichedFarmers,
+      farmersLoading,
+      farmersError,
       middlemen: enrichedMiddlemen,
       customers: enrichedCustomers,
       purchases,
@@ -3167,6 +3140,8 @@ export function VendorProvider({ children }) {
     }),
     [
       enrichedFarmers,
+      farmersLoading,
+      farmersError,
       enrichedMiddlemen,
       enrichedCustomers,
       purchases,

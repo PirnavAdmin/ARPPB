@@ -30,12 +30,12 @@ export function CustomerPagination({
   };
 
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 bg-white border-t border-[#E2E8F0] text-xs text-[#64748B]">
+    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 bg-white border-t border-brand-border text-xs text-brand-muted">
       <div className="flex items-center gap-3">
         <span>
-          Showing <strong className="text-[#0F172A]">{startIndex}</strong> to{' '}
-          <strong className="text-[#0F172A]">{endIndex}</strong> of{' '}
-          <strong className="text-[#0F172A]">{totalRecords}</strong> records
+          Showing <strong className="text-brand-text">{startIndex}</strong> to{' '}
+          <strong className="text-brand-text">{endIndex}</strong> of{' '}
+          <strong className="text-brand-text">{totalRecords}</strong> records
         </span>
         {onPageSizeChange && (
           <div className="flex items-center gap-1.5">
@@ -44,7 +44,7 @@ export function CustomerPagination({
               aria-label="Rows per page"
               value={pageSize}
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
-              className="px-2 py-1 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md text-[#0F172A] font-medium focus:outline-none focus:border-[#0F766E] cursor-pointer"
+              className="px-2 py-1 bg-brand-background border border-brand-border rounded-md text-brand-text font-medium focus:outline-none focus:border-brand-primary cursor-pointer"
             >
               {pageSizeOptions.map((sz) => (
                 <option key={sz} value={sz}>
@@ -61,7 +61,7 @@ export function CustomerPagination({
           type="button"
           disabled={currentPage <= 1}
           onClick={() => onPageChange(currentPage - 1)}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] font-medium hover:bg-[#CCFBF1] hover:text-[#0F766E] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-brand-border bg-white text-brand-text font-medium hover:bg-brand-light hover:text-brand-primary disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
         >
           <ChevronLeft className="w-3.5 h-3.5" />
           Previous
@@ -70,7 +70,7 @@ export function CustomerPagination({
         <div className="flex items-center gap-1">
           {getPageNumbers().map((pg, idx) =>
             pg === '...' ? (
-              <span key={`ell-${idx}`} className="px-2 py-1 text-[#64748B]">
+              <span key={`ell-${idx}`} className="px-2 py-1 text-brand-muted">
                 ...
               </span>
             ) : (
@@ -80,8 +80,8 @@ export function CustomerPagination({
                 onClick={() => onPageChange(pg)}
                 className={`min-w-[30px] h-7 px-2 rounded-lg font-semibold transition-colors cursor-pointer ${
                   pg === currentPage
-                    ? 'bg-[#0F766E] text-white shadow-xs'
-                    : 'bg-white border border-[#E2E8F0] text-[#0F172A] hover:bg-[#CCFBF1] hover:text-[#0F766E]'
+                    ? 'bg-brand-primary text-white shadow-xs'
+                    : 'bg-white border border-brand-border text-brand-text hover:bg-brand-light hover:text-brand-primary'
                 }`}
               >
                 {pg}
@@ -94,7 +94,7 @@ export function CustomerPagination({
           type="button"
           disabled={currentPage >= totalPages}
           onClick={() => onPageChange(currentPage + 1)}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] font-medium hover:bg-[#CCFBF1] hover:text-[#0F766E] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-brand-border bg-white text-brand-text font-medium hover:bg-brand-light hover:text-brand-primary disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
         >
           Next
           <ChevronRight className="w-3.5 h-3.5" />

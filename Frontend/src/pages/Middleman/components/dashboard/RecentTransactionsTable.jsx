@@ -14,25 +14,25 @@ export const RecentTransactionsTable = ({
 
   return (
     <div className={`space-y-3 ${className}`}>
-      <div className="w-full overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
+      <div className="w-full overflow-x-auto rounded-xl border border-brand-border bg-white">
         <table className="w-full text-left border-collapse min-w-[950px]">
           <thead>
-            <tr className="bg-slate-50/80 border-b border-[#E2E8F0]">
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Txn ID</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Date</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Type</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Party</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Crop</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Quantity</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Total Amount</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Paid / Received</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Due Balance</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">OTP Status</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-center">Payment Status</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-center">Action</th>
+            <tr className="bg-slate-50/80 border-b border-brand-border">
+              <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase">Txn ID</th>
+              <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase">Date</th>
+              <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase">Type</th>
+              <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase">Party</th>
+              <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase">Crop</th>
+              <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase">Quantity</th>
+              <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase text-right">Total Amount</th>
+              <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase text-right">Paid / Received</th>
+              <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase text-right">Due Balance</th>
+              <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase">OTP Status</th>
+              <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase text-center">Payment Status</th>
+              <th className="py-3 px-3.5 text-[11px] font-semibold text-brand-muted uppercase text-center">Action</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E2E8F0] text-xs text-[#1F2937]">
+          <tbody className="divide-y divide-brand-border text-xs text-[#1F2937]">
             {transactions.slice(0, 6).map((txn) => {
               const partyName = txn.farmerName || txn.businessName || txn.customerName;
               const type = txn.purchaseId
@@ -50,8 +50,8 @@ export const RecentTransactionsTable = ({
 
               return (
                 <tr key={id} className="hover:bg-slate-50/60 transition-colors">
-                  <td className="py-3 px-3.5 font-mono font-bold text-[#0F766E]">{id}</td>
-                  <td className="py-3 px-3.5 text-[#64748B] whitespace-nowrap">
+                  <td className="py-3 px-3.5 font-mono font-bold text-brand-primary">{id}</td>
+                  <td className="py-3 px-3.5 text-brand-muted whitespace-nowrap">
                     {formatDate(txn.purchaseDate || txn.salesDate || txn.transactionDate)}
                   </td>
                   <td className="py-3 px-3.5 font-medium">{type}</td>
@@ -84,7 +84,7 @@ export const RecentTransactionsTable = ({
                       <button
                         type="button"
                         onClick={() => setSelectedTxn({ ...txn, type, id, total, paid, due, payStatus, partyName })}
-                        className="p-1 rounded-lg hover:bg-slate-100 text-[#0F766E] cursor-pointer"
+                        className="p-1 rounded-lg hover:bg-slate-100 text-brand-primary cursor-pointer"
                         title="View Details"
                       >
                         <Eye className="w-3.5 h-3.5" />
@@ -93,7 +93,7 @@ export const RecentTransactionsTable = ({
                         <button
                           type="button"
                           onClick={() => navigate('/middleman/confirmations')}
-                          className="p-1 rounded-lg hover:bg-teal-50 text-[#0F766E] cursor-pointer"
+                          className="p-1 rounded-lg hover:bg-teal-50 text-brand-primary cursor-pointer"
                           title="Verify in OTP Confirmations"
                         >
                           <ShieldCheck className="w-3.5 h-3.5" />
@@ -111,13 +111,13 @@ export const RecentTransactionsTable = ({
       {/* Transaction Details Modal */}
       {selectedTxn && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
-          <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
+          <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-brand-border p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-brand-border">
               <div>
                 <h3 className="text-base font-bold text-[#1F2937]">
-                  {selectedTxn.type} &bull; <span className="text-[#0F766E]">{selectedTxn.id}</span>
+                  {selectedTxn.type} &bull; <span className="text-brand-primary">{selectedTxn.id}</span>
                 </h3>
-                <p className="text-xs text-[#64748B]">Date: {formatDate(selectedTxn.purchaseDate || selectedTxn.salesDate || selectedTxn.transactionDate)}</p>
+                <p className="text-xs text-brand-muted">Date: {formatDate(selectedTxn.purchaseDate || selectedTxn.salesDate || selectedTxn.transactionDate)}</p>
               </div>
               <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold ${getPaymentStatusBadgeClasses(selectedTxn.payStatus)}`}>
                 {selectedTxn.payStatus}
@@ -127,8 +127,8 @@ export const RecentTransactionsTable = ({
             {/* 3-Card Financial Overview */}
             <div className="grid grid-cols-3 gap-2.5">
               <div className="p-3 bg-teal-50/50 rounded-xl border border-teal-100">
-                <span className="text-[11px] text-[#64748B] block">Total Amount</span>
-                <span className="text-base font-black text-[#0F766E]">{formatINR(selectedTxn.total)}</span>
+                <span className="text-[11px] text-brand-muted block">Total Amount</span>
+                <span className="text-base font-black text-brand-primary">{formatINR(selectedTxn.total)}</span>
               </div>
               <div className="p-3 bg-emerald-50/50 rounded-xl border border-emerald-100">
                 <span className="text-[11px] text-emerald-700 block">Paid / Received</span>
@@ -146,9 +146,9 @@ export const RecentTransactionsTable = ({
                 <span className="font-bold text-xs text-[#1F2937] block">
                   Payment Installments ({selectedTxn.paymentHistory.length}):
                 </span>
-                <div className="max-h-28 overflow-y-auto rounded-xl border border-[#E2E8F0] bg-slate-50/50">
+                <div className="max-h-28 overflow-y-auto rounded-xl border border-brand-border bg-slate-50/50">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-100 text-[#64748B] border-b border-[#E2E8F0] text-[11px]">
+                    <thead className="bg-slate-100 text-brand-muted border-b border-brand-border text-[11px]">
                       <tr>
                         <th className="px-2.5 py-1">Receipt ID</th>
                         <th className="px-2.5 py-1">Date</th>
@@ -157,10 +157,10 @@ export const RecentTransactionsTable = ({
                         <th className="px-2.5 py-1 text-right">Balance After</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E2E8F0]">
+                    <tbody className="divide-y divide-brand-border">
                       {selectedTxn.paymentHistory.map((h, idx) => (
                         <tr key={h.id || idx}>
-                          <td className="px-2.5 py-1 font-mono text-[#0F766E] font-bold">{h.paymentCode || `PAY-${idx + 1}`}</td>
+                          <td className="px-2.5 py-1 font-mono text-brand-primary font-bold">{h.paymentCode || `PAY-${idx + 1}`}</td>
                           <td className="px-2.5 py-1 whitespace-nowrap">{String(h.paymentDate || h.createdAt || '').slice(0, 10)}</td>
                           <td className="px-2.5 py-1">{h.paymentMode || 'NEFT'}</td>
                           <td className="px-2.5 py-1 text-right font-bold text-emerald-600">{formatINR(h.paymentAmount || h.amount)}</td>
@@ -175,23 +175,23 @@ export const RecentTransactionsTable = ({
 
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div className="p-2.5 bg-slate-50 rounded-xl">
-                <span className="text-[#64748B] block">Party Name</span>
+                <span className="text-brand-muted block">Party Name</span>
                 <span className="font-bold text-[#1F2937]">{selectedTxn.partyName}</span>
               </div>
               <div className="p-2.5 bg-slate-50 rounded-xl">
-                <span className="text-[#64748B] block">Crop &amp; Variety</span>
+                <span className="text-brand-muted block">Crop &amp; Variety</span>
                 <span className="font-bold text-[#1F2937]">{selectedTxn.cropName || selectedTxn.crop} ({selectedTxn.variety || 'Standard'})</span>
               </div>
               <div className="p-2.5 bg-slate-50 rounded-xl">
-                <span className="text-[#64748B] block">Quantity</span>
+                <span className="text-brand-muted block">Quantity</span>
                 <span className="font-bold text-[#1F2937]">{formatQuantity(selectedTxn.quantity, selectedTxn.unit)}</span>
               </div>
               <div className="p-2.5 bg-slate-50 rounded-xl">
-                <span className="text-[#64748B] block">OTP Status</span>
+                <span className="text-brand-muted block">OTP Status</span>
                 <StatusBadge status={selectedTxn.otpStatus} size="sm" />
               </div>
               <div className="p-2.5 bg-slate-50 rounded-xl col-span-2">
-                <span className="text-[#64748B] block">Expected Payment Date</span>
+                <span className="text-brand-muted block">Expected Payment Date</span>
                 <span className="font-bold text-[#1F2937]">{formatDate(selectedTxn.expectedPaymentDate)}</span>
               </div>
             </div>

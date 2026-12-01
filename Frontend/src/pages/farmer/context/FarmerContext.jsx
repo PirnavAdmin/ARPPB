@@ -1,18 +1,10 @@
 import { createContext, useContext, useMemo, useState, useCallback, useEffect } from 'react';
 import {
   initialProfile,
-  initialCrops,
-  initialMarketPrices,
-  initialSales,
   initialPurchases,
   initialStockRecords,
-  initialOTPRequests,
-  initialNotifications,
 } from '../data/farmerData';
 import {
-  generateTransactionId,
-  generateOTP,
-  calculateExpectedPaymentDate,
   formatCurrency,
 } from '../utils/farmerHelpers';
 import { useAuth } from '../../../hooks/useAuth';
@@ -28,7 +20,6 @@ import {
 import {
   fetchSalesSummaryApi,
   fetchFarmerSalesApi,
-  fetchFarmerSaleByIdApi,
   fetchSellProductsOptionsApi,
   createFarmerSaleApi,
   verifyFarmerSaleOtpApi,
@@ -39,7 +30,6 @@ import {
   fetchOtpConfirmationsSummaryApi,
   fetchOtpChannelsApi,
   fetchOtpConfirmationsApi,
-  fetchOtpConfirmationByIdApi,
   verifyOtpConfirmationApi,
   resendOtpConfirmationApi,
   rejectOtpConfirmationApi,
@@ -190,12 +180,12 @@ export function FarmerProvider({ children }) {
         (user?.userId ? `AG-FARM-${user.userId}` : prev.farmerId || ''),
     }));
   }
-  const [crops, setCrops] = useState(() => persistedState?.crops ?? initialCrops);
+  const [crops, setCrops] = useState([]);
   const [cropOptions, setCropOptions] = useState(DEFAULT_CROP_OPTIONS);
   const [isCropsLoading, setIsCropsLoading] = useState(false);
   const [cropsError, setCropsError] = useState(null);
-  const [marketPrices, setMarketPrices] = useState(() => persistedState?.marketPrices ?? initialMarketPrices);
-  const [sales, setSales] = useState(() => persistedState?.sales ?? initialSales);
+  const [marketPrices, setMarketPrices] = useState([]);
+  const [sales, setSales] = useState([]);
   const [salesSummary, setSalesSummary] = useState(null);
   const [salesOptions, setSalesOptions] = useState(DEFAULT_SALES_OPTIONS);
   const [isSalesLoading, setIsSalesLoading] = useState(false);
@@ -204,12 +194,12 @@ export function FarmerProvider({ children }) {
   const [purchases, setPurchases] = useState(() => persistedState?.purchases ?? initialPurchases);
   const [stockRecords, setStockRecords] = useState(() => persistedState?.stockRecords ?? initialStockRecords);
 
-  const [otpRequests, setOtpRequests] = useState(() => persistedState?.otpRequests ?? initialOTPRequests);
+  const [otpRequests, setOtpRequests] = useState([]);
   const [otpSummary, setOtpSummary] = useState(null);
   const [otpChannels, setOtpChannels] = useState(['Middleman', 'Vendor', 'Customer']);
   const [isOtpLoading, setIsOtpLoading] = useState(false);
   const [otpError, setOtpError] = useState(null);
-  const [notifications, setNotifications] = useState(() => persistedState?.notifications ?? initialNotifications);
+  const [notifications, setNotifications] = useState([]);
   const [notificationStats, setNotificationStats] = useState(null);
 
   useEffect(() => {
@@ -218,6 +208,8 @@ export function FarmerProvider({ children }) {
       if (!active) return;
       if (listResult.status === 'fulfilled') {
         setNotifications(unwrapList(listResult.value).map(normalizeFarmerNotification));
+      } else {
+        setNotifications([]);
       }
       if (statsResult.status === 'fulfilled') {
         const data = statsResult.value?.stats || statsResult.value;
@@ -402,10 +394,14 @@ export function FarmerProvider({ children }) {
       });
       if (Array.isArray(apiCrops)) {
         setCrops(apiCrops);
+      } else {
+        setCrops([]);
+        setCropsError('The crops API returned an invalid response.');
       }
       return apiCrops;
     } catch (error) {
       console.warn('Farmer crops API fetch error:', error?.message);
+      setCrops([]);
       setCropsError(error?.message || 'Failed to sync crops with server.');
       return null;
     } finally {
@@ -442,9 +438,18 @@ export function FarmerProvider({ children }) {
 
       if (apiSales.status === 'fulfilled' && Array.isArray(apiSales.value)) {
         setSales(apiSales.value);
+      } else {
+        setSales([]);
+        setSalesError(
+          apiSales.status === 'rejected'
+            ? apiSales.reason?.message || 'Failed to load sales from server.'
+            : 'The sales API returned an invalid response.'
+        );
       }
       if (summary.status === 'fulfilled' && summary.value) {
         setSalesSummary(summary.value);
+      } else {
+        setSalesSummary(null);
       }
       return apiSales.status === 'fulfilled' ? apiSales.value : null;
     } catch (error) {
@@ -485,6 +490,13 @@ export function FarmerProvider({ children }) {
 
       if (apiOtps.status === 'fulfilled' && Array.isArray(apiOtps.value)) {
         setOtpRequests(apiOtps.value);
+      } else {
+        setOtpRequests([]);
+        setOtpError(
+          apiOtps.status === 'rejected'
+            ? apiOtps.reason?.message || 'Failed to load OTP confirmations from server.'
+            : 'The OTP API returned an invalid response.'
+        );
       }
       if (summary.status === 'fulfilled' && summary.value) {
         setOtpSummary(summary.value);
@@ -710,12 +722,6 @@ export function FarmerProvider({ children }) {
       return null;
     }
 
-    const txId = generateTransactionId();
-    const fallbackOtp = generateOTP();
-    const today = new Date().toISOString().split('T')[0];
-    const expectedPayDate = calculateExpectedPaymentDate(new Date(), 3);
-    const expiresAt = Date.now() + 10 * 60 * 1000;
-
     let apiResult = null;
     try {
       apiResult = await createFarmerSaleApi(
@@ -724,34 +730,25 @@ export function FarmerProvider({ children }) {
         profile
       );
     } catch (apiErr) {
-      console.warn('Backend sale creation error, falling back locally:', apiErr?.message);
+      showToast(apiErr?.message || 'Failed to create sale order.', 'error');
+      throw apiErr;
     }
 
-    const resolvedTxId = apiResult?.transaction?.id || apiResult?.id || txId;
-    const resolvedOtp = apiResult?.devOtp || fallbackOtp;
+    if (!apiResult?.success || apiResult.id === undefined || apiResult.id === null) {
+      const error = new Error('The sales API did not return a created sale ID.');
+      showToast(error.message, 'error');
+      throw error;
+    }
+
+    const resolvedTxId = apiResult.transaction?.transactionId || apiResult.id;
+    const resolvedOtp = apiResult.devOtp || null;
+    const today = new Date().toISOString().split('T')[0];
 
     // 1. Create Transaction (Pending Confirmation)
-    const newTransaction = apiResult?.transaction || {
-      id: resolvedTxId,
-      backendId: apiResult?.id || null,
+    const newTransaction = {
+      ...apiResult.transaction,
+      backendId: apiResult.id,
       transactionId: resolvedTxId,
-      date: today,
-      cropId: crop.id,
-      cropName: crop.name,
-      buyerName: saleForm.buyerName.trim(),
-      buyerCategory: saleForm.buyerCategory,
-      buyerMobile: saleForm.buyerMobile.trim(),
-      quantity: qty,
-      unit: crop.unit,
-      rate: rate,
-      totalAmount: total,
-      transactionStatus: 'Pending Confirmation',
-      otpStatus: 'Pending',
-      expectedPaymentDate: expectedPayDate,
-      paymentStatus: 'Payment Expected',
-      pickupLocation: saleForm.pickupLocation || `${profile.farmName}, ${profile.village}`,
-      notes: saleForm.notes || 'Sale initiated by farmer. Pending OTP confirmation from receiving party.',
-      qualityGrade: saleForm.qualityGrade || crop.qualityGrade,
     };
 
     setSales((prev) => [newTransaction, ...prev]);
@@ -786,10 +783,10 @@ export function FarmerProvider({ children }) {
 
     // 3. Create OTP Confirmation Request
     const newOtpRequest = {
-      id: `OTP-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
-      backendId: apiResult?.id || null,
+      id: apiResult.id,
+      backendId: apiResult.id,
       transactionId: resolvedTxId,
-      saleId: apiResult?.id || resolvedTxId,
+      saleId: apiResult.id,
       buyerName: newTransaction.buyerName,
       buyerCategory: newTransaction.buyerCategory,
       buyerMobile: newTransaction.buyerMobile,
@@ -802,9 +799,9 @@ export function FarmerProvider({ children }) {
       requestDate: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' Today',
       otpStatus: 'Pending',
       otpCode: resolvedOtp,
-      expiresAt,
-      expiresInMinutes: 10,
-      attemptsLeft: 3,
+      expiresAt: apiResult.expiresAt || null,
+      expiresInMinutes: apiResult.expiresInMinutes || null,
+      attemptsLeft: apiResult.attemptsLeft ?? null,
       direction: 'farmer_initiated',
     };
 
@@ -848,8 +845,8 @@ export function FarmerProvider({ children }) {
       return false;
     }
 
-    const expiresAt = Number(otpReq.expiresAt || (Date.now() + (Number(otpReq.expiresInMinutes || 10) * 60 * 1000)));
-    if (Date.now() > expiresAt) {
+    const expiresAt = otpReq.expiresAt ? new Date(otpReq.expiresAt).getTime() : null;
+    if (expiresAt && Number.isFinite(expiresAt) && Date.now() > expiresAt) {
       setOtpRequests((prev) =>
         prev.map((o) => (o.id === otpReq.id ? { ...o, otpStatus: 'Expired', attemptsLeft: 0 } : o))
       );
@@ -857,38 +854,17 @@ export function FarmerProvider({ children }) {
       return false;
     }
 
-    // Call backend API if connected
     const targetId = otpReq.backendId || otpReq.saleId || otpReq.transactionId || otpId;
-    let apiSuccess = false;
+    let verificationResult;
     try {
       if (otpReq.direction === 'farmer_initiated') {
-        await verifyFarmerSaleOtpApi(targetId, enteredCode, user?.userId);
+        verificationResult = await verifyFarmerSaleOtpApi(targetId, enteredCode, user?.userId);
       } else {
-        await verifyOtpConfirmationApi(targetId, enteredCode, user?.userId);
+        verificationResult = await verifyOtpConfirmationApi(targetId, enteredCode, user?.userId);
       }
-      apiSuccess = true;
     } catch (apiErr) {
-      console.warn('Backend verify OTP error, verifying locally if code matches:', apiErr?.message);
-      // If code matches local/dev code, allow verification
-      if (enteredCode === otpReq.otpCode) {
-        apiSuccess = true;
-      } else {
-        const nextAttemptsLeft = Math.max(0, Number(otpReq.attemptsLeft || 0) - 1);
-        const nextStatus = nextAttemptsLeft <= 0 ? 'Expired' : otpReq.otpStatus;
-        setOtpRequests((prev) =>
-          prev.map((o) =>
-            o.id === otpReq.id ? { ...o, otpStatus: nextStatus, attemptsLeft: nextAttemptsLeft } : o
-          )
-        );
-
-        if (nextAttemptsLeft <= 0) {
-          showToast('Maximum verification attempts exceeded. OTP expired.', 'error');
-          return false;
-        }
-
-        showToast(apiErr?.message || `Invalid OTP. ${nextAttemptsLeft} attempt(s) remaining.`, 'error');
-        return false;
-      }
+      showToast(apiErr?.message || 'OTP verification failed.', 'error');
+      throw apiErr;
     }
 
     // OTP IS VALID!
@@ -897,17 +873,14 @@ export function FarmerProvider({ children }) {
     );
 
     const today = new Date().toISOString().split('T')[0];
-    const expectedPayDate = calculateExpectedPaymentDate(new Date(), 3);
-
     setSales((prev) =>
       prev.map((s) => {
         if (s.id === otpReq.transactionId || s.backendId === otpReq.backendId) {
           return {
             ...s,
+            ...(verificationResult?.data || {}),
             transactionStatus: 'Confirmed',
             otpStatus: 'Verified',
-            expectedPaymentDate: expectedPayDate,
-            paymentStatus: 'Payment Expected',
           };
         }
         return s;
@@ -949,7 +922,7 @@ export function FarmerProvider({ children }) {
       {
         id: `NOTIF-${Date.now()}`,
         title: 'Transaction Confirmed Successfully!',
-        detail: `Your sale of ${otpReq.quantity} ${otpReq.unit} ${otpReq.crop} for ${formatCurrency(otpReq.totalAmount)} has been confirmed. Your payment is expected within 3 working days (${expectedPayDate}).`,
+        detail: `Your sale of ${otpReq.quantity} ${otpReq.unit} ${otpReq.crop} for ${formatCurrency(otpReq.totalAmount)} has been confirmed by the receiving party.`,
         time: 'Just now',
         timestamp: new Date().toISOString(),
         type: 'success',
@@ -961,11 +934,7 @@ export function FarmerProvider({ children }) {
       ...prev,
     ]);
 
-    showToast(
-      `Transaction Confirmed Successfully! Your payment is expected within 3 working days.`,
-      'success',
-      7000
-    );
+    showToast('Transaction confirmed successfully.', 'success', 7000);
 
     setActiveOtpRequest(null);
     return true;
@@ -974,13 +943,14 @@ export function FarmerProvider({ children }) {
   // Reject OTP Transaction Action
   const rejectOTP = useCallback(async (otpId, reason = 'Transaction rejected by user') => {
     const otpReq = otpRequests.find((o) => o.id === otpId || o.backendId === otpId);
-    if (!otpReq) return;
+    if (!otpReq) throw new Error('OTP request not found.');
 
     const targetId = otpReq.backendId || otpReq.saleId || otpReq.transactionId || otpId;
     try {
       await rejectOtpConfirmationApi(targetId, reason, user?.userId);
     } catch (apiErr) {
-      console.warn('Backend reject OTP error:', apiErr?.message);
+      showToast(apiErr?.message || 'Failed to reject transaction.', 'error');
+      throw apiErr;
     }
 
     setOtpRequests((prev) =>
@@ -1047,12 +1017,14 @@ export function FarmerProvider({ children }) {
 
     showToast(`Transaction ${otpReq.transactionId} rejected. Reserved stock has been released.`, 'info');
     setActiveOtpRequest(null);
+    return true;
   }, [otpRequests, user?.userId, showToast]);
 
   // Resend OTP Action
   const resendOTP = useCallback(async (otpId) => {
     const otpReq = otpRequests.find((o) => o.id === otpId || o.backendId === otpId);
-    const targetId = otpReq?.backendId || otpReq?.saleId || otpReq?.transactionId || otpId;
+    if (!otpReq) throw new Error('OTP request not found.');
+    const targetId = otpReq.backendId || otpReq.saleId || otpReq.transactionId || otpId;
 
     let resendRes = null;
     try {
@@ -1062,26 +1034,26 @@ export function FarmerProvider({ children }) {
         resendRes = await resendOtpConfirmationApi(targetId, user?.userId);
       }
     } catch (apiErr) {
-      console.warn('Backend resend OTP error:', apiErr?.message);
+      showToast(apiErr?.message || 'Failed to resend OTP.', 'error');
+      throw apiErr;
     }
 
-    const newCode = resendRes?.devOtp || generateOTP();
-    const newExpiresAt = Date.now() + 10 * 60 * 1000;
     setOtpRequests((prev) =>
       prev.map((o) =>
         (o.id === otpId || o.backendId === otpId)
           ? {
             ...o,
-            otpCode: newCode,
-            expiresAt: newExpiresAt,
-            expiresInMinutes: 10,
-            attemptsLeft: 3,
+            otpCode: resendRes?.devOtp || null,
+            expiresAt: resendRes?.expiresAt || null,
+            expiresInMinutes: resendRes?.expiresInMinutes || null,
+            attemptsLeft: resendRes?.attemptsLeft ?? null,
             otpStatus: 'Pending',
           }
           : o
       )
     );
     showToast(`A fresh OTP was sent to the receiving party.${resendRes?.devOtp ? ` (Demo OTP: ${resendRes.devOtp})` : ''}`, 'info', 6000);
+    return true;
   }, [otpRequests, user?.userId, showToast]);
 
   // Add Purchase Action

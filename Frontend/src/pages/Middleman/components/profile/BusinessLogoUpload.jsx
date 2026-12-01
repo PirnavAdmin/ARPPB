@@ -66,14 +66,14 @@ export const BusinessLogoUpload = ({
 
         <label
           htmlFor="logo-upload"
-          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] bg-white text-[#1F2937] shadow-2xs transition-all ${
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-brand-border bg-white text-[#1F2937] shadow-2xs transition-all ${
             disabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-slate-50 cursor-pointer'
           }`}
         >
-          <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
+          <Upload className="w-3.5 h-3.5 text-brand-primary" />
           <span>Upload Business Logo</span>
         </label>
-        <span className="text-[11px] text-[#64748B] block mt-1">PNG, JPG, SVG up to 2MB.</span>
+        <span className="text-[11px] text-brand-muted block mt-1">PNG, JPG, SVG up to 2MB.</span>
       </div>
     </div>
   );

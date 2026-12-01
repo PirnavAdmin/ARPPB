@@ -10,6 +10,16 @@ export const BatchDetails = ({
 }) => {
   if (!batch) return null;
 
+  return (
+    <BatchDetailsContent
+      batch={batch}
+      onClose={onClose}
+      onUpdateBatch={onUpdateBatch}
+    />
+  );
+};
+
+const BatchDetailsContent = ({ batch, onClose, onUpdateBatch }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [editForm, setEditForm] = useState({
@@ -33,16 +43,16 @@ export const BatchDetails = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
-      <div className="w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
+      <div className="w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-brand-border p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between pb-3 border-b border-brand-border">
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-base sm:text-lg font-bold text-[#1F2937]">
-                Batch Traceability &bull; <span className="font-mono text-[#0F766E]">{batch.stockId}</span>
+                Batch Traceability &bull; <span className="font-mono text-brand-primary">{batch.stockId}</span>
               </h3>
               <StatusBadge status={isEditing ? editForm.status : batch.status} size="sm" />
             </div>
-            <p className="text-xs text-[#64748B]">Origin Purchase: {batch.purchaseId}</p>
+            <p className="text-xs text-brand-muted">Origin Purchase: {batch.purchaseId}</p>
           </div>
 
           <button
@@ -57,37 +67,37 @@ export const BatchDetails = ({
         {/* Quantities Hero Bar */}
         <div className="grid grid-cols-3 gap-3">
           <div className="p-3 bg-slate-50 rounded-xl">
-            <span className="text-[11px] text-[#64748B] block">Initial Purchased</span>
+            <span className="text-[11px] text-brand-muted block">Initial Purchased</span>
             <span className="text-sm font-bold text-[#1F2937]">{formatQuantity(batch.purchasedQuantity, batch.unit)}</span>
           </div>
 
           <div className="p-3 bg-slate-50 rounded-xl">
-            <span className="text-[11px] text-[#64748B] block">Quantity Sold</span>
+            <span className="text-[11px] text-brand-muted block">Quantity Sold</span>
             {isEditing ? (
               <input
                 type="number"
                 min="0"
                 value={editForm.soldQuantity}
                 onChange={(e) => setEditForm((prev) => ({ ...prev, soldQuantity: Number(e.target.value) || 0 }))}
-                className="w-full mt-1 px-2 py-1 text-xs border border-[#E2E8F0] rounded-lg focus:outline-hidden focus:border-[#0F766E]"
+                className="w-full mt-1 px-2 py-1 text-xs border border-brand-border rounded-lg focus:outline-hidden focus:border-brand-primary"
               />
             ) : (
-              <span className="text-sm font-bold text-[#64748B]">{formatQuantity(batch.soldQuantity, batch.unit)}</span>
+              <span className="text-sm font-bold text-brand-muted">{formatQuantity(batch.soldQuantity, batch.unit)}</span>
             )}
           </div>
 
           <div className="p-3 bg-teal-50 rounded-xl border border-teal-100">
-            <span className="text-[11px] text-[#0F766E] block font-bold">Remaining Available</span>
+            <span className="text-[11px] text-brand-primary block font-bold">Remaining Available</span>
             {isEditing ? (
               <input
                 type="number"
                 min="0"
                 value={editForm.availableQuantity}
                 onChange={(e) => setEditForm((prev) => ({ ...prev, availableQuantity: Number(e.target.value) || 0 }))}
-                className="w-full mt-1 px-2 py-1 text-xs border border-teal-300 rounded-lg focus:outline-hidden focus:border-[#0F766E] font-bold text-[#0F766E]"
+                className="w-full mt-1 px-2 py-1 text-xs border border-teal-300 rounded-lg focus:outline-hidden focus:border-brand-primary font-bold text-brand-primary"
               />
             ) : (
-              <span className="text-base font-extrabold text-[#0F766E]">
+              <span className="text-base font-extrabold text-brand-primary">
                 {formatQuantity(batch.availableQuantity, batch.unit)}
               </span>
             )}
@@ -97,47 +107,47 @@ export const BatchDetails = ({
         {/* Product & Cost Allocation Details */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <div className="p-3 bg-slate-50 rounded-xl space-y-1.5">
-            <span className="font-bold text-[#64748B] uppercase tracking-wider block text-[10px]">Produce Origin</span>
+            <span className="font-bold text-brand-muted uppercase tracking-wider block text-[10px]">Produce Origin</span>
             <div>
-              <span className="text-[#64748B]">Crop: </span>
+              <span className="text-brand-muted">Crop: </span>
               <span className="font-bold text-[#1F2937]">{batch.cropName} ({batch.variety || 'Standard'})</span>
             </div>
             <div>
-              <span className="text-[#64748B]">Farmer Supplier: </span>
+              <span className="text-brand-muted">Farmer Supplier: </span>
               <span className="font-semibold text-[#1F2937]">{batch.farmerName}</span>
             </div>
             <div>
-              <span className="text-[#64748B]">Purchase Date: </span>
+              <span className="text-brand-muted">Purchase Date: </span>
               <span>{formatDate(batch.purchaseDate)}</span>
             </div>
             <div>
-              <span className="text-[#64748B]">Quality Grade: </span>
-              <span className="font-semibold text-[#0F766E]">{batch.quality || 'Grade A'}</span>
+              <span className="text-brand-muted">Quality Grade: </span>
+              <span className="font-semibold text-brand-primary">{batch.quality || 'Grade A'}</span>
             </div>
           </div>
 
           <div className="p-3 bg-slate-50 rounded-xl space-y-1.5">
-            <span className="font-bold text-[#64748B] uppercase tracking-wider block text-[10px]">Cost &amp; Storage Details</span>
+            <span className="font-bold text-brand-muted uppercase tracking-wider block text-[10px]">Cost &amp; Storage Details</span>
             <div>
-              <span className="text-[#64748B]">Purchase Rate: </span>
+              <span className="text-brand-muted">Purchase Rate: </span>
               <span className="font-semibold text-[#1F2937]">{formatINR(batch.purchaseRate)} / {batch.unit}</span>
             </div>
             <div>
-              <span className="text-[#64748B]">Allocated Surcharges: </span>
+              <span className="text-brand-muted">Allocated Surcharges: </span>
               <span>{formatINR(batch.allocatedCharges || 0)}</span>
             </div>
             <div className="pt-1 border-t border-slate-200">
-              <span className="text-[#64748B]">Average Landed Cost: </span>
-              <span className="font-bold text-[#0F766E]">{formatINR(batch.averageCost, true)} / {batch.unit}</span>
+              <span className="text-brand-muted">Average Landed Cost: </span>
+              <span className="font-bold text-brand-primary">{formatINR(batch.averageCost, true)} / {batch.unit}</span>
             </div>
             <div>
-              <span className="text-[#64748B]">Godown Shed: </span>
+              <span className="text-brand-muted">Godown Shed: </span>
               {isEditing ? (
                 <input
                   type="text"
                   value={editForm.godownLocation}
                   onChange={(e) => setEditForm((prev) => ({ ...prev, godownLocation: e.target.value }))}
-                  className="w-full mt-1 px-2 py-1 text-xs border border-[#E2E8F0] rounded-lg focus:outline-hidden focus:border-[#0F766E]"
+                  className="w-full mt-1 px-2 py-1 text-xs border border-brand-border rounded-lg focus:outline-hidden focus:border-brand-primary"
                 />
               ) : (
                 <span>{batch.godownLocation || 'Main AMC Warehouse'}</span>
@@ -145,11 +155,11 @@ export const BatchDetails = ({
             </div>
             {isEditing && (
               <div>
-                <span className="text-[#64748B]">Stock Status: </span>
+                <span className="text-brand-muted">Stock Status: </span>
                 <select
                   value={editForm.status}
                   onChange={(e) => setEditForm((prev) => ({ ...prev, status: e.target.value }))}
-                  className="w-full mt-1 px-2 py-1 text-xs border border-[#E2E8F0] rounded-lg bg-white focus:outline-hidden focus:border-[#0F766E]"
+                  className="w-full mt-1 px-2 py-1 text-xs border border-brand-border rounded-lg bg-white focus:outline-hidden focus:border-brand-primary"
                 >
                   <option value="In Stock">In Stock</option>
                   <option value="Low Stock">Low Stock</option>
@@ -160,7 +170,7 @@ export const BatchDetails = ({
           </div>
         </div>
 
-        <div className="flex items-center justify-between pt-2 border-t border-[#E2E8F0]">
+        <div className="flex items-center justify-between pt-2 border-t border-brand-border">
           {onUpdateBatch && (
             isEditing ? (
               <div className="flex items-center gap-2">
@@ -168,7 +178,7 @@ export const BatchDetails = ({
                   type="button"
                   onClick={handleSave}
                   disabled={isSaving}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] shadow-xs cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-brand-primary text-white hover:bg-brand-primary-dark shadow-xs cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>{isSaving ? 'Saving...' : 'Save to DB'}</span>
@@ -186,7 +196,7 @@ export const BatchDetails = ({
               <button
                 type="button"
                 onClick={() => setIsEditing(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-[#E2E8F0] hover:bg-slate-50 text-[#0F766E] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-brand-border hover:bg-slate-50 text-brand-primary cursor-pointer"
               >
                 <Edit2 className="w-3.5 h-3.5" />
                 <span>Adjust Stock in DB</span>

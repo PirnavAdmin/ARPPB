@@ -35,19 +35,19 @@ export const AuthInput = ({
         >
           {label}
           {optional && (
-            <span className="text-[#64748B] font-normal text-[11px] ml-1.5">
+            <span className="text-brand-muted font-normal text-[11px] ml-1.5">
               (Optional)
             </span>
           )}
           {required && !optional && (
-            <span className="text-[#DC2626] ml-1">*</span>
+            <span className="text-brand-error ml-1">*</span>
           )}
         </label>
       )}
 
       <div className="relative rounded-xl">
         {Icon && (
-          <div className="absolute inset-y-0 left-0 pl-3 sm:pl-3.5 flex items-center pointer-events-none text-[#64748B]">
+          <div className="absolute inset-y-0 left-0 pl-3 sm:pl-3.5 flex items-center pointer-events-none text-brand-muted">
             <Icon className="w-4 h-4" />
           </div>
         )}
@@ -67,15 +67,15 @@ export const AuthInput = ({
           maxLength={maxLength}
           className={`
             w-full block rounded-xl border text-xs sm:text-sm transition-all duration-150
-            placeholder:text-[#64748B]/60 text-[#1F2937] py-2.5
+            placeholder:text-brand-muted/60 text-[#1F2937] py-2.5
             ${Icon ? 'pl-9 sm:pl-10' : 'pl-3.5'}
             ${rightElement ? 'pr-11' : 'pr-3.5'}
             ${
               hasError
-                ? 'border-[#DC2626] bg-red-50/20 focus:border-[#DC2626] focus:ring-2 focus:ring-[#DC2626]/20'
-                : 'border-[#DCE3EA] bg-white hover:border-[#CBD5E1] focus:border-[#0F766E] focus:ring-2 focus:ring-[#14B8A6]/20'
+                ? 'border-brand-error bg-red-50/20 focus:border-brand-error focus:ring-2 focus:ring-brand-error/20'
+                : 'border-[#DCE3EA] bg-white hover:border-[#CBD5E1] focus:border-brand-primary focus:ring-2 focus:ring-brand-secondary/20'
             }
-            ${disabled ? 'bg-slate-50 text-[#64748B] cursor-not-allowed select-none' : ''}
+            ${disabled ? 'bg-slate-50 text-brand-muted cursor-not-allowed select-none' : ''}
             focus:outline-none
           `}
         />
@@ -88,12 +88,12 @@ export const AuthInput = ({
       </div>
 
       {hasError ? (
-        <div className="flex items-center gap-1.5 mt-1 text-[11px] text-[#DC2626]">
+        <div className="flex items-center gap-1.5 mt-1 text-[11px] text-brand-error">
           <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
           <span>{error}</span>
         </div>
       ) : helperText ? (
-        <p className="mt-1 text-[11px] text-[#64748B]">{helperText}</p>
+        <p className="mt-1 text-[11px] text-brand-muted">{helperText}</p>
       ) : null}
     </div>
   );

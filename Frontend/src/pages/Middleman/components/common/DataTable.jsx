@@ -15,14 +15,14 @@ export const DataTable = ({
   }
 
   return (
-    <div className={`w-full overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white ${className}`}>
+    <div className={`w-full overflow-x-auto rounded-xl border border-brand-border bg-white ${className}`}>
       <table className="w-full text-left border-collapse min-w-[640px]">
         <thead>
-          <tr className="bg-slate-50/80 border-b border-[#E2E8F0]">
+          <tr className="bg-slate-50/80 border-b border-brand-border">
             {columns.map((col, idx) => (
               <th
                 key={idx}
-                className={`py-3 px-3.5 sm:px-4 text-[11px] sm:text-xs font-semibold text-[#64748B] uppercase tracking-wider ${
+                className={`py-3 px-3.5 sm:px-4 text-[11px] sm:text-xs font-semibold text-brand-muted uppercase tracking-wider ${
                   col.align === 'right'
                     ? 'text-right'
                     : col.align === 'center'
@@ -35,7 +35,7 @@ export const DataTable = ({
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#E2E8F0] text-xs sm:text-sm text-[#1F2937]">
+        <tbody className="divide-y divide-brand-border text-xs sm:text-sm text-[#1F2937]">
           {data.map((row, rowIdx) => {
             const key = row[keyField] || rowIdx;
             return (

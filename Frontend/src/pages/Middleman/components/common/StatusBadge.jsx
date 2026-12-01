@@ -22,7 +22,7 @@ export const StatusBadge = ({ status = '', size = 'md', className = '' }) => {
     styles = 'bg-emerald-50 text-[#15803D] border-emerald-200/80';
     Icon = CheckCircle2;
   } else if (norm.includes('pend') || norm === 'due' || norm === 'partially paid') {
-    styles = 'bg-amber-50 text-[#D97706] border-amber-200/80';
+    styles = 'bg-amber-50 text-brand-warning border-amber-200/80';
     Icon = Clock;
   } else if (norm.includes('reject') || norm === 'overdue' || norm === 'cancelled' || norm === 'unpaid') {
     styles = 'bg-rose-50 text-rose-700 border-rose-200/80';

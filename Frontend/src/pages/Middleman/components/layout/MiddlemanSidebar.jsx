@@ -212,7 +212,7 @@ export const MiddlemanSidebar = ({
   return (
     <aside
       className={`
-        bg-[#0F766E] border-r border-[#115E59] text-white flex flex-col justify-between h-screen sticky top-0 z-30 transition-all duration-300
+        bg-brand-primary border-r border-brand-primary-dark text-white flex flex-col justify-between h-screen sticky top-0 z-30 transition-all duration-300
         ${isCollapsed ? 'w-20' : 'w-64'} ${className}
       `}
     >
@@ -224,7 +224,7 @@ export const MiddlemanSidebar = ({
             className="flex items-center gap-2.5 overflow-hidden select-none"
             onClick={onItemClick}
           >
-            <div className="w-10 h-10 rounded-xl bg-[#14B8A6] text-white flex items-center justify-center flex-shrink-0 shadow-md shadow-black/10">
+            <div className="w-10 h-10 rounded-xl bg-brand-secondary text-white flex items-center justify-center flex-shrink-0 shadow-md shadow-black/10">
               <Sprout className="w-6 h-6 text-white" />
             </div>
             {!isCollapsed && (
@@ -232,7 +232,7 @@ export const MiddlemanSidebar = ({
                 <span className="text-base font-extrabold text-white tracking-tight leading-none">
                   AgriConnect
                 </span>
-                <span className="text-[10px] uppercase font-bold tracking-wider text-[#CCFBF1] mt-1">
+                <span className="text-[10px] uppercase font-bold tracking-wider text-brand-light mt-1">
                   Middleman Portal
                 </span>
               </div>
@@ -243,7 +243,7 @@ export const MiddlemanSidebar = ({
             <button
               type="button"
               onClick={onToggleCollapse}
-              className="p-1.5 rounded-lg text-[#CCFBF1] hover:bg-white/10 hover:text-white transition-colors cursor-pointer hidden md:flex"
+              className="p-1.5 rounded-lg text-brand-light hover:bg-white/10 hover:text-white transition-colors cursor-pointer hidden md:flex"
               aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             >
               {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
@@ -270,8 +270,8 @@ export const MiddlemanSidebar = ({
                     relative group flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-all duration-150 select-none
                     ${
                       isActive
-                        ? 'bg-[#CCFBF1] text-[#0F766E] font-bold shadow-sm border-l-4 border-[#14B8A6]'
-                        : 'text-white bg-transparent hover:bg-[#14B8A6]/20 hover:text-white'
+                        ? 'bg-brand-light text-brand-primary font-bold shadow-sm border-l-4 border-brand-secondary'
+                        : 'text-white bg-transparent hover:bg-brand-secondary/20 hover:text-white'
                     }
                     ${isCollapsed ? 'justify-center px-2' : ''}
                   `}
@@ -282,18 +282,18 @@ export const MiddlemanSidebar = ({
                       <Icon
                         className={`flex-shrink-0 transition-colors ${
                           isCollapsed ? 'w-5 h-5' : 'w-4 h-4'
-                        } ${isActive ? 'text-[#0F766E]' : 'text-[#CCFBF1] group-hover:text-white'}`}
+                        } ${isActive ? 'text-brand-primary' : 'text-brand-light group-hover:text-white'}`}
                       />
                       {!isCollapsed && (
                         <span className="flex-1 truncate">{entry.label}</span>
                       )}
                       {!isCollapsed && badgeCount !== null && (
-                        <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-[#14B8A6] text-white shadow-xs">
+                        <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-brand-secondary text-white shadow-xs">
                           {badgeCount}
                         </span>
                       )}
                       {isCollapsed && badgeCount !== null && (
-                        <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#14B8A6] ring-2 ring-[#0F766E]" />
+                        <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-brand-secondary ring-2 ring-brand-primary" />
                       )}
                     </>
                   )}
@@ -320,10 +320,10 @@ export const MiddlemanSidebar = ({
                     w-full relative group flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-all duration-150 cursor-pointer
                     ${
                       hasActiveChild
-                        ? 'bg-[#14B8A6]/25 text-white font-bold border-l-4 border-[#CCFBF1] shadow-2xs'
+                        ? 'bg-brand-secondary/25 text-white font-bold border-l-4 border-brand-light shadow-2xs'
                         : isExpanded
                         ? 'bg-white/10 text-white font-semibold'
-                        : 'text-white bg-transparent hover:bg-[#14B8A6]/20 hover:text-white'
+                        : 'text-white bg-transparent hover:bg-brand-secondary/20 hover:text-white'
                     }
                     ${isCollapsed ? 'justify-center px-2' : ''}
                   `}
@@ -333,8 +333,8 @@ export const MiddlemanSidebar = ({
                       isCollapsed ? 'w-5 h-5' : 'w-4 h-4'
                     } ${
                       hasActiveChild || isExpanded
-                        ? 'text-[#CCFBF1]'
-                        : 'text-[#CCFBF1] group-hover:text-white'
+                        ? 'text-brand-light'
+                        : 'text-brand-light group-hover:text-white'
                     }`}
                   />
 
@@ -342,9 +342,9 @@ export const MiddlemanSidebar = ({
                     <>
                       <span className="flex-1 text-left truncate">{entry.label}</span>
                       {isExpanded ? (
-                        <ChevronDown className="w-4 h-4 text-[#CCFBF1] flex-shrink-0 transition-transform duration-200" />
+                        <ChevronDown className="w-4 h-4 text-brand-light flex-shrink-0 transition-transform duration-200" />
                       ) : (
-                        <ChevronRight className="w-4 h-4 text-[#CCFBF1]/80 group-hover:text-white flex-shrink-0 transition-transform duration-200" />
+                        <ChevronRight className="w-4 h-4 text-brand-light/80 group-hover:text-white flex-shrink-0 transition-transform duration-200" />
                       )}
                     </>
                   )}
@@ -373,8 +373,8 @@ export const MiddlemanSidebar = ({
                                 group flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all duration-150
                                 ${
                                   isActive
-                                    ? 'bg-[#CCFBF1] text-[#0F766E] font-bold shadow-sm'
-                                    : 'text-[#CCFBF1]/90 hover:bg-[#14B8A6]/20 hover:text-white'
+                                    ? 'bg-brand-light text-brand-primary font-bold shadow-sm'
+                                    : 'text-brand-light/90 hover:bg-brand-secondary/20 hover:text-white'
                                 }
                               `}
                             >
@@ -383,8 +383,8 @@ export const MiddlemanSidebar = ({
                                   <ChildIcon
                                     className={`w-3.5 h-3.5 flex-shrink-0 transition-colors ${
                                       isActive
-                                        ? 'text-[#0F766E]'
-                                        : 'text-[#CCFBF1]/80 group-hover:text-white'
+                                        ? 'text-brand-primary'
+                                        : 'text-brand-light/80 group-hover:text-white'
                                     }`}
                                   />
                                   <span className="truncate">{child.label}</span>
@@ -404,20 +404,20 @@ export const MiddlemanSidebar = ({
       </div>
 
       {/* Footer / Logout Button */}
-      <div className="p-3 border-t border-white/10 bg-[#0F766E] shrink-0">
+      <div className="p-3 border-t border-white/10 bg-brand-primary shrink-0">
         <button
           type="button"
           onClick={handleLogout}
           title={isCollapsed ? 'Logout' : undefined}
           aria-label="Logout"
-          className={`w-full group flex items-center gap-3 px-3 py-2.5 rounded-xl !text-xs sm:!text-sm !font-medium text-[#CCFBF1] hover:bg-[#14B8A6]/20 hover:text-white transition-all duration-150 cursor-pointer ${
+          className={`w-full group flex items-center gap-3 px-3 py-2.5 rounded-xl !text-xs sm:!text-sm !font-medium text-brand-light hover:bg-brand-secondary/20 hover:text-white transition-all duration-150 cursor-pointer ${
             isCollapsed ? 'justify-center px-2' : ''
           }`}
         >
           <LogOut
             className={`shrink-0 transition-colors ${
               isCollapsed ? 'w-5 h-5' : 'w-4 h-4'
-            } text-[#CCFBF1] group-hover:text-white`}
+            } text-brand-light group-hover:text-white`}
           />
           {!isCollapsed && <span className="truncate">Logout</span>}
         </button>

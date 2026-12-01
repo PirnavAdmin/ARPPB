@@ -7,20 +7,22 @@ import { getPaymentStatusBadgeClasses, calculatePaymentStatus } from '../../../.
 export const FarmerHistory = ({
   farmer,
   purchases = [],
+  loading = false,
+  error = '',
   onClose,
 }) => {
   if (!farmer) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
-      <div className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-6 space-y-4 max-h-[90vh] flex flex-col">
+      <div className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-brand-border p-6 space-y-4 max-h-[90vh] flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
+        <div className="flex items-center justify-between pb-3 border-b border-brand-border">
           <div>
             <h3 className="text-base font-bold text-[#1F2937]">
-              Purchase History &bull; <span className="text-[#0F766E]">{farmer.name}</span>
+              Purchase History &bull; <span className="text-brand-primary">{farmer.name}</span>
             </h3>
-            <p className="text-xs text-[#64748B]">
+            <p className="text-xs text-brand-muted">
               Farmer ID: {farmer.farmerId} &bull; {purchases.length} Recorded Transactions &bull; Payables Due: <span className="font-bold text-amber-600">{formatINR(farmer.outstandingPayables || 0)}</span>
             </p>
           </div>
@@ -36,14 +38,22 @@ export const FarmerHistory = ({
 
         {/* Purchase Records Table */}
         <div className="flex-1 overflow-y-auto">
-          {purchases.length === 0 ? (
-            <p className="text-xs text-[#64748B] text-center py-8">
+          {error ? (
+            <p role="alert" className="text-xs text-rose-700 text-center py-8">
+              Purchase history could not be loaded: {error}
+            </p>
+          ) : loading ? (
+            <p className="text-xs text-brand-muted text-center py-8">
+              Loading purchase history from the server…
+            </p>
+          ) : purchases.length === 0 ? (
+            <p className="text-xs text-brand-muted text-center py-8">
               No purchase transactions recorded yet for this farmer.
             </p>
           ) : (
             <table className="w-full text-left text-xs border-collapse min-w-[700px]">
               <thead>
-                <tr className="bg-slate-50 border-b border-[#E2E8F0] text-[11px] font-semibold text-[#64748B]">
+                <tr className="bg-slate-50 border-b border-brand-border text-[11px] font-semibold text-brand-muted">
                   <th className="py-2.5 px-3">Purchase ID</th>
                   <th className="py-2.5 px-3">Date</th>
                   <th className="py-2.5 px-3">Crop</th>
@@ -55,7 +65,7 @@ export const FarmerHistory = ({
                   <th className="py-2.5 px-3 text-center">Payment Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F0]">
+              <tbody className="divide-y divide-brand-border">
                 {purchases.map((p) => {
                   const total = Number(p.totalAmount) || 0;
                   const paid = Number(p.paidAmount) || 0;
@@ -66,8 +76,8 @@ export const FarmerHistory = ({
 
                   return (
                     <tr key={p.purchaseId} className="hover:bg-slate-50">
-                      <td className="py-2.5 px-3 font-mono font-bold text-[#0F766E]">{p.purchaseId}</td>
-                      <td className="py-2.5 px-3 text-[#64748B]">{formatDate(p.purchaseDate)}</td>
+                      <td className="py-2.5 px-3 font-mono font-bold text-brand-primary">{p.purchaseId}</td>
+                      <td className="py-2.5 px-3 text-brand-muted">{formatDate(p.purchaseDate)}</td>
                       <td className="py-2.5 px-3 font-medium">{p.cropName}</td>
                       <td className="py-2.5 px-3">{formatQuantity(p.quantity, p.unit)}</td>
                       <td className="py-2.5 px-3">{formatINR(p.rate)}</td>
@@ -88,7 +98,7 @@ export const FarmerHistory = ({
         </div>
 
         {/* Footer */}
-        <div className="flex justify-end pt-2 border-t border-[#E2E8F0]">
+        <div className="flex justify-end pt-2 border-t border-brand-border">
           <button
             type="button"
             onClick={onClose}

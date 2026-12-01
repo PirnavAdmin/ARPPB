@@ -28,13 +28,13 @@ export const AuthButton = ({
 
   const variantClasses = {
     primary:
-      'bg-[#0F766E] text-white hover:bg-[#0d645e] active:bg-[#094742] shadow-xs hover:shadow-sm focus:ring-2 focus:ring-[#14B8A6]/30 border border-transparent',
+      'bg-brand-primary text-white hover:bg-[#0d645e] active:bg-[#094742] shadow-xs hover:shadow-sm focus:ring-2 focus:ring-brand-secondary/30 border border-transparent',
     secondary:
-      'bg-[#CCFBF1] text-[#0F766E] hover:bg-teal-100 active:bg-teal-200 border border-teal-200/60 focus:ring-2 focus:ring-teal-400/20',
+      'bg-brand-light text-brand-primary hover:bg-teal-100 active:bg-teal-200 border border-teal-200/60 focus:ring-2 focus:ring-teal-400/20',
     outline:
-      'bg-white text-[#0F766E] border border-[#0F766E] hover:bg-teal-50/50 active:bg-teal-100 focus:ring-2 focus:ring-[#0F766E]/20',
+      'bg-white text-brand-primary border border-brand-primary hover:bg-teal-50/50 active:bg-teal-100 focus:ring-2 focus:ring-brand-primary/20',
     ghost:
-      'bg-transparent text-[#64748B] hover:text-[#0F766E] hover:bg-slate-100 focus:ring-2 focus:ring-slate-200 border border-transparent',
+      'bg-transparent text-brand-muted hover:text-brand-primary hover:bg-slate-100 focus:ring-2 focus:ring-slate-200 border border-transparent',
   };
 
   return (

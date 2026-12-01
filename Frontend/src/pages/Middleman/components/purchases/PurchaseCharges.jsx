@@ -15,7 +15,7 @@ export const PurchaseCharges = ({
           value={formData.transportation}
           onChange={onChange}
           placeholder="0"
-          className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none font-medium"
+          className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none font-medium"
         />
       </FormField>
 
@@ -27,7 +27,7 @@ export const PurchaseCharges = ({
           value={formData.loading}
           onChange={onChange}
           placeholder="0"
-          className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none font-medium"
+          className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none font-medium"
         />
       </FormField>
 
@@ -39,7 +39,7 @@ export const PurchaseCharges = ({
           value={formData.otherCharges}
           onChange={onChange}
           placeholder="0"
-          className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none font-medium"
+          className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 outline-none font-medium"
         />
       </FormField>
     </div>

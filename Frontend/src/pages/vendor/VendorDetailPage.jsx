@@ -20,7 +20,7 @@ export function VendorDetailPage({
       <button
         type="button"
         onClick={onBack}
-        className="group inline-flex items-center gap-2 h-9 px-3.5 rounded-xl text-xs font-semibold bg-white border border-[#E2E8F0] text-[#0F766E] hover:bg-[#CCFBF1] hover:border-[#14B8A6] shadow-2xs transition-colors duration-200 cursor-pointer"
+        className="group inline-flex items-center gap-2 h-9 px-3.5 rounded-xl text-xs font-semibold bg-white border border-brand-border text-brand-primary hover:bg-brand-light hover:border-brand-secondary shadow-2xs transition-colors duration-200 cursor-pointer"
       >
         <ArrowLeft className="w-4 h-4 stroke-[2.2] transition-transform duration-200 group-hover:-translate-x-0.5" />
         <span>{backLabel}</span>
@@ -28,7 +28,7 @@ export function VendorDetailPage({
 
       <VendorPageHeader title={title} subtitle={subtitle} icon={icon} showBreadcrumb={false} />
 
-      <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-4 sm:p-6">
+      <div className="bg-white rounded-2xl border border-brand-border shadow-xs p-4 sm:p-6">
         <VendorErrorBoundary fallbackTitle="Unable to display profile details" onReset={onBack} resetLabel={backLabel}>
           {children}
         </VendorErrorBoundary>
