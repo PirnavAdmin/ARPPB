@@ -6,6 +6,6 @@ namespace AgriPurchaseBilling.Application.Interfaces
 {
     public interface IFarmerDashboardService
     {
-        Task<FarmerDashboardResponseDto> GetDashboardAsync(long userId, CancellationToken cancellationToken = default);
+        Task<FarmerDashboardResponseDto?> GetDashboardAsync(long userId, CancellationToken cancellationToken = default);
     }
 }

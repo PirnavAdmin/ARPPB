@@ -67,12 +67,26 @@ namespace AgriPurchaseBilling.Api.Controllers
         [HttpGet]
         [AllowAnonymous]
         [ProducesResponseType(typeof(ApiResponse<FarmerDashboardResponseDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<FarmerDashboardResponseDto>), StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(ApiResponse<FarmerDashboardResponseDto>), StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetDashboard(
             [FromQuery] long? userId = null,
             CancellationToken cancellationToken = default)
         {
             long resolvedUserId = ResolveUserId(userId);
+            if (resolvedUserId <= 0)
+            {
+                return Unauthorized(ApiResponse<FarmerDashboardResponseDto>.Fail(
+                    "Unable to determine authenticated user. Please login or provide userId."));
+            }
+
             var dashboard = await _dashboardService.GetDashboardAsync(resolvedUserId, cancellationToken);
+            if (dashboard == null)
+            {
+                return NotFound(ApiResponse<FarmerDashboardResponseDto>.Fail(
+                    $"Farmer profile not found for userId '{resolvedUserId}'."));
+            }
+
             return Ok(ApiResponse<FarmerDashboardResponseDto>.Ok(dashboard, "Farmer dashboard data retrieved successfully."));
         }
     }

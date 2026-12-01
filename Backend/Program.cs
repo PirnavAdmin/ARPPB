@@ -80,6 +80,7 @@ builder.Services.AddScoped<AgriPurchaseBilling.Api.Controllers.VendorPortal.Vend
 builder.Services.AddFarmerSalesModule();
 builder.Services.AddFarmerNotificationsModule();
 builder.Services.AddFarmerMarketPricesModule();
+builder.Services.AddFarmerDashboardModule();
 
 // REPOSITORY REGISTRATIONS
 builder.Services.AddScoped<IPasswordHasher, PasswordHasher>();
@@ -119,7 +120,6 @@ builder.Services.AddScoped<ICustomerPurchaseHistoryService, CustomerPurchaseHist
 builder.Services.AddScoped<ICustomerNotificationService, CustomerNotificationService>();
 builder.Services.AddScoped<ICustomerCartService, CustomerCartService>();
 builder.Services.AddScoped<ICustomerDashboardService, CustomerDashboardService>();
-builder.Services.AddScoped<IFarmerDashboardService, FarmerDashboardService>();
 builder.Services.AddScoped<ICustomerOrderService, CustomerOrderService>();
 builder.Services.AddScoped<ICustomerOtpService, CustomerOtpService>();
 builder.Services.AddScoped<IMiddlemanNotificationService, MiddlemanNotificationService>();
@@ -281,6 +281,9 @@ await app.EnsureFarmerSalesTablesAsync();
 
 // ENSURE DAILY MARKET PRICES STORED PROCEDURES EXIST
 await app.EnsureDailyMarketPricesStoredProceduresAsync();
+
+// ENSURE FARMER DASHBOARD STORED PROCEDURES EXIST
+await app.EnsureFarmerDashboardStoredProceduresAsync();
 
 // RUN
 app.Run();

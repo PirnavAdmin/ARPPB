@@ -88,6 +88,24 @@ namespace AgriPurchaseBilling.Application.DTOs
 
         [JsonPropertyName("primaryCrops")]
         public string PrimaryCrops { get; set; } = string.Empty;
+
+        [JsonPropertyName("bankDetails")]
+        public FarmerDashboardBankDetailsDto BankDetails { get; set; } = new();
+    }
+
+    public class FarmerDashboardBankDetailsDto
+    {
+        [JsonPropertyName("bankName")]
+        public string BankName { get; set; } = string.Empty;
+
+        [JsonPropertyName("accountNumber")]
+        public string AccountNumber { get; set; } = string.Empty;
+
+        [JsonPropertyName("ifscCode")]
+        public string IfscCode { get; set; } = string.Empty;
+
+        [JsonPropertyName("upiId")]
+        public string UpiId { get; set; } = string.Empty;
     }
 
     public class FarmerDashboardKpisDto
@@ -148,6 +166,9 @@ namespace AgriPurchaseBilling.Application.DTOs
 
         [JsonPropertyName("value")]
         public decimal Value { get; set; }
+
+        [JsonPropertyName("amount")]
+        public decimal Amount { get; set; }
 
         [JsonPropertyName("pct")]
         public int Pct { get; set; }
