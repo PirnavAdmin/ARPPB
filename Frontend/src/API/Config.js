@@ -309,6 +309,11 @@ function releaseRequestSlot() {
     }
 }
 
+function isRetryableRead(config) {
+    const method = String(config?.method || "get").toLowerCase();
+    return ["get", "head", "options"].includes(method);
+}
+
 api.interceptors.request.use(
     async (config) => {
         if (typeof config.url === "function") {
@@ -383,6 +388,7 @@ api.interceptors.response.use(
             releaseRequestSlot();
         }
         const status = error?.response?.status;
+        const retryableRead = isRetryableRead(originalConfig);
 
         if (
             originalConfig &&
@@ -404,6 +410,7 @@ api.interceptors.response.use(
         // If a proxy request suffered a transient socket reset (502/504 or network drop), retry once directly
         if (
             originalConfig &&
+            retryableRead &&
             !originalConfig._retriedOnSocketReset &&
             (!error.response || status === 502 || status === 504)
         ) {
@@ -415,6 +422,7 @@ api.interceptors.response.use(
         if (
             isBrowserLocalhost &&
             originalConfig &&
+            retryableRead &&
             !originalConfig._retriedViaProxy &&
             !error.response &&
             originalConfig.baseURL &&

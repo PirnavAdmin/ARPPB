@@ -367,7 +367,7 @@ export const MiddlemanProvider = ({ children }) => {
   const refreshLedger = useCallback(async () => {
     try {
       const apiLedger = await fetchMiddlemanLedgerApi();
-      if (apiLedger && Array.isArray(apiLedger) && apiLedger.length > 0) {
+      if (Array.isArray(apiLedger)) {
         setLedger(apiLedger);
       }
     } catch {
@@ -1567,200 +1567,39 @@ export const MiddlemanProvider = ({ children }) => {
           }
         }
 
-        const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 16);
-        const refCode = extra.referenceNo || extra.transactionId || `REF-${Date.now().toString().slice(-6)}`;
-
-        setLedger((prev) =>
-          prev.map((item) => {
-            if (
-              item.ledgerId === ledgerId ||
-              item.id === ledgerId ||
-              (numericId && item.id === numericId)
-            ) {
-              const total = item.originalAmount ?? (item.debit > 0 ? item.debit : item.credit);
-              const newSettled = (Number(item.settledAmount) || 0) + amountNum;
-              const newOutstanding = Math.max(0, total - newSettled);
-              const newStatus = calculatePaymentStatus(total, newSettled, newOutstanding, item.status);
-              const installment = {
-                id: generateId('PMT'),
-                paymentCode: `PAY-MM-${Date.now().toString().slice(-4)}`,
-                ledgerId: item.id || item.ledgerId,
-                transactionId: item.transactionId,
-                partyCategory: item.partyCategory,
-                partyId: item.partyId,
-                partyName: item.partyName,
-                paymentDirection: item.partyCategory === 'Farmer' ? 'Paid' : 'Received',
-                originalAmount: total,
-                paymentAmount: amountNum,
-                totalPaidAfter: newSettled,
-                balanceAfter: newOutstanding,
-                paymentMode: extra.paymentMode || item.paymentMode || 'NEFT / RTGS',
-                referenceNo: refCode,
-                status: 'Successful',
-                notes: extra.notes || '',
-                paymentDate: nowIso,
-              };
-              return {
-                ...item,
-                settledAmount: newSettled,
-                paidAmount: newSettled,
-                outstandingAmount: newOutstanding,
-                status: newStatus,
-                paymentMode: extra.paymentMode || item.paymentMode || 'NEFT / RTGS',
-                referenceNo: refCode,
-                description: extra.notes
-                  ? `${item.description || ''} | ${extra.paymentMode || 'Settlement'}: ${extra.notes}`
-                  : item.description,
-                paymentHistory: [installment, ...(item.paymentHistory || [])],
-              };
-            }
-            return item;
-          })
-        );
-
-        // Synchronously update purchases/sales and party dues in frontend state
-        if (targetEntry) {
-          const txnId = targetEntry.transactionId;
-          const partyCat = targetEntry.partyCategory;
-          const partyId = targetEntry.partyId;
-          const pmtInst = {
-            id: generateId('PMT'),
-            paymentCode: `PAY-MM-${Date.now().toString().slice(-4)}`,
-            transactionId: txnId,
-            paymentAmount: amountNum,
-            paymentMode: extra.paymentMode || 'NEFT / RTGS',
-            referenceNo: refCode,
-            status: 'Successful',
-            notes: extra.notes || '',
-            paymentDate: nowIso,
-          };
-
-          if (partyCat === 'Farmer') {
-            if (txnId) {
-              setPurchases((prev) =>
-                prev.map((p) => {
-                  if (p.purchaseId === txnId || p.purchaseCode === txnId) {
-                    const total = Number(p.totalAmount) || 0;
-                    const newPaid = (Number(p.paidAmount) || 0) + amountNum;
-                    const newBal = Math.max(0, total - newPaid);
-                    return {
-                      ...p,
-                      paidAmount: newPaid,
-                      outstandingAmount: newBal,
-                      paymentStatus: calculatePaymentStatus(total, newPaid, newBal, p.status),
-                      paymentHistory: [{ ...pmtInst, balanceAfter: newBal }, ...(p.paymentHistory || [])],
-                    };
-                  }
-                  return p;
-                })
-              );
-            }
-            if (partyId) {
-              setFarmers((prev) =>
-                prev.map((f) => {
-                  if (f.farmerId === partyId || String(f.id) === partyId || f.name === targetEntry.partyName) {
-                    const newPayable = Math.max(0, (Number(f.outstandingPayables) || 0) - amountNum);
-                    const newPaid = (Number(f.totalPaid) || 0) + amountNum;
-                    return { ...f, outstandingPayables: newPayable, totalPaid: newPaid };
-                  }
-                  return f;
-                })
-              );
-            }
-          } else if (partyCat === 'Vendor') {
-            if (txnId) {
-              setVendorSales((prev) =>
-                prev.map((s) => {
-                  if (s.saleId === txnId) {
-                    const total = Number(s.totalAmount) || 0;
-                    const newPaid = (Number(s.paidAmount) || 0) + amountNum;
-                    const newBal = Math.max(0, total - newPaid);
-                    return {
-                      ...s,
-                      paidAmount: newPaid,
-                      outstandingAmount: newBal,
-                      paymentStatus: calculatePaymentStatus(total, newPaid, newBal, s.status),
-                      paymentHistory: [{ ...pmtInst, balanceAfter: newBal }, ...(s.paymentHistory || [])],
-                    };
-                  }
-                  return s;
-                })
-              );
-            }
-            if (partyId) {
-              setVendors((prev) =>
-                prev.map((v) => {
-                  if (v.vendorId === partyId || String(v.id) === partyId || v.businessName === targetEntry.partyName) {
-                    const newRec = Math.max(0, (Number(v.outstandingReceivables) || 0) - amountNum);
-                    const newReceived = (Number(v.totalReceived) || 0) + amountNum;
-                    return { ...v, outstandingReceivables: newRec, totalReceived: newReceived };
-                  }
-                  return v;
-                })
-              );
-            }
-          } else if (partyCat === 'Customer') {
-            if (txnId) {
-              setCustomerSales((prev) =>
-                prev.map((s) => {
-                  if (s.saleId === txnId) {
-                    const total = Number(s.finalAmount ?? s.totalAmount ?? 0);
-                    const newPaid = (Number(s.paidAmount) || 0) + amountNum;
-                    const newBal = Math.max(0, total - newPaid);
-                    return {
-                      ...s,
-                      paidAmount: newPaid,
-                      outstandingAmount: newBal,
-                      paymentStatus: calculatePaymentStatus(total, newPaid, newBal, s.status),
-                      paymentHistory: [{ ...pmtInst, balanceAfter: newBal }, ...(s.paymentHistory || [])],
-                    };
-                  }
-                  return s;
-                })
-              );
-            }
-            if (partyId) {
-              setCustomers((prev) =>
-                prev.map((c) => {
-                  if (c.customerId === partyId || String(c.id) === partyId || c.name === targetEntry.partyName) {
-                    const newRec = Math.max(0, (Number(c.outstandingReceivables) || 0) - amountNum);
-                    const newReceived = (Number(c.totalReceived) || 0) + amountNum;
-                    return { ...c, outstandingReceivables: newRec, totalReceived: newReceived };
-                  }
-                  return c;
-                })
-              );
-            }
-          }
-        }
-
         try {
           const saved = await settleMiddlemanLedgerApi(numericId || ledgerId, amountNum, {
             ...extra,
             id: numericId,
           });
 
-          if (saved && (saved.ledgerId || saved.id)) {
-            setLedger((prev) =>
-              prev.map((item) =>
-                item.ledgerId === saved.ledgerId || (numericId && item.id === numericId)
-                  ? { ...item, ...saved }
-                  : item
-              )
-            );
+          if (!saved || (!saved.id && !saved.ledgerId)) {
+            throw new Error('The payment could not be confirmed by the server. Check the ledger before retrying.');
           }
 
-          // Trigger full cross-screen synchronization across all Middleman domain entities
-          await Promise.allSettled([
-            typeof refreshLedger === 'function' ? refreshLedger() : Promise.resolve(),
-            typeof refreshPurchases === 'function' ? refreshPurchases() : Promise.resolve(),
-            typeof refreshVendorSales === 'function' ? refreshVendorSales() : Promise.resolve(),
-            typeof refreshCustomerSales === 'function' ? refreshCustomerSales() : Promise.resolve(),
-            typeof refreshFarmers === 'function' ? refreshFarmers() : Promise.resolve(),
-            typeof refreshVendors === 'function' ? refreshVendors() : Promise.resolve(),
-            typeof refreshCustomers === 'function' ? refreshCustomers() : Promise.resolve(),
-            typeof refreshDashboard === 'function' ? refreshDashboard() : Promise.resolve(),
-          ]);
+          setLedger((prev) =>
+            prev.map((item) => {
+              const matchesEntry =
+                item.ledgerId === ledgerId ||
+                item.id === ledgerId ||
+                (numericId && Number(item.id) === Number(numericId)) ||
+                (saved.id && Number(item.id) === Number(saved.id));
+
+              return matchesEntry
+                ? { ...item, ...saved, runningBalance: item.runningBalance }
+                : item;
+            })
+          );
+
+          const refreshes = [refreshDashboard];
+          if (targetEntry?.partyCategory === 'Farmer') {
+            refreshes.push(refreshPurchases, refreshFarmers);
+          } else if (targetEntry?.partyCategory === 'Vendor') {
+            refreshes.push(refreshVendorSales, refreshVendors);
+          } else if (targetEntry?.partyCategory === 'Customer') {
+            refreshes.push(refreshCustomerSales, refreshCustomers);
+          }
+          void Promise.allSettled(refreshes.map((refresh) => refresh()));
 
           return { success: true, saved };
         } catch (err) {
@@ -1769,7 +1608,6 @@ export const MiddlemanProvider = ({ children }) => {
         }
       }, [
         ledger,
-        refreshLedger,
         refreshPurchases,
         refreshVendorSales,
         refreshCustomerSales,
