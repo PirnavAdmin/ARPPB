@@ -129,7 +129,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
 
             var conn = await GetOpenConnectionAsync(cancellationToken);
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "CALL sp_AddCustomerDeliveryAddress(@p_user_id, @p_address_name, @p_contact_person, @p_phone_number, @p_full_address, @p_district, @p_state, @p_pin_code, @p_is_default);";
+            cmd.CommandText = "CALL sp_AddCustomerDeliveryAddress(@p_user_id, @p_address_name, @p_contact_person, @p_phone_number, @p_full_address, @p_district, @p_state, @p_pin_code, @p_is_default, @p_latitude, @p_longitude);";
 
             AddParam(cmd, "@p_user_id", customerId);
             AddParam(cmd, "@p_address_name", dto.Label.Trim());
@@ -140,6 +140,8 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             AddParam(cmd, "@p_state", dto.State.Trim());
             AddParam(cmd, "@p_pin_code", dto.PinCode.Trim());
             AddParam(cmd, "@p_is_default", dto.IsDefault);
+            AddParam(cmd, "@p_latitude", dto.Latitude.HasValue ? (object)dto.Latitude.Value : DBNull.Value);
+            AddParam(cmd, "@p_longitude", dto.Longitude.HasValue ? (object)dto.Longitude.Value : DBNull.Value);
 
             using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
             if (await reader.ReadAsync(cancellationToken))
@@ -159,7 +161,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
 
             var conn = await GetOpenConnectionAsync(cancellationToken);
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "CALL sp_UpdateCustomerDeliveryAddress(@p_address_id, @p_user_id, @p_address_name, @p_contact_person, @p_phone_number, @p_full_address, @p_district, @p_state, @p_pin_code, @p_is_default);";
+            cmd.CommandText = "CALL sp_UpdateCustomerDeliveryAddress(@p_address_id, @p_user_id, @p_address_name, @p_contact_person, @p_phone_number, @p_full_address, @p_district, @p_state, @p_pin_code, @p_is_default, @p_latitude, @p_longitude);";
 
             AddParam(cmd, "@p_address_id", addressId);
             AddParam(cmd, "@p_user_id", customerId);
@@ -171,6 +173,8 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             AddParam(cmd, "@p_state", dto.State.Trim());
             AddParam(cmd, "@p_pin_code", dto.PinCode.Trim());
             AddParam(cmd, "@p_is_default", dto.IsDefault);
+            AddParam(cmd, "@p_latitude", dto.Latitude.HasValue ? (object)dto.Latitude.Value : DBNull.Value);
+            AddParam(cmd, "@p_longitude", dto.Longitude.HasValue ? (object)dto.Longitude.Value : DBNull.Value);
 
             using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
             if (await reader.ReadAsync(cancellationToken))
@@ -265,6 +269,8 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 District = reader["district"]?.ToString() ?? string.Empty,
                 State = reader["state"]?.ToString() ?? string.Empty,
                 PinCode = reader["pinCode"]?.ToString() ?? string.Empty,
+                Latitude = reader["latitude"] is DBNull ? null : Convert.ToDecimal(reader["latitude"]),
+                Longitude = reader["longitude"] is DBNull ? null : Convert.ToDecimal(reader["longitude"]),
                 IsDefault = Convert.ToBoolean(reader["isDefault"])
             };
         }

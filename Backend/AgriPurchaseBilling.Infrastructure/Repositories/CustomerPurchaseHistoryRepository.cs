@@ -102,25 +102,6 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     (x.VendorState != null && x.VendorState.ToLower().Contains(term)));
             }
 
-            int totalCount = await filtered.CountAsync(cancellationToken);
-            int totalPages = totalCount == 0
-                ? 0
-                : (int)Math.Ceiling(totalCount / (double)query.PageSize);
-
-            if (totalCount == 0 || (query.Page - 1) * query.PageSize >= totalCount)
-            {
-                return new CustomerPurchaseHistoryPagedDto
-                {
-                    Items = new List<CustomerPurchaseHistoryItemDto>(),
-                    Page = query.Page,
-                    PageSize = query.PageSize,
-                    TotalCount = totalCount,
-                    TotalPages = totalPages,
-                    HasNextPage = false,
-                    HasPreviousPage = query.Page > 1 && totalCount > 0
-                };
-            }
-
             bool isAsc = string.Equals(query.SortOrder, "asc", StringComparison.OrdinalIgnoreCase);
 
             IQueryable<PurchaseLineProjection> ordered = (query.SortBy, isAsc) switch
@@ -139,10 +120,54 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 _ => filtered.OrderByDescending(x => x.SaleDate).ThenByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             };
 
-            var rows = await ordered
-                .Skip((query.Page - 1) * query.PageSize)
-                .Take(query.PageSize)
-                .ToListAsync(cancellationToken);
+            int totalCount;
+            List<PurchaseLineProjection> rows;
+
+            if (query.Page == 1)
+            {
+                rows = await ordered
+                    .Take(query.PageSize + 1)
+                    .ToListAsync(cancellationToken);
+
+                if (rows.Count <= query.PageSize)
+                {
+                    totalCount = rows.Count;
+                }
+                else
+                {
+                    totalCount = await filtered.CountAsync(cancellationToken);
+                    rows = rows.Take(query.PageSize).ToList();
+                }
+            }
+            else
+            {
+                totalCount = await filtered.CountAsync(cancellationToken);
+                if (totalCount == 0 || (query.Page - 1) * query.PageSize >= totalCount)
+                {
+                    int emptyTotalPages = totalCount == 0
+                        ? 0
+                        : (int)Math.Ceiling(totalCount / (double)query.PageSize);
+                    return new CustomerPurchaseHistoryPagedDto
+                    {
+                        Items = new List<CustomerPurchaseHistoryItemDto>(),
+                        Page = query.Page,
+                        PageSize = query.PageSize,
+                        TotalCount = totalCount,
+                        TotalPages = emptyTotalPages,
+                        HasNextPage = false,
+                        HasPreviousPage = query.Page > 1 && totalCount > 0
+                    };
+                }
+
+                rows = await ordered
+                    .Skip((query.Page - 1) * query.PageSize)
+                    .Take(query.PageSize)
+                    .ToListAsync(cancellationToken);
+            }
+
+            int totalPages = totalCount == 0
+                ? 0
+                : (int)Math.Ceiling(totalCount / (double)query.PageSize);
 
             var items = rows.Select(MapToItemDto).ToList();
 

@@ -22,48 +22,74 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
         {
             IQueryable<CustomerNotification> filtered = BuildFilteredQuery(customerUserId, query);
 
-            int totalCount = await filtered.CountAsync(cancellationToken);
-            int totalPages = totalCount == 0
-                ? 0
-                : (int)Math.Ceiling(totalCount / (double)query.PageSize);
-
-            if (totalCount == 0 || (query.Page - 1) * query.PageSize >= totalCount)
-            {
-                return new CustomerNotificationPagedDto
-                {
-                    Items = new List<CustomerNotificationDto>(),
-                    Page = query.Page,
-                    PageSize = query.PageSize,
-                    TotalCount = totalCount,
-                    TotalPages = totalPages,
-                    HasNextPage = false,
-                    HasPreviousPage = query.Page > 1 && totalCount > 0
-                };
-            }
-
             bool isAsc = string.Equals(query.SortOrder, "asc", StringComparison.OrdinalIgnoreCase);
 
             IQueryable<CustomerNotification> ordered = isAsc
                 ? filtered.OrderBy(n => n.CreatedAt).ThenBy(n => n.Id)
                 : filtered.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id);
 
-            var items = await ordered
-                .Skip((query.Page - 1) * query.PageSize)
-                .Take(query.PageSize)
-                .Select(n => new CustomerNotificationDto
+            int totalCount;
+            List<CustomerNotificationDto> items;
+
+            var projectedOrdered = ordered.Select(n => new CustomerNotificationDto
+            {
+                Id = n.Id,
+                Title = n.Title,
+                Message = n.Message,
+                Type = n.Type,
+                Priority = n.Priority,
+                OrderCode = string.IsNullOrWhiteSpace(n.OrderCode) ? null : n.OrderCode,
+                TransactionCode = string.IsNullOrWhiteSpace(n.TransactionCode) ? null : n.TransactionCode,
+                IsRead = n.IsRead,
+                ReadAt = n.ReadAt,
+                CreatedAt = n.CreatedAt
+            });
+
+            if (query.Page == 1)
+            {
+                items = await projectedOrdered
+                    .Take(query.PageSize + 1)
+                    .ToListAsync(cancellationToken);
+
+                if (items.Count <= query.PageSize)
                 {
-                    Id = n.Id,
-                    Title = n.Title,
-                    Message = n.Message,
-                    Type = n.Type,
-                    Priority = n.Priority,
-                    OrderCode = string.IsNullOrWhiteSpace(n.OrderCode) ? null : n.OrderCode,
-                    TransactionCode = string.IsNullOrWhiteSpace(n.TransactionCode) ? null : n.TransactionCode,
-                    IsRead = n.IsRead,
-                    ReadAt = n.ReadAt,
-                    CreatedAt = n.CreatedAt
-                })
-                .ToListAsync(cancellationToken);
+                    totalCount = items.Count;
+                }
+                else
+                {
+                    totalCount = await filtered.CountAsync(cancellationToken);
+                    items = items.Take(query.PageSize).ToList();
+                }
+            }
+            else
+            {
+                totalCount = await filtered.CountAsync(cancellationToken);
+                if (totalCount == 0 || (query.Page - 1) * query.PageSize >= totalCount)
+                {
+                    int emptyTotalPages = totalCount == 0
+                        ? 0
+                        : (int)Math.Ceiling(totalCount / (double)query.PageSize);
+                    return new CustomerNotificationPagedDto
+                    {
+                        Items = new List<CustomerNotificationDto>(),
+                        Page = query.Page,
+                        PageSize = query.PageSize,
+                        TotalCount = totalCount,
+                        TotalPages = emptyTotalPages,
+                        HasNextPage = false,
+                        HasPreviousPage = query.Page > 1 && totalCount > 0
+                    };
+                }
+
+                items = await projectedOrdered
+                    .Skip((query.Page - 1) * query.PageSize)
+                    .Take(query.PageSize)
+                    .ToListAsync(cancellationToken);
+            }
+
+            int totalPages = totalCount == 0
+                ? 0
+                : (int)Math.Ceiling(totalCount / (double)query.PageSize);
 
             return new CustomerNotificationPagedDto
             {

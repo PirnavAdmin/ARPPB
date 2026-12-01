@@ -701,6 +701,8 @@ export function mapCustomerDtoToProfile(dto = {}, existingProfile = {}, user = n
     district: addr.district || '',
     state: addr.state || '',
     pinCode: addr.pinCode || '',
+    latitude: addr.latitude ?? null,
+    longitude: addr.longitude ?? null,
     isDefault: Boolean(addr.isDefault),
   }));
 
@@ -785,6 +787,14 @@ export async function createCustomerAddressApi(addr = {}) {
     district: String(addr.district || '').trim(),
     state: String(addr.state || '').trim(),
     pinCode: String(addr.pinCode || '').trim(),
+    latitude:
+      addr.latitude !== undefined && addr.latitude !== null && addr.latitude !== ''
+        ? Number(addr.latitude)
+        : null,
+    longitude:
+      addr.longitude !== undefined && addr.longitude !== null && addr.longitude !== ''
+        ? Number(addr.longitude)
+        : null,
     isDefault: Boolean(addr.isDefault),
   };
 
@@ -817,6 +827,14 @@ export async function updateCustomerAddressApi(id, addr = {}) {
     district: String(addr.district || '').trim(),
     state: String(addr.state || '').trim(),
     pinCode: String(addr.pinCode || '').trim(),
+    latitude:
+      addr.latitude !== undefined && addr.latitude !== null && addr.latitude !== ''
+        ? Number(addr.latitude)
+        : null,
+    longitude:
+      addr.longitude !== undefined && addr.longitude !== null && addr.longitude !== ''
+        ? Number(addr.longitude)
+        : null,
     isDefault: Boolean(addr.isDefault),
   };
 

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { toast } from 'sonner';
 import { CustomerContext } from './context';
@@ -66,6 +67,7 @@ import {
   normalizeSellerType,
   resolveProductArtwork,
 } from '../data/customerDtoAdapter';
+import { resolveProductImage } from '../data/productImageResolver';
 
 function readStoredJson(key, fallback) {
   try {
@@ -200,6 +202,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
 
   // State for User Domains
   const [cart, setCart] = useState(() => readStoredJson(storageKey(CUSTOMER_STORAGE_KEYS.CART), token ? [] : INITIAL_CART));
+  const [cartLoaded, setCartLoaded] = useState(() => !token);
   const [cartLoading, setCartLoading] = useState(false);
   const [cartError, setCartError] = useState('');
   const [checkoutLoading, setCheckoutLoading] = useState(false);
@@ -247,230 +250,403 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
     writeStoredJson(storageKey(CUSTOMER_STORAGE_KEYS.NOTIFICATIONS), notifications);
   }, [notifications, authKey]);
 
-  // Loaders from Backend API
+  // Loaders from Backend API (with in-flight deduplication & short TTL cache)
+  const location = useLocation();
+  const pathname = location?.pathname || '/customer/dashboard';
+  const domainCacheRef = useRef({ loadedAt: {}, inFlight: {} });
+  const DOMAIN_CACHE_TTL_MS = 45000;
+
+  const runDeduped = useCallback(async (domainKey, fetcher, options = {}) => {
+    const force = Boolean(options && options.force === true);
+    const ttlMs = typeof options?.ttlMs === 'number' ? options.ttlMs : DOMAIN_CACHE_TTL_MS;
+    const cache = domainCacheRef.current;
+
+    if (!force) {
+      if (cache.inFlight[domainKey]) {
+        return cache.inFlight[domainKey];
+      }
+      const lastLoaded = cache.loadedAt[domainKey];
+      if (lastLoaded && Date.now() - lastLoaded < ttlMs) {
+        return null;
+      }
+    }
+
+    const promise = (async () => {
+      try {
+        const res = await fetcher();
+        if (res !== false) {
+          cache.loadedAt[domainKey] = Date.now();
+        }
+        return res;
+      } finally {
+        if (cache.inFlight[domainKey] === promise) {
+          delete cache.inFlight[domainKey];
+        }
+      }
+    })();
+
+    cache.inFlight[domainKey] = promise;
+    return promise;
+  }, []);
+
   const userRef = useRef(user);
   userRef.current = user;
   const profileCustomerIdRef = useRef(profile.customerId);
   profileCustomerIdRef.current = profile.customerId;
 
-  const refreshProfile = useCallback(async () => {
-    const currentUser = userRef.current;
-    if (!token || (currentUser?.role && currentUser.role !== 'customer')) return null;
-    try {
-      const dto = await fetchCustomerProfile();
-      if (dto && typeof dto === 'object') {
-        setProfile((prev) => mapCustomerDtoToProfile(dto, prev, userRef.current));
-        if (dto.mobileNumber) {
-          updateUserMobile(dto.mobileNumber);
-        }
-        return dto;
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  }, [token, user?.role, updateUserMobile]);
-
-  const loadMarketplaceData = useCallback(async () => {
-    setMarketplaceLoading(true);
-    setMarketplaceError('');
-    try {
-      const [catsRes, prodsRes] = await Promise.allSettled([
-        fetchMarketplaceCategories(),
-        fetchMarketplaceProducts({ page: 1, pageSize: 50 }),
-      ]);
-
-      if (catsRes.status === 'fulfilled' && Array.isArray(catsRes.value) && catsRes.value.length > 0) {
-        const mappedCats = catsRes.value.map(mapBackendCategoryToUiCategory).filter(Boolean);
-        const mergedCats = [...mappedCats];
-        CATEGORY_CATALOG.forEach((cat) => {
-          if (!mergedCats.some((c) => c.name.toLowerCase() === cat.name.toLowerCase())) {
-            mergedCats.push(cat);
-          }
-        });
-        setCategories(mergedCats);
-      }
-
-      if (prodsRes.status === 'fulfilled') {
-        const rawItems = prodsRes.value?.items;
-        if (Array.isArray(rawItems)) {
-          const mappedProds = rawItems.map(mapBackendProductToUiProduct).filter(Boolean);
-          setProducts(mappedProds);
-        }
-      } else if (prodsRes.status === 'rejected') {
-        const errMsg = prodsRes.reason?.message || 'Failed to load marketplace products.';
-        setMarketplaceError(errMsg);
-        if (!token) {
-          setProducts(normalizeInitialProducts(INITIAL_PRODUCTS));
-        }
-      }
-    } catch (e) {
-      setMarketplaceError(e?.message || 'Failed to load marketplace products.');
-      if (!token) {
-        setProducts(normalizeInitialProducts(INITIAL_PRODUCTS));
-      }
-    } finally {
-      setMarketplaceLoading(false);
-    }
-  }, [token]);
-
-  const loadCart = useCallback(async () => {
-    if (!token) return;
-    setCartLoading(true);
-    setCartError('');
-    try {
-      const res = await fetchCustomerCart();
-      const rawItems = Array.isArray(res?.items) ? res.items : [];
-      const mappedCart = rawItems.map((item) => {
-        const sellerType = normalizeSellerType(item.sellerType, item.sellerCategory);
-        const sellerProductId = item.sellerProductId ?? item.productId;
-        const cartKey = buildCompositeProductKey(sellerType, sellerProductId);
-        return {
-          cartItemId: item.cartItemId,
-          cartKey,
-          sellerType,
-          sellerProductId,
-          productId: item.productId,
-          quantity: item.quantity,
-          product: {
-            id: item.productId ?? sellerProductId,
-            sellerProductId,
-            sellerType,
-            productKey: cartKey,
-            name: item.productName,
-            category: item.category,
-            price: item.unitPrice,
-            unit: item.unit,
-            availableQuantity: item.availableStock ?? item.availableQuantity ?? 0,
-            stockStatus: item.stockStatus,
-            sellerName: item.sellerName || item.vendorBusinessName || `Verified ${sellerType}`,
-            vendorId: item.vendorId,
-            location: item.location || '',
-            image: item.imageUrl || resolveProductArtwork(item.productName, item.category),
-          },
-        };
-      });
-      setCart(mappedCart);
-    } catch (e) {
-      setCartError(e?.message || 'Failed to load shopping cart.');
-    } finally {
-      setCartLoading(false);
-    }
-  }, [token]);
-
-  const loadOrders = useCallback(async () => {
-    if (!token) return;
-    setOrdersLoading(true);
-    setOrdersError('');
-    try {
-      const res = await fetchCustomerOrders({ page: 1, pageSize: 50 });
-      if (res?.items && Array.isArray(res.items)) {
-        const mapped = res.items.map(mapBackendOrderToUiOrder).filter(Boolean);
-        setOrders(mapped);
-      }
-    } catch (e) {
-      setOrdersError(e?.message || 'Failed to load customer orders.');
-    } finally {
-      setOrdersLoading(false);
-    }
-  }, [token]);
-
-  const loadPurchases = useCallback(async () => {
-    if (!token) return;
-    try {
-      const res = await fetchCustomerPurchases({ page: 1, pageSize: 50 });
-      if (res?.items && Array.isArray(res.items)) {
-        const mapped = res.items.map(mapBackendPurchaseToUiPurchase).filter(Boolean);
-        setPurchaseHistory(mapped);
-      }
-    } catch (e) {
-      console.warn('Purchases fetch notice:', e);
-    }
-  }, [token]);
-
-  const loadConfirmations = useCallback(async () => {
-    if (!token) return;
-    try {
-      const res = await fetchCustomerConfirmations({ page: 1, pageSize: 50 });
-      if (res?.items && Array.isArray(res.items)) {
-        const mapped = res.items
-          .map((item) => mapBackendConfirmationToUiConfirmation(item, profileCustomerIdRef.current))
-          .filter(Boolean);
-        setConfirmations((prev) => {
-          const prevOtpMap = new Map(
-            prev
-              .filter(
-                (c) =>
-                  (c.otpStatus === 'Pending' || c.otpStatus === 'Sent') &&
-                  (c.activeOtpCode || c.demoOtpCode)
-              )
-              .map((c) => [c.id, c.activeOtpCode || c.demoOtpCode])
-          );
-          return mapped.map((item) => {
-            const isActiveStatus = item.otpStatus === 'Pending' || item.otpStatus === 'Sent';
-            const isUnexpired = !item.expiresAt || item.expirySecondsRemaining > 0;
-            if (!isActiveStatus || !isUnexpired) {
-              return {
-                ...item,
-                activeOtpCode: '',
-                demoOtpCode: '',
-              };
+  const refreshProfile = useCallback(
+    (options = {}) => {
+      const currentUser = userRef.current;
+      if (!token || (currentUser?.role && currentUser.role !== 'customer')) return Promise.resolve(null);
+      return runDeduped(
+        'profile',
+        async () => {
+          try {
+            const dto = await fetchCustomerProfile();
+            if (dto && typeof dto === 'object') {
+              setProfile((prev) => mapCustomerDtoToProfile(dto, prev, userRef.current));
+              if (dto.mobileNumber) {
+                updateUserMobile(dto.mobileNumber);
+              }
+              return dto;
             }
-            const resolvedOtp = item.activeOtpCode || item.demoOtpCode || prevOtpMap.get(item.id) || '';
-            return {
-              ...item,
-              activeOtpCode: resolvedOtp,
-              demoOtpCode: resolvedOtp,
-            };
-          });
-        });
-      }
-    } catch (e) {
-      console.warn('Confirmations fetch notice:', e);
-    }
-  }, [token]);
+            return null;
+          } catch {
+            return false;
+          }
+        },
+        options
+      );
+    },
+    [token, user?.role, updateUserMobile, runDeduped]
+  );
 
-  const loadNotifications = useCallback(async () => {
-    if (!token) return;
-    try {
-      const res = await fetchCustomerNotifications({ page: 1, pageSize: 50 });
-      if (res?.items && Array.isArray(res.items)) {
-        const mapped = res.items.map(mapBackendNotificationToUiNotification).filter(Boolean);
-        setNotifications(mapped);
-      }
-    } catch (e) {
-      console.warn('Notifications fetch notice:', e);
-    }
-  }, [token]);
+  const loadMarketplaceData = useCallback(
+    (options = {}) =>
+      runDeduped(
+        'marketplace',
+        async () => {
+          setMarketplaceLoading(true);
+          setMarketplaceError('');
+          try {
+            const [catsRes, prodsRes] = await Promise.allSettled([
+              fetchMarketplaceCategories(),
+              fetchMarketplaceProducts({ page: 1, pageSize: 50 }),
+            ]);
 
-  const loadDashboard = useCallback(async () => {
-    if (!token) return;
-    try {
-      const data = await fetchCustomerDashboardSummary();
-      if (data && typeof data === 'object') {
-        setDashboardMetrics(data);
-      }
-    } catch (e) {
-      console.warn('Dashboard summary fetch notice:', e);
-    }
-  }, [token]);
+            if (catsRes.status === 'fulfilled' && Array.isArray(catsRes.value) && catsRes.value.length > 0) {
+              const mappedCats = catsRes.value.map(mapBackendCategoryToUiCategory).filter(Boolean);
+              const mergedCats = [...mappedCats];
+              CATEGORY_CATALOG.forEach((cat) => {
+                if (!mergedCats.some((c) => c.name.toLowerCase() === cat.name.toLowerCase())) {
+                  mergedCats.push(cat);
+                }
+              });
+              setCategories(mergedCats);
+            }
 
-  // Initial load when authenticated as customer
+            if (prodsRes.status === 'fulfilled') {
+              const rawItems = prodsRes.value?.items;
+              if (Array.isArray(rawItems)) {
+                const mappedProds = rawItems.map(mapBackendProductToUiProduct).filter(Boolean);
+                setProducts(mappedProds);
+              }
+              return true;
+            } else if (prodsRes.status === 'rejected') {
+              const errMsg = prodsRes.reason?.message || 'Failed to load marketplace products.';
+              setMarketplaceError(errMsg);
+              if (!token) {
+                setProducts(normalizeInitialProducts(INITIAL_PRODUCTS));
+              }
+              return false;
+            }
+            return true;
+          } catch (e) {
+            setMarketplaceError(e?.message || 'Failed to load marketplace products.');
+            if (!token) {
+              setProducts(normalizeInitialProducts(INITIAL_PRODUCTS));
+            }
+            return false;
+          } finally {
+            setMarketplaceLoading(false);
+          }
+        },
+        options
+      ),
+    [token, runDeduped]
+  );
+
+  const loadCart = useCallback(
+    (options = {}) => {
+      if (!token) return Promise.resolve(null);
+      return runDeduped(
+        'cart',
+        async () => {
+          setCartLoading(true);
+          setCartError('');
+          try {
+            const res = await fetchCustomerCart();
+            const rawItems = Array.isArray(res?.items) ? res.items : [];
+            const mappedCart = rawItems.map((item) => {
+              const sellerType = normalizeSellerType(item.sellerType, item.sellerCategory);
+              const sellerProductId = item.sellerProductId ?? item.productId;
+              const cartKey = buildCompositeProductKey(sellerType, sellerProductId);
+              return {
+                cartItemId: item.cartItemId,
+                cartKey,
+                sellerType,
+                sellerProductId,
+                productId: item.productId,
+                quantity: item.quantity,
+                product: {
+                  id: item.productId ?? sellerProductId,
+                  sellerProductId,
+                  sellerType,
+                  productKey: cartKey,
+                  name: item.productName,
+                  category: item.category,
+                  price: item.unitPrice,
+                  unit: item.unit,
+                  availableQuantity: item.availableStock ?? item.availableQuantity ?? 0,
+                  stockStatus: item.stockStatus,
+                  sellerName: item.sellerName || item.vendorBusinessName || `Verified ${sellerType}`,
+                  vendorId: item.vendorId,
+                  location: item.location || '',
+                  image: resolveProductImage({
+                    imageUrl: item.imageUrl,
+                    name: item.productName,
+                    category: item.category,
+                  }),
+                },
+              };
+            });
+            setCart(mappedCart);
+            setCartLoaded(true);
+            return mappedCart;
+          } catch (e) {
+            setCartError(e?.message || 'Failed to load shopping cart.');
+            return false;
+          } finally {
+            setCartLoading(false);
+          }
+        },
+        options
+      );
+    },
+    [token, runDeduped]
+  );
+
+  const loadOrders = useCallback(
+    (options = {}) => {
+      if (!token) return Promise.resolve(null);
+      return runDeduped(
+        'orders',
+        async () => {
+          setOrdersLoading(true);
+          setOrdersError('');
+          try {
+            const res = await fetchCustomerOrders({ page: 1, pageSize: 50 });
+            if (res?.items && Array.isArray(res.items)) {
+              const mapped = res.items.map(mapBackendOrderToUiOrder).filter(Boolean);
+              setOrders(mapped);
+            }
+            return true;
+          } catch (e) {
+            setOrdersError(e?.message || 'Failed to load customer orders.');
+            return false;
+          } finally {
+            setOrdersLoading(false);
+          }
+        },
+        options
+      );
+    },
+    [token, runDeduped]
+  );
+
+  const loadPurchases = useCallback(
+    (options = {}) => {
+      if (!token) return Promise.resolve(null);
+      return runDeduped(
+        'purchases',
+        async () => {
+          try {
+            const res = await fetchCustomerPurchases({ page: 1, pageSize: 50 });
+            if (res?.items && Array.isArray(res.items)) {
+              const mapped = res.items.map(mapBackendPurchaseToUiPurchase).filter(Boolean);
+              setPurchaseHistory(mapped);
+            }
+            return true;
+          } catch (e) {
+            console.warn('Purchases fetch notice:', e);
+            return false;
+          }
+        },
+        options
+      );
+    },
+    [token, runDeduped]
+  );
+
+  const loadConfirmations = useCallback(
+    (options = {}) => {
+      if (!token) return Promise.resolve(null);
+      return runDeduped(
+        'confirmations',
+        async () => {
+          try {
+            const res = await fetchCustomerConfirmations({ page: 1, pageSize: 50 });
+            if (res?.items && Array.isArray(res.items)) {
+              const mapped = res.items
+                .map((item) => mapBackendConfirmationToUiConfirmation(item, profileCustomerIdRef.current))
+                .filter(Boolean);
+              setConfirmations((prev) => {
+                const prevOtpMap = new Map(
+                  prev
+                    .filter(
+                      (c) =>
+                        (c.otpStatus === 'Pending' || c.otpStatus === 'Sent') &&
+                        (c.activeOtpCode || c.demoOtpCode)
+                    )
+                    .map((c) => [c.id, c.activeOtpCode || c.demoOtpCode])
+                );
+                return mapped.map((item) => {
+                  const isActiveStatus = item.otpStatus === 'Pending' || item.otpStatus === 'Sent';
+                  const isUnexpired = !item.expiresAt || item.expirySecondsRemaining > 0;
+                  if (!isActiveStatus || !isUnexpired) {
+                    return {
+                      ...item,
+                      activeOtpCode: '',
+                      demoOtpCode: '',
+                    };
+                  }
+                  const resolvedOtp = item.activeOtpCode || item.demoOtpCode || prevOtpMap.get(item.id) || '';
+                  return {
+                    ...item,
+                    activeOtpCode: resolvedOtp,
+                    demoOtpCode: resolvedOtp,
+                  };
+                });
+              });
+            }
+            return true;
+          } catch (e) {
+            console.warn('Confirmations fetch notice:', e);
+            return false;
+          }
+        },
+        options
+      );
+    },
+    [token, runDeduped]
+  );
+
+  const loadNotifications = useCallback(
+    (options = {}) => {
+      if (!token) return Promise.resolve(null);
+      return runDeduped(
+        'notifications',
+        async () => {
+          try {
+            const res = await fetchCustomerNotifications({ page: 1, pageSize: 50 });
+            if (res?.items && Array.isArray(res.items)) {
+              const mapped = res.items.map(mapBackendNotificationToUiNotification).filter(Boolean);
+              setNotifications(mapped);
+            }
+            return true;
+          } catch (e) {
+            console.warn('Notifications fetch notice:', e);
+            return false;
+          }
+        },
+        options
+      );
+    },
+    [token, runDeduped]
+  );
+
+  const loadDashboard = useCallback(
+    (options = {}) => {
+      if (!token) return Promise.resolve(null);
+      return runDeduped(
+        'dashboard',
+        async () => {
+          try {
+            const data = await fetchCustomerDashboardSummary();
+            if (data && typeof data === 'object') {
+              setDashboardMetrics(data);
+            }
+            return data || true;
+          } catch (e) {
+            console.warn('Dashboard summary fetch notice:', e);
+            return false;
+          }
+        },
+        options
+      );
+    },
+    [token, runDeduped]
+  );
+
+  // Route-scoped incremental loading: load only the data required for the active Customer page
   useEffect(() => {
-    loadMarketplaceData();
-    if (!token || user?.role !== 'customer') return;
+    if (!token || user?.role !== 'customer') {
+      loadMarketplaceData();
+      return;
+    }
 
-    refreshProfile();
-    loadCart();
-    loadOrders();
-    loadPurchases();
-    loadConfirmations();
-    loadNotifications();
+    // Lightweight summary (1 single SQL round-trip) populates all Dashboard KPIs & sidebar/navbar badges
     loadDashboard();
+
+    if (pathname.startsWith('/customer/products') || pathname.startsWith('/customer/categories')) {
+      loadMarketplaceData();
+      if ((dashboardMetrics?.cartItemCount ?? 0) > 0) {
+        loadCart();
+      }
+      return;
+    }
+
+    if (pathname.startsWith('/customer/cart')) {
+      loadCart();
+      refreshProfile();
+      return;
+    }
+
+    if (pathname.startsWith('/customer/orders')) {
+      loadOrders();
+      return;
+    }
+
+    if (pathname.startsWith('/customer/purchase-history')) {
+      loadPurchases();
+      return;
+    }
+
+    if (pathname.startsWith('/customer/confirmations')) {
+      loadConfirmations();
+      refreshProfile();
+      return;
+    }
+
+    if (pathname.startsWith('/customer/notifications')) {
+      loadNotifications();
+      return;
+    }
+
+    if (pathname.startsWith('/customer/profile')) {
+      refreshProfile();
+      return;
+    }
+
+    // Default (/customer/dashboard): summary + marketplace + recent orders only
+    loadMarketplaceData();
+    loadOrders();
   }, [
+    pathname,
     token,
     user?.role,
     authKey,
+    dashboardMetrics?.cartItemCount,
     refreshProfile,
     loadMarketplaceData,
     loadCart,
@@ -515,7 +691,9 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       .filter(Boolean);
   }, [cart, products]);
 
-  const cartItemCount = cartItems.length;
+  const cartItemCount = cartLoaded
+    ? cartItems.length
+    : (dashboardMetrics?.cartItemCount ?? cartItems.length);
   const cartTotalUnits = useMemo(
     () => cartItems.reduce((sum, item) => sum + item.quantity, 0),
     [cartItems]
@@ -620,7 +798,10 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
         if (!isNaN(Number(resolvedProductId)) && Number(resolvedProductId) > 0) {
           try {
             await addToCustomerCartApi(Number(resolvedProductId), qtyToAdd);
-            await loadCart();
+            await Promise.allSettled([
+              loadCart({ force: true }),
+              loadDashboard({ force: true }),
+            ]);
             toast.success(`Added ${qtyToAdd} ${product.unit} of ${product.name} to My Cart.`);
             return true;
           } catch (err) {
@@ -666,7 +847,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       toast.success(`Added ${qtyToAdd} ${product.unit} of ${product.name} to My Cart (Preview).`);
       return true;
     },
-    [products, token, loadCart]
+    [products, token, loadCart, loadDashboard]
   );
 
   const updateCartQuantity = useCallback(
@@ -698,7 +879,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       if (token && existingCartEntry?.cartItemId) {
         try {
           await updateCustomerCartItemApi(existingCartEntry.cartItemId, clamped);
-          await loadCart();
+          await loadCart({ force: true });
           return;
         } catch (err) {
           const errMsg = err?.message || 'Failed to update cart item quantity.';
@@ -738,7 +919,10 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       if (token && existingCartEntry?.cartItemId) {
         try {
           await removeCustomerCartItemApi(existingCartEntry.cartItemId);
-          await loadCart();
+          await Promise.allSettled([
+            loadCart({ force: true }),
+            loadDashboard({ force: true }),
+          ]);
           toast.info('Removed item from My Cart.');
           return;
         } catch (err) {
@@ -762,7 +946,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       );
       toast.info('Removed item from My Cart.');
     },
-    [cart, token, loadCart]
+    [cart, token, loadCart, loadDashboard]
   );
 
   const clearCart = useCallback(async () => {
@@ -771,7 +955,10 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
     if (token) {
       try {
         await clearCustomerCartApi();
-        await loadCart();
+        await Promise.allSettled([
+          loadCart({ force: true }),
+          loadDashboard({ force: true }),
+        ]);
         return;
       } catch (err) {
         const errMsg = err?.message || 'Failed to clear cart.';
@@ -781,7 +968,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       }
     }
     setCart([]);
-  }, [token, loadCart]);
+  }, [token, loadCart, loadDashboard]);
 
   // Place order from My Cart (Real backend checkout only — never fabricate orders or OTPs)
   const placeOrdersFromCart = useCallback(
@@ -819,12 +1006,12 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
         if (checkoutRes && (checkoutRes.orders?.length > 0 || checkoutRes.totalOrdersCreated > 0)) {
           checkoutIdempotencyKeyRef.current = '';
           await Promise.allSettled([
-            loadOrders(),
-            loadConfirmations(),
-            loadPurchases(),
-            loadNotifications(),
-            loadDashboard(),
-            loadCart(),
+            loadOrders({ force: true }),
+            loadConfirmations({ force: true }),
+            loadPurchases({ force: true }),
+            loadNotifications({ force: true }),
+            loadDashboard({ force: true }),
+            loadCart({ force: true }),
           ]);
 
           const createdOrders = (checkoutRes.orders || []).map(mapBackendOrderToUiOrder).filter(Boolean);
@@ -904,10 +1091,10 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
         try {
           const res = await verifyCustomerOtpApi(confirmationId, cleaned);
           await Promise.allSettled([
-            loadConfirmations(),
-            loadOrders(),
-            loadPurchases(),
-            loadDashboard(),
+            loadConfirmations({ force: true }),
+            loadOrders({ force: true }),
+            loadPurchases({ force: true }),
+            loadDashboard({ force: true }),
           ]);
           toast.success(res?.message || 'Transaction Confirmed Successfully!');
           return {
@@ -916,7 +1103,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
             subMessage: 'Your payment is expected to be credited within 3 working days.',
           };
         } catch (err) {
-          await loadConfirmations().catch(() => {});
+          await loadConfirmations({ force: true }).catch(() => {});
           return {
             success: false,
             message: err.message || 'OTP verification failed.',
@@ -976,7 +1163,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       if (token && confirmationId) {
         try {
           const res = await resendCustomerOtpApi(confirmationId);
-          await loadConfirmations();
+          await loadConfirmations({ force: true });
           const newCode = res?.activeOtpCode || res?.demoOtpCode || res?.devOtp || res?.otp || '';
           if (newCode) {
             setConfirmations((prev) =>
@@ -1030,9 +1217,9 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
         try {
           const res = await rejectCustomerOtpApi(confirmationId, reason);
           await Promise.allSettled([
-            loadConfirmations(),
-            loadOrders(),
-            loadDashboard(),
+            loadConfirmations({ force: true }),
+            loadOrders({ force: true }),
+            loadDashboard({ force: true }),
           ]);
           toast.info(res?.message || `Transaction ${target.transactionId} rejected.`);
           return { success: true };
@@ -1303,52 +1490,108 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
     toast.success('Customer Portal demo data restored to defaults.');
   }, [authKey, user]);
 
-  const value = {
-    profile,
-    customerName,
-    categories,
-    products,
-    marketplaceLoading,
-    marketplaceError,
-    loadMarketplaceData,
-    cart,
-    cartItems,
-    cartItemCount,
-    cartTotalUnits,
-    cartSubtotal,
-    cartLoading,
-    cartError,
-    loadCart,
-    checkoutLoading,
-    checkoutError,
-    orders,
-    ordersLoading,
-    ordersError,
-    loadOrders,
-    purchaseHistory,
-    confirmations,
-    notifications,
-    metrics,
-    addToCart,
-    updateCartQuantity,
-    removeFromCart,
-    clearCart,
-    placeOrdersFromCart,
-    verifyOtpConfirmation,
-    expireOtpConfirmation,
-    resendOtpConfirmation,
-    rejectOtpConfirmation,
-    markNotificationRead,
-    markAllNotificationsRead,
-    deleteNotification,
-    refreshProfile,
-    updateProfile,
-    addDeliveryAddress,
-    updateDeliveryAddress,
-    deleteDeliveryAddress,
-    setDefaultDeliveryAddress,
-    resetCustomerDemoData,
-  };
+  const value = useMemo(
+    () => ({
+      profile,
+      customerName,
+      categories,
+      products,
+      marketplaceLoading,
+      marketplaceError,
+      loadMarketplaceData,
+      cart,
+      cartItems,
+      cartItemCount,
+      cartTotalUnits,
+      cartSubtotal,
+      cartLoading,
+      cartError,
+      loadCart,
+      checkoutLoading,
+      checkoutError,
+      orders,
+      ordersLoading,
+      ordersError,
+      loadOrders,
+      purchaseHistory,
+      loadPurchases,
+      confirmations,
+      loadConfirmations,
+      notifications,
+      loadNotifications,
+      loadDashboard,
+      metrics,
+      addToCart,
+      updateCartQuantity,
+      removeFromCart,
+      clearCart,
+      placeOrdersFromCart,
+      verifyOtpConfirmation,
+      expireOtpConfirmation,
+      resendOtpConfirmation,
+      rejectOtpConfirmation,
+      markNotificationRead,
+      markAllNotificationsRead,
+      deleteNotification,
+      refreshProfile,
+      updateProfile,
+      addDeliveryAddress,
+      updateDeliveryAddress,
+      deleteDeliveryAddress,
+      setDefaultDeliveryAddress,
+      resetCustomerDemoData,
+    }),
+    [
+      profile,
+      customerName,
+      categories,
+      products,
+      marketplaceLoading,
+      marketplaceError,
+      loadMarketplaceData,
+      cart,
+      cartItems,
+      cartItemCount,
+      cartTotalUnits,
+      cartSubtotal,
+      cartLoading,
+      cartError,
+      loadCart,
+      checkoutLoading,
+      checkoutError,
+      orders,
+      ordersLoading,
+      ordersError,
+      loadOrders,
+      purchaseHistory,
+      loadPurchases,
+      confirmations,
+      loadConfirmations,
+      notifications,
+      loadNotifications,
+      loadDashboard,
+      metrics,
+      addToCart,
+      updateCartQuantity,
+      removeFromCart,
+      clearCart,
+      placeOrdersFromCart,
+      verifyOtpConfirmation,
+      expireOtpConfirmation,
+      resendOtpConfirmation,
+      rejectOtpConfirmation,
+      markNotificationRead,
+      markAllNotificationsRead,
+      deleteNotification,
+      refreshProfile,
+      updateProfile,
+      addDeliveryAddress,
+      updateDeliveryAddress,
+      deleteDeliveryAddress,
+      setDefaultDeliveryAddress,
+      resetCustomerDemoData,
+    ]
+  );
 
   return <CustomerContext.Provider value={value}>{children}</CustomerContext.Provider>;
 }

@@ -55,9 +55,6 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             {
                 runningBal += (item.Debit - item.Credit);
 
-                var isFarmer = string.Equals(item.PartyCategory, "Farmer", StringComparison.OrdinalIgnoreCase);
-                var subLedgerGroup = isFarmer ? "Payables" : "Receivables";
-
                 // Resolve payments history
                 List<MiddlemanPayment> itemPayments = new();
                 if (paymentsByLedgerId.TryGetValue(item.Id, out var byLedger))
@@ -69,83 +66,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     itemPayments = byTxn;
                 }
 
-                var paymentHistoryDtos = itemPayments.Select(p => new MiddlemanPaymentDto
-                {
-                    Id = p.Id,
-                    PaymentCode = p.PaymentCode,
-                    LedgerId = p.LedgerId,
-                    TransactionId = p.TransactionId,
-                    PartyCategory = p.PartyCategory,
-                    PartyId = p.PartyId,
-                    PartyName = p.PartyName,
-                    PaymentDirection = p.PaymentDirection,
-                    OriginalAmount = p.OriginalAmount,
-                    PaymentAmount = p.PaymentAmount,
-                    TotalPaidAfter = p.TotalPaidAfter,
-                    BalanceAfter = p.BalanceAfter,
-                    PaymentMode = p.PaymentMode,
-                    ReferenceNo = p.ReferenceNo,
-                    Status = p.Status,
-                    Notes = p.Notes,
-                    PaymentDate = p.PaymentDate.ToString("yyyy-MM-dd HH:mm")
-                }).ToList();
-
-                var total = item.Debit > 0 ? item.Debit : item.Credit;
-                var settled = item.SettledAmount;
-                if (itemPayments.Count > 0)
-                {
-                    var sumPayments = itemPayments.Where(p => string.Equals(p.Status, "Successful", StringComparison.OrdinalIgnoreCase)).Sum(p => p.PaymentAmount);
-                    if (sumPayments > settled) settled = sumPayments;
-                }
-
-                var outstanding = Math.Max(0, total - settled);
-
-                // Standardized payment status rule
-                string status;
-                if (outstanding <= 0 && total > 0)
-                {
-                    status = "Paid";
-                }
-                else if (settled > 0)
-                {
-                    status = "Partially Paid";
-                }
-                else
-                {
-                    status = "Unpaid";
-                }
-
-                var balanceLabel = isFarmer ? "Payable Due" : "Receivable Due";
-                if (status == "Paid")
-                {
-                    balanceLabel = isFarmer ? "Paid" : "Received";
-                }
-
-                dtos.Add(new MiddlemanLedgerDto
-                {
-                    Id = item.Id,
-                    LedgerId = string.IsNullOrEmpty(item.LedgerCode) ? $"LED-{item.Id:D4}" : item.LedgerCode,
-                    Date = item.Date.ToString("yyyy-MM-dd"),
-                    TransactionId = item.TransactionId,
-                    Category = !string.IsNullOrWhiteSpace(item.Category) ? item.Category : (isFarmer ? "Farmer Purchase" : "Sale"),
-                    Description = item.Description,
-                    PartyId = item.PartyId,
-                    PartyName = item.PartyName,
-                    PartyCategory = item.PartyCategory,
-                    SubLedgerGroup = subLedgerGroup,
-                    BalanceLabel = balanceLabel,
-                    Debit = item.Debit,
-                    Credit = item.Credit,
-                    ProcessingExpenses = item.ProcessingExpenses,
-                    RunningBalance = runningBal,
-                    SettledAmount = settled,
-                    OutstandingAmount = outstanding,
-                    ExpectedPaymentDate = item.ExpectedPaymentDate?.ToString("yyyy-MM-dd"),
-                    Status = status,
-                    PaymentMode = item.Description?.Contains("UPI") == true ? "UPI / IMPS" : (item.Description?.Contains("Cash") == true ? "Cash" : (item.Description?.Contains("Cheque") == true ? "Cheque" : "NEFT / RTGS")),
-                    ReferenceNo = item.TransactionId,
-                    PaymentHistory = paymentHistoryDtos
-                });
+                dtos.Add(MapLedgerEntry(item, itemPayments, runningBal));
             }
 
             // Display in reverse chronological order for table view (latest postings first)
@@ -182,6 +103,81 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 PaidCount = paidCount,
                 TotalEntries = dtos.Count,
                 Entries = dtos
+            };
+        }
+
+        private static MiddlemanLedgerDto MapLedgerEntry(
+            MiddlemanLedger item,
+            IReadOnlyList<MiddlemanPayment> itemPayments,
+            decimal runningBalance)
+        {
+            var isFarmer = string.Equals(item.PartyCategory, "Farmer", StringComparison.OrdinalIgnoreCase);
+            var total = item.Debit > 0 ? item.Debit : item.Credit;
+            var settled = item.SettledAmount;
+            var successfulPayments = itemPayments
+                .Where(p => string.Equals(p.Status, "Successful", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            var paidFromHistory = successfulPayments.Sum(p => p.PaymentAmount);
+            if (paidFromHistory > settled)
+            {
+                settled = paidFromHistory;
+            }
+
+            var outstanding = Math.Max(0, total - settled);
+            var status = outstanding <= 0 && total > 0
+                ? "Paid"
+                : settled > 0
+                    ? "Partially Paid"
+                    : "Unpaid";
+            var latestPayment = successfulPayments.LastOrDefault();
+            var balanceLabel = status == "Paid"
+                ? (isFarmer ? "Paid" : "Received")
+                : (isFarmer ? "Payable Due" : "Receivable Due");
+
+            return new MiddlemanLedgerDto
+            {
+                Id = item.Id,
+                LedgerId = string.IsNullOrEmpty(item.LedgerCode) ? $"LED-{item.Id:D4}" : item.LedgerCode,
+                Date = item.Date.ToString("yyyy-MM-dd"),
+                TransactionId = item.TransactionId,
+                Category = !string.IsNullOrWhiteSpace(item.Category) ? item.Category : (isFarmer ? "Farmer Purchase" : "Sale"),
+                Description = item.Description,
+                PartyId = item.PartyId,
+                PartyName = item.PartyName,
+                PartyCategory = item.PartyCategory,
+                SubLedgerGroup = isFarmer ? "Payables" : "Receivables",
+                BalanceLabel = balanceLabel,
+                Debit = item.Debit,
+                Credit = item.Credit,
+                ProcessingExpenses = item.ProcessingExpenses,
+                RunningBalance = runningBalance,
+                SettledAmount = settled,
+                OutstandingAmount = outstanding,
+                ExpectedPaymentDate = item.ExpectedPaymentDate?.ToString("yyyy-MM-dd"),
+                Status = status,
+                PaymentMode = latestPayment?.PaymentMode
+                    ?? (item.Description?.Contains("UPI") == true ? "UPI / IMPS" : (item.Description?.Contains("Cash") == true ? "Cash" : (item.Description?.Contains("Cheque") == true ? "Cheque" : "NEFT / RTGS"))),
+                ReferenceNo = latestPayment?.ReferenceNo ?? item.TransactionId,
+                PaymentHistory = itemPayments.Select(p => new MiddlemanPaymentDto
+                {
+                    Id = p.Id,
+                    PaymentCode = p.PaymentCode,
+                    LedgerId = p.LedgerId,
+                    TransactionId = p.TransactionId,
+                    PartyCategory = p.PartyCategory,
+                    PartyId = p.PartyId,
+                    PartyName = p.PartyName,
+                    PaymentDirection = p.PaymentDirection,
+                    OriginalAmount = p.OriginalAmount,
+                    PaymentAmount = p.PaymentAmount,
+                    TotalPaidAfter = p.TotalPaidAfter,
+                    BalanceAfter = p.BalanceAfter,
+                    PaymentMode = p.PaymentMode,
+                    ReferenceNo = p.ReferenceNo,
+                    Status = p.Status,
+                    Notes = p.Notes,
+                    PaymentDate = p.PaymentDate.ToString("yyyy-MM-dd HH:mm")
+                }).ToList()
             };
         }
 
@@ -305,9 +301,19 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var currentOutstanding = Math.Max(0, total - item.SettledAmount);
             if (currentOutstanding <= 0)
             {
-                // Already fully settled
-                var existingSummary = await GetSummaryAsync(userId);
-                return existingSummary.Entries.FirstOrDefault(x => x.Id == id);
+                var existingPayments = await _context.MiddlemanPayments
+                    .AsNoTracking()
+                    .Where(x =>
+                        (x.MiddlemanId == item.MiddlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0) &&
+                        (x.LedgerId == id ||
+                         (!string.IsNullOrWhiteSpace(item.TransactionId) && x.TransactionId == item.TransactionId)))
+                    .OrderBy(x => x.PaymentDate)
+                    .ThenBy(x => x.Id)
+                    .ToListAsync();
+                var ledgerPayments = existingPayments.Any(x => x.LedgerId == id)
+                    ? existingPayments.Where(x => x.LedgerId == id).ToList()
+                    : existingPayments;
+                return MapLedgerEntry(item, ledgerPayments, 0m);
             }
 
             var settleAmt = (request?.Amount.HasValue == true && request.Amount.Value > 0)
@@ -318,129 +324,31 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var notes = request?.Notes?.Trim() ?? string.Empty;
             var refNo = request?.ReferenceNo ?? request?.ReferenceId ?? $"UTR-{item.TransactionId ?? item.LedgerCode}-{DateTime.UtcNow:yyyyMMddHHmmss}";
 
-            try
+            await _context.Database.ExecuteSqlRawAsync(
+                "CALL sp_MiddlemanSettleLedgerEntry({0}, {1}, {2}, {3}, {4}, {5})",
+                id, item.MiddlemanId > 0 ? item.MiddlemanId : userId, settleAmt, paymentMode, notes, refNo);
+
+            await _context.Entry(item).ReloadAsync();
+            if (_context.Entry(item).State == EntityState.Detached)
             {
-                await _context.Database.ExecuteSqlRawAsync(
-                    "CALL sp_MiddlemanSettleLedgerEntry({0}, {1}, {2}, {3}, {4}, {5})",
-                    id, item.MiddlemanId > 0 ? item.MiddlemanId : userId, settleAmt, paymentMode, notes, refNo);
-            }
-            catch (Exception)
-            {
-                var newSettled = Math.Min(total, item.SettledAmount + settleAmt);
-                var newOutstanding = Math.Max(0, total - newSettled);
-                item.SettledAmount = newSettled;
-                item.OutstandingAmount = newOutstanding;
-                item.Status = newOutstanding <= 0 ? "Paid" : "Partially Paid";
-                if (!string.IsNullOrWhiteSpace(notes))
-                {
-                    item.Description = string.IsNullOrWhiteSpace(item.Description)
-                        ? $"{paymentMode}: {notes}"
-                        : $"{item.Description} | {paymentMode}: {notes}";
-                }
-                item.UpdatedAt = DateTime.UtcNow;
-
-                var paymentCode = $"PAY-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
-                var pmt = new MiddlemanPayment
-                {
-                    MiddlemanId = item.MiddlemanId > 0 ? item.MiddlemanId : userId,
-                    PaymentCode = paymentCode,
-                    LedgerId = item.Id,
-                    TransactionId = item.TransactionId ?? item.LedgerCode,
-                    PartyCategory = item.PartyCategory,
-                    PartyId = item.PartyId,
-                    PartyName = item.PartyName ?? "Unknown Party",
-                    PaymentDirection = string.Equals(item.PartyCategory, "Farmer", StringComparison.OrdinalIgnoreCase) ? "Paid" : "Received",
-                    OriginalAmount = total,
-                    PaymentAmount = settleAmt,
-                    TotalPaidAfter = newSettled,
-                    BalanceAfter = newOutstanding,
-                    PaymentMode = paymentMode,
-                    ReferenceNo = refNo,
-                    Status = "Successful",
-                    Notes = notes,
-                    PaymentDate = DateTime.UtcNow,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                };
-                _context.MiddlemanPayments.Add(pmt);
-                await _context.SaveChangesAsync();
-
-                // Recalculate party outstanding dues
-                if (string.Equals(item.PartyCategory, "Farmer", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(item.PartyId))
-                {
-                    var farmer = await _context.MiddlemanFarmers.FirstOrDefaultAsync(f => f.FarmerCode == item.PartyId || f.Id.ToString() == item.PartyId);
-                    if (farmer != null)
-                    {
-                        var dues = await _context.MiddlemanLedgers
-                            .Where(l => (l.PartyId == item.PartyId || l.PartyName == item.PartyName) && l.PartyCategory == "Farmer")
-                            .SumAsync(l => l.OutstandingAmount);
-                        farmer.OutstandingPayables = dues;
-                        await _context.SaveChangesAsync();
-                    }
-                }
-                else if (string.Equals(item.PartyCategory, "Vendor", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(item.PartyId))
-                {
-                    var vendor = await _context.MiddlemanVendors.FirstOrDefaultAsync(v => v.VendorId == item.PartyId || v.Id.ToString() == item.PartyId);
-                    if (vendor != null)
-                    {
-                        var dues = await _context.MiddlemanLedgers
-                            .Where(l => (l.PartyId == item.PartyId || l.PartyName == item.PartyName) && l.PartyCategory == "Vendor")
-                            .SumAsync(l => l.OutstandingAmount);
-                        vendor.OutstandingReceivables = dues;
-                        await _context.SaveChangesAsync();
-                    }
-                }
-                else if (string.Equals(item.PartyCategory, "Customer", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(item.PartyId))
-                {
-                    var customer = await _context.MiddlemanCustomers.FirstOrDefaultAsync(c => c.CustomerId == item.PartyId || c.Id.ToString() == item.PartyId);
-                    if (customer != null)
-                    {
-                        var dues = await _context.MiddlemanLedgers
-                            .Where(l => (l.PartyId == item.PartyId || l.PartyName == item.PartyName) && l.PartyCategory == "Customer")
-                            .SumAsync(l => l.OutstandingAmount);
-                        customer.OutstandingReceivables = dues;
-                        await _context.SaveChangesAsync();
-                    }
-                }
-
-                // Update transaction entity status
-                if (!string.IsNullOrWhiteSpace(item.TransactionId))
-                {
-                    if (string.Equals(item.PartyCategory, "Farmer", StringComparison.OrdinalIgnoreCase))
-                    {
-                        var p = await _context.MiddlemanPurchases.FirstOrDefaultAsync(x => x.PurchaseCode == item.TransactionId || x.Id.ToString() == item.TransactionId);
-                        if (p != null)
-                        {
-                            p.Status = newOutstanding <= 0 ? "Completed" : "Partially Paid";
-                            p.UpdatedAt = DateTime.UtcNow;
-                            await _context.SaveChangesAsync();
-                        }
-                    }
-                    else if (string.Equals(item.PartyCategory, "Vendor", StringComparison.OrdinalIgnoreCase))
-                    {
-                        var s = await _context.MiddlemanVendorSales.FirstOrDefaultAsync(x => x.SaleId == item.TransactionId || x.Id.ToString() == item.TransactionId);
-                        if (s != null)
-                        {
-                            s.Status = newOutstanding <= 0 ? "Completed" : "Partially Paid";
-                            s.UpdatedAt = DateTime.UtcNow;
-                            await _context.SaveChangesAsync();
-                        }
-                    }
-                    else if (string.Equals(item.PartyCategory, "Customer", StringComparison.OrdinalIgnoreCase))
-                    {
-                        var c = await _context.MiddlemanSales.FirstOrDefaultAsync(x => x.SaleCode == item.TransactionId || x.Id.ToString() == item.TransactionId);
-                        if (c != null)
-                        {
-                            c.Status = newOutstanding <= 0 ? "Completed" : "Partially Paid";
-                            c.UpdatedAt = DateTime.UtcNow;
-                            await _context.SaveChangesAsync();
-                        }
-                    }
-                }
+                return null;
             }
 
-            var summary = await GetSummaryAsync(userId);
-            return summary.Entries.FirstOrDefault(x => x.Id == id);
+            var payments = await _context.MiddlemanPayments
+                .AsNoTracking()
+                .Where(x =>
+                    (x.MiddlemanId == item.MiddlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0) &&
+                    (x.LedgerId == id ||
+                     (!string.IsNullOrWhiteSpace(item.TransactionId) && x.TransactionId == item.TransactionId)))
+                .OrderBy(x => x.PaymentDate)
+                .ThenBy(x => x.Id)
+                .ToListAsync();
+            if (payments.Any(x => x.LedgerId == id))
+            {
+                payments = payments.Where(x => x.LedgerId == id).ToList();
+            }
+
+            return MapLedgerEntry(item, payments, 0m);
         }
 
         public async Task<List<MiddlemanPaymentDto>> GetPaymentHistoryAsync(long middlemanId, string? transactionId, long? ledgerId)

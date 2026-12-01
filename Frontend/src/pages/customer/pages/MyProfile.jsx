@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, lazy, Suspense } from 'react';
 
 import {
   UserCheck,
@@ -28,6 +28,7 @@ import CustomerPageHeader from '../components/CustomerPageHeader';
 import CustomerStatusBadge from '../components/CustomerStatusBadge';
 import CustomerModal from '../components/CustomerModal';
 import MobileOTPVerification from '../components/MobileOTPVerification';
+const AddressLocationPicker = lazy(() => import('../components/AddressLocationPicker'));
 import { fetchLocationByPincode } from '../../../services/customer/pincodeService';
 
 const EMPTY_ADDRESS = {
@@ -38,6 +39,8 @@ const EMPTY_ADDRESS = {
   district: '',
   state: '',
   pinCode: '',
+  latitude: null,
+  longitude: null,
   isDefault: false,
 };
 
@@ -646,6 +649,8 @@ export function MyProfile() {
       district: addr.district || '',
       state: addr.state || '',
       pinCode: addr.pinCode || '',
+      latitude: addr.latitude ?? null,
+      longitude: addr.longitude ?? null,
       isDefault: Boolean(addr.isDefault),
     });
     setAddrErrors({});
@@ -675,6 +680,14 @@ export function MyProfile() {
       district: addrForm.district.trim(),
       state: addrForm.state.trim(),
       pinCode: addrForm.pinCode.trim(),
+      latitude:
+        addrForm.latitude !== null && addrForm.latitude !== undefined && addrForm.latitude !== ''
+          ? Number(addrForm.latitude)
+          : null,
+      longitude:
+        addrForm.longitude !== null && addrForm.longitude !== undefined && addrForm.longitude !== ''
+          ? Number(addrForm.longitude)
+          : null,
     };
 
     try {
@@ -1497,6 +1510,23 @@ export function MyProfile() {
               )}
             </div>
           </div>
+
+          <Suspense
+            fallback={
+              <div className="h-[220px] rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-center gap-2 text-xs text-[#64748B]">
+                <Loader2 className="w-4 h-4 animate-spin text-[#0F766E]" />
+                <span>Loading interactive map...</span>
+              </div>
+            }
+          >
+            <AddressLocationPicker
+              latitude={addrForm.latitude}
+              longitude={addrForm.longitude}
+              onChange={(lat, lng) =>
+                setAddrForm((p) => ({ ...p, latitude: lat, longitude: lng }))
+              }
+            />
+          </Suspense>
 
           <label className="flex items-center gap-2 pt-1 cursor-pointer">
             <input

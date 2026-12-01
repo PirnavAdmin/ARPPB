@@ -532,13 +532,13 @@ export async function fetchMiddlemanInventoryBatchByIdApi(id) {
     try {
       const res = await api.post(Endpoints.MiddlemanLedger.settlePost(cleanId), payload);
       const dto = res.data?.data ?? res.data;
-      return dto ? mapMiddlemanLedgerDto(dto) : { success: true };
+      return dto ? mapMiddlemanLedgerDto(dto) : null;
     } catch (firstErr) {
       if (firstErr?.response?.status === 405) {
         try {
           const res = await api.put(Endpoints.MiddlemanLedger.settlePut(cleanId), payload);
           const dto = res.data?.data ?? res.data;
-          return dto ? mapMiddlemanLedgerDto(dto) : { success: true };
+          return dto ? mapMiddlemanLedgerDto(dto) : null;
         } catch (secondErr) {
           console.warn('settleMiddlemanLedgerApi fallback:', secondErr?.message || secondErr);
           return null;
