@@ -61,6 +61,7 @@ export default function ProfileForm({ vendorUser, onSaveProfile }) {
       email: vendorUser?.email || '',
       gstNumber: vendorUser?.gstNumber || '',
       businessRegNumber: vendorUser?.businessRegNumber || '',
+      apmcLicense: vendorUser?.apmcLicense || '',
       businessType: vendorUser?.businessType || '',
       businessAddress: vendorUser?.businessAddress || '',
       district: vendorUser?.district || '',
@@ -70,12 +71,43 @@ export default function ProfileForm({ vendorUser, onSaveProfile }) {
   });
 
   useEffect(() => {
-    const cleanPropMobile = String(vendorUser?.mobileNumber || '').replace(/\D/g, '');
-    if (cleanPropMobile && cleanPropMobile !== savedMobile) {
+    if (!vendorUser) return;
+    const cleanPropMobile = String(vendorUser.mobileNumber || '').replace(/\D/g, '');
+    setLogoUrl(vendorUser.logoUrl || '');
+    if (cleanPropMobile) {
       setSavedMobile(cleanPropMobile);
-      setValue('mobileNumber', cleanPropMobile, { shouldDirty: false });
     }
-  }, [vendorUser?.mobileNumber, savedMobile, setValue]);
+    reset({
+      businessName: vendorUser.businessName || '',
+      ownerName: vendorUser.ownerName || '',
+      mobileNumber: cleanPropMobile || vendorUser.mobileNumber || '',
+      email: vendorUser.email || '',
+      gstNumber: vendorUser.gstNumber || '',
+      businessRegNumber: vendorUser.businessRegNumber || '',
+      apmcLicense: vendorUser.apmcLicense || '',
+      businessType: vendorUser.businessType || '',
+      businessAddress: vendorUser.businessAddress || '',
+      district: vendorUser.district || '',
+      state: vendorUser.state || '',
+      pinCode: vendorUser.pinCode || '',
+    });
+  }, [
+    vendorUser?.vendorId,
+    vendorUser?.businessName,
+    vendorUser?.ownerName,
+    vendorUser?.mobileNumber,
+    vendorUser?.email,
+    vendorUser?.gstNumber,
+    vendorUser?.businessRegNumber,
+    vendorUser?.apmcLicense,
+    vendorUser?.businessType,
+    vendorUser?.businessAddress,
+    vendorUser?.district,
+    vendorUser?.state,
+    vendorUser?.pinCode,
+    vendorUser?.logoUrl,
+    reset,
+  ]);
 
   const watchedMobile = String(watch('mobileNumber') || '').replace(/\D/g, '');
   const isMobileChanged = watchedMobile !== savedMobile;
@@ -158,7 +190,7 @@ export default function ProfileForm({ vendorUser, onSaveProfile }) {
     }
   };
 
-  const onSubmit = (data) => {
+  const onSubmit = async (data) => {
     const cleanSubmittedMobile = String(data.mobileNumber || '').replace(/\D/g, '');
     const mobileChangedOnSubmit = cleanSubmittedMobile !== savedMobile;
 
@@ -176,18 +208,22 @@ export default function ProfileForm({ vendorUser, onSaveProfile }) {
       logoUrl,
     };
 
-    onSaveProfile(updatedPayload);
-    setSavedMobile(cleanSubmittedMobile);
-    reset(updatedPayload);
-    resetVerification();
-    setOtpCode('');
-    setPhoneValidationError('');
+    try {
+      await onSaveProfile(updatedPayload);
+      setSavedMobile(cleanSubmittedMobile);
+      reset(updatedPayload);
+      resetVerification();
+      setOtpCode('');
+      setPhoneValidationError('');
 
-    if (mobileChangedOnSubmit) {
-      setPhoneSuccessBanner('Your mobile number has been updated successfully.');
-      toast.success('Your mobile number has been updated successfully.');
-    } else {
-      toast.success('Vendor business profile updated successfully.');
+      if (mobileChangedOnSubmit) {
+        setPhoneSuccessBanner('Your mobile number has been updated successfully.');
+        toast.success('Your mobile number has been updated successfully.');
+      } else {
+        toast.success('Vendor business profile updated and saved to database.');
+      }
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update vendor profile in database.');
     }
   };
 

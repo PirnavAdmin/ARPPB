@@ -217,7 +217,13 @@ export default function BankDetailsForm({ bankDetails, onSaveBankDetails }) {
             <button
               type="button"
               onClick={() => {
-                reset();
+                reset({
+                  accountHolderName: bankDetails?.accountHolderName || '',
+                  bankName: bankDetails?.bankName || '',
+                  accountNumber: bankDetails?.accountNumber || '',
+                  ifscCode: bankDetails?.ifscCode || '',
+                  branchName: bankDetails?.branchName || '',
+                });
                 setIsEditing(false);
               }}
               className="px-4 py-2 text-xs font-semibold rounded-lg border border-brand-border text-brand-text hover:bg-brand-background cursor-pointer"

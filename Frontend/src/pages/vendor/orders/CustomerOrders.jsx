@@ -86,7 +86,7 @@ export default function CustomerOrders() {
 
       if (
         filters.datePreset !== 'All Time' &&
-        !isDateInRange(o.orderDate, filters.datePreset, '', '', '2026-11-05')
+        !isDateInRange(o.orderDate, filters.datePreset, '', '', new Date().toISOString().slice(0, 10))
       ) {
         return false;
       }
@@ -216,7 +216,7 @@ export default function CustomerOrders() {
       options: [
         { label: 'All Payment Status', value: 'All' },
         { label: 'Paid', value: 'Paid' },
-        { label: 'Partial', value: 'Partial' },
+        { label: 'Partially Paid', value: 'Partially Paid' },
         { label: 'Unpaid', value: 'Unpaid' },
         { label: 'Pending', value: 'Pending' },
       ],

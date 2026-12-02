@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { toast } from 'sonner';
 import {
   Printer,
   Download,
@@ -160,7 +161,7 @@ export function PurchaseDetails({ purchase, onClose }) {
         </div>
       )}
 
-      {purchase.status !== 'Confirmed' && purchase.status !== 'Draft' && otpRecord && (
+      {purchase.otpStatus !== 'Verified' && purchase.status !== 'Draft' && otpRecord && (
         <div className="p-4 rounded-xl bg-brand-light/50 border border-brand-secondary/40 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -169,28 +170,28 @@ export function PurchaseDetails({ purchase, onClose }) {
                 Pending {purchase.supplierCategory} OTP Confirmation ({otpRecord.id})
               </span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-brand-muted">Demo OTP Code:</span>
-              <code className="px-2.5 py-0.5 rounded bg-brand-primary text-white font-mono font-bold tracking-widest">
-                {otpRecord.demoOtpCode}
-              </code>
-            </div>
+            {otpRecord.demoOtpCode ? (
+              <div className="flex items-center gap-2">
+                <span className="text-brand-muted">Dev OTP Code:</span>
+                <code className="px-2.5 py-0.5 rounded bg-brand-primary text-white font-mono font-bold tracking-widest">
+                  {otpRecord.demoOtpCode}
+                </code>
+              </div>
+            ) : null}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <input
               type="text"
               maxLength={6}
-              value={otpInput || otpRecord.demoOtpCode}
+              value={otpInput}
               onChange={(e) => setOtpInput(e.target.value)}
               placeholder="Enter 6-digit OTP"
               className="px-3 py-1.5 bg-white border border-brand-border rounded-lg font-mono font-bold tracking-widest text-sm w-44"
             />
             <button
               type="button"
-              onClick={() =>
-                verifyTransactionOtp(otpRecord.id, otpInput || otpRecord.demoOtpCode)
-              }
+              onClick={() => verifyTransactionOtp(otpRecord.id, otpInput)}
               className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg font-semibold bg-brand-primary text-white hover:bg-brand-secondary cursor-pointer"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
@@ -287,11 +288,25 @@ export function PurchaseDetails({ purchase, onClose }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-brand-border bg-brand-surface">
-            {(purchase.items || []).map((it, idx) => (
+            {(Array.isArray(purchase.items) && purchase.items.length > 0
+              ? purchase.items
+              : [
+                  {
+                    id: 'primary',
+                    cropName: purchase.crop,
+                    cropVariety: purchase.variety,
+                    qualityGrade: purchase.qualityGrade,
+                    purchasedQuantity: purchase.quantity,
+                    unit: purchase.unit,
+                    pricePerUnit: purchase.rate,
+                    subtotal: purchase.itemsSubtotal || purchase.totalAmount,
+                  },
+                ]
+            ).map((it, idx) => (
               <tr key={it.id || idx}>
                 <td className="p-3 font-bold text-brand-text">{it.cropName || purchase.crop}</td>
-                <td className="p-3">{it.cropVariety || purchase.variety}</td>
-                <td className="p-3">{it.qualityGrade || purchase.qualityGrade}</td>
+                <td className="p-3">{it.cropVariety || purchase.variety || 'Standard'}</td>
+                <td className="p-3">{it.qualityGrade || purchase.qualityGrade || 'Standard'}</td>
                 <td className="p-3 text-right font-semibold">
                   {formatNumber(it.purchasedQuantity)} {it.unit || purchase.unit}
                 </td>
@@ -365,7 +380,7 @@ export function PurchaseDetails({ purchase, onClose }) {
             </div>
           </div>
 
-          {purchase.status === 'Confirmed' && balanceDue > 0 && (
+          {purchase.status !== 'Draft' && purchase.status !== 'Cancelled' && balanceDue > 0 && (
             <div className="pt-2 border-t border-brand-border flex items-center gap-2">
               <input
                 type="number"
@@ -378,9 +393,17 @@ export function PurchaseDetails({ purchase, onClose }) {
               />
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   const amt = Number(payAmount) || balanceDue;
-                  recordFinancialSettlement({
+                  if (amt <= 0) {
+                    toast.error('Payment amount must be greater than zero.');
+                    return;
+                  }
+                  if (amt > balanceDue) {
+                    toast.error(`Amount cannot exceed balance due of ${formatCurrency(balanceDue)}.`);
+                    return;
+                  }
+                  const res = await recordFinancialSettlement({
                     settlementType: 'Supplier Payment',
                     partyId: purchase.supplierId,
                     partyName: purchase.supplierName,
@@ -388,7 +411,9 @@ export function PurchaseDetails({ purchase, onClose }) {
                     referenceTransactionId: purchase.id,
                     amount: amt,
                   });
-                  setPayAmount('');
+                  if (res?.success) {
+                    setPayAmount('');
+                  }
                 }}
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg font-semibold bg-brand-primary text-white hover:bg-brand-secondary cursor-pointer"
               >

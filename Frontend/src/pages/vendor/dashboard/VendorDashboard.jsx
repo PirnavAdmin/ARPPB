@@ -17,10 +17,6 @@ import PendingConfirmations from './PendingConfirmations';
 import { isDateInRange, formatDate } from '../../../utils/formatDate';
 import { round2, safeNumber } from '../../../utils/calculations';
 import { exportToCSV } from '../../../utils/exportUtils';
-import {
-  exportVendorDashboardTransactionsApi,
-  searchVendorDashboardApi,
-} from '../../../services/vendorApiService';
 
 export function VendorDashboard() {
   const { vendorUser } = useAuth();
@@ -43,7 +39,7 @@ export function VendorDashboard() {
   const [customEnd, setCustomEnd] = useState(() => dayjs().format('YYYY-MM-DD'));
   const [lastRefreshed, setLastRefreshed] = useState(() => new Date());
 
-  const referenceDate = null;
+  const referenceDate = dayjs().format('YYYY-MM-DD');
 
   const filteredPurchases = useMemo(
     () =>
@@ -78,12 +74,14 @@ export function VendorDashboard() {
   );
 
   const dashboardMetrics = useMemo(() => {
-    const confirmedPurchases = filteredPurchases.filter((p) => p.status === 'Confirmed');
+    const activePurchases = filteredPurchases.filter(
+      (p) => p.status !== 'Draft' && p.status !== 'Cancelled'
+    );
     const totalPurchasesAmount = round2(
-      confirmedPurchases.reduce((sum, p) => sum + safeNumber(p.totalAmount, 0), 0)
+      activePurchases.reduce((sum, p) => sum + safeNumber(p.totalAmount, 0), 0)
     );
     const totalPurchaseQty = round2(
-      confirmedPurchases.reduce((sum, p) => sum + safeNumber(p.quantity, 0), 0)
+      activePurchases.reduce((sum, p) => sum + safeNumber(p.quantity, 0), 0)
     );
 
     const rawMaterialStockQty = round2(
@@ -113,29 +111,44 @@ export function VendorDashboard() {
     const completedOrdersCount = validOrders.filter((o) => o.orderStatus === 'Completed').length;
     const activeOrdersCount = validOrders.length - completedOrdersCount;
 
-    const confirmedSales = filteredSales.filter(
-      (s) => s.confirmationStatus === 'Verified' && s.salesStatus !== 'Cancelled'
+    const activeSales = filteredSales.filter(
+      (s) => s.salesStatus !== 'Draft' && s.salesStatus !== 'Cancelled'
     );
     const totalSalesAmount = round2(
-      confirmedSales.reduce((sum, s) => sum + safeNumber(s.totalAmount, 0), 0)
+      activeSales.reduce((sum, s) => sum + safeNumber(s.totalAmount, 0), 0)
     );
 
-    // Period P&L calculation
-    let periodSoldRawMaterialCost = 0;
-    confirmedSales.forEach((s) => {
-      (s.items || []).forEach((it) => {
-        const q = safeNumber(it.sellingQuantity ?? it.quantity, 0);
-        const c = safeNumber(it.productionCost, safeNumber(it.pricePerUnit, 0) * 0.76);
-        periodSoldRawMaterialCost = round2(periodSoldRawMaterialCost + q * c * 0.88);
-      });
+    // Period P&L calculation using actual production cost (COGS) without double-counting
+    let periodCogs = 0;
+    activeSales.forEach((s) => {
+      const items = Array.isArray(s.items) ? s.items : [];
+      if (items.length > 0) {
+        items.forEach((it) => {
+          const q = safeNumber(it.sellingQuantity ?? it.quantity, 0);
+          const matchProd = products.find(
+            (p) =>
+              p.id === it.productId ||
+              String(p.rawId) === String(it.productId) ||
+              (p.productName && it.productName && p.productName.toLowerCase() === it.productName.toLowerCase())
+          );
+          const unitCost = safeNumber(
+            it.costPerUnit ?? it.productionCost,
+            safeNumber(matchProd?.productionCost, 0)
+          );
+          periodCogs = round2(periodCogs + round2(q * unitCost));
+        });
+      } else {
+        const matchProd = products.find((p) => p.id === s.productId);
+        periodCogs = round2(
+          periodCogs + round2(safeNumber(s.quantity, 0) * safeNumber(matchProd?.productionCost, 0))
+        );
+      }
     });
 
     const periodProcessingExpenses = round2(
       completedProc.reduce((sum, r) => sum + safeNumber(r.totalProcessingExpenses, 0), 0)
     );
-    const periodEstimatedProfit = round2(
-      totalSalesAmount - periodSoldRawMaterialCost - periodProcessingExpenses
-    );
+    const periodEstimatedProfit = round2(totalSalesAmount - periodCogs);
 
     // Compute unique vendor customers and active customer count
     const uniqueCustomerIds = new Set();
@@ -167,7 +180,7 @@ export function VendorDashboard() {
       totalCustomers: totalCustomersCount,
       activeCustomers: activeCustomersCount,
       customersTrend: null,
-      confirmedPurchasesCount: confirmedPurchases.length,
+      confirmedPurchasesCount: activePurchases.length,
       totalPurchasesAmount,
       totalPurchaseQty,
       rawMaterialStockQty,
@@ -181,24 +194,24 @@ export function VendorDashboard() {
       totalOrdersCount: validOrders.length,
       completedOrdersCount,
       activeOrdersCount,
-      confirmedSalesCount: confirmedSales.length,
+      confirmedSalesCount: activeSales.length,
       totalSalesAmount,
       expectedReceivables: financialSummary.expectedReceivables,
       expectedPayables: financialSummary.expectedPayables,
       // Period P&L
       pnl: {
-        rawMaterialCost: periodSoldRawMaterialCost,
+        rawMaterialCost: periodCogs,
         processingExpenses: periodProcessingExpenses,
         salesRevenue: totalSalesAmount,
         estimatedProfit: periodEstimatedProfit,
       },
-      // Trends (only when viewing all/monthly data where oct vs nov comparison exists)
-      farmersTrend: { value: '+10.0%', direction: 'up' },
+      // Do not fabricate static trend percentages
+      farmersTrend: null,
       middlemenTrend: null,
-      purchasesTrend: datePreset === 'all' ? { value: '+14.2%', direction: 'up' } : null,
-      processingTrend: datePreset === 'all' ? { value: '+8.5%', direction: 'up' } : null,
-      ordersTrend: datePreset === 'all' ? { value: '+12.4%', direction: 'up' } : null,
-      salesTrend: datePreset === 'all' ? { value: '+16.8%', direction: 'up' } : null,
+      purchasesTrend: null,
+      processingTrend: null,
+      ordersTrend: null,
+      salesTrend: null,
     };
   }, [
     farmers,
@@ -211,20 +224,17 @@ export function VendorDashboard() {
     filteredOrders,
     filteredSales,
     financialSummary,
-    datePreset,
   ]);
 
-  const handleRefresh = () => {
-    setLastRefreshed(new Date());
+  const handleRefresh = async () => {
     if (typeof refreshVendorPortalData === 'function') {
-      refreshVendorPortalData();
+      await refreshVendorPortalData(false);
     }
-    searchVendorDashboardApi('');
-    toast.success('Dashboard metrics and charts refreshed.');
+    setLastRefreshed(new Date());
+    toast.success('Dashboard metrics and charts refreshed from database.');
   };
 
   const handleExportReport = () => {
-    exportVendorDashboardTransactionsApi({ preset: datePreset, startDate: customStart, endDate: customEnd });
     const reportRows = [
       { metric: 'Total Farmers', value: dashboardMetrics.totalFarmers },
       { metric: 'Total Middlemen', value: dashboardMetrics.totalMiddlemen },

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AgriPurchaseBilling.Api.Controllers.VendorPortal;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.DTOs.VendorOperations;
 using AgriPurchaseBilling.Application.Interfaces;
@@ -14,6 +15,7 @@ namespace AgriPurchaseBilling.Api.Controllers
     [Route("api/v1/vendor/partners/customers")]
     [Route("api/v1/vendor/customers")]
     [Produces("application/json")]
+    [ServiceFilter(typeof(VendorPortalExceptionFilter))]
     public sealed class VendorCustomersController : ControllerBase
     {
         private readonly IVendorPartnersService _partnersService;
@@ -32,7 +34,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             {
                 return await _vendorResolver.GetVendorIdAsync(userId, cancellationToken);
             }
-            return 1;
+            throw new VendorPortalException(401, "Invalid user token.");
         }
 
         [HttpGet("overview")]

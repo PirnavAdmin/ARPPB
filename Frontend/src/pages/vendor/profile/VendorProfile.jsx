@@ -56,25 +56,24 @@ export default function VendorProfile() {
   }, [loadVendorProfileFromApi]);
 
   const handleSaveProfile = async (profileUpdates) => {
-    updateVendorProfile(profileUpdates);
     if (token) {
-      try {
-        const updatedDto = await updateVendorProfileApi(
-          profileUpdates,
-          vendorUser?.id || null
+      const updatedDto = await updateVendorProfileApi(
+        profileUpdates,
+        vendorUser?.id || null
+      );
+      if (updatedDto && typeof updatedDto === 'object') {
+        updateVendorProfile(
+          mapVendorDtoToProfile(updatedDto, {
+            ...vendorUser,
+            ...profileUpdates,
+          })
         );
-        if (updatedDto && typeof updatedDto === 'object') {
-          updateVendorProfile(
-            mapVendorDtoToProfile(updatedDto, {
-              ...vendorUser,
-              ...profileUpdates,
-            })
-          );
-        }
-      } catch {
-        // Local profile state is already updated
+      } else {
+        updateVendorProfile(profileUpdates);
       }
+      return;
     }
+    updateVendorProfile(profileUpdates);
   };
 
   const handleSaveBankDetails = async (bankUpdates) => {
@@ -106,7 +105,7 @@ export default function VendorProfile() {
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-brand-border bg-brand-surface text-brand-text hover:bg-brand-light/40 transition-colors cursor-pointer"
           >
             <RotateCcw className="w-4 h-4 text-brand-primary" />
-            Restore Default Demo ERP Dataset
+            Sync from Live Database
           </button>
         }
       />
@@ -131,7 +130,7 @@ export default function VendorProfile() {
               <h2 className="text-lg font-extrabold text-brand-text">
                 {vendorUser?.businessName || 'Vendor Business'}
               </h2>
-              <VendorStatusBadge status="Active" />
+              <VendorStatusBadge status={vendorUser?.status || 'Active'} />
             </div>
             <p className="text-xs text-brand-muted flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center gap-1">

@@ -1,4 +1,5 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   CreditCard,
@@ -13,10 +14,10 @@ import {
 } from 'lucide-react';
 import { useVendor } from '../../../hooks/useVendor';
 import { formatCurrency } from '../../../utils/formatCurrency';
+import { formatDate } from '../../../utils/formatDate';
 import { LEDGER_CATEGORIES } from '../../../utils/constants';
 import VendorModal from '../VendorModal';
 import SharedMyLedger from '../../../components/shared/ledger/MyLedger';
-import { fetchVendorLedgerByIdApi } from '../../../services/vendorApiService';
 
 const SUB_LEDGER_TABS = [
   {
@@ -47,23 +48,32 @@ export default function VendorLedger() {
     recordFinancialSettlement,
   } = useVendor();
 
-  const [activeSubLedger, setActiveSubLedger] = useState('All');
+  const [searchParams] = useSearchParams();
+  const [activeSubLedger, setActiveSubLedger] = useState(() => {
+    const t = String(searchParams.get('tab') || '').toLowerCase();
+    if (t === 'payables') return 'Payables';
+    if (t === 'receivables') return 'Receivables';
+    if (t === 'expenses') return 'Expenses';
+    return 'All';
+  });
+
+  useEffect(() => {
+    const t = String(searchParams.get('tab') || '').toLowerCase();
+    if (t === 'payables') setActiveSubLedger('Payables');
+    else if (t === 'receivables') setActiveSubLedger('Receivables');
+    else if (t === 'expenses') setActiveSubLedger('Expenses');
+  }, [searchParams]);
 
   // Settlement Modal State
   const [isSettlementModalOpen, setIsSettlementModalOpen] = useState(false);
   const [isSubmittingSettlement, setIsSubmittingSettlement] = useState(false);
-
-  useEffect(() => {
-    if (isSettlementModalOpen && ledger[0]?.id) {
-      fetchVendorLedgerByIdApi(ledger[0].id);
-    }
-  }, [isSettlementModalOpen, ledger]);
   const [settlementForm, setSettlementForm] = useState({
     settlementType: 'Supplier Payment',
     partyCategory: 'Farmer',
     partyId: '',
     partyName: '',
     referenceTransactionId: '',
+    ledgerEntryId: '',
     amount: '',
     paymentMode: 'NEFT / RTGS',
     notes: '',
@@ -145,7 +155,7 @@ export default function VendorLedger() {
       .reverse()
       .map((item) => {
         let displayRunningBalance = item.partyRunningBalance;
-        let displayLabel = `${item.partyName.split(' ')[0]} ${item.balanceLabel}`;
+        let displayLabel = `${(item.partyName || 'Party').split(' ')[0]} ${item.balanceLabel}`;
 
         if (activeSubLedger === 'Payables') {
           displayRunningBalance = item.payableSubLedgerRunning;
@@ -257,39 +267,138 @@ export default function VendorLedger() {
     setIsSettlementModalOpen(true);
   };
 
+  const getPartyOutstandingMetrics = useCallback(
+    (category, partyId) => {
+      if (!partyId) {
+        return { originalAmount: 0, previouslyPaid: 0, remainingBalance: 0, firstOpenEntry: null };
+      }
+      const openEntries = ledger.filter((l) => {
+        const cat = String(l.category || '').toLowerCase();
+        if (cat.includes('payment') || cat.includes('receipt')) return false;
+        const st = String(l.status || '').toLowerCase();
+        if (st === 'paid' || st === 'cancelled') return false;
+        if (String(l.partyCategory || '').toLowerCase() !== String(category || '').toLowerCase()) {
+          return false;
+        }
+        return String(l.partyId || l.partyCode || '') === String(partyId);
+      });
+
+      if (openEntries.length > 0) {
+        const originalAmount = openEntries.reduce(
+          (s, e) => s + Math.max(Number(e.debit || 0), Number(e.credit || 0)),
+          0
+        );
+        const previouslyPaid = openEntries.reduce(
+          (s, e) => s + Number(e.settledAmount ?? e.paidAmount ?? 0),
+          0
+        );
+        const remainingBalance = openEntries.reduce((s, e) => {
+          const total = Math.max(Number(e.debit || 0), Number(e.credit || 0));
+          const paid = Number(e.settledAmount ?? e.paidAmount ?? 0);
+          const out =
+            e.outstandingAmount !== undefined && e.outstandingAmount !== null
+              ? Number(e.outstandingAmount)
+              : Math.max(0, total - paid);
+          return s + Math.max(0, out);
+        }, 0);
+        return {
+          originalAmount,
+          previouslyPaid,
+          remainingBalance,
+          firstOpenEntry: openEntries[0],
+        };
+      }
+
+      const partnerList =
+        category === 'Farmer' ? farmers : category === 'Middleman' ? middlemen : customers;
+      const partner = partnerList.find((p) => p.id === partyId);
+      const due =
+        category === 'Customer'
+          ? Number(partner?.pendingReceivable || 0)
+          : Number(partner?.pendingPayable || 0);
+      return {
+        originalAmount: due,
+        previouslyPaid: 0,
+        remainingBalance: due,
+        firstOpenEntry: null,
+      };
+    },
+    [ledger, farmers, middlemen, customers]
+  );
+
+  // Open ledger invoices/purchases for the currently selected party in the settlement modal
+  const partyOpenInvoices = useMemo(() => {
+    if (!settlementForm.partyId) return [];
+    return ledger.filter((l) => {
+      const cat = String(l.category || '').toLowerCase();
+      if (cat.includes('payment') || cat.includes('receipt')) return false;
+      const st = String(l.status || '').toLowerCase();
+      if (st === 'paid' || st === 'cancelled') return false;
+      if (
+        String(l.partyCategory || '').toLowerCase() !==
+        String(settlementForm.partyCategory || '').toLowerCase()
+      ) {
+        return false;
+      }
+      return String(l.partyId || l.partyCode || '') === String(settlementForm.partyId);
+    });
+  }, [ledger, settlementForm.partyId, settlementForm.partyCategory]);
+
+  // Previous payment installments for the selected reference transaction
+  const previousInstallments = useMemo(() => {
+    const refTx = String(settlementForm.referenceTransactionId || '').trim();
+    const ldgId = String(settlementForm.ledgerEntryId || '').trim();
+    if (!refTx && !ldgId) return [];
+    return ledger.filter((l) => {
+      const cat = String(l.category || '').toLowerCase();
+      if (!cat.includes('payment') && !cat.includes('receipt')) return false;
+      if (refTx && (l.transactionId === refTx || l.referenceNo === refTx || l.description?.includes(refTx))) {
+        return true;
+      }
+      if (ldgId && l.relatedEntryId && String(l.relatedEntryId) === String(ldgId)) {
+        return true;
+      }
+      return false;
+    });
+  }, [ledger, settlementForm.referenceTransactionId, settlementForm.ledgerEntryId]);
+
   const handleOpenNewSettlementModal = (type = 'Supplier Payment') => {
     const today = new Date().toISOString().slice(0, 10);
     if (type === 'Supplier Payment') {
-      const f = farmers[0];
+      const fWithDue = farmers.find((x) => Number(x.pendingPayable || 0) > 0) || farmers[0];
+      const metrics = getPartyOutstandingMetrics('Farmer', fWithDue?.id);
       setSettlementForm({
         settlementType: 'Supplier Payment',
         partyCategory: 'Farmer',
-        partyId: f?.id || '',
-        partyName: f?.farmerName || '',
+        partyId: fWithDue?.id || '',
+        partyName: fWithDue?.farmerName || '',
         referenceTransactionId: '',
-        amount: '25000',
+        ledgerEntryId: '',
+        amount: metrics.remainingBalance > 0 ? String(metrics.remainingBalance) : '',
         paymentMode: 'NEFT / RTGS',
         notes: 'Part settlement of raw material procurement dues',
         date: today,
-        originalAmount: 25000,
-        previouslyPaid: 0,
-        remainingBalance: 25000,
+        originalAmount: metrics.originalAmount,
+        previouslyPaid: metrics.previouslyPaid,
+        remainingBalance: metrics.remainingBalance,
       });
     } else {
-      const c = customers[0];
+      const cWithDue = customers.find((x) => Number(x.pendingReceivable || 0) > 0) || customers[0];
+      const metrics = getPartyOutstandingMetrics('Customer', cWithDue?.id);
       setSettlementForm({
         settlementType: 'Customer Payment',
         partyCategory: 'Customer',
-        partyId: c?.id || '',
-        partyName: c?.customerName || '',
+        partyId: cWithDue?.id || '',
+        partyName: cWithDue?.customerName || '',
         referenceTransactionId: '',
-        amount: '50000',
+        ledgerEntryId: '',
+        amount: metrics.remainingBalance > 0 ? String(metrics.remainingBalance) : '',
         paymentMode: 'NEFT / RTGS',
         notes: 'Customer invoice collection receipt',
         date: today,
-        originalAmount: 50000,
-        previouslyPaid: 0,
-        remainingBalance: 50000,
+        originalAmount: metrics.originalAmount,
+        previouslyPaid: metrics.previouslyPaid,
+        remainingBalance: metrics.remainingBalance,
       });
     }
     setIsSettlementModalOpen(true);
@@ -387,7 +496,7 @@ export default function VendorLedger() {
       onSubLedgerChange={setActiveSubLedger}
       ledgerCategories={LEDGER_CATEGORIES}
       partyCategories={['Farmer', 'Middleman', 'Customer', 'Processing Plant']}
-      statusOptions={['Paid', 'Partial', 'Unpaid']}
+      statusOptions={['Paid', 'Partially Paid', 'Unpaid']}
       showProcessingExpenses={true}
       canSettleRow={canSettleVendorRow}
       onQuickSettleRow={handleOpenQuickSettle}
@@ -454,15 +563,25 @@ export default function VendorLedger() {
                   value={settlementForm.settlementType}
                   onChange={(e) => {
                     const isSup = e.target.value === 'Supplier Payment';
-                    const defaultParty = isSup ? farmers[0] : customers[0];
+                    const nextCat = isSup ? 'Farmer' : 'Customer';
+                    const defaultParty = isSup
+                      ? farmers.find((x) => Number(x.pendingPayable || 0) > 0) || farmers[0]
+                      : customers.find((x) => Number(x.pendingReceivable || 0) > 0) || customers[0];
+                    const metrics = getPartyOutstandingMetrics(nextCat, defaultParty?.id);
                     setSettlementForm((p) => ({
                       ...p,
                       settlementType: e.target.value,
-                      partyCategory: isSup ? 'Farmer' : 'Customer',
+                      partyCategory: nextCat,
                       partyId: defaultParty?.id || '',
                       partyName: isSup
                         ? defaultParty?.farmerName || ''
                         : defaultParty?.customerName || '',
+                      referenceTransactionId: '',
+                      ledgerEntryId: '',
+                      amount: metrics.remainingBalance > 0 ? String(metrics.remainingBalance) : '',
+                      originalAmount: metrics.originalAmount,
+                      previouslyPaid: metrics.previouslyPaid,
+                      remainingBalance: metrics.remainingBalance,
                     }));
                   }}
                   className="w-full px-3 py-2 rounded-lg border border-brand-border bg-brand-surface text-brand-text"
@@ -486,10 +605,11 @@ export default function VendorLedger() {
                     const cat = e.target.value;
                     const first =
                       cat === 'Farmer'
-                        ? farmers[0]
+                        ? farmers.find((x) => Number(x.pendingPayable || 0) > 0) || farmers[0]
                         : cat === 'Middleman'
-                        ? middlemen[0]
-                        : customers[0];
+                        ? middlemen.find((x) => Number(x.pendingPayable || 0) > 0) || middlemen[0]
+                        : customers.find((x) => Number(x.pendingReceivable || 0) > 0) || customers[0];
+                    const metrics = getPartyOutstandingMetrics(cat, first?.id);
                     setSettlementForm((p) => ({
                       ...p,
                       partyCategory: cat,
@@ -500,10 +620,16 @@ export default function VendorLedger() {
                       partyId: first?.id || '',
                       partyName:
                         cat === 'Farmer'
-                          ? first?.farmerName
+                          ? first?.farmerName || ''
                           : cat === 'Middleman'
-                          ? first?.businessName
-                          : first?.customerName,
+                          ? first?.businessName || ''
+                          : first?.customerName || '',
+                      referenceTransactionId: '',
+                      ledgerEntryId: '',
+                      amount: metrics.remainingBalance > 0 ? String(metrics.remainingBalance) : '',
+                      originalAmount: metrics.originalAmount,
+                      previouslyPaid: metrics.previouslyPaid,
+                      remainingBalance: metrics.remainingBalance,
                     }));
                   }}
                   className="w-full px-3 py-2 rounded-lg border border-brand-border bg-brand-surface text-brand-text"
@@ -526,10 +652,20 @@ export default function VendorLedger() {
                     const found = settlementParties.find(
                       (x) => x.id === e.target.value
                     );
+                    const metrics = getPartyOutstandingMetrics(
+                      settlementForm.partyCategory,
+                      e.target.value
+                    );
                     setSettlementForm((p) => ({
                       ...p,
                       partyId: e.target.value,
                       partyName: found?.name || '',
+                      referenceTransactionId: '',
+                      ledgerEntryId: '',
+                      amount: metrics.remainingBalance > 0 ? String(metrics.remainingBalance) : '',
+                      originalAmount: metrics.originalAmount,
+                      previouslyPaid: metrics.previouslyPaid,
+                      remainingBalance: metrics.remainingBalance,
                     }));
                   }}
                   className="w-full px-3 py-2 rounded-lg border border-brand-border bg-brand-surface text-brand-text"
@@ -544,22 +680,88 @@ export default function VendorLedger() {
 
               <div>
                 <label className="block font-bold text-brand-text mb-1">
-                  Linked Invoice / Purchase ID (Optional)
+                  Linked Invoice / Purchase (Optional)
                 </label>
-                <input
-                  type="text"
-                  value={settlementForm.referenceTransactionId}
-                  onChange={(e) =>
-                    setSettlementForm((p) => ({
-                      ...p,
-                      referenceTransactionId: e.target.value,
-                    }))
-                  }
-                  placeholder="e.g., PUR-F-0001 or SALE-0001"
+                <select
+                  value={settlementForm.ledgerEntryId || ''}
+                  onChange={(e) => {
+                    const chosenId = e.target.value;
+                    if (!chosenId) {
+                      const metrics = getPartyOutstandingMetrics(
+                        settlementForm.partyCategory,
+                        settlementForm.partyId
+                      );
+                      setSettlementForm((p) => ({
+                        ...p,
+                        ledgerEntryId: '',
+                        referenceTransactionId: '',
+                        amount: metrics.remainingBalance > 0 ? String(metrics.remainingBalance) : '',
+                        originalAmount: metrics.originalAmount,
+                        previouslyPaid: metrics.previouslyPaid,
+                        remainingBalance: metrics.remainingBalance,
+                      }));
+                      return;
+                    }
+                    const entry = partyOpenInvoices.find((inv) => inv.id === chosenId);
+                    if (entry) {
+                      const orig = Math.max(Number(entry.debit || 0), Number(entry.credit || 0));
+                      const paid = Number(entry.settledAmount ?? entry.paidAmount ?? 0);
+                      const rem =
+                        entry.outstandingAmount !== undefined && entry.outstandingAmount !== null
+                          ? Number(entry.outstandingAmount)
+                          : Math.max(0, orig - paid);
+                      setSettlementForm((p) => ({
+                        ...p,
+                        ledgerEntryId: entry.id,
+                        referenceTransactionId: entry.transactionId || entry.id,
+                        amount: rem > 0 ? String(rem) : '',
+                        originalAmount: orig,
+                        previouslyPaid: paid,
+                        remainingBalance: rem,
+                        notes: `Settlement against ${entry.transactionId || entry.id}`,
+                      }));
+                    }
+                  }}
                   className="w-full px-3 py-2 rounded-lg border border-brand-border bg-brand-surface text-brand-text"
-                />
+                >
+                  <option value="">General Account Settlement (Oldest Open Dues)</option>
+                  {partyOpenInvoices.map((inv) => {
+                    const orig = Math.max(Number(inv.debit || 0), Number(inv.credit || 0));
+                    const paid = Number(inv.settledAmount ?? inv.paidAmount ?? 0);
+                    const rem =
+                      inv.outstandingAmount !== undefined && inv.outstandingAmount !== null
+                        ? Number(inv.outstandingAmount)
+                        : Math.max(0, orig - paid);
+                    return (
+                      <option key={inv.id} value={inv.id}>
+                        {inv.transactionId || inv.id} — Due: {formatCurrency(rem)} ({inv.status})
+                      </option>
+                    );
+                  })}
+                </select>
               </div>
             </div>
+
+            {previousInstallments.length > 0 && (
+              <div className="p-2.5 rounded-xl border border-brand-border bg-brand-background/70 space-y-1.5">
+                <p className="text-[11px] font-bold text-brand-text">
+                  Previous Payment Installments ({previousInstallments.length})
+                </p>
+                <div className="max-h-24 overflow-y-auto divide-y divide-brand-border/60">
+                  {previousInstallments.map((inst) => {
+                    const amt = Math.max(Number(inst.debit || 0), Number(inst.credit || 0));
+                    return (
+                      <div key={inst.id} className="py-1 flex items-center justify-between text-[11px]">
+                        <span className="text-brand-muted">
+                          {formatDate(inst.date)} • {inst.paymentMode || 'NEFT / RTGS'} ({inst.id})
+                        </span>
+                        <span className="font-bold text-brand-success">{formatCurrency(amt)}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-3 gap-3">
               <div>

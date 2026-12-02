@@ -49,6 +49,9 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
         public string PaymentStatus { get; set; } = "Pending";
         public DateTime PurchaseDate { get; set; }
         public DateTime CreatedAt { get; set; }
+        public long? OtpConfirmationId { get; set; }
+        public string? OtpConfirmationCode { get; set; }
+        public string? OtpStatus { get; set; }
     }
 
     public sealed class PurchasesQuery
@@ -60,7 +63,7 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
         public DateTime? FromDate { get; set; }
         public DateTime? ToDate { get; set; }
         public int Page { get; set; } = 1;
-        public int PageSize { get; set; } = 20;
+        public int PageSize { get; set; } = 200;
     }
 
     public sealed class CreateVendorPurchaseRequest
@@ -88,7 +91,7 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
         public decimal RatePerUnit { get; set; }
 
         public decimal TotalAmount { get; set; }
-        public decimal DueAmount { get; set; }
+        public decimal? DueAmount { get; set; }
         public string PaymentStatus { get; set; } = "Pending";
         public DateTime? PurchaseDate { get; set; }
     }

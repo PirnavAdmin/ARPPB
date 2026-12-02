@@ -35,7 +35,6 @@ import { generateNextId } from '../../../utils/generateTransactionId';
 import {
   fetchVendorFinishedProductByIdApi,
   fetchVendorFinishedProductMovementsApi,
-  exportVendorFinishedProductsApi,
 } from '../../../services/vendorApiService';
 
 export function FinishedProducts() {
@@ -63,11 +62,10 @@ export function FinishedProducts() {
   useEffect(() => {
     const activeProd = viewingProduct || salesHistoryProduct || stockUpdateProduct;
     if (activeProd?.id) {
-      fetchVendorFinishedProductByIdApi(activeProd.id);
-      fetchVendorFinishedProductMovementsApi(activeProd.id);
-      exportVendorFinishedProductsApi({ productId: activeProd.id });
+      fetchVendorFinishedProductByIdApi(activeProd.rawId || activeProd.id).catch(() => {});
+      fetchVendorFinishedProductMovementsApi(activeProd.rawId || activeProd.id).catch(() => {});
     }
-  }, [viewingProduct, salesHistoryProduct, stockUpdateProduct]);
+  }, [viewingProduct?.id, salesHistoryProduct?.id, stockUpdateProduct?.id]);
 
   const summary = useMemo(() => {
     const totalTypes = products.length;
@@ -438,14 +436,18 @@ export function FinishedProducts() {
         <ProductForm
           initialData={editingProduct}
           nextProductId={nextProductId}
-          onSubmit={(data) => {
-            if (editingProduct) {
-              updateFinishedProduct(editingProduct.id, data);
-            } else {
-              addFinishedProduct(data);
+          onSubmit={async (data) => {
+            try {
+              if (editingProduct) {
+                await updateFinishedProduct(editingProduct.id, data);
+              } else {
+                await addFinishedProduct(data);
+              }
+              setIsFormOpen(false);
+              setEditingProduct(null);
+            } catch {
+              // Error toast already shown by VendorContext
             }
-            setIsFormOpen(false);
-            setEditingProduct(null);
           }}
           onCancel={() => {
             setIsFormOpen(false);
@@ -465,9 +467,9 @@ export function FinishedProducts() {
         <UpdateProductStock
           product={stockUpdateProduct}
           batches={productBatches}
-          onAdjust={(payload) => {
-            const res = adjustFinishedProductStock(payload);
-            if (res.success) setStockUpdateProduct(null);
+          onAdjust={async (payload) => {
+            const res = await adjustFinishedProductStock(payload);
+            if (res?.success) setStockUpdateProduct(null);
             return res;
           }}
           onCancel={() => setStockUpdateProduct(null)}

@@ -94,9 +94,7 @@ export default function OtpConfirmations({
       const initiatedDate = item.initiatedDate || item.requestDate || '—';
       const confirmationDate = item.confirmationDate || null;
       const expiryTime = item.expiryTime || item.expiryDate || '—';
-      const demoOtpCode =
-        item.demoOtpCode ||
-        String(100000 + ((String(id).charCodeAt(String(id).length - 1) || 42) * 7919) % 899999);
+      const demoOtpCode = item.demoOtpCode || item.backendOtp || '';
 
       const isVerified = otpStatus === 'Verified' || otpStatus === 'Confirmed';
       const attempts = item.attempts ?? (isVerified ? 1 : 0);
@@ -241,7 +239,7 @@ export default function OtpConfirmations({
         if (
           dateOnly &&
           dateOnly !== '—' &&
-          !isDateInRange(dateOnly, filters.datePreset, '', '', '2026-11-05')
+          !isDateInRange(dateOnly, filters.datePreset, '', '', new Date().toISOString().slice(0, 10))
         ) {
           return false;
         }
@@ -278,27 +276,29 @@ export default function OtpConfirmations({
 
   const handleOpenVerifyModal = (record) => {
     setVerifyingRecordId(record.id);
-    setOtpInput(record.demoOtpCode || '');
+    setOtpInput('');
     setFeedbackMsg(null);
     setIsRejectingMode(false);
     setRejectReason('');
   };
 
-  const handleVerifySubmit = (e) => {
+  const handleVerifySubmit = async (e) => {
     e.preventDefault();
     if (!verifyingRecord || !onVerifyOtp) return;
 
-    const res = onVerifyOtp({
-      record: verifyingRecord.raw,
-      otpId: verifyingRecord.id,
-      transactionId: verifyingRecord.transactionId,
-      enteredCode: otpInput,
-    });
+    const res = await Promise.resolve(
+      onVerifyOtp({
+        record: verifyingRecord.raw,
+        otpId: verifyingRecord.id,
+        transactionId: verifyingRecord.transactionId,
+        enteredCode: otpInput,
+      })
+    );
 
-    if (res && typeof res === 'object' && 'message' in res) {
+    if (res && typeof res === 'object' && ('message' in res || 'success' in res)) {
       setFeedbackMsg(res);
       if (res.success) {
-        showToast(res.message);
+        showToast(res.message || `Transaction ${verifyingRecord.transactionId} verified.`);
       }
     } else {
       setFeedbackMsg({
@@ -311,10 +311,10 @@ export default function OtpConfirmations({
     }
   };
 
-  const handleResendClick = (record) => {
+  const handleResendClick = async (record) => {
     if (!onResendOtp) return;
-    const newCode = onResendOtp(record.id, record.raw);
-    if (newCode && verifyingRecordId === record.id) {
+    const newCode = await Promise.resolve(onResendOtp(record.id, record.raw));
+    if (typeof newCode === 'string' && newCode.trim() && verifyingRecordId === record.id) {
       setOtpInput(newCode);
       setFeedbackMsg({
         success: true,
@@ -322,7 +322,7 @@ export default function OtpConfirmations({
         message: `New OTP ${newCode} generated and sent.`,
       });
     } else if (newCode) {
-      showToast(`Fresh OTP ${newCode} sent to ${record.partyName}.`);
+      showToast(`Fresh OTP sent to ${record.partyName}.`);
     }
   };
 

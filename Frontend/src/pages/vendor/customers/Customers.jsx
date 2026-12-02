@@ -29,10 +29,6 @@ import CustomerDetails from './CustomerDetails';
 import { AP_DISTRICTS, INDIAN_STATES } from '../../../utils/constants';
 import { formatCurrency, formatNumber } from '../../../utils/formatCurrency';
 import { generateNextId } from '../../../utils/generateTransactionId';
-import {
-  fetchVendorCustomerByIdApi,
-  exportVendorCustomersApi,
-} from '../../../services/vendorApiService';
 
 export function Customers() {
   const navigate = useNavigate();
@@ -71,17 +67,18 @@ export function Customers() {
         const nameStr = String(c.name || c.customerName || c.businessName || '').trim().toLowerCase();
         const rName = String(partyName || '').trim().toLowerCase();
 
-        if (pStr && (pStr === idStr || pStr === rawIdStr || (codeStr && pStr === codeStr))) return true;
+        if (pStr && (pStr === idStr || (rawIdStr && pStr === rawIdStr) || (codeStr && pStr === codeStr))) return true;
         const numP = pStr.replace(/\D/g, '');
-        const numC = (idStr || rawIdStr).replace(/\D/g, '');
-        if (numP && numC && numP === numC) return true;
-        if (rName && nameStr && (rName === nameStr || nameStr.includes(rName) || rName.includes(nameStr))) return true;
+        const numC = (rawIdStr || idStr).replace(/\D/g, '');
+        if (numP && numC && Number(numP) === Number(numC)) return true;
+        if (rName && nameStr && rName === nameStr) return true;
         return false;
       };
 
       const custSales = sales.filter(
         (s) =>
           (isMatchCust(s.customerId || s.customerUserId, s.customerName) || s.customerId === c.id) &&
+          s.salesStatus !== 'Draft' &&
           s.salesStatus !== 'Cancelled'
       );
       const totalPurchasedQty = custSales.length > 0
@@ -126,7 +123,6 @@ export function Customers() {
     listScrollRef.current = window.scrollY;
     setSearchParams({ customerId }, { state: { fromDirectory: true } });
     fetchCustomerDetails(customerId);
-    exportVendorCustomersApi({ customerId });
   };
 
   // Return to the Customers table (search, filters, pagination and scroll are preserved)
@@ -207,13 +203,17 @@ export function Customers() {
   };
 
   const handleSave = async (formData) => {
-    if (editingCustomer) {
-      await updateCustomer(editingCustomer.id, formData);
-    } else {
-      await addCustomer(formData);
+    try {
+      if (editingCustomer) {
+        await updateCustomer(editingCustomer.id, formData);
+      } else {
+        await addCustomer(formData);
+      }
+      setIsFormOpen(false);
+      setEditingCustomer(null);
+    } catch {
+      // Error toast is already displayed by VendorContext
     }
-    setIsFormOpen(false);
-    setEditingCustomer(null);
   };
 
   const resetFilters = () => {

@@ -19,7 +19,7 @@ export function SalesRevenueChart({ sales = [] }) {
   const confirmedSales = useMemo(
     () =>
       sales.filter(
-        (s) => s.confirmationStatus === 'Verified' && s.salesStatus !== 'Cancelled'
+        (s) => s.salesStatus !== 'Draft' && s.salesStatus !== 'Cancelled'
       ),
     [sales]
   );

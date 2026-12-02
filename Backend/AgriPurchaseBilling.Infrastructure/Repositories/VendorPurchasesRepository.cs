@@ -110,15 +110,27 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             var prefix = isMiddleman ? "PUR-M-" : "PUR-F-";
 
             var purchaseCode = string.IsNullOrWhiteSpace(request.PurchaseCode)
-                ? $"{prefix}{DateTime.UtcNow:yyyyMMddHHmmss}"
+                ? $"{prefix}{DateTime.UtcNow:yyyyMMddHHmmss}-{Random.Shared.Next(100, 999)}"
                 : request.PurchaseCode.Trim();
 
             var billNumber = string.IsNullOrWhiteSpace(request.BillNumber)
                 ? $"BILL-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}"
                 : request.BillNumber.Trim();
 
-            var total = request.TotalAmount > 0 ? request.TotalAmount : (request.Quantity * request.RatePerUnit);
-            var due = request.DueAmount > 0 ? request.DueAmount : total;
+            var total = request.TotalAmount > 0 ? request.TotalAmount : Math.Round(request.Quantity * request.RatePerUnit, 2);
+            decimal due;
+            if (request.DueAmount.HasValue)
+            {
+                due = Math.Clamp(request.DueAmount.Value, 0m, total);
+            }
+            else if (string.Equals(request.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase))
+            {
+                due = 0m;
+            }
+            else
+            {
+                due = total;
+            }
 
             return await _db.ProcAsync(
                 proc,

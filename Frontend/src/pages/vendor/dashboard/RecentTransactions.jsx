@@ -91,10 +91,10 @@ export function RecentTransactions({ purchases = [], sales = [], processingRecor
       if (dateFilter && t.date !== dateFilter) return false;
       if (q) {
         const match =
-          t.id.toLowerCase().includes(q) ||
-          t.partyName.toLowerCase().includes(q) ||
-          t.product.toLowerCase().includes(q) ||
-          t.transactionType.toLowerCase().includes(q);
+          String(t.id || '').toLowerCase().includes(q) ||
+          String(t.partyName || '').toLowerCase().includes(q) ||
+          String(t.product || '').toLowerCase().includes(q) ||
+          String(t.transactionType || '').toLowerCase().includes(q);
         if (!match) return false;
       }
       return true;

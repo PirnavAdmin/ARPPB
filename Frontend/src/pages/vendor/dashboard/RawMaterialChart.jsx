@@ -18,9 +18,19 @@ export function RawMaterialChart({ inventory = [] }) {
   const navigate = useNavigate();
 
   const cropData = useMemo(() => {
-    return CROP_OPTIONS.map((crop, idx) => {
+    const knownLower = new Set(CROP_OPTIONS.map((c) => c.toLowerCase()));
+    const extraCrops = Array.from(
+      new Set(
+        inventory
+          .map((b) => String(b.cropName || '').trim())
+          .filter((name) => name && !knownLower.has(name.toLowerCase()))
+      )
+    );
+    const allCrops = [...CROP_OPTIONS, ...extraCrops];
+
+    return allCrops.map((crop, idx) => {
       const matching = inventory.filter(
-        (b) => b.cropName.toLowerCase() === crop.toLowerCase()
+        (b) => String(b.cropName || '').toLowerCase() === crop.toLowerCase()
       );
       const available = matching.reduce((sum, b) => sum + Number(b.availableQuantity || 0), 0);
       const purchased = matching.reduce((sum, b) => sum + Number(b.purchasedQuantity || 0), 0);
@@ -61,7 +71,7 @@ export function RawMaterialChart({ inventory = [] }) {
             </p>
           </div>
           <span className="px-2.5 py-1 rounded-lg bg-brand-light text-brand-primary text-xs font-bold">
-            8 Crop Categories
+            {cropData.length} Crop Categories
           </span>
         </div>
 

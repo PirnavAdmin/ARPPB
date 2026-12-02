@@ -460,26 +460,26 @@ export async function updateVendorProfileApi(profileData = {}, vendorId = null) 
   }
 
   const rawPin = String(profileData.pinCode || '').replace(/\D/g, '').slice(0, 6);
-  const cleanPin = rawPin.length === 6 ? rawPin : '518001';
+  const cleanPin = rawPin.length === 6 ? rawPin : '';
 
   const rawGst = String(profileData.gstNumber || profileData.gstin || '')
     .trim()
     .toUpperCase();
-  const cleanGst = /^[A-Z0-9]{15}$/i.test(rawGst) ? rawGst : '37AAAAA0000A1Z5';
+  const cleanGst = rawGst || null;
 
   const payload = {
-    businessName: String(profileData.businessName || 'Vendor Enterprise').trim(),
+    businessName: String(profileData.businessName || '').trim(),
     ownerName: String(profileData.ownerName || '').trim() || null,
     email: String(profileData.email || '').trim() || null,
     gstin: cleanGst,
     businessRegistrationNumber:
-      String(profileData.businessRegNumber || profileData.businessRegistrationNumber || 'REG-2026-001').trim(),
+      String(profileData.businessRegNumber || profileData.businessRegistrationNumber || '').trim() || null,
     apmcLicenseNumber:
       String(profileData.apmcLicense || profileData.apmcLicenseNumber || '').trim() || null,
     businessType: cleanBusinessType,
-    businessAddress: String(profileData.businessAddress || '').trim() || 'Industrial Estate',
-    district: String(profileData.district || 'Kurnool').trim(),
-    state: String(profileData.state || 'Andhra Pradesh').trim(),
+    businessAddress: String(profileData.businessAddress || '').trim(),
+    district: String(profileData.district || '').trim(),
+    state: String(profileData.state || '').trim(),
     pinCode: cleanPin,
     logoUrl: profileData.logoUrl || null,
   };

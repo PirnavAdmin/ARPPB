@@ -22,8 +22,9 @@ export function UpdateProductStock({
 
   if (!product) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setError('');
     if (!reason.trim()) {
       setError('A stock adjustment reason is mandatory.');
       return;
@@ -42,7 +43,19 @@ export function UpdateProductStock({
       return;
     }
 
-    const res = onAdjust({
+    const selectedBatch = productBatches.find((b) => b.id === selectedBatchId);
+    if (
+      adjustmentType === 'Deduct' &&
+      selectedBatch &&
+      Number(quantity) > Number(selectedBatch.availableQuantity || 0)
+    ) {
+      setError(
+        `Cannot deduct ${quantity} ${product.unit} from batch ${selectedBatch.batchNumber}. Only ${selectedBatch.availableQuantity} ${selectedBatch.unit} available in this batch.`
+      );
+      return;
+    }
+
+    const res = await onAdjust({
       productId: product.id,
       batchId: selectedBatchId || null,
       adjustmentType,

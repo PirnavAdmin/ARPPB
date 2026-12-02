@@ -2,6 +2,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs.VendorPortal;
 using AgriPurchaseBilling.Application.Interfaces.VendorPortal;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
@@ -11,13 +12,24 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
     [Route("api/v1/vendor/procurement")]
     public sealed class VendorPurchasesController : VendorPortalControllerBase
     {
+        private const int AllPurchasesPageSize = 200;
+
         private readonly IVendorPurchasesRepository _purchases;
+        private readonly IVendorConfirmationsRepository _confirmations;
+        private readonly IVendorOtpGenerator _otp;
+        private readonly IWebHostEnvironment _environment;
 
         public VendorPurchasesController(
             IVendorResolver resolver,
-            IVendorPurchasesRepository purchases) : base(resolver)
+            IVendorPurchasesRepository purchases,
+            IVendorConfirmationsRepository confirmations,
+            IVendorOtpGenerator otp,
+            IWebHostEnvironment environment) : base(resolver)
         {
             _purchases = purchases;
+            _confirmations = confirmations;
+            _otp = otp;
+            _environment = environment;
         }
 
         /// <summary>Procurement summary KPI statistics (Farmer &amp; Middleman totals, spend, qty).</summary>
@@ -27,8 +39,14 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
 
         /// <summary>Unified paginated list of purchases from Farmers and Middlemen.</summary>
         [HttpGet]
-        public async Task<IActionResult> GetPurchases([FromQuery] PurchasesQuery query, CancellationToken ct) =>
-            Success(await _purchases.GetPurchasesAsync(await VendorIdAsync(ct), query, ct));
+        public async Task<IActionResult> GetPurchases([FromQuery] PurchasesQuery query, CancellationToken ct)
+        {
+            if (!Request.Query.ContainsKey("pageSize"))
+            {
+                query.PageSize = AllPurchasesPageSize;
+            }
+            return Success(await _purchases.GetPurchasesAsync(await VendorIdAsync(ct), query, ct));
+        }
 
         /// <summary>Get a single purchase invoice/order by ID or purchase code (e.g. PUR-F-XXXX).</summary>
         [HttpGet("{id}")]
@@ -41,23 +59,56 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             return purchase == null ? NotFoundResponse("Purchase record not found.") : Success(purchase);
         }
 
-        /// <summary>Create a new purchase order from a Farmer or Middleman.</summary>
+        /// <summary>Create a new purchase order from a Farmer or Middleman and generate a real OTP confirmation.</summary>
         [HttpPost]
         public async Task<IActionResult> CreatePurchase([FromBody] CreateVendorPurchaseRequest request, CancellationToken ct)
         {
-            var created = await _purchases.CreatePurchaseAsync(await VendorIdAsync(ct), request, ct);
-            return Success(created, "Purchase created successfully.");
+            var vendorId = await VendorIdAsync(ct);
+            var created = await _purchases.CreatePurchaseAsync(vendorId, request, ct);
+
+            string? devOtp = null;
+            if (!string.Equals(request.PaymentStatus, "Draft", StringComparison.OrdinalIgnoreCase))
+            {
+                var (otp, hash) = _otp.Generate();
+                var conf = await _confirmations.CreateAsync(
+                    vendorId,
+                    new CreateOtpConfirmationRequest
+                    {
+                        TransactionCode = created.PurchaseCode,
+                        PartyCategory = created.SupplierCategory,
+                        PartyName = created.SupplierName,
+                        PartyCode = created.SupplierCode,
+                        Mobile = created.MobileNumber,
+                        TransactionType = "Procurement Inward",
+                        Product = created.CropName,
+                        Quantity = created.Quantity,
+                        Unit = created.Unit,
+                        Amount = created.TotalAmount
+                    },
+                    hash,
+                    _otp.ExpiryMinutes,
+                    ct);
+                created.OtpConfirmationId = conf.Id;
+                created.OtpConfirmationCode = conf.ConfirmationCode;
+                created.OtpStatus = conf.OtpStatus;
+                devOtp = _environment.IsDevelopment() ? otp : null;
+            }
+
+            return Success(created, "Purchase created successfully.", devOtp);
         }
 
         /// <summary>Update payment status or due amount of a purchase order.</summary>
         [HttpPatch("{id}/status")]
         public async Task<IActionResult> UpdatePurchaseStatus(
             string id,
-            [FromQuery] string supplierCategory,
+            [FromQuery] string? supplierCategory,
             [FromBody] UpdateVendorPurchaseStatusRequest request,
             CancellationToken ct)
         {
-            var updated = await _purchases.UpdatePurchaseStatusAsync(await VendorIdAsync(ct), id, supplierCategory, request, ct);
+            var category = string.IsNullOrWhiteSpace(supplierCategory)
+                ? (id.Contains("-M-", StringComparison.OrdinalIgnoreCase) ? "Middleman" : "Farmer")
+                : supplierCategory;
+            var updated = await _purchases.UpdatePurchaseStatusAsync(await VendorIdAsync(ct), id, category, request, ct);
             return Success(updated, "Purchase status updated successfully.");
         }
 

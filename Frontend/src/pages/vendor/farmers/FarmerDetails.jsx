@@ -1,4 +1,5 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { toast } from 'sonner';
 import {
   MapPin,
   Phone,
@@ -46,12 +47,14 @@ export function FarmerDetails({
     fetchFarmerDetails,
   } = useVendor();
 
+  const fetchedIdRef = useRef(null);
   useEffect(() => {
     const id = farmer?.id || farmer?.farmerCode || farmer?.rawId;
-    if (id && (!farmer.bankName || !farmer.accountNumber || !farmer.aadhaarId)) {
+    if (id && fetchedIdRef.current !== String(id)) {
+      fetchedIdRef.current = String(id);
       fetchFarmerDetails?.(id);
     }
-  }, [farmer, fetchFarmerDetails]);
+  }, [farmer?.id, farmer?.farmerCode, farmer?.rawId, fetchFarmerDetails]);
 
   const [activeTab, setActiveTab] = useState(
     initialPurchaseId ? 'transactions' : initialTab
@@ -67,13 +70,13 @@ export function FarmerDetails({
     const idStr = String(farmer.id || '').trim().toLowerCase();
     const rawIdStr = String(farmer.rawId || '').trim().toLowerCase();
     const codeStr = String(farmer.farmerCode || farmer.code || '').trim().toLowerCase();
-    const nameStr = String(farmer.name || farmer.fullName || '').trim().toLowerCase();
+    const nameStr = String(farmer.farmerName || farmer.name || farmer.fullName || '').trim().toLowerCase();
     const rName = String(recordPartyName || '').trim().toLowerCase();
 
-    if (pStr && (pStr === idStr || pStr === rawIdStr || (codeStr && pStr === codeStr))) return true;
+    if (pStr && (pStr === idStr || (rawIdStr && pStr === rawIdStr) || (codeStr && pStr === codeStr))) return true;
     const numP = pStr.replace(/\D/g, '');
-    const numF = (idStr || rawIdStr).replace(/\D/g, '');
-    if (numP && numF && numP === numF) return true;
+    const numF = (rawIdStr || idStr).replace(/\D/g, '');
+    if (numP && numF && Number(numP) === Number(numF)) return true;
     if (rName && nameStr && rName === nameStr) return true;
     return false;
   }, [farmer]);
@@ -90,12 +93,7 @@ export function FarmerDetails({
   const confirmedPurchases = useMemo(
     () =>
       farmerPurchases.filter(
-        (p) =>
-          p.status === 'Confirmed' ||
-          p.paymentStatus === 'Paid' ||
-          p.paymentStatus === 'Partial' ||
-          p.paymentStatus === 'Pending' ||
-          (p.paymentStatus !== 'Cancelled' && p.status !== 'Cancelled')
+        (p) => p.status !== 'Draft' && p.status !== 'Cancelled' && p.paymentStatus !== 'Cancelled'
       ),
     [farmerPurchases]
   );
@@ -103,7 +101,9 @@ export function FarmerDetails({
   const farmerLedger = useMemo(() => {
     if (!farmer) return [];
     return ledger.filter(
-      (l) => isMatchFarmer(l.partyId, l.partyName) || l.partyId === farmer.id
+      (l) =>
+        String(l.partyCategory || '').toLowerCase() === 'farmer' &&
+        (isMatchFarmer(l.partyId, l.partyName) || l.partyId === farmer.id)
     );
   }, [ledger, farmer, isMatchFarmer]);
 
@@ -112,9 +112,9 @@ export function FarmerDetails({
     const purchaseIds = new Set(farmerPurchases.map((p) => p.id));
     return confirmations.filter(
       (c) =>
-        isMatchFarmer(c.partyId, c.partyName) ||
-        c.partyId === farmer.id ||
-        purchaseIds.has(c.transactionId)
+        purchaseIds.has(c.transactionId) ||
+        (String(c.partyCategory || '').toLowerCase() === 'farmer' &&
+          (isMatchFarmer(c.partyId, c.partyName) || c.partyId === farmer.id))
     );
   }, [confirmations, farmer, farmerPurchases, isMatchFarmer]);
 
@@ -315,20 +315,20 @@ export function FarmerDetails({
       render: (row) => formatDate(row.date),
     },
     {
-      key: 'transactionType',
+      key: 'category',
       header: 'Transaction Type',
       render: (row) => (
         <span className="px-2 py-0.5 rounded-md bg-brand-light/70 text-brand-primary text-xs font-semibold">
-          {row.transactionType}
+          {row.category || row.transactionType || '—'}
         </span>
       ),
     },
     {
-      key: 'referenceId',
+      key: 'transactionId',
       header: 'Reference ID',
       render: (row) => (
         <span className="font-mono text-xs font-semibold text-[#172B29]">
-          {row.referenceId}
+          {row.transactionId || row.referenceNo || row.referenceId || '—'}
         </span>
       ),
     },
@@ -370,24 +370,33 @@ export function FarmerDetails({
     },
   ];
 
-  const handleSettlePayable = (e) => {
+  const handleSettlePayable = async (e) => {
     e.preventDefault();
     const targetPurchase = confirmedPurchases.find(
       (p) => Number(p.totalAmount || 0) > Number(p.paidAmount || 0)
     );
     const amt = Number(settlementAmount || pendingPayableAmount);
-    if (amt <= 0) return;
-    recordFinancialSettlement({
+    if (amt <= 0) {
+      toast.error('Payment amount must be greater than zero.');
+      return;
+    }
+    if (amt > pendingPayableAmount) {
+      toast.error(`Amount cannot exceed pending payable of ${formatCurrency(pendingPayableAmount)}.`);
+      return;
+    }
+    const res = await recordFinancialSettlement({
       settlementType: 'Supplier Payment',
       partyId: farmer.id,
       partyName: farmer.farmerName,
       partyCategory: 'Farmer',
-      referenceTransactionId: targetPurchase?.id || farmerPurchases[0]?.id || '',
-      amount: Math.min(amt, pendingPayableAmount),
+      referenceTransactionId: targetPurchase?.id || '',
+      amount: amt,
       paymentMode,
       notes: `Direct settlement to Farmer ${farmer.farmerName} (${farmer.id})`,
     });
-    setSettlementAmount('');
+    if (res?.success) {
+      setSettlementAmount('');
+    }
   };
 
   return (
@@ -766,10 +775,7 @@ export function FarmerDetails({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {farmerConfirmations.map((otp) => {
                 const isVerified = otp.otpStatus === 'Verified';
-                const currentVal =
-                  otpInputs[otp.id] !== undefined
-                    ? otpInputs[otp.id]
-                    : otp.demoOtpCode || '';
+                const currentVal = otpInputs[otp.id] ?? '';
                 return (
                   <div
                     key={otp.id}
@@ -802,9 +808,11 @@ export function FarmerDetails({
                     <div className="pt-2 border-t border-brand-border flex items-center justify-between text-[11px] text-brand-muted">
                       <span>Initiated: {otp.initiatedDate}</span>
                       <span>
-                        {otp.verifiedAt
-                          ? `Verified: ${otp.verifiedAt}`
-                          : `Demo OTP: ${otp.demoOtpCode}`}
+                        {otp.confirmationDate || otp.verifiedAt
+                          ? `Verified: ${otp.confirmationDate || otp.verifiedAt}`
+                          : otp.demoOtpCode
+                          ? `Dev OTP: ${otp.demoOtpCode}`
+                          : 'Awaiting OTP'}
                       </span>
                     </div>
 

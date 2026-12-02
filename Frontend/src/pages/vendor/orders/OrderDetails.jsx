@@ -42,22 +42,22 @@ export default function OrderDetails({ order, isOpen, onClose }) {
     (c) => c.id === order.otpId || c.transactionId === order.salesId
   );
 
-  const handleAdvanceStatus = () => {
+  const handleAdvanceStatus = async () => {
     if (!nextForwardStatus) return;
-    updateOrderStatus(
+    await updateOrderStatus(
       order.id,
       nextForwardStatus,
       `Order advanced from ${order.orderStatus} to ${nextForwardStatus}`
     );
   };
 
-  const handleConfirmCancellation = (e) => {
+  const handleConfirmCancellation = async (e) => {
     e.preventDefault();
     if (!cancellationReason.trim()) {
       setCancelError('Please provide a valid cancellation reason before cancelling.');
       return;
     }
-    const res = updateOrderStatus(order.id, 'Cancelled', cancellationReason.trim());
+    const res = await updateOrderStatus(order.id, 'Cancelled', cancellationReason.trim());
     if (res?.success) {
       setShowCancelPrompt(false);
       setCancellationReason('');
@@ -65,13 +65,17 @@ export default function OrderDetails({ order, isOpen, onClose }) {
     }
   };
 
-  const handleInlineOtpVerify = () => {
-    const codeToUse = otpInput.trim() || linkedOtp?.demoOtpCode || '';
-    verifyTransactionOtp({
+  const handleInlineOtpVerify = async () => {
+    const codeToUse = otpInput.trim();
+    if (!codeToUse) return;
+    const res = await verifyTransactionOtp({
       otpId: order.otpId || linkedOtp?.id,
       transactionId: order.salesId,
       enteredCode: codeToUse,
     });
+    if (res?.success) {
+      setOtpInput('');
+    }
   };
 
   const handlePrintOrder = () => {
@@ -234,10 +238,18 @@ export default function OrderDetails({ order, isOpen, onClose }) {
                 Customer OTP Verification Required to Confirm Order
               </span>
               <p>
-                Demo OTP for <strong>{order.customerName}</strong>:{' '}
-                <strong className="font-mono bg-white px-2 py-0.5 rounded border border-amber-300">
-                  {linkedOtp?.demoOtpCode || '551904'}
-                </strong>
+                {linkedOtp?.demoOtpCode ? (
+                  <>
+                    Dev OTP for <strong>{order.customerName}</strong>:{' '}
+                    <strong className="font-mono bg-white px-2 py-0.5 rounded border border-amber-300">
+                      {linkedOtp.demoOtpCode}
+                    </strong>
+                  </>
+                ) : (
+                  <>
+                    Enter the 6-digit OTP sent to <strong>{order.customerName}</strong> to confirm this order.
+                  </>
+                )}
               </p>
             </div>
 
@@ -247,7 +259,7 @@ export default function OrderDetails({ order, isOpen, onClose }) {
                 maxLength={6}
                 value={otpInput}
                 onChange={(e) => setOtpInput(e.target.value)}
-                placeholder={linkedOtp?.demoOtpCode || 'Enter OTP'}
+                placeholder="Enter 6-digit OTP"
                 className="w-28 px-2.5 py-1.5 text-xs font-mono font-bold rounded-lg border border-amber-300 bg-white text-brand-text"
               />
               <button
@@ -295,7 +307,7 @@ export default function OrderDetails({ order, isOpen, onClose }) {
             <div>
               <span className="text-brand-muted block">Delivery Address</span>
               <span className="font-medium text-brand-text">
-                {order.deliveryAddress || 'Kurnool, Andhra Pradesh'}
+                {order.deliveryAddress || '—'}
               </span>
             </div>
           </div>

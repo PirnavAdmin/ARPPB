@@ -30,13 +30,6 @@ import PurchaseForm from '../purchases/PurchaseForm';
 import { CROP_OPTIONS, AP_DISTRICTS, INDIAN_STATES } from '../../../utils/constants';
 import { formatCurrency, formatNumber } from '../../../utils/formatCurrency';
 import { generateNextId } from '../../../utils/generateTransactionId';
-import {
-  fetchVendorFarmerByIdApi,
-  fetchVendorFarmerTransactionsApi,
-  fetchVendorFarmerPaymentsApi,
-  fetchVendorFarmerOtpConfirmationsApi,
-  exportVendorFarmersApi,
-} from '../../../services/vendorApiService';
 
 export function Farmers() {
   const location = useLocation();
@@ -120,10 +113,6 @@ export function Farmers() {
     if (tab && tab !== 'overview') params.tab = tab;
     setSearchParams(params, { state: { fromDirectory: true } });
     fetchFarmerDetails(farmerId);
-    fetchVendorFarmerTransactionsApi(farmerId);
-    fetchVendorFarmerPaymentsApi(farmerId);
-    fetchVendorFarmerOtpConfirmationsApi(farmerId);
-    exportVendorFarmersApi({ farmerId });
   };
 
   // Return to the Farmers table (search, filters, pagination and scroll are preserved)
@@ -140,7 +129,10 @@ export function Farmers() {
     const active = farmers.filter((f) => f.status === 'Active').length;
     const inactive = total - active;
     const farmerPurchaseRecords = purchases.filter(
-      (p) => p.supplierCategory === 'Farmer'
+      (p) =>
+        p.supplierCategory === 'Farmer' &&
+        p.status !== 'Draft' &&
+        p.status !== 'Cancelled'
     );
     const totalPurchases = farmerPurchaseRecords.length;
     const totalQty = farmerPurchaseRecords.reduce(
@@ -212,13 +204,17 @@ export function Farmers() {
   };
 
   const handleSaveFarmer = async (formData) => {
-    if (editingFarmer) {
-      await updateFarmer(editingFarmer.id, formData);
-    } else {
-      await addFarmer(formData);
+    try {
+      if (editingFarmer) {
+        await updateFarmer(editingFarmer.id, formData);
+      } else {
+        await addFarmer(formData);
+      }
+      setIsFormOpen(false);
+      setEditingFarmer(null);
+    } catch {
+      // Error toast is already displayed by VendorContext
     }
-    setIsFormOpen(false);
-    setEditingFarmer(null);
   };
 
   const resetFilters = () => {

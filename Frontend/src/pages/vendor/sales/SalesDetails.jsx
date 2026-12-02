@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { toast } from 'sonner';
 import {
   Printer,
   Download,
@@ -35,22 +36,31 @@ export default function SalesDetails({ sale, isOpen, onClose }) {
     (c) => c.id === sale.otpId || c.transactionId === sale.id
   );
 
-  const handleRecordReceipt = (e) => {
+  const handleRecordReceipt = async (e) => {
     e.preventDefault();
     const amt = Number(receiptAmount || balanceDue);
-    if (amt <= 0) return;
-    recordFinancialSettlement({
+    if (amt <= 0) {
+      toast.error('Receipt amount must be greater than zero.');
+      return;
+    }
+    if (amt > balanceDue) {
+      toast.error(`Amount cannot exceed balance due of ${formatCurrency(balanceDue)}.`);
+      return;
+    }
+    const res = await recordFinancialSettlement({
       settlementType: 'Customer Payment',
       partyId: sale.customerId,
       partyName: sale.customerName,
       partyCategory: 'Customer',
       referenceTransactionId: sale.id,
-      amount: Math.min(amt, balanceDue),
+      amount: amt,
       paymentMode,
       notes: receiptNotes || `Receipt against invoice ${sale.id}`,
     });
-    setReceiptAmount('');
-    setReceiptNotes('');
+    if (res?.success) {
+      setReceiptAmount('');
+      setReceiptNotes('');
+    }
   };
 
   const handlePrintInvoice = () => {
@@ -258,7 +268,7 @@ export default function SalesDetails({ sale, isOpen, onClose }) {
             <div className="pt-1 border-t border-brand-border">
               <span className="text-brand-muted block">Dispatch Address</span>
               <span className="font-medium text-brand-text">
-                {sale.deliveryAddress || `${sale.district || 'Kurnool'}, ${sale.state || 'Andhra Pradesh'}`}
+                {sale.deliveryAddress || [sale.district, sale.state].filter(Boolean).join(', ') || '—'}
               </span>
             </div>
           </div>
@@ -276,9 +286,11 @@ export default function SalesDetails({ sale, isOpen, onClose }) {
                 </span>
               </div>
               <div>
-                <span className="text-brand-muted block">Demo OTP Code</span>
+                <span className="text-brand-muted block">OTP Verification</span>
                 <span className="font-mono font-bold text-brand-text">
-                  {linkedOtp?.demoOtpCode || 'Verified'}
+                  {sale.confirmationStatus === 'Verified'
+                    ? 'Verified'
+                    : linkedOtp?.demoOtpCode || sale.confirmationStatus || 'Pending'}
                 </span>
               </div>
               <div>

@@ -230,7 +230,7 @@ export default function MyLedger({
 
       if (
         filters.datePreset !== 'All Time' &&
-        !isDateInRange(entry.date, filters.datePreset, '', '', '2026-11-05')
+        !isDateInRange(entry.date, filters.datePreset, '', '', new Date().toISOString().slice(0, 10))
       ) {
         return false;
       }
@@ -302,18 +302,21 @@ export default function MyLedger({
       selectedVoucher.category?.toLowerCase().includes('payment') ||
       selectedVoucher.category?.toLowerCase().includes('receipt');
 
-    // Find linked parent entry if this is a payment voucher
+    // Find linked parent entry if this is a payment voucher (exclude sibling payment/receipt vouchers)
     const linkedParent =
       isPaymentVoucher && selectedVoucher.transactionId
-        ? normalizedEntries.find(
-            (e) =>
-              e.id !== selectedVoucher.id &&
-              (e.transactionId === selectedVoucher.transactionId ||
-                (selectedVoucher.raw?.relatedEntryId &&
-                  (e.raw?.id === selectedVoucher.raw.relatedEntryId ||
-                    e.id ===
-                      `LDG-${String(selectedVoucher.raw.relatedEntryId).padStart(4, '0')}`)))
-          )
+        ? normalizedEntries.find((e) => {
+            if (e.id === selectedVoucher.id) return false;
+            const eCat = String(e.category || '').toLowerCase();
+            if (eCat.includes('payment') || eCat.includes('receipt')) return false;
+            return (
+              e.transactionId === selectedVoucher.transactionId ||
+              (selectedVoucher.raw?.relatedEntryId &&
+                (String(e.raw?.rawId ?? e.raw?.id) === String(selectedVoucher.raw.relatedEntryId) ||
+                  e.id ===
+                    `LDG-${String(selectedVoucher.raw.relatedEntryId).padStart(4, '0')}`))
+            );
+          })
         : null;
 
     let originalAmount = 0;
@@ -540,7 +543,7 @@ export default function MyLedger({
   const handlePrintLedger = () => {
     printDocumentSummary({
       title: `${title} (${activeSubLedger})`,
-      subtitle: `Total Entries: ${filteredEntries.length} | Generated on 05 Nov 2026`,
+      subtitle: `Total Entries: ${filteredEntries.length} | Generated on ${formatDate(new Date())}`,
       metadata: summaryCards.map((c) => ({
         label: c.title,
         value: c.value,

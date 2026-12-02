@@ -30,13 +30,6 @@ import PurchaseForm from '../purchases/PurchaseForm';
 import { AP_DISTRICTS, INDIAN_STATES } from '../../../utils/constants';
 import { formatCurrency, formatNumber } from '../../../utils/formatCurrency';
 import { generateNextId } from '../../../utils/generateTransactionId';
-import {
-  fetchVendorMiddlemanByIdApi,
-  fetchVendorMiddlemanTransactionsApi,
-  fetchVendorMiddlemanPaymentsApi,
-  fetchVendorMiddlemanOtpConfirmationsApi,
-  exportVendorMiddlemenApi,
-} from '../../../services/vendorApiService';
 
 export function Middlemen() {
   const location = useLocation();
@@ -119,10 +112,6 @@ export function Middlemen() {
     if (tab && tab !== 'overview') params.tab = tab;
     setSearchParams(params, { state: { fromDirectory: true } });
     fetchMiddlemanDetails(middlemanId);
-    fetchVendorMiddlemanTransactionsApi(middlemanId);
-    fetchVendorMiddlemanPaymentsApi(middlemanId);
-    fetchVendorMiddlemanOtpConfirmationsApi(middlemanId);
-    exportVendorMiddlemenApi({ middlemanId });
   };
 
   // Return to the Middlemen table (search, filters, pagination and scroll are preserved)
@@ -139,7 +128,10 @@ export function Middlemen() {
     const active = middlemen.filter((m) => m.status === 'Active').length;
     const inactive = total - active;
     const midPurchaseRecords = purchases.filter(
-      (p) => p.supplierCategory === 'Middleman'
+      (p) =>
+        p.supplierCategory === 'Middleman' &&
+        p.status !== 'Draft' &&
+        p.status !== 'Cancelled'
     );
     const totalTransactions = midPurchaseRecords.length;
     const totalQty = midPurchaseRecords.reduce(
@@ -203,13 +195,17 @@ export function Middlemen() {
   };
 
   const handleSave = async (formData) => {
-    if (editingMid) {
-      await updateMiddleman(editingMid.id, formData);
-    } else {
-      await addMiddleman(formData);
+    try {
+      if (editingMid) {
+        await updateMiddleman(editingMid.id, formData);
+      } else {
+        await addMiddleman(formData);
+      }
+      setIsFormOpen(false);
+      setEditingMid(null);
+    } catch {
+      // Error toast is already displayed by VendorContext
     }
-    setIsFormOpen(false);
-    setEditingMid(null);
   };
 
   const resetFilters = () => {
