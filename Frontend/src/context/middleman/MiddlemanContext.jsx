@@ -636,41 +636,6 @@ export const MiddlemanProvider = ({ children }) => {
       console.warn('Syncing purchase to backend API had non-blocking issue:', err);
     }
 
-    // Persist stock batch directly to Middleman Inventory in backend DB
-    if (!isDraft && data.cropName && Number(data.quantity) > 0) {
-      const stockId = generateId('STK');
-      const batchPayload = {
-        stockId,
-        purchaseId: purchaseRecord.purchaseId || tempId,
-        farmerId: data.farmerId || null,
-        farmerName: data.farmerName || '',
-        cropName: data.cropName,
-        variety: data.variety || 'Standard',
-        unit: data.unit || 'Quintal',
-        purchaseDate: data.purchaseDate || new Date().toISOString().slice(0, 10),
-        purchasedQuantity: Number(data.quantity),
-        availableQuantity: Number(data.quantity),
-        soldQuantity: 0,
-        purchaseRate: Number(data.rate || 0),
-        allocatedCharges: Number(data.additionalCharges || 0),
-        averageCost: Number(data.averageCostPerUnit || data.rate || 0),
-        quality: data.quality || 'Grade A',
-        godownLocation: data.pickupLocation || 'Main AMC Warehouse',
-        minimumThreshold: 10,
-        status: 'In Stock',
-      };
-      setInventory((prev) => [batchPayload, ...prev]);
-      createMiddlemanInventoryBatchApi(batchPayload)
-        .then((savedBatch) => {
-          if (savedBatch && (savedBatch.stockId || savedBatch.id)) {
-            setInventory((prev) =>
-              prev.map((b) => (b.stockId === stockId ? { ...b, ...savedBatch } : b))
-            );
-          }
-        })
-        .catch((err) => console.warn('Saving inventory batch on purchase issue:', err));
-    }
-
     if (!isDraft) {
       // Create pending confirmation record
       const confId = generateId('CONF-F');
