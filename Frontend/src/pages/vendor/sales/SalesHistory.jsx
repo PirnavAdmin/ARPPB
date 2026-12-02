@@ -69,27 +69,21 @@ export default function SalesHistory() {
 
   // 6 Summary Cards
   const summaryStats = useMemo(() => {
-    const validSales = sales.filter((s) => s.salesStatus !== 'Cancelled');
-    const confirmedSales = validSales.filter(
-      (s) =>
-        s.confirmationStatus === 'Verified' ||
-        s.orderStatus === 'Confirmed' ||
-        s.salesStatus === 'Confirmed' ||
-        s.paymentStatus === 'Paid' ||
-        Number(s.receivedAmount || s.amountReceived || 0) > 0
+    const activeSales = sales.filter(
+      (s) => s.salesStatus !== 'Draft' && s.salesStatus !== 'Cancelled'
     );
-    const completedSalesCount = sales.filter(
+    const completedSalesCount = activeSales.filter(
       (s) => s.salesStatus === 'Completed' || s.paymentStatus === 'Paid'
     ).length;
     const pendingOrdersCount = orders.filter(
       (o) => o.orderStatus !== 'Completed' && o.orderStatus !== 'Cancelled'
     ).length;
 
-    const totalRevenue = confirmedSales.reduce(
+    const totalRevenue = activeSales.reduce(
       (sum, s) => sum + Number(s.totalAmount || 0),
       0
     );
-    const totalReceived = confirmedSales.reduce(
+    const totalReceived = activeSales.reduce(
       (sum, s) => sum + Number(s.receivedAmount ?? s.amountReceived ?? 0),
       0
     );
@@ -121,7 +115,7 @@ export default function SalesHistory() {
 
       if (
         filters.datePreset !== 'All Time' &&
-        !isDateInRange(s.salesDate, filters.datePreset, '', '', '2026-11-05')
+        !isDateInRange(s.salesDate, filters.datePreset, '', '', new Date().toISOString().slice(0, 10))
       ) {
         return false;
       }
