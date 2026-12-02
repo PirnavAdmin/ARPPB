@@ -71,7 +71,7 @@ BEGIN
         -- Confirmed transactions from farmer_my_sales
         SELECT 
             fms.id AS Id,
-            CONCAT('OTP-2026-', LPAD(fms.id + 300, 3, '0')) AS OtpId,
+            CONCAT('OTP-', YEAR(COALESCE(fms.confirmed_at, fms.created_at)), '-', LPAD(fms.id + 300, 3, '0')) AS OtpId,
             fms.sale_code AS TransactionId,
             fms.buyer_name AS BuyerName,
             fms.buyer_mobile AS BuyerMobile,
@@ -95,7 +95,7 @@ BEGIN
         -- Pending, Rejected, or Expired orders from farmer_sell_products
         SELECT 
             fsp.id AS Id,
-            CONCAT('OTP-2026-', LPAD(fsp.id + 300, 3, '0')) AS OtpId,
+            CONCAT('OTP-', YEAR(fsp.created_at), '-', LPAD(fsp.id + 300, 3, '0')) AS OtpId,
             fsp.sale_code AS TransactionId,
             fsp.buyer_name AS BuyerName,
             fsp.buyer_mobile AS BuyerMobile,

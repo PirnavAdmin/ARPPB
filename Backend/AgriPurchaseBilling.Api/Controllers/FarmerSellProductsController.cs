@@ -2,6 +2,7 @@ using System;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
+using AgriPurchaseBilling.Api.Controllers;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -16,7 +17,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
     [ApiController]
     [Route("api/v1/farmer/sell-products")]
     [Produces("application/json")]
-    public class FarmerSellProductsController : ControllerBase
+    public class FarmerSellProductsController : FarmerApiControllerBase
     {
         private readonly IFarmerSellProductService _sellService;
 
@@ -140,22 +141,6 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             }
 
             return Ok(result);
-        }
-
-        private long ResolveUserId(long? explicitUserId)
-        {
-            if (explicitUserId.HasValue && explicitUserId.Value > 0)
-            {
-                return explicitUserId.Value;
-            }
-
-            var claim = User.FindFirst(ClaimTypes.NameIdentifier) ?? User.FindFirst("sub") ?? User.FindFirst("userId");
-            if (claim != null && long.TryParse(claim.Value, out long parsedId) && parsedId > 0)
-            {
-                return parsedId;
-            }
-
-            return 0;
         }
     }
 }

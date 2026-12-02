@@ -21,39 +21,13 @@ namespace AgriPurchaseBilling.Api.Controllers
     [Route("api/v1/farmer/dashboard")]
     [Tags("Farmer - Dashboard")]
     [Produces("application/json")]
-    public class FarmerDashboardController : ControllerBase
+    public class FarmerDashboardController : FarmerApiControllerBase
     {
         private readonly IFarmerDashboardService _dashboardService;
 
         public FarmerDashboardController(IFarmerDashboardService dashboardService)
         {
             _dashboardService = dashboardService;
-        }
-
-        private long ResolveUserId(long? explicitUserId)
-        {
-            if (explicitUserId.HasValue && explicitUserId.Value > 0)
-            {
-                return explicitUserId.Value;
-            }
-
-            var claim = User.FindFirst(ClaimTypes.NameIdentifier) ??
-                        User.FindFirst("sub") ??
-                        User.FindFirst("userId") ??
-                        User.FindFirst("UserId");
-
-            if (claim != null && long.TryParse(claim.Value, out long parsedId) && parsedId > 0)
-            {
-                return parsedId;
-            }
-
-            if (Request.Headers.TryGetValue("X-User-Id", out var hVal) &&
-                long.TryParse(hVal.FirstOrDefault(), out var hId) && hId > 0)
-            {
-                return hId;
-            }
-
-            return 0;
         }
 
         /// <summary>
