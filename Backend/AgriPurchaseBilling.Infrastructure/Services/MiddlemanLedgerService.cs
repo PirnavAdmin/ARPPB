@@ -343,6 +343,27 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 return null;
             }
 
+            // Sync payment settlement status to Farmer Portal (farmer_my_sales) when settling a Farmer purchase
+            if (string.Equals(item.PartyCategory, "Farmer", StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(item.TransactionId))
+            {
+                try
+                {
+                    var txnCode = item.TransactionId.Trim();
+                    var farmerSale = await _context.FarmerMySales
+                        .FirstOrDefaultAsync(s => s.SaleCode == txnCode && s.IsActive);
+                    if (farmerSale != null)
+                    {
+                        farmerSale.PaymentStatus = item.OutstandingAmount <= 0.001m
+                            ? "Paid"
+                            : (item.SettledAmount > 0m ? "Partially Paid" : "Pending");
+                        farmerSale.UpdatedAt = DateTime.UtcNow;
+                        await _context.SaveChangesAsync();
+                    }
+                }
+                catch { }
+            }
+
             var payments = await _context.MiddlemanPayments
                 .AsNoTracking()
                 .Where(x =>
