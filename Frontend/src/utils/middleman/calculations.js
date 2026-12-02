@@ -137,6 +137,88 @@ export const allocateInventoryFIFO = (batches = [], requestedQuantity = 0) => {
   };
 };
 
+export const deriveInventoryFromSales = (batches = [], sales = []) => {
+  const normalizedBatches = batches.map((batch, index) => {
+    const purchasedQuantity = Math.max(
+      0,
+      Number(
+        batch.purchasedQuantity ??
+          (Number(batch.availableQuantity) || 0) + (Number(batch.soldQuantity) || 0)
+      ) || 0
+    );
+
+    return {
+      ...batch,
+      inventoryKey: String(batch.id ?? batch.stockId ?? index),
+      purchasedQuantity,
+    };
+  });
+
+  const remainingByBatch = new Map(
+    normalizedBatches.map((batch) => [batch.inventoryKey, batch.purchasedQuantity])
+  );
+  const excludedStatuses = new Set([
+    'draft',
+    'rejected',
+    'cancelled',
+    'canceled',
+    'expired',
+    'void',
+  ]);
+  const eligibleSales = sales
+    .filter((sale) => {
+      const statuses = [sale.otpStatus, sale.status]
+        .filter(Boolean)
+        .map((status) => String(status).trim().toLowerCase());
+
+      return (
+        Number(sale.quantity) > 0 &&
+        Boolean(String(sale.cropName || '').trim()) &&
+        !statuses.some((status) => excludedStatuses.has(status))
+      );
+    })
+    .sort((a, b) => {
+      const aDate = Date.parse(a.salesDate || a.saleDate || a.createdAt || '') || 0;
+      const bDate = Date.parse(b.salesDate || b.saleDate || b.createdAt || '') || 0;
+      return aDate - bDate || String(a.saleId || a.id || '').localeCompare(String(b.saleId || b.id || ''));
+    });
+
+  for (const sale of eligibleSales) {
+    const cropName = String(sale.cropName).trim().toLowerCase();
+    const cropBatches = normalizedBatches
+      .filter((batch) => String(batch.cropName || '').trim().toLowerCase() === cropName)
+      .map((batch) => ({
+        ...batch,
+        stockId: batch.inventoryKey,
+        availableQuantity: remainingByBatch.get(batch.inventoryKey) || 0,
+      }));
+    const { allocatedBatches } = allocateInventoryFIFO(cropBatches, sale.quantity);
+
+    for (const allocation of allocatedBatches) {
+      const remaining = remainingByBatch.get(allocation.stockId) || 0;
+      remainingByBatch.set(
+        allocation.stockId,
+        Math.max(0, remaining - allocation.allocatedQuantity)
+      );
+    }
+  }
+
+  return normalizedBatches.map((batch) => {
+    const availableQuantity = remainingByBatch.get(batch.inventoryKey) || 0;
+    const soldQuantity = batch.purchasedQuantity - availableQuantity;
+    const minimumThreshold = Number(batch.minimumThreshold) || 10;
+    const status =
+      availableQuantity <= 0
+        ? 'Exhausted'
+        : availableQuantity <= minimumThreshold
+          ? 'Low Stock'
+          : 'In Stock';
+    const { inventoryKey: _inventoryKey, ...result } = batch;
+
+    return { ...result, soldQuantity, availableQuantity, status };
+  });
+};
+
 /**
  * Calculate gross profit from confirmed sales and allocated cost of goods sold.
  * Gross Profit = Total Confirmed Sales - Cost of Goods Sold

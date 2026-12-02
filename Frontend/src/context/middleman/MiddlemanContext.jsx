@@ -2,7 +2,12 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { MiddlemanContext } from './context';
 import { INITIAL_PROFILE } from '../../data/mock/middleman/profileData';
 import { generateId } from '../../utils/middleman/transactionHelpers';
-import { allocateInventoryFIFO, calculateGrossProfit, calculateOutstandingPosition } from '../../utils/middleman/calculations';
+import {
+  allocateInventoryFIFO,
+  calculateGrossProfit,
+  calculateOutstandingPosition,
+  deriveInventoryFromSales,
+} from '../../utils/middleman/calculations';
 import { calculatePaymentStatus } from '../../utils/middleman/paymentStatusHelpers';
 import { useAuth } from '../../hooks/useAuth';
 import {
@@ -70,6 +75,17 @@ const LEGACY_LIST_STORAGE_KEYS = [
   'notifications',
 ].map((key) => `${STORAGE_KEY}_${key}`);
 
+const isConfirmedTransaction = (transaction) => {
+  const otpStatus = String(transaction.otpStatus || '').toLowerCase();
+  const status = String(transaction.status || '').toLowerCase();
+  return (
+    otpStatus === 'confirmed' ||
+    otpStatus === 'verified' ||
+    status === 'completed' ||
+    status === 'confirmed'
+  );
+};
+
 export const MiddlemanProvider = ({ children }) => {
   const { user, token, updateUserMobile } = useAuth();
   const authKey = String(user?.userId || user?.fullName || '');
@@ -129,6 +145,10 @@ export const MiddlemanProvider = ({ children }) => {
   const [notifications, setNotifications] = useState([]);
 
   const [dashboardData, setDashboardData] = useState(null);
+  const inventoryWithSales = useMemo(
+    () => deriveInventoryFromSales(inventory, [...vendorSales, ...customerSales]),
+    [inventory, vendorSales, customerSales]
+  );
 
   if (authKey !== trackedAuthKey) {
     setTrackedAuthKey(authKey);
@@ -706,7 +726,7 @@ export const MiddlemanProvider = ({ children }) => {
   // Vendor Sale Actions
   const createVendorSale = useCallback(async (data, isDraft = false) => {
     const saleId = generateId('SAL');
-    const newSale = {
+    let saleRecord = {
       saleId,
       ...data,
       otpStatus: isDraft ? 'Draft' : 'Pending',
@@ -715,87 +735,35 @@ export const MiddlemanProvider = ({ children }) => {
       cogs: 0,
     };
 
-    setVendorSales((prev) => [newSale, ...prev]);
+    setVendorSales((prev) => [saleRecord, ...prev]);
 
     try {
       const saved = await createMiddlemanVendorSaleApi({ ...data, isDraft });
       if (saved && (saved.saleId || saved.saleCode || saved.id)) {
+        saleRecord = { ...saleRecord, ...saved };
         setVendorSales((prev) =>
-          prev.map((s) => (s.saleId === saleId ? { ...s, ...saved } : s))
+          prev.map((s) => (s.saleId === saleId ? saleRecord : s))
         );
       }
     } catch (err) {
       console.warn('Syncing vendor sale to backend API had non-blocking issue:', err);
     }
 
-    // Persist Vendor Sale transaction in the financial ledger
-    const ledgerPayload = {
-      date: data.salesDate || new Date().toISOString().slice(0, 10),
-      transactionId: saleId,
-      category: 'Vendor Sale',
-      description: `Sale of ${data.quantity} ${data.unit || 'Quintal'} ${data.cropName} to ${data.businessName}`,
-      partyId: data.vendorId || 'VEN-0001',
-      partyName: data.businessName,
-      partyCategory: 'Vendor',
-      debit: Number(data.totalAmount) || 0,
-      credit: 0,
-      processingExpenses: 0,
-      settledAmount: 0,
-      outstandingAmount: Number(data.totalAmount) || 0,
-      expectedPaymentDate: data.expectedPaymentDate || null,
-      status: isDraft ? 'Draft' : 'Unpaid',
-    };
-    createMiddlemanLedgerApi(ledgerPayload)
-      .then((savedLedger) => {
-        if (savedLedger) {
-          setLedger((prev) => [savedLedger, ...prev]);
-        }
-      })
-      .catch((err) => console.warn('Saving vendor sale to ledger issue:', err))
-      .finally(() => {
-        if (typeof refreshLedger === 'function') {
-          refreshLedger().catch(() => {});
-        }
-      });
-
     if (!isDraft) {
-      const confId = generateId('CONF-V');
-      const confirmationItem = {
-        confirmationId: confId,
-        transactionId: saleId,
-        transactionType: 'Vendor Sale',
-        partyType: 'Vendor',
-        partyId: data.vendorId,
-        partyName: data.businessName,
-        partyMobile: data.mobile,
-        crop: data.cropName,
-        variety: data.variety || 'Standard',
-        quantity: data.quantity,
-        unit: data.unit || 'Quintal',
-        pricePerUnit: data.rate,
-        additionalCharges: data.additionalCharges || 0,
-        transactionAmount: data.totalAmount,
-        otpStatus: 'Pending',
-        requestDate: new Date().toISOString().replace('T', ' ').slice(0, 16),
-        expiryDate: new Date(Date.now() + 48 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 16),
-        confirmationDate: null,
-        expectedPaymentDate: data.expectedPaymentDate,
-        notes: data.notes || '',
-      };
-      setConfirmations((prev) => [confirmationItem, ...prev]);
+      await Promise.all([refreshLedger(), refreshConfirmations()]);
 
       addNotification({
         title: 'Vendor Sale OTP Sent',
         description: `Pending OTP confirmation from ${data.businessName} for ${data.quantity} ${data.unit || 'Quintal'} ${data.cropName}.`,
         category: 'Vendor Purchase Confirmation',
-        relatedId: saleId,
+        relatedId: saleRecord.saleId,
         partyName: data.businessName,
         actionUrl: '/middleman/confirmations',
       });
     }
 
-    return newSale;
-  }, [addNotification, refreshLedger]);
+    return saleRecord;
+  }, [addNotification, refreshConfirmations, refreshLedger]);
 
   // Customer Sale Actions
       const createCustomerSale = useCallback(async (data, isDraft = false) => {
@@ -824,64 +792,7 @@ export const MiddlemanProvider = ({ children }) => {
         const resolvedSaleId = saleRecord.saleId || tempSaleId;
 
         if (!isDraft) {
-          // Persist Customer Sale transaction in the financial ledger
-          const custLedgerPayload = {
-            date: data.salesDate || new Date().toISOString().slice(0, 10),
-            transactionId: resolvedSaleId,
-            category: 'Customer Sale',
-            description: `Sale of ${data.quantity} ${data.unit || 'Quintal'} ${data.cropName} to ${data.customerName || 'Customer'}`,
-            partyId: data.customerId || 'CUS-0001',
-            partyName: data.customerName || 'Customer',
-            partyCategory: 'Customer',
-            debit: Number(data.finalAmount ?? data.totalAmount) || 0,
-            credit: 0,
-            processingExpenses: Number(data.deliveryCharges) || 0,
-            settledAmount: 0,
-            outstandingAmount: Number(data.finalAmount ?? data.totalAmount) || 0,
-            expectedPaymentDate: data.expectedPaymentDate || null,
-            status: 'Unpaid',
-          };
-          setLedger((prev) => {
-            if (prev.some((l) => l.transactionId === resolvedSaleId)) return prev;
-            return [custLedgerPayload, ...prev];
-          });
-          createMiddlemanLedgerApi(custLedgerPayload)
-            .then((savedLedger) => {
-              if (savedLedger) {
-                setLedger((prev) => [savedLedger, ...prev.filter((l) => l.transactionId !== resolvedSaleId)]);
-              }
-            })
-            .catch((err) => console.warn('Saving customer sale to ledger issue:', err))
-            .finally(() => {
-              if (typeof refreshLedger === 'function') {
-                refreshLedger().catch(() => {});
-              }
-            });
-
-          const confId = generateId('CONF-C');
-          const confirmationItem = {
-            confirmationId: confId,
-            transactionId: resolvedSaleId,
-            transactionType: 'Customer Sale',
-            partyType: 'Customer',
-            partyId: data.customerId,
-            partyName: data.customerName,
-            partyMobile: data.mobile,
-            crop: data.cropName,
-            variety: data.variety || 'Standard',
-            quantity: data.quantity,
-            unit: data.unit || 'Quintal',
-            pricePerUnit: data.price,
-            additionalCharges: data.deliveryCharges || 0,
-            transactionAmount: data.finalAmount,
-            otpStatus: 'Pending',
-            requestDate: new Date().toISOString().replace('T', ' ').slice(0, 16),
-            expiryDate: new Date(Date.now() + 48 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 16),
-            confirmationDate: null,
-            expectedPaymentDate: data.expectedPaymentDate,
-            notes: data.notes || '',
-          };
-          setConfirmations((prev) => [confirmationItem, ...prev]);
+          await Promise.all([refreshLedger(), refreshConfirmations()]);
 
           addNotification({
             title: 'Customer Sale OTP Sent',
@@ -894,7 +805,7 @@ export const MiddlemanProvider = ({ children }) => {
         }
 
         return saleRecord;
-      }, [addNotification, refreshLedger]);
+      }, [addNotification, refreshConfirmations, refreshLedger]);
 
       // Centralized OTP Confirmation Action (Simulated Verified Interaction)
       const confirmTransaction = useCallback((confirmationId, otpCode) => {
@@ -1047,15 +958,29 @@ export const MiddlemanProvider = ({ children }) => {
               prev.map((batch) => {
                 const allocation = allocatedBatches.find((a) => a.stockId === batch.stockId);
                 if (allocation) {
-                  const newSold = (batch.soldQuantity || 0) + allocation.allocatedQuantity;
-                  const newAvail = Math.max(0, (batch.purchasedQuantity || 0) - newSold);
+                  const newSold = Number(batch.soldQuantity || 0) + allocation.allocatedQuantity;
+                  const newAvail = Math.max(0, Number(batch.availableQuantity || 0) - allocation.allocatedQuantity);
                   const updatedStatus = newAvail <= 0 ? 'Exhausted' : newAvail <= 30 ? 'Low Stock' : 'In Stock';
-                  updateMiddlemanInventoryBatchApi(batch.stockId, {
+                  updateMiddlemanInventoryBatchApi(batch.id, {
                     availableQuantity: newAvail,
                     soldQuantity: newSold,
                     status: updatedStatus,
                     godownLocation: batch.godownLocation,
-                  }).catch(() => { });
+                  })
+                    .then((savedBatch) => {
+                      if (savedBatch) {
+                        setInventory((current) =>
+                          current.map((item) => item.id === batch.id ? { ...item, ...savedBatch } : item)
+                        );
+                      } else {
+                        console.error(`Inventory update failed for batch ${batch.stockId}.`);
+                        refreshInventory();
+                      }
+                    })
+                    .catch((error) => {
+                      console.error(`Inventory update failed for batch ${batch.stockId}.`, error);
+                      refreshInventory();
+                    });
                   return {
                     ...batch,
                     soldQuantity: newSold,
@@ -1096,48 +1021,6 @@ export const MiddlemanProvider = ({ children }) => {
               )
             );
 
-            // Add or update Ledger entry (Receivable from Vendor)
-            setLedger((prev) => {
-              const exists = prev.find((l) => l.transactionId === sale.saleId);
-              if (exists) {
-                const total = exists.debit > 0 ? exists.debit : Number(sale.totalAmount);
-                const settled = Number(exists.settledAmount) || 0;
-                const outstanding = exists.outstandingAmount !== undefined ? Number(exists.outstandingAmount) : Math.max(0, total - settled);
-                const status = calculatePaymentStatus(total, settled, outstanding, exists.status);
-                return prev.map((l) =>
-                  l.transactionId === sale.saleId
-                    ? { ...l, status }
-                    : l
-                );
-              }
-              const newLedger = {
-                ledgerId: generateId('LED'),
-                date: sale.salesDate || now.slice(0, 10),
-                transactionId: sale.saleId,
-                description: `Sale of ${sale.quantity} ${sale.unit || 'Qtl'} ${sale.cropName} to ${sale.businessName}`,
-                partyId: sale.vendorId,
-                partyName: sale.businessName,
-                partyCategory: 'Vendor',
-                debit: Number(sale.totalAmount),
-                credit: 0,
-                runningBalance: 0,
-                expectedPaymentDate: sale.expectedPaymentDate,
-                status: 'Unpaid',
-                settledAmount: 0,
-                outstandingAmount: Number(sale.totalAmount),
-              };
-              createMiddlemanLedgerApi(newLedger)
-                .then((savedLedger) => {
-                  if (savedLedger && (savedLedger.ledgerId || savedLedger.id)) {
-                    setLedger((current) =>
-                      current.map((l) => (l.ledgerId === newLedger.ledgerId ? { ...l, ...savedLedger } : l))
-                    );
-                  }
-                })
-                .catch(() => { });
-              return [newLedger, ...prev];
-            });
-
             addNotification({
               title: 'Vendor Sale Confirmed',
               description: `${sale.quantity} ${sale.unit || 'Qtl'} ${sale.cropName} confirmed by ${sale.businessName}. Stock updated.`,
@@ -1160,15 +1043,29 @@ export const MiddlemanProvider = ({ children }) => {
               prev.map((batch) => {
                 const allocation = allocatedBatches.find((a) => a.stockId === batch.stockId);
                 if (allocation) {
-                  const newSold = (batch.soldQuantity || 0) + allocation.allocatedQuantity;
-                  const newAvail = Math.max(0, (batch.purchasedQuantity || 0) - newSold);
+                  const newSold = Number(batch.soldQuantity || 0) + allocation.allocatedQuantity;
+                  const newAvail = Math.max(0, Number(batch.availableQuantity || 0) - allocation.allocatedQuantity);
                   const updatedStatus = newAvail <= 0 ? 'Exhausted' : newAvail <= 30 ? 'Low Stock' : 'In Stock';
-                  updateMiddlemanInventoryBatchApi(batch.stockId, {
+                  updateMiddlemanInventoryBatchApi(batch.id, {
                     availableQuantity: newAvail,
                     soldQuantity: newSold,
                     status: updatedStatus,
                     godownLocation: batch.godownLocation,
-                  }).catch(() => { });
+                  })
+                    .then((savedBatch) => {
+                      if (savedBatch) {
+                        setInventory((current) =>
+                          current.map((item) => item.id === batch.id ? { ...item, ...savedBatch } : item)
+                        );
+                      } else {
+                        console.error(`Inventory update failed for batch ${batch.stockId}.`);
+                        refreshInventory();
+                      }
+                    })
+                    .catch((error) => {
+                      console.error(`Inventory update failed for batch ${batch.stockId}.`, error);
+                      refreshInventory();
+                    });
                   return {
                     ...batch,
                     soldQuantity: newSold,
@@ -1207,48 +1104,6 @@ export const MiddlemanProvider = ({ children }) => {
               )
             );
 
-            // Add or update Ledger entry (Receivable from Customer)
-            setLedger((prev) => {
-              const exists = prev.find((l) => l.transactionId === sale.saleId);
-              if (exists) {
-                const total = exists.debit > 0 ? exists.debit : Number(sale.finalAmount);
-                const settled = Number(exists.settledAmount) || 0;
-                const outstanding = exists.outstandingAmount !== undefined ? Number(exists.outstandingAmount) : Math.max(0, total - settled);
-                const status = calculatePaymentStatus(total, settled, outstanding, exists.status);
-                return prev.map((l) =>
-                  l.transactionId === sale.saleId
-                    ? { ...l, status }
-                    : l
-                );
-              }
-              const newLedger = {
-                ledgerId: generateId('LED'),
-                date: sale.salesDate || now.slice(0, 10),
-                transactionId: sale.saleId,
-                description: `Sale of ${sale.quantity} ${sale.unit || 'Qtl'} ${sale.cropName} to ${sale.customerName}`,
-                partyId: sale.customerId,
-                partyName: sale.customerName,
-                partyCategory: 'Customer',
-                debit: Number(sale.finalAmount),
-                credit: 0,
-                runningBalance: 0,
-                expectedPaymentDate: sale.expectedPaymentDate,
-                status: 'Unpaid',
-                settledAmount: 0,
-                outstandingAmount: Number(sale.finalAmount),
-              };
-              createMiddlemanLedgerApi(newLedger)
-                .then((savedLedger) => {
-                  if (savedLedger && (savedLedger.ledgerId || savedLedger.id)) {
-                    setLedger((current) =>
-                      current.map((l) => (l.ledgerId === newLedger.ledgerId ? { ...l, ...savedLedger } : l))
-                    );
-                  }
-                })
-                .catch(() => { });
-              return [newLedger, ...prev];
-            });
-
             addNotification({
               title: 'Customer Sale Confirmed',
               description: `${sale.quantity} ${sale.unit || 'Qtl'} ${sale.cropName} delivery confirmed by ${sale.customerName}.`,
@@ -1259,7 +1114,7 @@ export const MiddlemanProvider = ({ children }) => {
             });
           }
         }
-      }, [confirmations, purchases, vendorSales, customerSales, inventory, addNotification]);
+      }, [confirmations, purchases, vendorSales, customerSales, inventory, addNotification, refreshInventory]);
 
       // Reject Transaction Action
       const rejectTransaction = useCallback((confirmationId, reason = 'Verification rejected by party.') => {
@@ -1680,19 +1535,22 @@ export const MiddlemanProvider = ({ children }) => {
         const totalVendors = enrichedVendors.length;
         const totalCustomers = enrichedCustomers.length;
 
-        const confirmedPurchases = enrichedPurchases.filter((p) => p.otpStatus === 'Confirmed');
+        const confirmedPurchases = enrichedPurchases.filter(isConfirmedTransaction);
         const totalPurchasesCount = confirmedPurchases.length;
         const totalPurchaseValue = confirmedPurchases.reduce((acc, p) => acc + (Number(p.totalAmount) || 0), 0);
 
-        const confirmedVendorSales = enrichedVendorSales.filter((s) => s.otpStatus === 'Confirmed');
-        const confirmedCustomerSales = enrichedCustomerSales.filter((s) => s.otpStatus === 'Confirmed');
+        const confirmedVendorSales = enrichedVendorSales.filter(isConfirmedTransaction);
+        const confirmedCustomerSales = enrichedCustomerSales.filter(isConfirmedTransaction);
         const totalSalesCount = confirmedVendorSales.length + confirmedCustomerSales.length;
 
         const vendorSalesVal = confirmedVendorSales.reduce((acc, s) => acc + (Number(s.totalAmount) || 0), 0);
         const customerSalesVal = confirmedCustomerSales.reduce((acc, s) => acc + (Number(s.finalAmount) || 0), 0);
         const totalSalesValue = vendorSalesVal + customerSalesVal;
 
-        const availableInventory = inventory.reduce((acc, b) => acc + (Number(b.availableQuantity) || 0), 0);
+        const availableInventory = inventoryWithSales.reduce(
+          (acc, batch) => acc + (Number(batch.availableQuantity) || 0),
+          0
+        );
 
         // Receivables & Payables
         const totalReceivables = ledger
@@ -1737,7 +1595,7 @@ export const MiddlemanProvider = ({ children }) => {
           netOutstanding,
           totalCogs,
         };
-      }, [enrichedFarmers, enrichedVendors, enrichedCustomers, enrichedPurchases, enrichedVendorSales, enrichedCustomerSales, inventory, ledger]);
+      }, [enrichedFarmers, enrichedVendors, enrichedCustomers, enrichedPurchases, enrichedVendorSales, enrichedCustomerSales, inventoryWithSales, ledger]);
 
       const refreshPortalData = useCallback(async () => {
         await Promise.allSettled([
@@ -1802,7 +1660,7 @@ export const MiddlemanProvider = ({ children }) => {
         rawCustomerSales: customerSales,
         refreshCustomerSales,
         createCustomerSale,
-        inventory,
+        inventory: inventoryWithSales,
         addInventoryBatch,
         updateInventoryBatch,
         refreshInventory,

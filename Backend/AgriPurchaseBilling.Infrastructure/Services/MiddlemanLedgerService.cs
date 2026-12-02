@@ -89,7 +89,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var receivables = dtos.Where(x => x.PartyCategory != "Farmer").Sum(x => x.OutstandingAmount);
             var received = dtos.Where(x => x.PartyCategory != "Farmer").Sum(x => x.SettledAmount);
             var paid = dtos.Where(x => x.PartyCategory == "Farmer").Sum(x => x.SettledAmount);
-            var netPos = Math.Abs(receivables - payables);
+            var netPos = receivables - payables;
             var grossProfit = totalSales - cogs;
 
             var unpaidCount = dtos.Count(x => string.Equals(x.Status, "Unpaid", StringComparison.OrdinalIgnoreCase));
