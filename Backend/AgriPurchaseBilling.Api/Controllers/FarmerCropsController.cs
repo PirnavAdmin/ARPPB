@@ -4,6 +4,7 @@ using System.Linq;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
+using AgriPurchaseBilling.Api.Controllers;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -16,7 +17,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
     [Authorize]
     [Route("api/v1/farmer/crops")]
     [Produces("application/json")]
-    public class FarmerCropsController : ControllerBase
+    public class FarmerCropsController : FarmerApiControllerBase
     {
         private readonly IFarmerCropService _cropService;
 
@@ -225,29 +226,6 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             }
 
             return Ok(result);
-        }
-
-        private long ResolveUserId(long? queryUserId)
-        {
-            if (queryUserId.HasValue && queryUserId.Value > 0)
-            {
-                return queryUserId.Value;
-            }
-
-            if (User?.Identity?.IsAuthenticated == true)
-            {
-                var idClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
-                           ?? User.FindFirst("id")?.Value
-                           ?? User.FindFirst("userId")?.Value
-                           ?? User.FindFirst("sub")?.Value;
-
-                if (!string.IsNullOrEmpty(idClaim) && long.TryParse(idClaim, out var authUserId))
-                {
-                    return authUserId;
-                }
-            }
-
-            return 0;
         }
     }
 }

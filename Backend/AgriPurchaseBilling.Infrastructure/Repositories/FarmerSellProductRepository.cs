@@ -197,15 +197,10 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 if (exists) return numericId;
             }
 
-            if (idOrCode.StartsWith("OTP-2026-", StringComparison.OrdinalIgnoreCase))
+            if (FarmerOtpCodeHelper.TryParseDerivedSaleId(idOrCode, out long derivedId))
             {
-                string suffix = idOrCode.Substring(9);
-                if (long.TryParse(suffix, out long parsedOtpNum))
-                {
-                    long derivedId = parsedOtpNum > 300 ? parsedOtpNum - 300 : parsedOtpNum;
-                    bool exists = await _context.FarmerSellProducts.AnyAsync(s => s.Id == derivedId && s.FarmerId == farmerId, cancellationToken);
-                    if (exists) return derivedId;
-                }
+                bool exists = await _context.FarmerSellProducts.AnyAsync(s => s.Id == derivedId && s.FarmerId == farmerId, cancellationToken);
+                if (exists) return derivedId;
             }
 
             var matched = await _context.FarmerSellProducts
