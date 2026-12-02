@@ -113,6 +113,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                         {
                             UserId = user.Id,
                             FarmerCode = entityCode,
+                            Mobile = user.Mobile,
                             CreatedAt = now,
                             UpdatedAt = now
                         });

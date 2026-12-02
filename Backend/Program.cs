@@ -240,6 +240,9 @@ builder.Services.AddSwaggerGen(options =>
 
     // Clean and unified Middleman module endpoints in Swagger UI
     options.DocumentFilter<AgriPurchaseBilling.Api.Filters.MiddlemanCanonicalSwaggerFilter>();
+
+    // Show clean empty defaults instead of Swagger-generated random regex values on Farmer Profile DTOs
+    options.SchemaFilter<AgriPurchaseBilling.Api.Filters.FarmerProfileSwaggerSchemaFilter>();
 });
 
 
