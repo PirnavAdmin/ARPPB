@@ -1751,8 +1751,7 @@ export const MiddlemanProvider = ({ children }) => {
           confirmedVendorSales.reduce((acc, s) => acc + (Number(s.cogs) || 0), 0) +
           confirmedCustomerSales.reduce((acc, s) => acc + (Number(s.cogs) || 0), 0);
 
-        const otherExpenses = 35000; // standard operating demo expenses (godown rent, handling)
-        const { grossProfit, marginPercentage } = calculateGrossProfit(totalSalesValue, totalCogs, otherExpenses);
+        const { grossProfit, marginPercentage } = calculateGrossProfit(totalSalesValue, totalCogs);
         const { netOutstanding } = calculateOutstandingPosition(totalReceivables, totalPayables);
 
         return {

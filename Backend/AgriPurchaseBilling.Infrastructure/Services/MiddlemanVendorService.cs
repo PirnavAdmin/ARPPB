@@ -21,7 +21,6 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanVendorPageDto> GetVendorsAsync(long middlemanId, MiddlemanVendorQueryDto query)
         {
-            await EnsureSeedDataAsync(middlemanId);
 
             // Fetch portal registered vendors
             var portalVendors = await _context.Users
@@ -39,7 +38,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             // Fetch offline Middleman vendors
             var offlineVendors = await _context.MiddlemanVendors
                 .AsNoTracking()
-                .Where(x => x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0)
+                .Where(x => x.MiddlemanId == middlemanId)
                 .ToListAsync();
 
             var list = new List<MiddlemanVendorDto>();
@@ -174,7 +173,6 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanVendorDto?> GetVendorByIdAsync(long middlemanId, string vendorId)
         {
-            await EnsureSeedDataAsync(middlemanId);
 
             // 1. Check in Portal Vendors
             if (long.TryParse(vendorId, out var uid))
@@ -248,7 +246,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var vendor = await _context.MiddlemanVendors
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x =>
-                    (x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0) &&
+                    x.MiddlemanId == middlemanId &&
                     (x.VendorId == vendorId || x.Id.ToString() == vendorId));
 
             if (vendor == null) return null;
@@ -311,7 +309,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         {
             var entity = await _context.MiddlemanVendors
                 .FirstOrDefaultAsync(x =>
-                    (x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0) &&
+                    x.MiddlemanId == middlemanId &&
                     (x.VendorId == vendorId || x.Id.ToString() == vendorId));
 
             if (entity == null) return null;
@@ -337,7 +335,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanVendorSalePageDto> GetVendorSalesAsync(long middlemanId, MiddlemanVendorSaleQueryDto query)
         {
-            var effectiveId = middlemanId > 0 ? middlemanId : 57;
+            var effectiveId = middlemanId;
             var queryable = _context.MiddlemanVendorSales
                 .AsNoTracking()
                 .Where(x => x.MiddlemanId == effectiveId);
@@ -427,7 +425,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanVendorSaleDto?> GetVendorSaleByIdAsync(long middlemanId, string saleId)
         {
-            var effectiveId = middlemanId > 0 ? middlemanId : 57;
+            var effectiveId = middlemanId;
             var sale = await _context.MiddlemanVendorSales
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x =>

@@ -138,20 +138,18 @@ export const allocateInventoryFIFO = (batches = [], requestedQuantity = 0) => {
 };
 
 /**
- * Calculate Gross Profit based on COGS and other operating expenses
- * Gross Profit = Total Confirmed Sales - Cost of Goods Sold - Other Expenses
+ * Calculate gross profit from confirmed sales and allocated cost of goods sold.
+ * Gross Profit = Total Confirmed Sales - Cost of Goods Sold
  */
-export const calculateGrossProfit = (salesValue = 0, cogs = 0, otherExpenses = 0) => {
+export const calculateGrossProfit = (salesValue = 0, cogs = 0) => {
   const sales = Number(salesValue) || 0;
   const cost = Number(cogs) || 0;
-  const exp = Number(otherExpenses) || 0;
-  const grossProfit = Math.round((sales - cost - exp) * 100) / 100;
+  const grossProfit = Math.round((sales - cost) * 100) / 100;
   const marginPercentage = sales > 0 ? Math.round((grossProfit / sales) * 1000) / 10 : 0;
 
   return {
     salesValue: sales,
     cogs: cost,
-    otherExpenses: exp,
     grossProfit,
     marginPercentage,
   };

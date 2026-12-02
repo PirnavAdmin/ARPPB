@@ -13,19 +13,20 @@ namespace AgriPurchaseBilling.Infrastructure.Services
     public class MiddlemanLedgerService : IMiddlemanLedgerService
     {
         private readonly AppDbContext _context;
+        private readonly VendorPortalDb _db;
 
-        public MiddlemanLedgerService(AppDbContext context)
+        public MiddlemanLedgerService(AppDbContext context, VendorPortalDb db)
         {
             _context = context;
+            _db = db;
         }
 
         public async Task<MiddlemanLedgerSummaryDto> GetSummaryAsync(long userId)
         {
-            await EnsureSeedDataAsync(userId);
 
             var entries = await _context.MiddlemanLedgers
                 .AsNoTracking()
-                .Where(x => x.MiddlemanId == userId || x.MiddlemanId == 57 || x.MiddlemanId == 0)
+                .Where(x => x.MiddlemanId == userId)
                 .OrderBy(x => x.Date)
                 .ThenBy(x => x.Id)
                 .ToListAsync();
@@ -33,7 +34,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             // Load payments history for this middleman
             var payments = await _context.MiddlemanPayments
                 .AsNoTracking()
-                .Where(x => x.MiddlemanId == userId || x.MiddlemanId == 57 || x.MiddlemanId == 0)
+                .Where(x => x.MiddlemanId == userId)
                 .OrderBy(x => x.PaymentDate)
                 .ThenBy(x => x.Id)
                 .ToListAsync();
@@ -75,7 +76,15 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             // Calculate exact financial metrics matching the Ledger stat cards
             var totalPurchases = entries.Where(x => string.Equals(x.PartyCategory, "Farmer", StringComparison.OrdinalIgnoreCase)).Sum(x => x.Credit);
             var totalSales = entries.Where(x => !string.Equals(x.PartyCategory, "Farmer", StringComparison.OrdinalIgnoreCase)).Sum(x => x.Debit);
-            var cogs = Math.Round(totalSales * 0.8483m, 2); // FIFO procurement allocated cost
+            var dashboardMetrics = await _db.ProcAsync(
+                "sp_MiddlemanGetDashboardMetrics",
+                new (string, object?)[]
+                {
+                    ("p_middleman_id", userId)
+                },
+                reader => RowMapper.ReadFirstAsync<MiddlemanDashboardMetricsDto>(reader),
+                System.Threading.CancellationToken.None);
+            var cogs = dashboardMetrics?.TotalCogs ?? 0m;
             var payables = dtos.Where(x => x.PartyCategory == "Farmer").Sum(x => x.OutstandingAmount);
             var receivables = dtos.Where(x => x.PartyCategory != "Farmer").Sum(x => x.OutstandingAmount);
             var received = dtos.Where(x => x.PartyCategory != "Farmer").Sum(x => x.SettledAmount);
@@ -258,7 +267,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         public async Task<MiddlemanLedgerDto?> UpdateAsync(long id, UpdateLedgerEntryRequest request, long userId)
         {
             var item = await _context.MiddlemanLedgers
-                .FirstOrDefaultAsync(x => x.Id == id && (x.MiddlemanId == userId || x.MiddlemanId == 0));
+                .FirstOrDefaultAsync(x => x.Id == id && x.MiddlemanId == userId);
 
             if (item == null) return null;
 
@@ -293,7 +302,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         public async Task<MiddlemanLedgerDto?> SettleAsync(long id, SettleLedgerRequest? request, long userId)
         {
             var item = await _context.MiddlemanLedgers
-                .FirstOrDefaultAsync(x => x.Id == id && (x.MiddlemanId == userId || x.MiddlemanId == 57 || x.MiddlemanId == 0));
+                .FirstOrDefaultAsync(x => x.Id == id && x.MiddlemanId == userId);
 
             if (item == null) return null;
 
@@ -304,7 +313,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 var existingPayments = await _context.MiddlemanPayments
                     .AsNoTracking()
                     .Where(x =>
-                        (x.MiddlemanId == item.MiddlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0) &&
+                        x.MiddlemanId == item.MiddlemanId &&
                         (x.LedgerId == id ||
                          (!string.IsNullOrWhiteSpace(item.TransactionId) && x.TransactionId == item.TransactionId)))
                     .OrderBy(x => x.PaymentDate)
@@ -337,7 +346,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var payments = await _context.MiddlemanPayments
                 .AsNoTracking()
                 .Where(x =>
-                    (x.MiddlemanId == item.MiddlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0) &&
+                    x.MiddlemanId == item.MiddlemanId &&
                     (x.LedgerId == id ||
                      (!string.IsNullOrWhiteSpace(item.TransactionId) && x.TransactionId == item.TransactionId)))
                 .OrderBy(x => x.PaymentDate)
@@ -354,7 +363,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         public async Task<List<MiddlemanPaymentDto>> GetPaymentHistoryAsync(long middlemanId, string? transactionId, long? ledgerId)
         {
             var query = _context.MiddlemanPayments.AsNoTracking()
-                .Where(x => x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0);
+                .Where(x => x.MiddlemanId == middlemanId);
 
             if (!string.IsNullOrWhiteSpace(transactionId))
             {

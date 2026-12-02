@@ -29,7 +29,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 {
                     new MiddlemanConfirmation
                     {
-                        MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                        MiddlemanId = middlemanId,
                         ConfirmationCode = "CONF-F001",
                         TransactionId = "PUR-0005",
                         TransactionType = "Farmer Purchase",
@@ -52,7 +52,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     },
                     new MiddlemanConfirmation
                     {
-                        MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                        MiddlemanId = middlemanId,
                         ConfirmationCode = "CONF-F002",
                         TransactionId = "PUR-0001",
                         TransactionType = "Farmer Purchase",
@@ -75,7 +75,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     },
                     new MiddlemanConfirmation
                     {
-                        MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                        MiddlemanId = middlemanId,
                         ConfirmationCode = "CONF-F003",
                         TransactionId = "PUR-0004",
                         TransactionType = "Farmer Purchase",
@@ -98,7 +98,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     },
                     new MiddlemanConfirmation
                     {
-                        MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                        MiddlemanId = middlemanId,
                         ConfirmationCode = "CONF-F004",
                         TransactionId = "PUR-EX01",
                         TransactionType = "Farmer Purchase",
@@ -121,7 +121,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     },
                     new MiddlemanConfirmation
                     {
-                        MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                        MiddlemanId = middlemanId,
                         ConfirmationCode = "CONF-V001",
                         TransactionId = "SAL-0005",
                         TransactionType = "Vendor Sale",
@@ -144,7 +144,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     },
                     new MiddlemanConfirmation
                     {
-                        MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                        MiddlemanId = middlemanId,
                         ConfirmationCode = "CONF-V002",
                         TransactionId = "SAL-0001",
                         TransactionType = "Vendor Sale",
@@ -167,7 +167,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     },
                     new MiddlemanConfirmation
                     {
-                        MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                        MiddlemanId = middlemanId,
                         ConfirmationCode = "CONF-V003",
                         TransactionId = "SAL-REJ01",
                         TransactionType = "Vendor Sale",
@@ -190,7 +190,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     },
                     new MiddlemanConfirmation
                     {
-                        MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                        MiddlemanId = middlemanId,
                         ConfirmationCode = "CONF-C001",
                         TransactionId = "CUS-SAL-0004",
                         TransactionType = "Customer Sale",
@@ -213,7 +213,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     },
                     new MiddlemanConfirmation
                     {
-                        MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                        MiddlemanId = middlemanId,
                         ConfirmationCode = "CONF-C002",
                         TransactionId = "CUS-SAL-0001",
                         TransactionType = "Customer Sale",
@@ -247,11 +247,10 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanOtpSummaryDto> GetSummaryAsync(long middlemanId)
         {
-            await EnsureSeedDataAsync(middlemanId);
 
             var query = _context.MiddlemanConfirmations
                 .AsNoTracking()
-                .Where(x => x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0);
+                .Where(x => x.MiddlemanId == middlemanId);
 
             var list = await query.ToListAsync();
 
@@ -270,11 +269,10 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanOtpPageDto> GetConfirmationsAsync(long middlemanId, MiddlemanOtpQueryDto query)
         {
-            await EnsureSeedDataAsync(middlemanId);
 
             var queryable = _context.MiddlemanConfirmations
                 .AsNoTracking()
-                .Where(x => x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0);
+                .Where(x => x.MiddlemanId == middlemanId);
 
             // Filter: Category / PartyType
             if (!string.IsNullOrWhiteSpace(query.Category) && !string.Equals(query.Category, "All", StringComparison.OrdinalIgnoreCase))
@@ -325,12 +323,11 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanConfirmationDto?> GetConfirmationByIdAsync(long middlemanId, string id)
         {
-            await EnsureSeedDataAsync(middlemanId);
 
             var entity = await _context.MiddlemanConfirmations
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x =>
-                    (x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0) &&
+                    x.MiddlemanId == middlemanId &&
                     (x.ConfirmationCode == id || x.TransactionId == id || x.Id.ToString() == id));
 
             return entity != null ? MapToDto(entity) : null;
@@ -338,12 +335,11 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanConfirmationDto> VerifyOtpAsync(long middlemanId, string id, string enteredOtp)
         {
-            await EnsureSeedDataAsync(middlemanId);
 
             var cleanId = id?.Trim() ?? string.Empty;
             var entity = await _context.MiddlemanConfirmations
                 .FirstOrDefaultAsync(x =>
-                    (x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0) &&
+                    x.MiddlemanId == middlemanId &&
                     (x.ConfirmationCode == cleanId ||
                      x.TransactionId == cleanId ||
                      x.Id.ToString() == cleanId ||
@@ -427,12 +423,11 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanConfirmationDto> ResendOtpAsync(long middlemanId, string id)
         {
-            await EnsureSeedDataAsync(middlemanId);
 
             var cleanId = id?.Trim() ?? string.Empty;
             var entity = await _context.MiddlemanConfirmations
                 .FirstOrDefaultAsync(x =>
-                    (x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0) &&
+                    x.MiddlemanId == middlemanId &&
                     (x.ConfirmationCode == cleanId ||
                      x.TransactionId == cleanId ||
                      x.Id.ToString() == cleanId ||
@@ -464,12 +459,11 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanConfirmationDto> RejectOtpAsync(long middlemanId, string id, string reason)
         {
-            await EnsureSeedDataAsync(middlemanId);
 
             var cleanId = id?.Trim() ?? string.Empty;
             var entity = await _context.MiddlemanConfirmations
                 .FirstOrDefaultAsync(x =>
-                    (x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0) &&
+                    x.MiddlemanId == middlemanId &&
                     (x.ConfirmationCode == cleanId ||
                      x.TransactionId == cleanId ||
                      x.Id.ToString() == cleanId ||

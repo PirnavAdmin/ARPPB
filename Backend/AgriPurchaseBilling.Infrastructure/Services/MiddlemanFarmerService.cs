@@ -21,7 +21,6 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanFarmerPageDto> GetFarmersAsync(long middlemanId, MiddlemanFarmerQueryDto query)
         {
-            await EnsureSeedDataAsync(middlemanId);
 
             // Fetch portal registered farmers
             var portalFarmers = await _context.Users
@@ -33,7 +32,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             // Fetch offline Middleman farmers
             var offlineFarmers = await _context.MiddlemanFarmers
                 .AsNoTracking()
-                .Where(x => x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0)
+                .Where(x => x.MiddlemanId == middlemanId)
                 .ToListAsync();
 
             var list = new List<MiddlemanFarmerDto>();
@@ -145,7 +144,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             var balances = await _context.MiddlemanLedgers
                 .AsNoTracking()
-                .Where(x => (x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0) &&
+                .Where(x => x.MiddlemanId == middlemanId &&
                             x.PartyCategory == "Farmer" &&
                             (farmerIds.Contains(x.PartyId ?? string.Empty) || farmerNames.Contains(x.PartyName ?? string.Empty)))
                 .GroupBy(x => !string.IsNullOrEmpty(x.PartyId) ? x.PartyId! : x.PartyName!)
@@ -189,7 +188,6 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanFarmerDto?> GetFarmerByIdAsync(long middlemanId, string farmerId)
         {
-            await EnsureSeedDataAsync(middlemanId);
 
             // 1. Check in Portal Farmers
             if (long.TryParse(farmerId, out var uid))
@@ -264,7 +262,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             // 2. Check offline Middleman farmers
             var queryable = _context.MiddlemanFarmers
                 .AsNoTracking()
-                .Where(x => x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0);
+                .Where(x => x.MiddlemanId == middlemanId);
 
             MiddlemanFarmer? entity = null;
             if (long.TryParse(farmerId, out var id))
@@ -281,7 +279,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 var dto = MapToDto(entity);
                 var outstanding = await _context.MiddlemanLedgers
                     .AsNoTracking()
-                    .Where(x => (x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0) &&
+                    .Where(x => x.MiddlemanId == middlemanId &&
                                 (x.PartyId == dto.FarmerId || x.PartyId == dto.Id.ToString() || x.PartyName == dto.Name))
                     .SumAsync(x => x.OutstandingAmount);
                 dto.OutstandingPayables = outstanding;
@@ -302,7 +300,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             var entity = new MiddlemanFarmer
             {
-                MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                MiddlemanId = middlemanId,
                 FarmerCode = farmerCode,
                 Name = request.Name,
                 Mobile = request.Mobile,
@@ -335,7 +333,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         {
             var entity = await _context.MiddlemanFarmers
                 .FirstOrDefaultAsync(x => (x.FarmerCode == farmerId || x.Id.ToString() == farmerId) &&
-                                          (x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0));
+                                          x.MiddlemanId == middlemanId);
 
             if (entity == null) return null;
 
@@ -363,7 +361,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var farmer = await GetFarmerByIdAsync(middlemanId, farmerId);
             var fName = farmer?.Name ?? "Farmer";
 
-            var effectiveId = middlemanId > 0 ? middlemanId : 57;
+            var effectiveId = middlemanId;
             var purchases = await _context.MiddlemanPurchases
                 .AsNoTracking()
                 .Where(x => x.MiddlemanId == effectiveId &&
@@ -531,14 +529,14 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         private async Task EnsureSeedDataAsync(long middlemanId)
         {
-            var exists = await _context.MiddlemanFarmers.AnyAsync(x => x.MiddlemanId == middlemanId || x.MiddlemanId == 57);
+            var exists = await _context.MiddlemanFarmers.AnyAsync(x => x.MiddlemanId == middlemanId);
             if (exists) return;
 
             var defaultFarmers = new List<MiddlemanFarmer>
             {
                 new()
                 {
-                    MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                    MiddlemanId = middlemanId,
                     FarmerCode = "FAR-0001",
                     Name = "M. Chenna Reddy",
                     Mobile = "9849123450",
@@ -562,7 +560,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 },
                 new()
                 {
-                    MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                    MiddlemanId = middlemanId,
                     FarmerCode = "FAR-0002",
                     Name = "B. Srinivasulu",
                     Mobile = "9440187654",
@@ -586,7 +584,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 },
                 new()
                 {
-                    MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                    MiddlemanId = middlemanId,
                     FarmerCode = "FAR-0003",
                     Name = "G. Rama Krishna",
                     Mobile = "9989345612",
@@ -610,7 +608,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 },
                 new()
                 {
-                    MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                    MiddlemanId = middlemanId,
                     FarmerCode = "FAR-0004",
                     Name = "K. Tirupathi Rao",
                     Mobile = "9701238901",
@@ -634,7 +632,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 },
                 new()
                 {
-                    MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                    MiddlemanId = middlemanId,
                     FarmerCode = "FAR-0005",
                     Name = "V. Satyanarayana",
                     Mobile = "9491234567",
@@ -658,7 +656,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 },
                 new()
                 {
-                    MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                    MiddlemanId = middlemanId,
                     FarmerCode = "FAR-0006",
                     Name = "P. Ravindra Reddy",
                     Mobile = "9848012345",

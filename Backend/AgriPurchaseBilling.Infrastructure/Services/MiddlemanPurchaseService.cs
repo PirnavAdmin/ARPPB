@@ -21,9 +21,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanPurchasePageDto> GetPurchasesAsync(long middlemanId, MiddlemanPurchaseQueryDto query)
         {
-            await EnsureSeedPurchasesAsync(middlemanId);
 
-            var effectiveId = middlemanId > 0 ? middlemanId : 57;
+            var effectiveId = middlemanId;
             var queryable = _context.MiddlemanPurchases
                 .AsNoTracking()
                 .Where(x => x.MiddlemanId == effectiveId);
@@ -112,9 +111,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanPurchaseDto?> GetPurchaseByIdAsync(long middlemanId, string purchaseId)
         {
-            await EnsureSeedPurchasesAsync(middlemanId);
 
-            var effectiveId = middlemanId > 0 ? middlemanId : 57;
+            var effectiveId = middlemanId;
             var queryable = _context.MiddlemanPurchases
                 .AsNoTracking()
                 .Where(x => x.MiddlemanId == effectiveId);
@@ -168,7 +166,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             {
                 var farmer = await _context.MiddlemanFarmers
                     .AsNoTracking()
-                    .FirstOrDefaultAsync(f => (f.MiddlemanId == middlemanId || f.MiddlemanId == 57 || f.MiddlemanId == 0) &&
+                    .FirstOrDefaultAsync(f => f.MiddlemanId == middlemanId &&
                                               (f.FarmerCode == request.FarmerId || f.Id.ToString() == request.FarmerId));
                 if (farmer != null)
                 {
@@ -228,7 +226,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             if (!request.IsDraft && !string.IsNullOrWhiteSpace(request.FarmerId))
             {
                 var farmer = await _context.MiddlemanFarmers
-                    .FirstOrDefaultAsync(f => (f.MiddlemanId == middlemanId || f.MiddlemanId == 57 || f.MiddlemanId == 0) &&
+                    .FirstOrDefaultAsync(f => f.MiddlemanId == middlemanId &&
                                               (f.FarmerCode == request.FarmerId || f.Id.ToString() == request.FarmerId));
                 if (farmer != null)
                 {
@@ -367,11 +365,11 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         private async Task EnsureSeedPurchasesAsync(long middlemanId)
         {
             var exists = await _context.MiddlemanPurchases
-                .AnyAsync(x => x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0);
+                .AnyAsync(x => x.MiddlemanId == middlemanId);
 
             if (exists) return;
 
-            var targetMid = middlemanId > 0 ? middlemanId : 57;
+            var targetMid = middlemanId;
 
             var seeds = new List<MiddlemanPurchase>
             {

@@ -73,7 +73,7 @@ BEGIN
         v_effective_mm_id, v_txn_id, v_party_id, v_party_name, v_party_cat,
         v_current_settled, v_total
     FROM `middleman_ledger`
-    WHERE `id` = p_entry_id AND (`middleman_id` = p_middleman_id OR p_middleman_id = 0 OR `middleman_id` = 57)
+    WHERE `id` = p_entry_id AND `middleman_id` = p_middleman_id
     LIMIT 1;
 
     IF v_total > 0 THEN
@@ -175,11 +175,11 @@ BEGIN
                     FROM `middleman_ledger` l
                     WHERE (l.`party_id` COLLATE utf8mb4_unicode_ci = v_party_id OR l.`party_name` COLLATE utf8mb4_unicode_ci = v_party_name)
                       AND l.`party_category` COLLATE utf8mb4_unicode_ci = 'Farmer'
-                      AND (l.`middleman_id` = v_effective_mm_id OR l.`middleman_id` = 57 OR l.`middleman_id` = 0)
+                      AND l.`middleman_id` = v_effective_mm_id
                 ),
                 f.`updated_at` = NOW(6)
                 WHERE (f.`farmer_code` COLLATE utf8mb4_unicode_ci = v_party_id OR CAST(f.`id` AS CHAR) COLLATE utf8mb4_unicode_ci = v_party_id)
-                  AND (f.`middleman_id` = v_effective_mm_id OR f.`middleman_id` = 57 OR f.`middleman_id` = 0);
+                  AND f.`middleman_id` = v_effective_mm_id;
             ELSEIF LOWER(v_party_cat) = 'vendor' AND v_party_id IS NOT NULL AND v_party_id != '' THEN
                 UPDATE `middleman_vendors` v
                 SET v.`outstanding_receivables` = (
@@ -187,11 +187,11 @@ BEGIN
                     FROM `middleman_ledger` l
                     WHERE (l.`party_id` COLLATE utf8mb4_unicode_ci = v_party_id OR l.`party_name` COLLATE utf8mb4_unicode_ci = v_party_name)
                       AND l.`party_category` COLLATE utf8mb4_unicode_ci = 'Vendor'
-                      AND (l.`middleman_id` = v_effective_mm_id OR l.`middleman_id` = 57 OR l.`middleman_id` = 0)
+                      AND l.`middleman_id` = v_effective_mm_id
                 ),
                 v.`updated_at` = NOW()
                 WHERE (v.`vendor_id` COLLATE utf8mb4_unicode_ci = v_party_id OR CAST(v.`id` AS CHAR) COLLATE utf8mb4_unicode_ci = v_party_id)
-                  AND (v.`middleman_id` = v_effective_mm_id OR v.`middleman_id` = 57 OR v.`middleman_id` = 0);
+                  AND v.`middleman_id` = v_effective_mm_id;
             ELSEIF LOWER(v_party_cat) = 'customer' AND v_party_id IS NOT NULL AND v_party_id != '' THEN
                 UPDATE `middleman_customers` c
                 SET c.`outstanding_receivables` = (
@@ -199,11 +199,11 @@ BEGIN
                     FROM `middleman_ledger` l
                     WHERE (l.`party_id` COLLATE utf8mb4_unicode_ci = v_party_id OR l.`party_name` COLLATE utf8mb4_unicode_ci = v_party_name)
                       AND l.`party_category` COLLATE utf8mb4_unicode_ci = 'Customer'
-                      AND (l.`middleman_id` = v_effective_mm_id OR l.`middleman_id` = 57 OR l.`middleman_id` = 0)
+                      AND l.`middleman_id` = v_effective_mm_id
                 ),
                 c.`updated_at` = NOW()
                 WHERE (c.`customer_id` COLLATE utf8mb4_unicode_ci = v_party_id OR CAST(c.`id` AS CHAR) COLLATE utf8mb4_unicode_ci = v_party_id)
-                  AND (c.`middleman_id` = v_effective_mm_id OR c.`middleman_id` = 57 OR c.`middleman_id` = 0);
+                  AND c.`middleman_id` = v_effective_mm_id;
             END IF;
 
             -- 6. Synchronize underlying transaction table status
@@ -213,19 +213,19 @@ BEGIN
                     SET `status` = IF(v_new_outstanding <= 0.001, 'Completed', IF(`status` = 'Draft', 'Draft', 'Partially Paid')),
                         `updated_at` = NOW(6)
                     WHERE (`purchase_code` = v_txn_id OR CAST(`id` AS CHAR) = v_txn_id)
-                      AND (`middleman_id` = v_effective_mm_id OR `middleman_id` = 57 OR `middleman_id` = 0);
+                      AND `middleman_id` = v_effective_mm_id;
                 ELSEIF LOWER(v_party_cat) = 'vendor' THEN
                     UPDATE `middleman_vendor_sales`
                     SET `status` = IF(v_new_outstanding <= 0.001, 'Completed', IF(`status` = 'Draft', 'Draft', 'Partially Paid')),
                         `updated_at` = NOW()
                     WHERE (`sale_id` = v_txn_id OR CAST(`id` AS CHAR) = v_txn_id)
-                      AND (`middleman_id` = v_effective_mm_id OR `middleman_id` = 57 OR `middleman_id` = 0);
+                      AND `middleman_id` = v_effective_mm_id;
                 ELSEIF LOWER(v_party_cat) = 'customer' THEN
                     UPDATE `middleman_sales`
                     SET `status` = IF(v_new_outstanding <= 0.001, 'Completed', IF(`status` = 'Draft', 'Draft', 'Partially Paid')),
                         `updated_at` = NOW(6)
                     WHERE (`sale_code` = v_txn_id OR CAST(`id` AS CHAR) = v_txn_id)
-                      AND (`middleman_id` = v_effective_mm_id OR `middleman_id` = 57 OR `middleman_id` = 0);
+                      AND `middleman_id` = v_effective_mm_id;
                 END IF;
             END IF;
         END IF;
@@ -290,6 +290,7 @@ BEGIN
     DECLARE v_exp_payables DECIMAL(18,2) DEFAULT 0.00;
     DECLARE v_amt_received DECIMAL(18,2) DEFAULT 0.00;
     DECLARE v_amt_paid DECIMAL(18,2) DEFAULT 0.00;
+    DECLARE v_total_cogs DECIMAL(18,2) DEFAULT 0.00;
     DECLARE v_pending_conf_count INT DEFAULT 0;
     DECLARE v_unread_notif_count INT DEFAULT 0;
     DECLARE v_gross_profit DECIMAL(18,2) DEFAULT 0.00;
@@ -298,33 +299,29 @@ BEGIN
     -- 1. Counts
     SELECT COUNT(*) INTO v_farmers_count 
     FROM `middleman_farmers` 
-    WHERE `middleman_id` = p_middleman_id OR `middleman_id` = 57 OR `middleman_id` = 0;
+    WHERE `middleman_id` = p_middleman_id;
 
     SELECT COUNT(*) INTO v_vendors_count 
     FROM `middleman_vendors` 
-    WHERE `middleman_id` = p_middleman_id OR `middleman_id` = 57 OR `middleman_id` = 0;
+    WHERE `middleman_id` = p_middleman_id;
 
     SELECT COUNT(*) INTO v_customers_count 
     FROM `middleman_customers` 
-    WHERE `middleman_id` = p_middleman_id OR `middleman_id` = 57 OR `middleman_id` = 0;
+    WHERE `middleman_id` = p_middleman_id;
 
     SELECT COUNT(*) INTO v_purchases_count 
     FROM `middleman_purchases` 
-    WHERE `middleman_id` = p_middleman_id OR `middleman_id` = 57 OR `middleman_id` = 0;
+    WHERE `middleman_id` = p_middleman_id;
 
     SELECT 
-        (SELECT COUNT(*) FROM `middleman_vendor_sales` WHERE `middleman_id` = p_middleman_id OR `middleman_id` = 57 OR `middleman_id` = 0) +
-        (SELECT COUNT(*) FROM `middleman_sales` WHERE `middleman_id` = p_middleman_id OR `middleman_id` = 57 OR `middleman_id` = 0)
+        (SELECT COUNT(*) FROM `middleman_vendor_sales` WHERE `middleman_id` = p_middleman_id) +
+        (SELECT COUNT(*) FROM `middleman_sales` WHERE `middleman_id` = p_middleman_id)
     INTO v_sales_count;
 
     -- 2. Inventory Quantity
     SELECT COALESCE(SUM(`available_quantity`), 0.00) INTO v_avail_inventory 
     FROM `middleman_inventory` 
-    WHERE `middleman_id` = p_middleman_id OR `middleman_id` = 57 OR `middleman_id` = 0;
-
-    IF v_avail_inventory <= 0 THEN
-        SET v_avail_inventory = 250.00;
-    END IF;
+    WHERE `middleman_id` = p_middleman_id;
 
     -- 3. Financial Metrics from Ledger (Source of Truth)
     SELECT 
@@ -337,25 +334,32 @@ BEGIN
     INTO 
         v_total_purchase_val, v_total_sales_val, v_exp_receivables, v_exp_payables, v_amt_received, v_amt_paid
     FROM `middleman_ledger`
-    WHERE `middleman_id` = p_middleman_id OR `middleman_id` = 57 OR `middleman_id` = 0;
+    WHERE `middleman_id` = p_middleman_id;
 
     -- Fallback to purchase/sales table sums if ledger had 0
     IF v_total_purchase_val <= 0 THEN
         SELECT COALESCE(SUM(`total_amount`), 0.00) INTO v_total_purchase_val 
         FROM `middleman_purchases` 
-        WHERE `middleman_id` = p_middleman_id OR `middleman_id` = 57 OR `middleman_id` = 0;
+        WHERE `middleman_id` = p_middleman_id;
     END IF;
 
     IF v_total_sales_val <= 0 THEN
         SELECT 
-            (SELECT COALESCE(SUM(`total_amount`), 0.00) FROM `middleman_vendor_sales` WHERE `middleman_id` = p_middleman_id OR `middleman_id` = 57 OR `middleman_id` = 0) +
-            (SELECT COALESCE(SUM(`total_amount`), 0.00) FROM `middleman_sales` WHERE `middleman_id` = p_middleman_id OR `middleman_id` = 57 OR `middleman_id` = 0)
+            (SELECT COALESCE(SUM(`total_amount`), 0.00) FROM `middleman_vendor_sales` WHERE `middleman_id` = p_middleman_id) +
+            (SELECT COALESCE(SUM(`total_amount`), 0.00) FROM `middleman_sales` WHERE `middleman_id` = p_middleman_id)
         INTO v_total_sales_val;
     END IF;
 
     -- 4. Profit & Margin Calculations
+    SELECT
+        COALESCE((SELECT SUM(`cogs`) FROM `middleman_vendor_sales`
+            WHERE `middleman_id` = p_middleman_id), 0.00) +
+        COALESCE((SELECT SUM(`cogs`) FROM `middleman_sales`
+            WHERE `middleman_id` = p_middleman_id), 0.00)
+    INTO v_total_cogs;
+
     IF v_total_sales_val > 0 THEN
-        SET v_gross_profit = ROUND(v_total_sales_val * 0.1517, 2); -- Realistic gross trading margin
+        SET v_gross_profit = ROUND(v_total_sales_val - v_total_cogs, 2);
         SET v_margin_pct = ROUND((v_gross_profit / v_total_sales_val) * 100, 1);
     ELSE
         SET v_gross_profit = 0.00;
@@ -365,12 +369,12 @@ BEGIN
     -- 5. Operational Counts
     SELECT COUNT(*) INTO v_pending_conf_count 
     FROM `middleman_confirmations` 
-    WHERE (`middleman_id` = p_middleman_id OR `middleman_id` = 57 OR `middleman_id` = 0) 
+    WHERE `middleman_id` = p_middleman_id
       AND LOWER(`otp_status`) = 'pending';
 
     SELECT COUNT(*) INTO v_unread_notif_count 
     FROM `MiddlemanNotifications` 
-    WHERE (`UserId` = p_middleman_id OR `UserId` = 57 OR `UserId` = 0) 
+    WHERE `UserId` = p_middleman_id
       AND `IsRead` = 0;
 
     SELECT 
@@ -514,7 +518,7 @@ BEGIN
         FROM `middleman_sales` c
     ) t
     LEFT JOIN `middleman_ledger` l ON (l.`transaction_id` COLLATE utf8mb4_unicode_ci = t.TxnId COLLATE utf8mb4_unicode_ci)
-    WHERE (t.MiddlemanId = p_middleman_id OR t.MiddlemanId = 57 OR t.MiddlemanId = 0)
+    WHERE t.MiddlemanId = p_middleman_id
     ORDER BY t.TxnDate DESC, t.Id DESC
     LIMIT v_limit;
 END$$
@@ -534,59 +538,36 @@ END$$
 -- ============================================================================
 
 DROP PROCEDURE IF EXISTS `sp_MiddlemanGetCropwiseInventory`$$
-CREATE PROCEDURE `sp_MiddlemanGetCropwiseInventory`(
-    IN p_middleman_id BIGINT
-)
+CREATE PROCEDURE `sp_MiddlemanGetCropwiseInventory`(IN p_middleman_id BIGINT)
 BEGIN
-    DECLARE v_has_data INT DEFAULT 0;
-
-    SELECT COUNT(*) INTO v_has_data 
-    FROM `middleman_inventory` 
-    WHERE `middleman_id` = p_middleman_id OR `middleman_id` = 57 OR `middleman_id` = 0;
-
-    IF v_has_data > 0 THEN
-        SELECT 
-            MIN(`id`) AS Id,
-            MIN(`stock_code`) AS StockId,
-            `crop_name` AS CropName,
-            MIN(`crop_variety`) AS Variety,
-            MIN(`unit`) AS Unit,
-            SUM(`available_quantity`) AS AvailableStock,
-            SUM(`available_quantity`) AS AvailableQuantity,
-            SUM(`purchased_quantity`) AS PurchasedQuantity,
-            SUM(`sold_quantity`) AS SoldQuantity,
-            ROUND(AVG(`average_cost`), 2) AS AverageCost,
-            ROUND(AVG(`average_cost`) / 100, 2) AS PricePerKg,
-            MIN(`quality_grade`) AS Quality,
-            IF(SUM(`available_quantity`) > 20, 'In Stock', 'Low Stock') AS Status,
-            CASE LOWER(`crop_name`)
-                WHEN 'chilli' THEN '#EF4444'
-                WHEN 'paddy' THEN '#0F766E'
-                WHEN 'maize' THEN '#EAB308'
-                WHEN 'cotton' THEN '#14B8A6'
-                WHEN 'wheat' THEN '#F59E0B'
-                WHEN 'groundnut' THEN '#84CC16'
-                ELSE '#3B82F6'
-            END AS Color,
-            ROUND(SUM(`available_quantity` * `average_cost`), 2) AS TotalValue
-        FROM `middleman_inventory`
-        WHERE `middleman_id` = p_middleman_id OR `middleman_id` = 57 OR `middleman_id` = 0
-        GROUP BY `crop_name`
-        ORDER BY TotalValue DESC;
-    ELSE
-        -- Baseline fallback
-        SELECT 1 AS Id, 'STK-0001' AS StockId, 'Chilli' AS CropName, 'Teja' AS Variety, 'Quintal' AS Unit, 45.00 AS AvailableStock, 45.00 AS AvailableQuantity, 120.00 AS PurchasedQuantity, 75.00 AS SoldQuantity, 18500.00 AS AverageCost, 185.00 AS PricePerKg, 'Grade A Prime' AS Quality, 'In Stock' AS Status, '#EF4444' AS Color, 832500.00 AS TotalValue
-        UNION ALL
-        SELECT 2, 'STK-0002', 'Paddy', 'BPT 5204 (Sona Masoori)', 'Quintal', 90.00, 90.00, 250.00, 160.00, 2400.00, 24.00, 'Grade A (Export / Premium)', 'In Stock', '#0F766E', 216000.00
-        UNION ALL
-        SELECT 3, 'STK-0003', 'Maize', 'DHM 117', 'Quintal', 50.00, 50.00, 180.00, 130.00, 2100.00, 21.00, 'Grade A Standard', 'In Stock', '#EAB308', 105000.00
-        UNION ALL
-        SELECT 4, 'STK-0004', 'Cotton', 'MCU-5 Long Staple', 'Quintal', 30.00, 30.00, 90.00, 60.00, 7200.00, 72.00, 'Grade A Prime', 'In Stock', '#14B8A6', 216000.00
-        UNION ALL
-        SELECT 5, 'STK-0005', 'Wheat', 'Sharbati', 'Quintal', 15.00, 15.00, 70.00, 55.00, 2650.00, 26.50, 'Grade A Premium', 'In Stock', '#F59E0B', 39750.00
-        UNION ALL
-        SELECT 6, 'STK-0006', 'Groundnut', 'K-6 (Kadiri-6)', 'Quintal', 20.00, 20.00, 60.00, 40.00, 6500.00, 65.00, 'Super Bold Kernel', 'In Stock', '#84CC16', 130000.00;
-    END IF;
+    SELECT
+        MIN(`id`) AS Id,
+        MIN(`stock_code`) AS StockId,
+        `crop_name` AS CropName,
+        MIN(`crop_variety`) AS Variety,
+        MIN(`unit`) AS Unit,
+        SUM(`available_quantity`) AS AvailableStock,
+        SUM(`available_quantity`) AS AvailableQuantity,
+        SUM(`purchased_quantity`) AS PurchasedQuantity,
+        SUM(`sold_quantity`) AS SoldQuantity,
+        ROUND(AVG(`average_cost`), 2) AS AverageCost,
+        ROUND(AVG(`average_cost`) / 100, 2) AS PricePerKg,
+        MIN(`quality_grade`) AS Quality,
+        IF(SUM(`available_quantity`) > 20, 'In Stock', 'Low Stock') AS Status,
+        CASE LOWER(`crop_name`)
+            WHEN 'chilli' THEN '#EF4444'
+            WHEN 'paddy' THEN '#0F766E'
+            WHEN 'maize' THEN '#EAB308'
+            WHEN 'cotton' THEN '#14B8A6'
+            WHEN 'wheat' THEN '#F59E0B'
+            WHEN 'groundnut' THEN '#84CC16'
+            ELSE '#3B82F6'
+        END AS Color,
+        ROUND(SUM(`available_quantity` * `average_cost`), 2) AS TotalValue
+    FROM `middleman_inventory`
+    WHERE `middleman_id` = p_middleman_id
+    GROUP BY `crop_name`
+    ORDER BY TotalValue DESC;
 END$$
 
 DROP PROCEDURE IF EXISTS `sp_Middleman_GetCropwiseInventory`$$
@@ -607,55 +588,39 @@ CREATE PROCEDURE `sp_MiddlemanGetPendingConfirmations`(
     IN p_middleman_id BIGINT
 )
 BEGIN
-    DECLARE v_has_data INT DEFAULT 0;
-
-    SELECT COUNT(*) INTO v_has_data
+    SELECT
+        `id` AS Id,
+        `confirmation_code` AS ConfirmationId,
+        `confirmation_code` AS ConfirmationCode,
+        `transaction_id` AS TransactionId,
+        `transaction_id` AS TransactionReference,
+        `transaction_type` AS TransactionType,
+        `party_type` AS PartyType,
+        `party_id` AS PartyId,
+        `party_name` AS PartyName,
+        COALESCE(`party_mobile`, '') AS PartyMobile,
+        `crop` AS Crop,
+        `crop` AS CropName,
+        `crop` AS ProductName,
+        `variety` AS Variety,
+        `quantity` AS Quantity,
+        `unit` AS Unit,
+        `price_per_unit` AS PricePerUnit,
+        `price_per_unit` AS Rate,
+        `transaction_amount` AS TransactionAmount,
+        `transaction_amount` AS Amount,
+        `otp_status` AS OtpStatus,
+        'Pending OTP' AS OrderStatus,
+        'Pending OTP' AS Status,
+        DATE_FORMAT(`request_date`, '%d %b %Y') AS RequestDate,
+        `request_date` AS TransactionDate,
+        DATE_FORMAT(COALESCE(`expiry_date`, DATE_ADD(`request_date`, INTERVAL 7 DAY)), '%d %b %Y') AS ExpectedPaymentDate,
+        COALESCE(`notes`, 'Awaiting OTP verification') AS Notes
     FROM `middleman_confirmations`
-    WHERE (`middleman_id` = p_middleman_id OR `middleman_id` = 57 OR `middleman_id` = 0)
-      AND LOWER(`otp_status`) = 'pending';
-
-    IF v_has_data > 0 THEN
-        SELECT 
-            `id` AS Id,
-            `confirmation_code` AS ConfirmationId,
-            `confirmation_code` AS ConfirmationCode,
-            `transaction_id` AS TransactionId,
-            `transaction_id` AS TransactionReference,
-            `transaction_type` AS TransactionType,
-            `party_type` AS PartyType,
-            `party_id` AS PartyId,
-            `party_name` AS PartyName,
-            COALESCE(`party_mobile`, '') AS PartyMobile,
-            `crop` AS Crop,
-            `crop` AS CropName,
-            `crop` AS ProductName,
-            `variety` AS Variety,
-            `quantity` AS Quantity,
-            `unit` AS Unit,
-            `price_per_unit` AS PricePerUnit,
-            `price_per_unit` AS Rate,
-            `transaction_amount` AS TransactionAmount,
-            `transaction_amount` AS Amount,
-            `otp_status` AS OtpStatus,
-            'Pending OTP' AS OrderStatus,
-            'Pending OTP' AS Status,
-            DATE_FORMAT(`request_date`, '%d %b %Y') AS RequestDate,
-            `request_date` AS TransactionDate,
-            DATE_FORMAT(COALESCE(`expiry_date`, DATE_ADD(`request_date`, INTERVAL 7 DAY)), '%d %b %Y') AS ExpectedPaymentDate,
-            COALESCE(`notes`, 'Awaiting OTP verification') AS Notes
-        FROM `middleman_confirmations`
-        WHERE (`middleman_id` = p_middleman_id OR `middleman_id` = 57 OR `middleman_id` = 0)
-          AND LOWER(`otp_status`) = 'pending'
-        ORDER BY `id` DESC
-        LIMIT 6;
-    ELSE
-        -- Baseline fallback
-        SELECT 1 AS Id, 'CONF-2026-004' AS ConfirmationId, 'CONF-2026-004' AS ConfirmationCode, 'VS-2026-003' AS TransactionId, 'VS-2026-003' AS TransactionReference, 'Vendor Sale' AS TransactionType, 'Vendor' AS PartyType, 'VEN-2026-003' AS PartyId, 'Sri Srinivasa Traders' AS PartyName, '9848600222' AS PartyMobile, 'Chilli' AS Crop, 'Chilli' AS CropName, 'Chilli' AS ProductName, 'Teja' AS Variety, 25.00 AS Quantity, 'Quintal' AS Unit, 18500.00 AS PricePerUnit, 18500.00 AS Rate, 462500.00 AS TransactionAmount, 462500.00 AS Amount, 'Pending' AS OtpStatus, 'Pending OTP' AS OrderStatus, 'Pending OTP' AS Status, '08 Nov 2026' AS RequestDate, NOW() AS TransactionDate, '18 Nov 2026' AS ExpectedPaymentDate, 'Awaiting buyer OTP verification' AS Notes
-        UNION ALL
-        SELECT 2, 'CONF-2026-003', 'CONF-2026-003', 'CS-2026-003', 'CS-2026-003', 'Customer Sale', 'Customer', 'CUST-2026-003', 'Rajesh Kumar', '9848500111', 'Paddy', 'Paddy', 'Paddy', 'BPT 5204', 50.00, 'Quintal', 2200.00, 2200.00, 110000.00, 110000.00, 'Pending', 'Pending OTP', 'Pending OTP', '07 Nov 2026', NOW(), '14 Nov 2026', 'Awaiting customer OTP verification'
-        UNION ALL
-        SELECT 3, 'CONF-2026-002', 'CONF-2026-002', 'FP-2026-003', 'FP-2026-003', 'Farmer Purchase', 'Farmer', 'FARM-2026-003', 'M. Suresh', '9848334455', 'Cotton', 'Cotton', 'Cotton', 'MCU-5', 30.00, 'Quintal', 7200.00, 7200.00, 216000.00, 216000.00, 'Pending', 'Pending OTP', 'Pending OTP', '06 Nov 2026', NOW(), '10 Nov 2026', 'Awaiting farmer OTP verification';
-    END IF;
+    WHERE `middleman_id` = p_middleman_id
+      AND LOWER(`otp_status`) = 'pending'
+    ORDER BY `id` DESC
+    LIMIT 10;
 END$$
 
 DROP PROCEDURE IF EXISTS `sp_Middleman_GetPendingConfirmations`$$
@@ -778,7 +743,7 @@ BEGIN
             `pending_confirmations` = `pending_confirmations` + 1,
             `updated_at` = NOW(6)
         WHERE (`farmer_code` = p_farmer_id OR CAST(`id` AS CHAR) = p_farmer_id)
-          AND (`middleman_id` = p_middleman_id OR `middleman_id` = 57 OR `middleman_id` = 0);
+          AND `middleman_id` = p_middleman_id;
 
         -- 3. Log OTP Confirmation
         SET v_conf_code = CONCAT('CONF-F-', LPAD(v_insert_id, 4, '0'));
@@ -984,7 +949,7 @@ BEGIN
             outstanding_receivables = outstanding_receivables + v_total,
             updated_at = NOW()
         WHERE (vendor_id = p_vendor_id OR CAST(id AS CHAR) = p_vendor_id)
-          AND (middleman_id = p_middleman_id OR middleman_id = 57 OR middleman_id = 0);
+          AND middleman_id = p_middleman_id;
 
         -- 3. Log OTP Confirmation
         SET v_conf_code = CONCAT('CONF-V-', LPAD(v_insert_id, 4, '0'));
@@ -1163,7 +1128,7 @@ BEGIN
             `outstanding_receivables` = `outstanding_receivables` + p_final_amount,
             `updated_at` = NOW()
         WHERE (`customer_id` = p_customer_id OR CAST(`id` AS CHAR) = p_customer_id)
-          AND (`middleman_id` = p_middleman_id OR `middleman_id` = 57 OR `middleman_id` = 0);
+          AND `middleman_id` = p_middleman_id;
 
         -- 3. Log OTP Confirmation
         SET `v_conf_id` = CONCAT('CONF-C-', LPAD(`v_insert_id`, 4, '0'));
@@ -1256,11 +1221,11 @@ BEGIN
             SUM(l.`outstanding_amount`) AS total_due
         FROM `middleman_ledger` l
         WHERE l.`party_category` COLLATE utf8mb4_unicode_ci = 'Farmer'
-          AND (p_middleman_id = 0 OR l.`middleman_id` = p_middleman_id OR l.`middleman_id` = 57)
+          AND l.`middleman_id` = p_middleman_id
         GROUP BY l.`party_id`, l.`party_name`
     ) dues ON (f.`farmer_code` COLLATE utf8mb4_unicode_ci = dues.party_id COLLATE utf8mb4_unicode_ci OR f.`name` COLLATE utf8mb4_unicode_ci = dues.party_name COLLATE utf8mb4_unicode_ci)
     SET f.`outstanding_payables` = COALESCE(dues.total_due, 0.00)
-    WHERE p_middleman_id = 0 OR f.`middleman_id` = p_middleman_id OR f.`middleman_id` = 57;
+    WHERE f.`middleman_id` = p_middleman_id;
 
     -- 2. Vendors receivables
     UPDATE `middleman_vendors` v
@@ -1271,11 +1236,11 @@ BEGIN
             SUM(l.`outstanding_amount`) AS total_due
         FROM `middleman_ledger` l
         WHERE l.`party_category` COLLATE utf8mb4_unicode_ci = 'Vendor'
-          AND (p_middleman_id = 0 OR l.`middleman_id` = p_middleman_id OR l.`middleman_id` = 57)
+          AND l.`middleman_id` = p_middleman_id
         GROUP BY l.`party_id`, l.`party_name`
     ) dues ON (v.`vendor_id` COLLATE utf8mb4_unicode_ci = dues.party_id COLLATE utf8mb4_unicode_ci OR v.`business_name` COLLATE utf8mb4_unicode_ci = dues.party_name COLLATE utf8mb4_unicode_ci)
     SET v.`outstanding_receivables` = COALESCE(dues.total_due, 0.00)
-    WHERE p_middleman_id = 0 OR v.`middleman_id` = p_middleman_id OR v.`middleman_id` = 57;
+    WHERE v.`middleman_id` = p_middleman_id;
 
     -- 3. Customers receivables
     UPDATE `middleman_customers` c
@@ -1286,11 +1251,11 @@ BEGIN
             SUM(l.`outstanding_amount`) AS total_due
         FROM `middleman_ledger` l
         WHERE l.`party_category` COLLATE utf8mb4_unicode_ci = 'Customer'
-          AND (p_middleman_id = 0 OR l.`middleman_id` = p_middleman_id OR l.`middleman_id` = 57)
+          AND l.`middleman_id` = p_middleman_id
         GROUP BY l.`party_id`, l.`party_name`
     ) dues ON (c.`customer_id` COLLATE utf8mb4_unicode_ci = dues.party_id COLLATE utf8mb4_unicode_ci OR c.`name` COLLATE utf8mb4_unicode_ci = dues.party_name COLLATE utf8mb4_unicode_ci)
     SET c.`outstanding_receivables` = COALESCE(dues.total_due, 0.00)
-    WHERE p_middleman_id = 0 OR c.`middleman_id` = p_middleman_id OR c.`middleman_id` = 57;
+    WHERE c.`middleman_id` = p_middleman_id;
 END$$
 
 DROP PROCEDURE IF EXISTS `sp_Middleman_RecalculatePersonBalances`$$

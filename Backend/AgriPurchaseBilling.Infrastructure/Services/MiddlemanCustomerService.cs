@@ -21,7 +21,6 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanCustomerPageDto> GetCustomersAsync(long middlemanId, MiddlemanCustomerQueryDto query)
         {
-            await EnsureCustomerSeedDataAsync(middlemanId);
 
             // Fetch portal registered customers
             var portalCustomers = await _context.Users
@@ -37,7 +36,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             // Fetch offline Middleman customers
             var offlineCustomers = await _context.MiddlemanCustomers
                 .AsNoTracking()
-                .Where(x => x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0)
+                .Where(x => x.MiddlemanId == middlemanId)
                 .ToListAsync();
 
             var list = new List<MiddlemanCustomerDto>();
@@ -168,7 +167,6 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanCustomerDto?> GetCustomerByIdAsync(long middlemanId, string customerId)
         {
-            await EnsureCustomerSeedDataAsync(middlemanId);
 
             // 1. Check in Portal Customers
             if (long.TryParse(customerId, out var uid))
@@ -236,7 +234,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var customer = await _context.MiddlemanCustomers
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x =>
-                    (x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0) &&
+                    x.MiddlemanId == middlemanId &&
                     (x.CustomerId == customerId || x.Id.ToString() == customerId));
 
             if (customer == null) return null;
@@ -269,7 +267,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             var entity = new MiddlemanCustomer
             {
-                MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                MiddlemanId = middlemanId,
                 CustomerId = custCode,
                 Name = request.Name.Trim(),
                 Mobile = request.Mobile.Trim(),
@@ -297,7 +295,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         {
             var customer = await _context.MiddlemanCustomers
                 .FirstOrDefaultAsync(x =>
-                    (x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0) &&
+                    x.MiddlemanId == middlemanId &&
                     (x.CustomerId == customerId || x.Id.ToString() == customerId));
 
             if (customer == null) return null;
@@ -319,7 +317,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanCustomerSalePageDto> GetCustomerSalesAsync(long middlemanId, MiddlemanCustomerSaleQueryDto query)
         {
-            var effectiveId = middlemanId > 0 ? middlemanId : 57;
+            var effectiveId = middlemanId;
             var queryable = _context.MiddlemanSales
                 .AsNoTracking()
                 .Where(x => x.MiddlemanId == effectiveId && x.BuyerType == "Customer");
@@ -421,7 +419,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanCustomerSaleDto?> GetCustomerSaleByIdAsync(long middlemanId, string saleId)
         {
-            var effectiveId = middlemanId > 0 ? middlemanId : 57;
+            var effectiveId = middlemanId;
             var sale = await _context.MiddlemanSales
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x =>
@@ -468,7 +466,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             var sale = new MiddlemanSale
             {
-                MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                MiddlemanId = middlemanId,
                 SaleCode = saleCode,
                 BuyerType = "Customer",
                 BuyerId = !string.IsNullOrWhiteSpace(request.CustomerId) ? request.CustomerId.Trim() : "CUS-0001",
@@ -500,7 +498,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             if (!request.IsDraft && !string.IsNullOrWhiteSpace(sale.BuyerId))
             {
                 var customer = await _context.MiddlemanCustomers
-                    .FirstOrDefaultAsync(c => (c.MiddlemanId == middlemanId || c.MiddlemanId == 57 || c.MiddlemanId == 0) &&
+                    .FirstOrDefaultAsync(c => c.MiddlemanId == middlemanId &&
                                               (c.CustomerId == sale.BuyerId || c.Id.ToString() == sale.BuyerId));
                 if (customer != null)
                 {
@@ -585,7 +583,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 {
                     new MiddlemanCustomer
                     {
-                        MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                        MiddlemanId = middlemanId,
                         CustomerId = "CUS-0001",
                         Name = "Raju Kirana & Agro Stores",
                         Mobile = "9849556677",
@@ -604,7 +602,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     },
                     new MiddlemanCustomer
                     {
-                        MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                        MiddlemanId = middlemanId,
                         CustomerId = "CUS-0002",
                         Name = "Balaji Grain & Oil Mart",
                         Mobile = "9440667788",
@@ -623,7 +621,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     },
                     new MiddlemanCustomer
                     {
-                        MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                        MiddlemanId = middlemanId,
                         CustomerId = "CUS-0003",
                         Name = "Sai Ram Cattle & Poultry Feeds",
                         Mobile = "9989778899",
@@ -642,7 +640,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     },
                     new MiddlemanCustomer
                     {
-                        MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                        MiddlemanId = middlemanId,
                         CustomerId = "CUS-0004",
                         Name = "Kisan Seed Stores & Organics",
                         Mobile = "9701889900",

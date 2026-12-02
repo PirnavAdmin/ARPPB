@@ -1,26 +1,32 @@
 import React, { useState } from 'react';
-import { MONTHLY_PURCHASE_SALES_SERIES } from '../../../../data/mock/middleman/dashboardData';
 import { formatINR } from '../../../../utils/middleman/formatters';
 
-  export const PurchaseSalesChart = ({ className = '', apiSeries = null }) => {
-    const [hoveredIndex, setHoveredIndex] = useState(null);
+export const PurchaseSalesChart = ({ className = '', apiSeries = null }) => {
+  const [hoveredIndex, setHoveredIndex] = useState(null);
 
-    const series =
-      Array.isArray(apiSeries) && apiSeries.length > 0
-        ? apiSeries.map((item) => ({
-          month: item.month || item.monthLabel || '',
-          purchases: Number(item.purchases ?? item.farmerPurchases ?? 0),
-          vendorSales: Number(item.vendorSales ?? 0),
-          customerSales: Number(item.customerSales ?? 0),
-        }))
-        : MONTHLY_PURCHASE_SALES_SERIES;
-    const maxValue = Math.max(
-    ...series.map((s) => Math.max(s.purchases, s.vendorSales + s.customerSales)),
+  const series = Array.isArray(apiSeries)
+    ? apiSeries.map((item) => ({
+      month: item.month || item.monthLabel || '',
+      purchases: Number(item.purchases ?? item.farmerPurchases ?? 0),
+      vendorSales: Number(item.vendorSales ?? 0),
+      customerSales: Number(item.customerSales ?? 0),
+    }))
+    : [];
+  const maxValue = Math.max(
+    ...series.map((item) => Math.max(item.purchases, item.vendorSales + item.customerSales)),
       1
-    );
+  );
 
+  if (series.length === 0) {
     return (
-      <div className={`flex flex-col flex-1 min-h-0 justify-between gap-4 ${className}`}>
+      <div className={`flex flex-1 items-center justify-center text-sm text-[#64748B] ${className}`}>
+        No purchase or sales transactions yet.
+      </div>
+    );
+  }
+
+  return (
+    <div className={`flex flex-col flex-1 min-h-0 justify-between gap-4 ${className}`}>
         {/* Chart Legend */}
         <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-[#64748B] shrink-0">
           <div className="flex items-center gap-1.5">
@@ -94,9 +100,9 @@ import { formatINR } from '../../../../utils/middleman/formatters';
             );
           })}
         </div>
-      </div>
-    );
-  };
+    </div>
+  );
+};
 
   export default PurchaseSalesChart;
 
