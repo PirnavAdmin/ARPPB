@@ -14,20 +14,10 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
 {
     /// <summary>
     /// Stored Procedure repository for the unified Farmer Dashboard.
-    /// Executes sp_FarmerDashboard_GetData without hardcoded or mock fallback data.
+    /// Executes sp_FarmerDashboard_GetData with zero hardcoded colors or mock fallback data.
     /// </summary>
     public class FarmerDashboardRepository : IFarmerDashboardRepository
     {
-        private static readonly string[] CropPalette =
-        {
-            "#0F766E",
-            "#D97706",
-            "#0284C7",
-            "#EAB308",
-            "#DC2626",
-            "#7C3AED"
-        };
-
         private readonly AppDbContext _context;
 
         public FarmerDashboardRepository(AppDbContext context)
@@ -73,172 +63,132 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 // Result Set 3: Monthly Sales Trend (Last 6 Months)
                 if (await reader.NextResultAsync(cancellationToken))
                 {
-                    while (await reader.ReadAsync(cancellationToken))
+                    response.MonthlySales = await ReadListAsync(reader, r => new FarmerMonthlySalesDto
                     {
-                        response.MonthlySales.Add(new FarmerMonthlySalesDto
-                        {
-                            Month = GetStringOrEmpty(reader, "Month"),
-                            Qty = GetDecimalOrZero(reader, "Qty"),
-                            Value = GetDecimalOrZero(reader, "Value"),
-                            Amount = GetDecimalOrZero(reader, "Amount")
-                        });
-                    }
+                        Month = GetStringOrEmpty(r, "Month"),
+                        Orders = GetIntOrZero(r, "Orders"),
+                        Qty = GetDecimalOrZero(r, "Qty"),
+                        Value = GetDecimalOrZero(r, "Value"),
+                        Amount = GetDecimalOrZero(r, "Amount")
+                    }, cancellationToken);
                 }
 
-                // Result Set 4: Crop-wise Sales Breakdown
+                // Result Set 4: Crop Sales & Revenue Breakdown
                 if (await reader.NextResultAsync(cancellationToken))
                 {
-                    int colorIndex = 0;
-                    while (await reader.ReadAsync(cancellationToken))
+                    response.CropSalesBreakdown = await ReadListAsync(reader, r => new FarmerCropSalesBreakdownDto
                     {
-                        response.CropSalesBreakdown.Add(new FarmerCropSalesBreakdownDto
-                        {
-                            Name = GetStringOrEmpty(reader, "Name"),
-                            Qty = GetDecimalOrZero(reader, "Qty"),
-                            Value = GetDecimalOrZero(reader, "Value"),
-                            Amount = GetDecimalOrZero(reader, "Amount"),
-                            Color = CropPalette[colorIndex % CropPalette.Length]
-                        });
-                        colorIndex++;
-                    }
+                        Name = GetStringOrEmpty(r, "Name"),
+                        Unit = GetStringOrEmpty(r, "Unit"),
+                        Qty = GetDecimalOrZero(r, "Qty"),
+                        Amount = GetDecimalOrZero(r, "Amount")
+                    }, cancellationToken);
                 }
 
-                // Result Set 5: Buyer Category Distribution
+                // Result Set 5: Buyer Channel Distribution
                 if (await reader.NextResultAsync(cancellationToken))
                 {
-                    while (await reader.ReadAsync(cancellationToken))
+                    response.BuyerDistribution = await ReadListAsync(reader, r => new FarmerBuyerDistributionDto
                     {
-                        response.BuyerDistribution.Add(new FarmerBuyerDistributionDto
-                        {
-                            Category = GetStringOrEmpty(reader, "Category"),
-                            Color = GetStringOrEmpty(reader, "Color"),
-                            Count = GetIntOrZero(reader, "Count"),
-                            Amount = GetDecimalOrZero(reader, "Amount")
-                        });
-                    }
+                        Category = GetStringOrEmpty(r, "Category"),
+                        Count = GetIntOrZero(r, "Count"),
+                        Amount = GetDecimalOrZero(r, "Amount")
+                    }, cancellationToken);
                 }
 
                 // Result Set 6: Payment Status Breakdown
                 if (await reader.NextResultAsync(cancellationToken) && await reader.ReadAsync(cancellationToken))
                 {
-                    decimal expected = GetDecimalOrZero(reader, "ExpectedAmount");
-                    decimal settled = GetDecimalOrZero(reader, "SettledAmount");
-                    decimal delayed = GetDecimalOrZero(reader, "DelayedAmount");
-
-                    response.PaymentBreakdown.Add(new FarmerPaymentBreakdownDto
+                    response.PaymentBreakdown = new List<FarmerPaymentBreakdownDto>
                     {
-                        Label = "Expected (Pending Settlement)",
-                        Amount = expected,
-                        Color = "#D97706"
-                    });
-                    response.PaymentBreakdown.Add(new FarmerPaymentBreakdownDto
-                    {
-                        Label = "Received & Settled",
-                        Amount = settled,
-                        Color = "#16A34A"
-                    });
-                    response.PaymentBreakdown.Add(new FarmerPaymentBreakdownDto
-                    {
-                        Label = "Delayed / Audit Pending",
-                        Amount = delayed,
-                        Color = "#DC2626"
-                    });
+                        new() { Label = "Expected", Amount = GetDecimalOrZero(reader, "ExpectedAmount") },
+                        new() { Label = "Received & Settled", Amount = GetDecimalOrZero(reader, "SettledAmount") },
+                        new() { Label = "Delayed", Amount = GetDecimalOrZero(reader, "DelayedAmount") }
+                    };
                 }
 
                 // Result Set 7: Registered Crops Inventory
                 if (await reader.NextResultAsync(cancellationToken))
                 {
-                    while (await reader.ReadAsync(cancellationToken))
+                    response.Crops = await ReadListAsync(reader, r => new FarmerDashboardCropItemDto
                     {
-                        response.Crops.Add(new FarmerDashboardCropItemDto
-                        {
-                            Id = GetLongOrZero(reader, "Id"),
-                            CropCode = GetStringOrEmpty(reader, "CropCode"),
-                            CropName = GetStringOrEmpty(reader, "CropName"),
-                            Category = GetStringOrEmpty(reader, "Category"),
-                            Variety = GetStringOrEmpty(reader, "Variety"),
-                            Season = GetStringOrEmpty(reader, "Season"),
-                            CultivationArea = GetDecimalOrZero(reader, "CultivationArea"),
-                            HarvestedQuantity = GetDecimalOrZero(reader, "HarvestedQuantity"),
-                            AvailableQuantity = GetDecimalOrZero(reader, "AvailableQuantity"),
-                            SoldQuantity = GetDecimalOrZero(reader, "SoldQuantity"),
-                            Unit = GetStringOrEmpty(reader, "Unit"),
-                            ExpectedPrice = GetDecimalOrZero(reader, "ExpectedPrice"),
-                            QualityGrade = GetStringOrEmpty(reader, "QualityGrade"),
-                            StorageLocation = GetStringOrEmpty(reader, "StorageLocation"),
-                            Status = GetStringOrEmpty(reader, "Status")
-                        });
-                    }
+                        Id = GetLongOrZero(r, "Id"),
+                        CropCode = GetStringOrEmpty(r, "CropCode"),
+                        CropName = GetStringOrEmpty(r, "CropName"),
+                        Category = GetStringOrEmpty(r, "Category"),
+                        Variety = GetStringOrEmpty(r, "Variety"),
+                        Season = GetStringOrEmpty(r, "Season"),
+                        CultivationArea = GetDecimalOrZero(r, "CultivationArea"),
+                        HarvestedQuantity = GetDecimalOrZero(r, "HarvestedQuantity"),
+                        AvailableQuantity = GetDecimalOrZero(r, "AvailableQuantity"),
+                        SoldQuantity = GetDecimalOrZero(r, "SoldQuantity"),
+                        Unit = GetStringOrEmpty(r, "Unit"),
+                        ExpectedPrice = GetDecimalOrZero(r, "ExpectedPrice"),
+                        QualityGrade = GetStringOrEmpty(r, "QualityGrade"),
+                        StorageLocation = GetStringOrEmpty(r, "StorageLocation"),
+                        Status = GetStringOrEmpty(r, "Status")
+                    }, cancellationToken);
                 }
 
                 // Result Set 8: Recent Sales Transactions
                 if (await reader.NextResultAsync(cancellationToken))
                 {
-                    while (await reader.ReadAsync(cancellationToken))
+                    response.RecentSales = await ReadListAsync(reader, r => new FarmerDashboardSaleItemDto
                     {
-                        response.RecentSales.Add(new FarmerDashboardSaleItemDto
-                        {
-                            Id = GetStringOrEmpty(reader, "Id"),
-                            Date = GetStringOrEmpty(reader, "Date"),
-                            CropName = GetStringOrEmpty(reader, "CropName"),
-                            BuyerName = GetStringOrEmpty(reader, "BuyerName"),
-                            BuyerCategory = GetStringOrEmpty(reader, "BuyerCategory"),
-                            Quantity = GetDecimalOrZero(reader, "Quantity"),
-                            Unit = GetStringOrEmpty(reader, "Unit"),
-                            Rate = GetDecimalOrZero(reader, "Rate"),
-                            TotalAmount = GetDecimalOrZero(reader, "TotalAmount"),
-                            TransactionStatus = GetStringOrEmpty(reader, "TransactionStatus"),
-                            PaymentStatus = GetStringOrEmpty(reader, "PaymentStatus"),
-                            OtpStatus = GetStringOrEmpty(reader, "OtpStatus"),
-                            ExpectedPaymentDate = GetStringOrEmpty(reader, "ExpectedPaymentDate")
-                        });
-                    }
+                        Id = GetStringOrEmpty(r, "Id"),
+                        Date = GetStringOrEmpty(r, "Date"),
+                        CropName = GetStringOrEmpty(r, "CropName"),
+                        BuyerName = GetStringOrEmpty(r, "BuyerName"),
+                        BuyerCategory = GetStringOrEmpty(r, "BuyerCategory"),
+                        Quantity = GetDecimalOrZero(r, "Quantity"),
+                        Unit = GetStringOrEmpty(r, "Unit"),
+                        Rate = GetDecimalOrZero(r, "Rate"),
+                        TotalAmount = GetDecimalOrZero(r, "TotalAmount"),
+                        TransactionStatus = GetStringOrEmpty(r, "TransactionStatus"),
+                        PaymentStatus = GetStringOrEmpty(r, "PaymentStatus"),
+                        OtpStatus = GetStringOrEmpty(r, "OtpStatus"),
+                        ExpectedPaymentDate = GetStringOrEmpty(r, "ExpectedPaymentDate")
+                    }, cancellationToken);
                 }
 
                 // Result Set 9: Pending OTP Confirmations
                 if (await reader.NextResultAsync(cancellationToken))
                 {
-                    while (await reader.ReadAsync(cancellationToken))
+                    response.PendingOtpConfirmations = await ReadListAsync(reader, r => new FarmerDashboardPendingOtpDto
                     {
-                        response.PendingOtpConfirmations.Add(new FarmerDashboardPendingOtpDto
-                        {
-                            Id = GetLongOrZero(reader, "Id"),
-                            SaleCode = GetStringOrEmpty(reader, "SaleCode"),
-                            BuyerCategory = GetStringOrEmpty(reader, "BuyerCategory"),
-                            BuyerName = GetStringOrEmpty(reader, "BuyerName"),
-                            BuyerMobile = GetStringOrEmpty(reader, "BuyerMobile"),
-                            CropName = GetStringOrEmpty(reader, "CropName"),
-                            CropVariety = GetStringOrEmpty(reader, "CropVariety"),
-                            SellingQuantity = GetDecimalOrZero(reader, "SellingQuantity"),
-                            Unit = GetStringOrEmpty(reader, "Unit"),
-                            PricePerUnit = GetDecimalOrZero(reader, "PricePerUnit"),
-                            TotalAmount = GetDecimalOrZero(reader, "TotalAmount"),
-                            PickupLocation = GetStringOrEmpty(reader, "PickupLocation"),
-                            ExpectedPickupDate = GetStringOrEmpty(reader, "ExpectedPickupDate"),
-                            OtpCode = GetStringOrEmpty(reader, "OtpCode"),
-                            OtpStatus = GetStringOrEmpty(reader, "OtpStatus"),
-                            Status = GetStringOrEmpty(reader, "Status"),
-                            CreatedAt = GetStringOrEmpty(reader, "CreatedAt")
-                        });
-                    }
+                        Id = GetLongOrZero(r, "Id"),
+                        SaleCode = GetStringOrEmpty(r, "SaleCode"),
+                        BuyerCategory = GetStringOrEmpty(r, "BuyerCategory"),
+                        BuyerName = GetStringOrEmpty(r, "BuyerName"),
+                        BuyerMobile = GetStringOrEmpty(r, "BuyerMobile"),
+                        CropName = GetStringOrEmpty(r, "CropName"),
+                        CropVariety = GetStringOrEmpty(r, "CropVariety"),
+                        SellingQuantity = GetDecimalOrZero(r, "SellingQuantity"),
+                        Unit = GetStringOrEmpty(r, "Unit"),
+                        PricePerUnit = GetDecimalOrZero(r, "PricePerUnit"),
+                        TotalAmount = GetDecimalOrZero(r, "TotalAmount"),
+                        PickupLocation = GetStringOrEmpty(r, "PickupLocation"),
+                        ExpectedPickupDate = GetStringOrEmpty(r, "ExpectedPickupDate"),
+                        OtpCode = GetStringOrEmpty(r, "OtpCode"),
+                        OtpStatus = GetStringOrEmpty(r, "OtpStatus"),
+                        Status = GetStringOrEmpty(r, "Status"),
+                        CreatedAt = GetStringOrEmpty(r, "CreatedAt")
+                    }, cancellationToken);
                 }
 
-                // Result Set 10: Live Daily Market Prices
+                // Result Set 10: Distinct Live Daily Market Prices
                 if (await reader.NextResultAsync(cancellationToken))
                 {
-                    while (await reader.ReadAsync(cancellationToken))
+                    response.MarketPrices = await ReadListAsync(reader, r => new FarmerDashboardMarketPriceDto
                     {
-                        response.MarketPrices.Add(new FarmerDashboardMarketPriceDto
-                        {
-                            Id = GetLongOrZero(reader, "Id"),
-                            Commodity = GetStringOrEmpty(reader, "Commodity"),
-                            Market = GetStringOrEmpty(reader, "Market"),
-                            State = GetStringOrEmpty(reader, "State"),
-                            ModalPrice = GetDecimalOrZero(reader, "ModalPrice"),
-                            Unit = GetStringOrEmpty(reader, "Unit"),
-                            Trend = GetStringOrEmpty(reader, "Trend")
-                        });
-                    }
+                        Id = GetLongOrZero(r, "Id"),
+                        Commodity = GetStringOrEmpty(r, "Commodity"),
+                        Market = GetStringOrEmpty(r, "Market"),
+                        State = GetStringOrEmpty(r, "State"),
+                        ModalPrice = GetDecimalOrZero(r, "ModalPrice"),
+                        Unit = GetStringOrEmpty(r, "Unit"),
+                        Trend = GetStringOrEmpty(r, "Trend")
+                    }, cancellationToken);
                 }
 
                 return response;
@@ -250,6 +200,19 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     await conn.CloseAsync();
                 }
             }
+        }
+
+        private static async Task<List<T>> ReadListAsync<T>(
+            DbDataReader reader,
+            Func<DbDataReader, T> mapRow,
+            CancellationToken cancellationToken)
+        {
+            var items = new List<T>();
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                items.Add(mapRow(reader));
+            }
+            return items;
         }
 
         private static FarmerDashboardProfileDto ReadProfile(DbDataReader reader) => new()
@@ -281,6 +244,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             TotalCropTypes = GetIntOrZero(reader, "TotalCropTypes"),
             TotalAvailableStock = GetDecimalOrZero(reader, "TotalAvailableStock"),
             TotalQuantitySold = GetDecimalOrZero(reader, "TotalQuantitySold"),
+            ConfirmedSalesCount = GetIntOrZero(reader, "ConfirmedSalesCount"),
             TotalSalesAmount = GetDecimalOrZero(reader, "TotalSalesAmount"),
             ExpectedReceivables = GetDecimalOrZero(reader, "ExpectedReceivables"),
             SettledPayments = GetDecimalOrZero(reader, "SettledPayments"),

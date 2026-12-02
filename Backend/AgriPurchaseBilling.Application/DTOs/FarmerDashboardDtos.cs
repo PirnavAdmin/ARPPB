@@ -1,13 +1,11 @@
-using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace AgriPurchaseBilling.Application.DTOs
 {
     /// <summary>
-    /// Master single unified response DTO for the complete Farmer Dashboard screen.
-    /// Contains all KPI stat cards, charts, crops inventory, recent sales across all buyer channels,
-    /// pending OTP authorizations, and market prices.
+    /// Unified response DTO for the Farmer Dashboard screen.
+    /// Zero duplicate alias fields and zero hardcoded UI styling or mock values.
     /// </summary>
     public class FarmerDashboardResponseDto
     {
@@ -16,9 +14,6 @@ namespace AgriPurchaseBilling.Application.DTOs
 
         [JsonPropertyName("kpiMetrics")]
         public FarmerDashboardKpisDto KpiMetrics { get; set; } = new();
-
-        [JsonPropertyName("summary")]
-        public FarmerDashboardKpisDto Summary => KpiMetrics;
 
         [JsonPropertyName("monthlySales")]
         public List<FarmerMonthlySalesDto> MonthlySales { get; set; } = new();
@@ -55,9 +50,6 @@ namespace AgriPurchaseBilling.Application.DTOs
 
         [JsonPropertyName("farmerCode")]
         public string FarmerCode { get; set; } = string.Empty;
-
-        [JsonPropertyName("farmerId")]
-        public string FarmerId => FarmerCode;
 
         [JsonPropertyName("farmerName")]
         public string FarmerName { get; set; } = string.Empty;
@@ -119,6 +111,9 @@ namespace AgriPurchaseBilling.Application.DTOs
         [JsonPropertyName("totalQuantitySold")]
         public decimal TotalQuantitySold { get; set; }
 
+        [JsonPropertyName("confirmedSalesCount")]
+        public int ConfirmedSalesCount { get; set; }
+
         [JsonPropertyName("totalSalesAmount")]
         public decimal TotalSalesAmount { get; set; }
 
@@ -130,9 +125,6 @@ namespace AgriPurchaseBilling.Application.DTOs
 
         [JsonPropertyName("pendingConfirmationsCount")]
         public int PendingConfirmationsCount { get; set; }
-
-        [JsonPropertyName("pendingOtpCount")]
-        public int PendingOtpCount => PendingConfirmationsCount;
 
         [JsonPropertyName("unreadNotificationsCount")]
         public int UnreadNotificationsCount { get; set; }
@@ -146,11 +138,14 @@ namespace AgriPurchaseBilling.Application.DTOs
         [JsonPropertyName("month")]
         public string Month { get; set; } = string.Empty;
 
+        [JsonPropertyName("orders")]
+        public int Orders { get; set; }
+
         [JsonPropertyName("qty")]
         public decimal Qty { get; set; }
 
         [JsonPropertyName("value")]
-        public decimal Value { get; set; } // In Lakhs or Amount
+        public decimal Value { get; set; }
 
         [JsonPropertyName("amount")]
         public decimal Amount { get; set; }
@@ -161,20 +156,17 @@ namespace AgriPurchaseBilling.Application.DTOs
         [JsonPropertyName("name")]
         public string Name { get; set; } = string.Empty;
 
+        [JsonPropertyName("unit")]
+        public string Unit { get; set; } = string.Empty;
+
         [JsonPropertyName("qty")]
         public decimal Qty { get; set; }
-
-        [JsonPropertyName("value")]
-        public decimal Value { get; set; }
 
         [JsonPropertyName("amount")]
         public decimal Amount { get; set; }
 
         [JsonPropertyName("pct")]
         public int Pct { get; set; }
-
-        [JsonPropertyName("color")]
-        public string Color { get; set; } = "#0F766E";
     }
 
     public class FarmerBuyerDistributionDto
@@ -190,9 +182,6 @@ namespace AgriPurchaseBilling.Application.DTOs
 
         [JsonPropertyName("share")]
         public int Share { get; set; }
-
-        [JsonPropertyName("color")]
-        public string Color { get; set; } = "#0284C7";
     }
 
     public class FarmerPaymentBreakdownDto
@@ -205,9 +194,6 @@ namespace AgriPurchaseBilling.Application.DTOs
 
         [JsonPropertyName("pct")]
         public int Pct { get; set; }
-
-        [JsonPropertyName("color")]
-        public string Color { get; set; } = "#D97706";
     }
 
     public class FarmerDashboardCropItemDto
@@ -220,9 +206,6 @@ namespace AgriPurchaseBilling.Application.DTOs
 
         [JsonPropertyName("cropName")]
         public string CropName { get; set; } = string.Empty;
-
-        [JsonPropertyName("name")]
-        public string Name => CropName;
 
         [JsonPropertyName("category")]
         public string Category { get; set; } = string.Empty;
@@ -246,7 +229,7 @@ namespace AgriPurchaseBilling.Application.DTOs
         public decimal SoldQuantity { get; set; }
 
         [JsonPropertyName("unit")]
-        public string Unit { get; set; } = "Quintals";
+        public string Unit { get; set; } = string.Empty;
 
         [JsonPropertyName("expectedPrice")]
         public decimal ExpectedPrice { get; set; }
@@ -258,16 +241,13 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string StorageLocation { get; set; } = string.Empty;
 
         [JsonPropertyName("status")]
-        public string Status { get; set; } = "Ready to Sell";
+        public string Status { get; set; } = string.Empty;
     }
 
     public class FarmerDashboardSaleItemDto
     {
         [JsonPropertyName("id")]
         public string Id { get; set; } = string.Empty;
-
-        [JsonPropertyName("saleCode")]
-        public string SaleCode => Id;
 
         [JsonPropertyName("date")]
         public string Date { get; set; } = string.Empty;
@@ -285,7 +265,7 @@ namespace AgriPurchaseBilling.Application.DTOs
         public decimal Quantity { get; set; }
 
         [JsonPropertyName("unit")]
-        public string Unit { get; set; } = "Quintals";
+        public string Unit { get; set; } = string.Empty;
 
         [JsonPropertyName("rate")]
         public decimal Rate { get; set; }
@@ -294,13 +274,13 @@ namespace AgriPurchaseBilling.Application.DTOs
         public decimal TotalAmount { get; set; }
 
         [JsonPropertyName("transactionStatus")]
-        public string TransactionStatus { get; set; } = "Confirmed";
+        public string TransactionStatus { get; set; } = string.Empty;
 
         [JsonPropertyName("paymentStatus")]
-        public string PaymentStatus { get; set; } = "Pending";
+        public string PaymentStatus { get; set; } = string.Empty;
 
         [JsonPropertyName("otpStatus")]
-        public string OtpStatus { get; set; } = "Confirmed";
+        public string OtpStatus { get; set; } = string.Empty;
 
         [JsonPropertyName("expectedPaymentDate")]
         public string ExpectedPaymentDate { get; set; } = string.Empty;
@@ -333,7 +313,7 @@ namespace AgriPurchaseBilling.Application.DTOs
         public decimal SellingQuantity { get; set; }
 
         [JsonPropertyName("unit")]
-        public string Unit { get; set; } = "Quintals";
+        public string Unit { get; set; } = string.Empty;
 
         [JsonPropertyName("pricePerUnit")]
         public decimal PricePerUnit { get; set; }
@@ -351,10 +331,10 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string OtpCode { get; set; } = string.Empty;
 
         [JsonPropertyName("otpStatus")]
-        public string OtpStatus { get; set; } = "Pending";
+        public string OtpStatus { get; set; } = string.Empty;
 
         [JsonPropertyName("status")]
-        public string Status { get; set; } = "Pending OTP Confirmation";
+        public string Status { get; set; } = string.Empty;
 
         [JsonPropertyName("createdAt")]
         public string CreatedAt { get; set; } = string.Empty;
@@ -378,9 +358,9 @@ namespace AgriPurchaseBilling.Application.DTOs
         public decimal ModalPrice { get; set; }
 
         [JsonPropertyName("unit")]
-        public string Unit { get; set; } = "Quintal";
+        public string Unit { get; set; } = string.Empty;
 
         [JsonPropertyName("trend")]
-        public string Trend { get; set; } = "up";
+        public string Trend { get; set; } = string.Empty;
     }
 }

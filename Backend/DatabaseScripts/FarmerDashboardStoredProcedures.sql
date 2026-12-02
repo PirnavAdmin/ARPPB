@@ -3,14 +3,14 @@
 -- Script: FarmerDashboardStoredProcedures.sql
 -- Description: Retrieves complete, 100% genuine Farmer Dashboard data strictly scoped
 --              to the authenticated farmer across:
---              1. Farmers + Users + FarmerBankAccounts (Profile & Bank)
+--              1. Farmers + FarmerBankAccounts (Profile & Bank Details)
 --              2. farmer_crops (Crop counts, available stock, inventory)
---              3. farmer_my_sales (KPIs, 6-month trend, crop breakdown, buyer split,
---                 payment breakdown, recent sales)
+--              3. farmer_my_sales (KPIs, 6-month trend + orders, crop breakdown,
+--                 buyer channel split, payment breakdown, recent sales)
 --              4. farmer_sell_products (Pending OTP confirmations & active listings)
 --              5. farmer_notifications (Unread alert count)
---              6. daily_market_prices (Live Agmarknet market rates)
--- Zero hardcoded or static fallback numbers.
+--              6. daily_market_prices (Distinct live mandi rates prioritizing farmer crops/state)
+-- Zero hardcoded display text, colors, or static fallback values.
 -- ====================================================================================
 
 DROP PROCEDURE IF EXISTS `sp_FarmerDashboard_GetData`;
@@ -21,6 +21,19 @@ CREATE PROCEDURE `sp_FarmerDashboard_GetData`(
 proc_main: BEGIN
     DECLARE v_farmer_id BIGINT DEFAULT NULL;
     DECLARE v_farmer_state VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+
+    -- KPI & payment aggregates computed once per table (no duplicate scans)
+    DECLARE v_total_crop_types INT DEFAULT 0;
+    DECLARE v_total_available_stock DECIMAL(14, 2) DEFAULT 0.00;
+    DECLARE v_confirmed_sales_count INT DEFAULT 0;
+    DECLARE v_total_qty_sold DECIMAL(14, 2) DEFAULT 0.00;
+    DECLARE v_total_sales_amount DECIMAL(14, 2) DEFAULT 0.00;
+    DECLARE v_settled_amount DECIMAL(14, 2) DEFAULT 0.00;
+    DECLARE v_delayed_amount DECIMAL(14, 2) DEFAULT 0.00;
+    DECLARE v_expected_amount DECIMAL(14, 2) DEFAULT 0.00;
+    DECLARE v_pending_otp_count INT DEFAULT 0;
+    DECLARE v_active_listings_count INT DEFAULT 0;
+    DECLARE v_unread_notifications_count INT DEFAULT 0;
 
     -- Resolve farmer strictly for the requested userId (UserId first, then Farmer.Id)
     SELECT `Id`, `State`
@@ -37,31 +50,72 @@ proc_main: BEGIN
         LIMIT 1;
     END IF;
 
-    -- Result Set 1: Farmer Profile + Bank Details (empty if farmer does not exist)
     IF v_farmer_id IS NULL THEN
-        SELECT
-            CAST(0 AS SIGNED) AS Id,
-            CAST(0 AS SIGNED) AS UserId,
-            '' AS FarmerCode,
-            '' AS FarmerName,
-            '' AS Mobile,
-            '' AS FarmName,
-            '' AS TotalLandArea,
-            '' AS Village,
-            '' AS Mandal,
-            '' AS District,
-            '' AS State,
-            '' AS PinCode,
-            '' AS PrimaryCrops,
-            '' AS BankName,
-            '' AS AccountNumber,
-            '' AS IfscCode,
-            '' AS UpiId
-        FROM DUAL
-        WHERE 1 = 0;
+        SELECT CAST(0 AS SIGNED) AS Id FROM DUAL WHERE 1 = 0;
         LEAVE proc_main;
     END IF;
 
+    -- Single-pass aggregate queries per module table
+    SELECT
+        COUNT(*),
+        COALESCE(SUM(`available_quantity`), 0.00)
+    INTO v_total_crop_types, v_total_available_stock
+    FROM `farmer_crops`
+    WHERE `farmer_id` = v_farmer_id
+      AND `is_active` = 1;
+
+    SELECT
+        COUNT(*),
+        COALESCE(SUM(`quantity_dispatched`), 0.00),
+        COALESCE(SUM(`total_revenue`), 0.00),
+        COALESCE(SUM(CASE
+            WHEN LOWER(COALESCE(`payment_status`, '')) IN ('paid', 'settled', 'completed')
+            THEN `total_revenue` ELSE 0.00 END), 0.00),
+        COALESCE(SUM(CASE
+            WHEN LOWER(COALESCE(`payment_status`, '')) NOT IN ('paid', 'settled', 'completed')
+             AND `expected_payment_date` IS NOT NULL AND DATE(`expected_payment_date`) < CURDATE()
+            THEN `total_revenue` ELSE 0.00 END), 0.00),
+        COALESCE(SUM(CASE
+            WHEN LOWER(COALESCE(`payment_status`, '')) NOT IN ('paid', 'settled', 'completed')
+             AND (`expected_payment_date` IS NULL OR DATE(`expected_payment_date`) >= CURDATE())
+            THEN `total_revenue` ELSE 0.00 END), 0.00)
+    INTO
+        v_confirmed_sales_count,
+        v_total_qty_sold,
+        v_total_sales_amount,
+        v_settled_amount,
+        v_delayed_amount,
+        v_expected_amount
+    FROM `farmer_my_sales`
+    WHERE `farmer_id` = v_farmer_id
+      AND `is_active` = 1;
+
+    SELECT
+        COUNT(CASE
+            WHEN fsp.`otp_status` = 'Pending'
+             AND (fsp.`otp_expires_at` IS NULL OR fsp.`otp_expires_at` >= UTC_TIMESTAMP())
+             AND fms_link.`id` IS NULL
+            THEN 1 END),
+        COUNT(CASE
+            WHEN fsp.`otp_status` = 'Pending'
+             AND fms_link.`id` IS NULL
+            THEN 1 END)
+    INTO v_pending_otp_count, v_active_listings_count
+    FROM `farmer_sell_products` fsp
+    LEFT JOIN `farmer_my_sales` fms_link
+        ON fms_link.`sell_product_id` = fsp.`id`
+       AND fms_link.`is_active` = 1
+    WHERE fsp.`farmer_id` = v_farmer_id
+      AND fsp.`is_active` = 1;
+
+    SELECT COUNT(*)
+    INTO v_unread_notifications_count
+    FROM `farmer_notifications`
+    WHERE `farmer_id` = v_farmer_id
+      AND `is_active` = 1
+      AND `is_read` = 0;
+
+    -- Result Set 1: Farmer Profile & Bank Details (matching Dashboard Info Bar & Payment Bank Footer)
     SELECT
         f.`Id`,
         f.`UserId`,
@@ -86,69 +140,23 @@ proc_main: BEGIN
     WHERE f.`Id` = v_farmer_id
     LIMIT 1;
 
-    -- Result Set 2: KPI Aggregates (100% real totals, 0 when no records)
+    -- Result Set 2: KPI Aggregates (reusing single-pass computed variables)
     SELECT
-        COALESCE((
-            SELECT COUNT(*)
-            FROM `farmer_crops`
-            WHERE `farmer_id` = v_farmer_id AND `is_active` = 1
-        ), 0) AS TotalCropTypes,
-        COALESCE((
-            SELECT SUM(`available_quantity`)
-            FROM `farmer_crops`
-            WHERE `farmer_id` = v_farmer_id AND `is_active` = 1
-        ), 0.00) AS TotalAvailableStock,
-        COALESCE((
-            SELECT SUM(`quantity_dispatched`)
-            FROM `farmer_my_sales`
-            WHERE `farmer_id` = v_farmer_id AND `is_active` = 1
-        ), 0.00) AS TotalQuantitySold,
-        COALESCE((
-            SELECT SUM(`total_revenue`)
-            FROM `farmer_my_sales`
-            WHERE `farmer_id` = v_farmer_id AND `is_active` = 1
-        ), 0.00) AS TotalSalesAmount,
-        COALESCE((
-            SELECT SUM(`total_revenue`)
-            FROM `farmer_my_sales`
-            WHERE `farmer_id` = v_farmer_id
-              AND `is_active` = 1
-              AND LOWER(COALESCE(`payment_status`, '')) NOT IN ('paid', 'settled', 'completed')
-        ), 0.00) AS ExpectedReceivables,
-        COALESCE((
-            SELECT SUM(`total_revenue`)
-            FROM `farmer_my_sales`
-            WHERE `farmer_id` = v_farmer_id
-              AND `is_active` = 1
-              AND LOWER(COALESCE(`payment_status`, '')) IN ('paid', 'settled', 'completed')
-        ), 0.00) AS SettledPayments,
-        COALESCE((
-            SELECT COUNT(*)
-            FROM `farmer_sell_products` fsp
-            WHERE fsp.`farmer_id` = v_farmer_id
-              AND fsp.`is_active` = 1
-              AND fsp.`otp_status` = 'Pending'
-              AND (fsp.`otp_expires_at` IS NULL OR fsp.`otp_expires_at` >= UTC_TIMESTAMP())
-              AND fsp.`id` NOT IN (
-                  SELECT COALESCE(`sell_product_id`, 0)
-                  FROM `farmer_my_sales`
-                  WHERE `farmer_id` = v_farmer_id AND `is_active` = 1
-              )
-        ), 0) AS PendingConfirmationsCount,
-        COALESCE((
-            SELECT COUNT(*)
-            FROM `farmer_notifications`
-            WHERE `farmer_id` = v_farmer_id AND `is_active` = 1 AND `is_read` = 0
-        ), 0) AS UnreadNotificationsCount,
-        COALESCE((
-            SELECT COUNT(*)
-            FROM `farmer_sell_products`
-            WHERE `farmer_id` = v_farmer_id AND `is_active` = 1 AND `otp_status` = 'Pending'
-        ), 0) AS ActiveListingsCount;
+        v_total_crop_types AS TotalCropTypes,
+        v_total_available_stock AS TotalAvailableStock,
+        v_total_qty_sold AS TotalQuantitySold,
+        v_confirmed_sales_count AS ConfirmedSalesCount,
+        v_total_sales_amount AS TotalSalesAmount,
+        (v_expected_amount + v_delayed_amount) AS ExpectedReceivables,
+        v_settled_amount AS SettledPayments,
+        v_pending_otp_count AS PendingConfirmationsCount,
+        v_unread_notifications_count AS UnreadNotificationsCount,
+        v_active_listings_count AS ActiveListingsCount;
 
-    -- Result Set 3: Monthly Sales Trend (Last 6 Calendar Months from farmer_my_sales)
+    -- Result Set 3: Monthly Confirmed Sales Trend (Last 6 Calendar Months with Orders & Revenue)
     SELECT
         MIN(DATE_FORMAT(m.`month_start`, '%b')) AS `Month`,
+        COUNT(fms.`id`) AS `Orders`,
         COALESCE(SUM(fms.`quantity_dispatched`), 0.00) AS `Qty`,
         ROUND(COALESCE(SUM(fms.`total_revenue`), 0.00) / 100000.00, 2) AS `Value`,
         COALESCE(SUM(fms.`total_revenue`), 0.00) AS `Amount`
@@ -167,53 +175,57 @@ proc_main: BEGIN
     GROUP BY m.`month_start`
     ORDER BY m.`month_start` ASC;
 
-    -- Result Set 4: Crop-wise Sales Breakdown (from real farmer_my_sales)
+    -- Result Set 4: Crop Sales & Revenue Breakdown (all active farmer crops + sold crops, 1 row per crop)
     SELECT
-        fms.`crop_name` AS `Name`,
-        COALESCE(SUM(fms.`quantity_dispatched`), 0.00) AS `Qty`,
-        ROUND(COALESCE(SUM(fms.`total_revenue`), 0.00) / 100000.00, 2) AS `Value`,
-        COALESCE(SUM(fms.`total_revenue`), 0.00) AS `Amount`
-    FROM `farmer_my_sales` fms
-    WHERE fms.`farmer_id` = v_farmer_id
-      AND fms.`is_active` = 1
-    GROUP BY fms.`crop_name`
-    ORDER BY `Amount` DESC, `Name` ASC
+        c.`CropName` AS `Name`,
+        COALESCE(c.`Unit`, '') AS `Unit`,
+        COALESCE(SUM(s.`quantity_dispatched`), 0.00) AS `Qty`,
+        COALESCE(SUM(s.`total_revenue`), 0.00) AS `Amount`
+    FROM (
+        SELECT
+            MIN(src.`CropName`) AS `CropName`,
+            MAX(NULLIF(TRIM(src.`Unit`), '')) AS `Unit`
+        FROM (
+            SELECT TRIM(`crop_name`) AS `CropName`, COALESCE(`unit`, '') AS `Unit`
+            FROM `farmer_crops`
+            WHERE `farmer_id` = v_farmer_id AND `is_active` = 1
+            UNION ALL
+            SELECT TRIM(`crop_name`) AS `CropName`, COALESCE(`unit`, '') AS `Unit`
+            FROM `farmer_my_sales`
+            WHERE `farmer_id` = v_farmer_id AND `is_active` = 1
+        ) src
+        GROUP BY LOWER(src.`CropName`) COLLATE utf8mb4_unicode_ci
+    ) c
+    LEFT JOIN `farmer_my_sales` s
+        ON s.`farmer_id` = v_farmer_id
+       AND s.`is_active` = 1
+       AND LOWER(TRIM(s.`crop_name`)) COLLATE utf8mb4_unicode_ci = LOWER(c.`CropName`) COLLATE utf8mb4_unicode_ci
+    GROUP BY c.`CropName`, c.`Unit`
+    ORDER BY `Amount` DESC, `Qty` DESC, `Name` ASC
     LIMIT 6;
 
-    -- Result Set 5: Buyer Category Distribution (Middlemen, Vendors, Customers)
+    -- Result Set 5: Buyer Channel Distribution (genuine counts & revenue grouped by buyer_category)
     SELECT
         ch.`Category`,
-        ch.`Color`,
-        COALESCE(COUNT(fms.`id`), 0) AS `Count`,
+        COUNT(fms.`id`) AS `Count`,
         COALESCE(SUM(fms.`total_revenue`), 0.00) AS `Amount`
     FROM (
-        SELECT 'Middlemen' COLLATE utf8mb4_unicode_ci AS Category, 'middle' COLLATE utf8mb4_unicode_ci AS MatchKey, '#0284C7' COLLATE utf8mb4_unicode_ci AS Color, 1 AS SortOrder
-        UNION ALL SELECT 'Vendors' COLLATE utf8mb4_unicode_ci, 'vendor' COLLATE utf8mb4_unicode_ci, '#7C3AED' COLLATE utf8mb4_unicode_ci, 2
-        UNION ALL SELECT 'Customers' COLLATE utf8mb4_unicode_ci, 'customer' COLLATE utf8mb4_unicode_ci, '#16A34A' COLLATE utf8mb4_unicode_ci, 3
+        SELECT 'Middleman' COLLATE utf8mb4_unicode_ci AS Category, 'middle' COLLATE utf8mb4_unicode_ci AS MatchKey, 1 AS SortOrder
+        UNION ALL SELECT 'Vendor' COLLATE utf8mb4_unicode_ci, 'vendor' COLLATE utf8mb4_unicode_ci, 2
+        UNION ALL SELECT 'Customer' COLLATE utf8mb4_unicode_ci, 'customer' COLLATE utf8mb4_unicode_ci, 3
     ) ch
     LEFT JOIN `farmer_my_sales` fms
         ON fms.`farmer_id` = v_farmer_id
        AND fms.`is_active` = 1
        AND LOWER(COALESCE(fms.`buyer_category`, '')) COLLATE utf8mb4_unicode_ci LIKE CONCAT('%', ch.`MatchKey`, '%') COLLATE utf8mb4_unicode_ci
-    GROUP BY ch.`Category`, ch.`Color`, ch.`SortOrder`
+    GROUP BY ch.`Category`, ch.`SortOrder`
     ORDER BY ch.`SortOrder` ASC;
 
-    -- Result Set 6: Payment Status Breakdown (from real farmer_my_sales)
+    -- Result Set 6: Payment Status Breakdown (reusing single-pass computed variables)
     SELECT
-        COALESCE(SUM(CASE
-            WHEN LOWER(COALESCE(`payment_status`, '')) NOT IN ('paid', 'settled', 'completed')
-             AND (`expected_payment_date` IS NULL OR DATE(`expected_payment_date`) >= CURDATE())
-            THEN `total_revenue` ELSE 0.00 END), 0.00) AS ExpectedAmount,
-        COALESCE(SUM(CASE
-            WHEN LOWER(COALESCE(`payment_status`, '')) IN ('paid', 'settled', 'completed')
-            THEN `total_revenue` ELSE 0.00 END), 0.00) AS SettledAmount,
-        COALESCE(SUM(CASE
-            WHEN LOWER(COALESCE(`payment_status`, '')) NOT IN ('paid', 'settled', 'completed')
-             AND `expected_payment_date` IS NOT NULL AND DATE(`expected_payment_date`) < CURDATE()
-            THEN `total_revenue` ELSE 0.00 END), 0.00) AS DelayedAmount
-    FROM `farmer_my_sales`
-    WHERE `farmer_id` = v_farmer_id
-      AND `is_active` = 1;
+        v_expected_amount AS ExpectedAmount,
+        v_settled_amount AS SettledAmount,
+        v_delayed_amount AS DelayedAmount;
 
     -- Result Set 7: Registered Crops Inventory (from farmer_crops)
     SELECT
@@ -227,17 +239,17 @@ proc_main: BEGIN
         `harvested_quantity` AS HarvestedQuantity,
         `available_quantity` AS AvailableQuantity,
         `sold_quantity` AS SoldQuantity,
-        COALESCE(`unit`, 'Quintals') AS Unit,
+        COALESCE(`unit`, '') AS Unit,
         `expected_selling_price` AS ExpectedPrice,
         COALESCE(`quality_grade`, '') AS QualityGrade,
         COALESCE(`storage_location`, '') AS StorageLocation,
-        COALESCE(`status`, 'Ready to Sell') AS Status
+        COALESCE(`status`, '') AS Status
     FROM `farmer_crops`
     WHERE `farmer_id` = v_farmer_id
       AND `is_active` = 1
     ORDER BY `created_at` DESC;
 
-    -- Result Set 8: Recent Sales Transactions (Top 10 across confirmed & pending sell orders)
+    -- Result Set 8: Recent Sales Transactions (Top 10 matching Recent Sales UI table)
     SELECT
         recent.`Id`,
         recent.`Date`,
@@ -260,15 +272,16 @@ proc_main: BEGIN
             fms.`buyer_name` AS BuyerName,
             fms.`buyer_category` AS BuyerCategory,
             fms.`quantity_dispatched` AS Quantity,
-            COALESCE(fms.`unit`, 'Quintals') AS Unit,
+            COALESCE(fms.`unit`, '') AS Unit,
             fms.`selling_rate` AS Rate,
             fms.`total_revenue` AS TotalAmount,
-            COALESCE(fms.`status`, 'Confirmed') AS TransactionStatus,
-            COALESCE(fms.`payment_status`, 'Pending') AS PaymentStatus,
-            'Confirmed' AS OtpStatus,
+            COALESCE(fms.`status`, '') AS TransactionStatus,
+            COALESCE(fms.`payment_status`, '') AS PaymentStatus,
+            COALESCE(fsp_link.`otp_status`, fms.`status`, '') AS OtpStatus,
             COALESCE(DATE_FORMAT(fms.`expected_payment_date`, '%Y-%m-%d'), '') AS ExpectedPaymentDate,
             COALESCE(fms.`confirmed_at`, fms.`created_at`) AS SortDate
         FROM `farmer_my_sales` fms
+        LEFT JOIN `farmer_sell_products` fsp_link ON fsp_link.`id` = fms.`sell_product_id`
         WHERE fms.`farmer_id` = v_farmer_id
           AND fms.`is_active` = 1
 
@@ -281,25 +294,24 @@ proc_main: BEGIN
             fsp.`buyer_name` AS BuyerName,
             fsp.`buyer_category` AS BuyerCategory,
             fsp.`selling_quantity` AS Quantity,
-            COALESCE(fsp.`unit`, 'Quintals') AS Unit,
+            COALESCE(fsp.`unit`, '') AS Unit,
             fsp.`price_per_unit` AS Rate,
             fsp.`total_amount` AS TotalAmount,
-            COALESCE(fsp.`status`, 'Pending OTP Confirmation') AS TransactionStatus,
-            'Pending' AS PaymentStatus,
+            COALESCE(fsp.`status`, '') AS TransactionStatus,
+            '' AS PaymentStatus,
             CASE
                 WHEN fsp.`otp_status` = 'Pending' AND fsp.`otp_expires_at` < UTC_TIMESTAMP() THEN 'Expired'
-                ELSE COALESCE(fsp.`otp_status`, 'Pending')
+                ELSE COALESCE(fsp.`otp_status`, '')
             END AS OtpStatus,
             COALESCE(DATE_FORMAT(fsp.`expected_pickup_date`, '%Y-%m-%d'), '') AS ExpectedPaymentDate,
             fsp.`created_at` AS SortDate
         FROM `farmer_sell_products` fsp
+        LEFT JOIN `farmer_my_sales` fms_chk
+            ON fms_chk.`sell_product_id` = fsp.`id`
+           AND fms_chk.`is_active` = 1
         WHERE fsp.`farmer_id` = v_farmer_id
           AND fsp.`is_active` = 1
-          AND fsp.`id` NOT IN (
-              SELECT COALESCE(`sell_product_id`, 0)
-              FROM `farmer_my_sales`
-              WHERE `farmer_id` = v_farmer_id AND `is_active` = 1
-          )
+          AND fms_chk.`id` IS NULL
     ) recent
     ORDER BY recent.`SortDate` DESC
     LIMIT 10;
@@ -314,72 +326,106 @@ proc_main: BEGIN
         COALESCE(fsp.`crop_name`, '') AS CropName,
         COALESCE(fsp.`crop_variety`, '') AS CropVariety,
         fsp.`selling_quantity` AS SellingQuantity,
-        COALESCE(fsp.`unit`, 'Quintals') AS Unit,
+        COALESCE(fsp.`unit`, '') AS Unit,
         fsp.`price_per_unit` AS PricePerUnit,
         fsp.`total_amount` AS TotalAmount,
         COALESCE(fsp.`pickup_location`, '') AS PickupLocation,
         DATE_FORMAT(fsp.`expected_pickup_date`, '%Y-%m-%d') AS ExpectedPickupDate,
         COALESCE(fsp.`otp_code`, '') AS OtpCode,
-        COALESCE(fsp.`otp_status`, 'Pending') AS OtpStatus,
-        COALESCE(fsp.`status`, 'Pending OTP Confirmation') AS Status,
+        COALESCE(fsp.`otp_status`, '') AS OtpStatus,
+        COALESCE(fsp.`status`, '') AS Status,
         DATE_FORMAT(fsp.`created_at`, '%Y-%m-%d') AS CreatedAt
     FROM `farmer_sell_products` fsp
+    LEFT JOIN `farmer_my_sales` fms_chk
+        ON fms_chk.`sell_product_id` = fsp.`id`
+       AND fms_chk.`is_active` = 1
     WHERE fsp.`farmer_id` = v_farmer_id
       AND fsp.`is_active` = 1
       AND fsp.`otp_status` = 'Pending'
       AND (fsp.`otp_expires_at` IS NULL OR fsp.`otp_expires_at` >= UTC_TIMESTAMP())
-      AND fsp.`id` NOT IN (
-          SELECT COALESCE(`sell_product_id`, 0)
-          FROM `farmer_my_sales`
-          WHERE `farmer_id` = v_farmer_id AND `is_active` = 1
-      )
+      AND fms_chk.`id` IS NULL
     ORDER BY fsp.`created_at` DESC;
 
-    -- Result Set 10: Live Daily Market Prices from daily_market_prices
+    -- Result Set 10: Distinct Live Daily Market Prices (prioritizing farmer crops & state)
     SELECT
-        curr.`id` AS Id,
-        curr.`crop` AS Commodity,
-        curr.`market` AS Market,
-        curr.`state` AS State,
-        curr.`modal_price` AS ModalPrice,
-        'Quintal' AS Unit,
-        CASE
-            WHEN prev.`modal_price` IS NOT NULL AND curr.`modal_price` > prev.`modal_price` THEN 'up'
-            WHEN prev.`modal_price` IS NOT NULL AND curr.`modal_price` < prev.`modal_price` THEN 'down'
-            ELSE 'stable'
-        END AS Trend
+        picked.`id` AS Id,
+        picked.`crop` AS Commodity,
+        picked.`market` AS Market,
+        picked.`state` AS State,
+        picked.`modal_price` AS ModalPrice,
+        'qtl' AS Unit,
+        picked.`Trend`
     FROM (
-        SELECT p.*
-        FROM `daily_market_prices` p
-        INNER JOIN (
-            SELECT `market`, `crop`, `variety`, MAX(`arrival_date`) AS max_date
-            FROM `daily_market_prices`
-            GROUP BY `market`, `crop`, `variety`
-        ) latest ON p.`market` = latest.`market`
-                 AND p.`crop` = latest.`crop`
-                 AND p.`variety` = latest.`variety`
-                 AND p.`arrival_date` = latest.`max_date`
-    ) curr
-    LEFT JOIN `daily_market_prices` prev
-        ON prev.`market` = curr.`market`
-       AND prev.`crop` = curr.`crop`
-       AND prev.`variety` = curr.`variety`
-       AND prev.`arrival_date` = (
-           SELECT MAX(p2.`arrival_date`)
-           FROM `daily_market_prices` p2
-           WHERE p2.`market` = curr.`market`
-             AND p2.`crop` = curr.`crop`
-             AND p2.`variety` = curr.`variety`
-             AND p2.`arrival_date` < curr.`arrival_date`
-       )
+        SELECT
+            curr.`id`,
+            curr.`crop`,
+            curr.`market`,
+            curr.`state`,
+            curr.`modal_price`,
+            curr.`arrival_date`,
+            CASE
+                WHEN prev.`modal_price` IS NOT NULL AND curr.`modal_price` > prev.`modal_price` THEN 'up'
+                WHEN prev.`modal_price` IS NOT NULL AND curr.`modal_price` < prev.`modal_price` THEN 'down'
+                ELSE 'stable'
+            END AS Trend,
+            CASE
+                WHEN EXISTS (
+                    SELECT 1 FROM `farmer_crops` fc
+                    WHERE fc.`farmer_id` = v_farmer_id
+                      AND fc.`is_active` = 1
+                      AND (
+                          LOWER(curr.`crop`) COLLATE utf8mb4_unicode_ci LIKE CONCAT('%', LOWER(TRIM(fc.`crop_name`)), '%') COLLATE utf8mb4_unicode_ci
+                          OR LOWER(TRIM(fc.`crop_name`)) COLLATE utf8mb4_unicode_ci LIKE CONCAT('%', LOWER(curr.`crop`), '%') COLLATE utf8mb4_unicode_ci
+                      )
+                ) THEN 0 ELSE 1
+            END AS CropMatchPriority,
+            CASE
+                WHEN v_farmer_state IS NOT NULL AND v_farmer_state <> ''
+                 AND LOWER(curr.`state`) COLLATE utf8mb4_unicode_ci LIKE CONCAT('%', LOWER(TRIM(v_farmer_state)), '%') COLLATE utf8mb4_unicode_ci THEN 0
+                ELSE 1
+            END AS StateMatchPriority,
+            ROW_NUMBER() OVER (
+                PARTITION BY curr.`crop`
+                ORDER BY
+                    CASE
+                        WHEN v_farmer_state IS NOT NULL AND v_farmer_state <> ''
+                         AND LOWER(curr.`state`) COLLATE utf8mb4_unicode_ci LIKE CONCAT('%', LOWER(TRIM(v_farmer_state)), '%') COLLATE utf8mb4_unicode_ci THEN 0
+                        ELSE 1
+                    END ASC,
+                    curr.`arrival_date` DESC,
+                    curr.`id` DESC
+            ) AS CropRowNum
+        FROM (
+            SELECT p.*
+            FROM `daily_market_prices` p
+            INNER JOIN (
+                SELECT `market`, `crop`, `variety`, MAX(`arrival_date`) AS max_date
+                FROM `daily_market_prices`
+                GROUP BY `market`, `crop`, `variety`
+            ) latest ON p.`market` = latest.`market`
+                     AND p.`crop` = latest.`crop`
+                     AND p.`variety` = latest.`variety`
+                     AND p.`arrival_date` = latest.`max_date`
+        ) curr
+        LEFT JOIN `daily_market_prices` prev
+            ON prev.`market` = curr.`market`
+           AND prev.`crop` = curr.`crop`
+           AND prev.`variety` = curr.`variety`
+           AND prev.`arrival_date` = (
+               SELECT MAX(p2.`arrival_date`)
+               FROM `daily_market_prices` p2
+               WHERE p2.`market` = curr.`market`
+                 AND p2.`crop` = curr.`crop`
+                 AND p2.`variety` = curr.`variety`
+                 AND p2.`arrival_date` < curr.`arrival_date`
+           )
+    ) picked
+    WHERE picked.`CropRowNum` = 1
     ORDER BY
-        CASE
-            WHEN v_farmer_state IS NOT NULL AND v_farmer_state <> ''
-             AND LOWER(curr.`state`) COLLATE utf8mb4_unicode_ci LIKE CONCAT('%', LOWER(TRIM(v_farmer_state)), '%') COLLATE utf8mb4_unicode_ci THEN 0
-            ELSE 1
-        END ASC,
-        curr.`arrival_date` DESC,
-        curr.`crop` ASC
+        picked.`CropMatchPriority` ASC,
+        picked.`StateMatchPriority` ASC,
+        picked.`arrival_date` DESC,
+        picked.`crop` ASC
     LIMIT 5;
 END$$
 DELIMITER ;
