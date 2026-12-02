@@ -4,6 +4,7 @@ import { INITIAL_PROFILE } from '../../data/mock/middleman/profileData';
 import { generateId } from '../../utils/middleman/transactionHelpers';
 import {
   allocateInventoryFIFO,
+  calculateFifoCogs,
   calculateGrossProfit,
   calculateOutstandingPosition,
   deriveInventoryFromSales,
@@ -1570,11 +1571,15 @@ export const MiddlemanProvider = ({ children }) => {
           .reduce((acc, l) => acc + (Number(l.settledAmount) || 0), 0);
 
         // Cost of Goods Sold from confirmed sales
-        const totalCogs =
-          confirmedVendorSales.reduce((acc, s) => acc + (Number(s.cogs) || 0), 0) +
-          confirmedCustomerSales.reduce((acc, s) => acc + (Number(s.cogs) || 0), 0);
-
-        const { grossProfit, marginPercentage } = calculateGrossProfit(totalSalesValue, totalCogs);
+        const cogsAllocation = calculateFifoCogs(inventory, [
+          ...confirmedVendorSales,
+          ...confirmedCustomerSales,
+        ]);
+        const cogsComplete =
+          cogsAllocation.unallocatedQuantity <= 0.000001 &&
+          cogsAllocation.unpricedQuantity <= 0.000001;
+        const totalCogs = cogsAllocation.cogs;
+        const profitMetrics = calculateGrossProfit(totalSalesValue, totalCogs);
         const { netOutstanding } = calculateOutstandingPosition(totalReceivables, totalPayables);
 
         return {
@@ -1590,12 +1595,13 @@ export const MiddlemanProvider = ({ children }) => {
           expectedPayables: totalPayables,
           amountReceived,
           amountPaid,
-          grossProfit,
-          marginPercentage,
+          grossProfit: cogsComplete ? profitMetrics.grossProfit : null,
+          marginPercentage: cogsComplete ? profitMetrics.marginPercentage : null,
           netOutstanding,
-          totalCogs,
+          totalCogs: cogsComplete ? totalCogs : null,
+          cogsComplete,
         };
-      }, [enrichedFarmers, enrichedVendors, enrichedCustomers, enrichedPurchases, enrichedVendorSales, enrichedCustomerSales, inventoryWithSales, ledger]);
+      }, [enrichedFarmers, enrichedVendors, enrichedCustomers, enrichedPurchases, enrichedVendorSales, enrichedCustomerSales, inventory, inventoryWithSales, ledger]);
 
       const refreshPortalData = useCallback(async () => {
         await Promise.allSettled([

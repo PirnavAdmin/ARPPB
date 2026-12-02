@@ -63,6 +63,7 @@ export const LedgerPage = () => {
       totalPurchaseValue = 0,
       totalSalesValue = 0,
       totalCogs = 0,
+      cogsComplete = true,
       expectedPayables = 0,
       expectedReceivables = 0,
       amountReceived = 0,
@@ -85,8 +86,10 @@ export const LedgerPage = () => {
       },
       {
         title: '3. Cost of Goods Sold',
-        value: formatCurrency(totalCogs),
-        subtitle: 'FIFO allocated batch procurement cost',
+        value: cogsComplete ? formatCurrency(totalCogs) : 'Incomplete',
+        subtitle: cogsComplete
+          ? 'FIFO allocated batch procurement cost'
+          : 'Missing batch stock or cost for confirmed sales',
         icon: Factory,
       },
       {
@@ -115,8 +118,10 @@ export const LedgerPage = () => {
       },
       {
         title: '8. Gross Profit',
-        value: formatCurrency(grossProfit),
-        subtitle: 'Net trading profit margin',
+        value: cogsComplete ? formatCurrency(grossProfit) : 'Unavailable',
+        subtitle: cogsComplete
+          ? 'Net trading profit margin'
+          : 'Cannot calculate until all confirmed sales are costed',
         icon: Award,
       },
     ];

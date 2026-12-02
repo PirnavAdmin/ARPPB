@@ -11,6 +11,7 @@ export const ProfitOverviewChart = ({ className = '' }) => {
     totalCogs,
     grossProfit,
     marginPercentage,
+    cogsComplete = true,
   } = dashboardMetrics;
 
   return (
@@ -22,11 +23,11 @@ export const ProfitOverviewChart = ({ className = '' }) => {
             Gross Trading Profit
           </span>
           <div className="text-2xl font-black text-[#0F766E] mt-0.5">
-            {formatINR(grossProfit)}
+            {cogsComplete ? formatINR(grossProfit) : 'Unavailable'}
           </div>
           <span className="text-[11px] font-semibold text-[#15803D] inline-flex items-center gap-1 mt-1">
             <TrendingUp className="w-3.5 h-3.5" />
-            {marginPercentage}% Gross Trading Margin
+            {cogsComplete ? `${marginPercentage}% Gross Trading Margin` : 'COGS data incomplete'}
           </span>
         </div>
 
@@ -45,7 +46,9 @@ export const ProfitOverviewChart = ({ className = '' }) => {
 
         <div className="p-3 bg-slate-50/70 rounded-xl border border-[#E2E8F0]">
           <span className="text-[11px] text-[#64748B] block">Cost of Goods Sold (COGS)</span>
-          <span className="text-sm font-bold text-[#DC2626]">{formatINR(totalCogs)}</span>
+          <span className="text-sm font-bold text-[#DC2626]">
+            {cogsComplete ? formatINR(totalCogs) : 'Incomplete'}
+          </span>
         </div>
 
         <div className="p-3 bg-teal-50/40 rounded-xl border border-teal-100">
@@ -58,9 +61,9 @@ export const ProfitOverviewChart = ({ className = '' }) => {
       <div className="flex items-start gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-[#64748B]">
         <HelpCircle className="w-3.5 h-3.5 text-[#0F766E] flex-shrink-0 mt-0.5" />
         <p className="leading-snug">
-          Gross Profit is computed from confirmed sales minus batch-allocated FIFO Cost of
-          Goods Sold. Operating expenses are not deducted because no expense transactions
-          are recorded in the Middleman portal. Unsold stock remains an inventory asset.
+          {cogsComplete
+            ? 'Gross Profit is computed from confirmed sales minus batch-allocated FIFO Cost of Goods Sold. Operating expenses are not deducted because no expense transactions are recorded in the Middleman portal. Unsold stock remains an inventory asset.'
+            : 'Gross Profit is unavailable until every confirmed sale can be matched to purchased inventory with a valid batch cost. Check purchase batches, crop names, and transaction dates.'}
         </p>
       </div>
     </div>
