@@ -77,6 +77,7 @@ export const middlemanSchema = z.object({
 export const customerSchema = z.object({
   customerName: z.string().trim().min(2, 'Customer Name is required'),
   businessName: z.string().trim().optional().or(z.literal('')),
+  customerType: z.string().trim().optional().default('Wholesale'),
   mobileNumber: z
     .string()
     .trim()
@@ -119,8 +120,11 @@ export const profileSchema = z.object({
   gstNumber: z
     .string()
     .trim()
-    .refine((val) => !val || GSTIN_REGEX.test(val), 'Enter a valid 15-character GSTIN'),
+    .refine((val) => !val || GSTIN_REGEX.test(val), 'Enter a valid 15-character GSTIN')
+    .optional()
+    .or(z.literal('')),
   businessRegNumber: z.string().trim().min(2, 'Business Registration Number is required'),
+  apmcLicense: z.string().trim().optional().or(z.literal('')),
   businessType: z.string().trim().min(2, 'Business Type is required'),
   businessAddress: z.string().trim().min(5, 'Business Address is required'),
   district: z.string().trim().min(2, 'District is required'),
