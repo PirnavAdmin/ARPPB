@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AgriPurchaseBilling.Api.Controllers
@@ -38,6 +39,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// GET /api/v1/middleman/dashboard
         /// </summary>
         [HttpGet]
+        [EndpointSummary("Get Middleman dashboard overview")]
         public async Task<IActionResult> GetDashboard()
         {
             var userId = GetUserId();

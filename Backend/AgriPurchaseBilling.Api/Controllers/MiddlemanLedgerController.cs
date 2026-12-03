@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AgriPurchaseBilling.Api.Controllers
@@ -47,6 +48,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// GET /api/v1/middleman/my-ledger
         /// </summary>
         [HttpGet]
+        [EndpointSummary("Get ledger summary and entries")]
         public async Task<IActionResult> GetLedger(
             [FromQuery] string? id = null,
             [FromQuery] string? partyFilter = null,
@@ -167,6 +169,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// POST /api/v1/middleman/ledger
         /// </summary>
         [HttpPost]
+        [EndpointSummary("Create a ledger entry")]
         public async Task<IActionResult> Create([FromBody] CreateLedgerEntryRequest request)
         {
             var entry = await _ledgerService.CreateAsync(request, GetUserId());
@@ -178,6 +181,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// PUT /api/v1/middleman/ledger/{id}
         /// </summary>
         [HttpPut("{id}")]
+        [EndpointSummary("Update a ledger entry")]
         public async Task<IActionResult> Update(string id, [FromBody] UpdateLedgerEntryRequest request)
         {
             var userId = GetUserId();
@@ -195,6 +199,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// </summary>
         [HttpPost("{id}/settle")]
         [HttpPut("{id}/settle")]
+        [EndpointSummary("Settle a ledger entry")]
         public async Task<IActionResult> Settle(string id, [FromBody] SettleLedgerRequest? request = null)
         {
             var userId = GetUserId();
@@ -217,6 +222,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// GET /api/v1/middleman/payments
         /// </summary>
         [HttpGet("{id}/payments")]
+        [EndpointSummary("Get payment history for a ledger entry")]
         public async Task<IActionResult> GetPaymentsByEntry(string id)
         {
             var userId = GetUserId();

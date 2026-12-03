@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AgriPurchaseBilling.Api.Controllers
@@ -48,6 +49,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// GET /api/v1/middleman/sales-order-history
         /// </summary>
         [HttpGet]
+        [EndpointSummary("Get transaction history by tab or ID")]
         public async Task<IActionResult> GetTransactionHistory(
             [FromQuery] string? tab = "farmer",
             [FromQuery] string? id = null,

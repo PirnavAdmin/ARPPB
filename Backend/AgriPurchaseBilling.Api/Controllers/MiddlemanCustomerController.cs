@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AgriPurchaseBilling.Api.Controllers
@@ -38,6 +39,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// GET /api/v1/middleman/customer-management
         /// </summary>
         [HttpGet]
+        [EndpointSummary("List all customers")]
         public async Task<IActionResult> GetCustomers([FromQuery] MiddlemanCustomerQueryDto query, [FromQuery] string? partyFilter = null)
         {
             var userId = GetUserId();
@@ -54,6 +56,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// GET /api/v1/middleman/customers/{id}
         /// </summary>
         [HttpGet("{id}")]
+        [EndpointSummary("Get customer details by ID")]
         public async Task<IActionResult> GetCustomerById(string id)
         {
             var userId = GetUserId();
@@ -70,6 +73,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// POST /api/v1/middleman/customers
         /// </summary>
         [HttpPost]
+        [EndpointSummary("Register a new customer")]
         public async Task<IActionResult> RegisterCustomer([FromBody] RegisterCustomerRequest request)
         {
             if (request == null)
@@ -102,6 +106,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// PUT /api/v1/middleman/customers/{id}
         /// </summary>
         [HttpPut("{id}")]
+        [EndpointSummary("Update customer details")]
         public async Task<IActionResult> UpdateCustomer(string id, [FromBody] UpdateCustomerRequest request)
         {
             if (request == null)

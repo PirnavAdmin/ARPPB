@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AgriPurchaseBilling.Api.Controllers
@@ -38,6 +39,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// GET /api/v1/middleman/vendor-management
         /// </summary>
         [HttpGet]
+        [EndpointSummary("List all vendors")]
         public async Task<IActionResult> GetVendors([FromQuery] MiddlemanVendorQueryDto query, [FromQuery] string? partyFilter = null)
         {
             var userId = GetUserId();
@@ -54,6 +56,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// GET /api/v1/middleman/vendors/{id}
         /// </summary>
         [HttpGet("{id}")]
+        [EndpointSummary("Get vendor details by ID")]
         public async Task<IActionResult> GetVendorById(string id)
         {
             var userId = GetUserId();
@@ -70,6 +73,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// POST /api/v1/middleman/vendors
         /// </summary>
         [HttpPost]
+        [EndpointSummary("Register a new vendor")]
         public async Task<IActionResult> RegisterVendor([FromBody] RegisterVendorRequest request)
         {
             if (request == null)
@@ -107,6 +111,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// PUT /api/v1/middleman/vendors/{id}
         /// </summary>
         [HttpPut("{id}")]
+        [EndpointSummary("Update vendor details")]
         public async Task<IActionResult> UpdateVendor(string id, [FromBody] UpdateVendorRequest request)
         {
             if (request == null)

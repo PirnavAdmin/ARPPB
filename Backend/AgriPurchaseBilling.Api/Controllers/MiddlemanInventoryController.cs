@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AgriPurchaseBilling.Api.Controllers
@@ -38,6 +39,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// GET /api/v1/middleman/my-inventory
         /// </summary>
         [HttpGet]
+        [EndpointSummary("Get inventory summary and stock batches")]
         public async Task<IActionResult> GetInventory(
             [FromQuery] string? id = null,
             [FromQuery] string? batchId = null,
@@ -100,6 +102,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// POST /api/v1/middleman/my-inventory/batches
         /// </summary>
         [HttpPost("batches")]
+        [EndpointSummary("Create a new stock batch")]
         public async Task<IActionResult> CreateBatch([FromBody] CreateInventoryBatchRequest request)
         {
             if (request == null || string.IsNullOrWhiteSpace(request.CropName) || request.PurchasedQuantity <= 0)
@@ -118,6 +121,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// PUT /api/v1/middleman/inventory/batches/{id}
         /// </summary>
         [HttpPut("batches/{id}")]
+        [EndpointSummary("Update stock batch details")]
         public async Task<IActionResult> UpdateBatch(string id, [FromBody] UpdateInventoryBatchRequest request)
         {
             var userId = GetUserId();

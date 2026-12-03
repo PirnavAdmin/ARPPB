@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AgriPurchaseBilling.Api.Controllers
@@ -41,6 +42,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// GET /api/v1/middleman/sales-to-customers
         /// </summary>
         [HttpGet]
+        [EndpointSummary("List customer sales")]
         public async Task<IActionResult> GetCustomerSales([FromQuery] MiddlemanCustomerSaleQueryDto query, [FromQuery] string? partyFilter = null)
         {
             var userId = GetUserId();
@@ -57,6 +59,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// GET /api/v1/middleman/customer-sales/{id}
         /// </summary>
         [HttpGet("{id}")]
+        [EndpointSummary("Get customer sale details by ID")]
         public async Task<IActionResult> GetCustomerSaleById(string id)
         {
             var userId = GetUserId();
@@ -73,6 +76,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// POST /api/v1/middleman/customer-sales
         /// </summary>
         [HttpPost]
+        [EndpointSummary("Create a customer sale or draft")]
         public async Task<IActionResult> CreateCustomerSale([FromBody] CreateMiddlemanCustomerSaleRequest request)
         {
             if (request == null)

@@ -6,6 +6,7 @@ using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using AgriPurchaseBilling.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -59,6 +60,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         /// GET /api/v1/middleman/profile
         /// </summary>
         [HttpGet]
+        [EndpointSummary("Get logged-in middleman profile")]
         [ProducesResponseType(typeof(ApiResponse<MiddlemanProfileDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetMyProfile(CancellationToken ct)
         {
@@ -85,6 +87,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         /// GET /api/v1/middleman/profile/{id}
         /// </summary>
         [HttpGet("{id}")]
+        [EndpointSummary("Get middleman profile by ID")]
         public async Task<IActionResult> GetById(string id, CancellationToken ct)
         {
             var userId = CurrentUserId;
@@ -115,6 +118,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         [HttpGet("all")]
         [HttpGet("/api/v1/middleman/middlemen")]
         [HttpGet("/api/v1/middleman-management")]
+        [EndpointSummary("List all registered middlemen")]
         [ProducesResponseType(typeof(ApiResponse<MiddlemanProfilePageDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetAllMiddlemen([FromQuery] MiddlemanProfileQueryDto query, CancellationToken ct)
         {
@@ -202,6 +206,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         /// The endpoint is protected by the current Middleman's JWT. 
         /// </summary>
         [HttpPost("mobile/send-otp")]
+        [EndpointSummary("Send OTP for mobile number change")]
         public async Task<IActionResult> SendMobileChangeOtp(
             [FromBody] SendMiddlemanMobileChangeOtpRequest request,
             CancellationToken ct)
@@ -238,6 +243,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         /// Verify the OTP sent to the proposed new mobile number.
         /// </summary>
         [HttpPost("mobile/verify-otp")]
+        [EndpointSummary("Verify OTP for mobile number change")]
         public async Task<IActionResult> VerifyMobileChangeOtp(
             [FromBody] VerifyMiddlemanMobileChangeOtpRequest request,
             CancellationToken ct)
@@ -263,6 +269,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         /// PUT /api/v1/middleman/profile/{id}
         /// </summary>
         [HttpPut("{id}")]
+        [EndpointSummary("Update middleman profile")]
         public async Task<IActionResult> Update(
             string id,
             [FromBody] UpdateMiddlemanProfileRequest request,
