@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace AgriPurchaseBilling.Application.DTOs
 {
@@ -95,28 +95,28 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string BusinessName { get; set; } = string.Empty;
 
         [RegularExpression(@"^[A-Za-z0-9]{15}$", ErrorMessage = "GSTIN must be 15 alphanumeric characters.")]
-        public string Gstin { get; set; } = string.Empty;
+        public string? Gstin { get; set; }
 
         [StringLength(50)]
-        public string BusinessRegistrationNumber { get; set; } = string.Empty;
+        public string? BusinessRegistrationNumber { get; set; }
 
         [StringLength(50)]
         public string? ApmcLicenseNumber { get; set; }
 
         [StringLength(100)]
-        public string BusinessType { get; set; } = string.Empty;
+        public string? BusinessType { get; set; }
 
         [StringLength(500)]
-        public string BusinessAddress { get; set; } = string.Empty;
+        public string? BusinessAddress { get; set; }
 
         [StringLength(100)]
-        public string District { get; set; } = string.Empty;
+        public string? District { get; set; }
 
         [StringLength(100)]
-        public string State { get; set; } = string.Empty;
+        public string? State { get; set; }
 
         [RegularExpression(@"^[0-9]{6}$", ErrorMessage = "PIN code must be 6 digits.")]
-        public string PinCode { get; set; } = string.Empty;
+        public string? PinCode { get; set; }
     }
 
     public class UpdateVendorBankDetailsRequest

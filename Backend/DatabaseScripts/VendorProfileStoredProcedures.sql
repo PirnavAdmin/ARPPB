@@ -51,10 +51,13 @@ BEGIN
             SET v_vendor_id = LAST_INSERT_ID();
         END IF;
 
+        -- Normalize any legacy empty-string GSTIN to NULL so UX_vendor_profiles_gstin never collides on ''
+        UPDATE `vendor_profiles` SET `gstin` = NULL WHERE `gstin` = '';
+
         SELECT `id`
         INTO v_profile_id
         FROM `vendor_profiles`
-        WHERE `vendor_id` = v_vendor_id OR `vendor_code` = v_vendor_code
+        WHERE `vendor_id` = v_vendor_id OR `vendor_code` COLLATE utf8mb4_unicode_ci = v_vendor_code
         LIMIT 1;
 
         IF v_profile_id IS NULL THEN
@@ -64,10 +67,10 @@ BEGIN
                 `district`, `state`, `pin_code`, `is_active`, `is_verified`,
                 `otp_security_enabled`, `gst_billing_enabled`, `created_at`, `updated_at`
             ) VALUES (
-                v_vendor_id, v_vendor_code, v_full_name, v_full_name, v_mobile, v_email,
-                '', '', NULL, '', '',
+                v_vendor_id, v_vendor_code, v_full_name, v_full_name, LEFT(v_mobile, 10), v_email,
+                NULL, '', NULL, '', '',
                 '', '', '', v_is_active, 0,
-                1, 1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
+                1, 0, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
             );
             SET v_profile_id = LAST_INSERT_ID();
         ELSE
@@ -78,7 +81,10 @@ BEGIN
                 `email` = v_email,
                 `updated_at` = UTC_TIMESTAMP(6)
             WHERE `id` = v_profile_id
-              AND (`vendor_id` IS NULL OR `mobile` <> v_mobile OR `owner_name` <> v_full_name OR `email` <> v_email);
+              AND (`vendor_id` IS NULL
+                OR `mobile` COLLATE utf8mb4_unicode_ci <> v_mobile
+                OR `owner_name` COLLATE utf8mb4_unicode_ci <> v_full_name
+                OR `email` COLLATE utf8mb4_unicode_ci <> v_email);
         END IF;
 
         SELECT
@@ -182,6 +188,8 @@ END$$
 -- 4. sp_VendorProfile_Update
 CREATE PROCEDURE `sp_VendorProfile_Update`(
     IN p_id BIGINT,
+    IN p_owner_name VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_email VARCHAR(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
     IN p_business_name VARCHAR(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
     IN p_gstin VARCHAR(15) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
     IN p_business_reg_number VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
@@ -193,22 +201,74 @@ CREATE PROCEDURE `sp_VendorProfile_Update`(
     IN p_pin_code VARCHAR(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
 )
 BEGIN
-    UPDATE `vendor_profiles`
-    SET `business_name` = p_business_name,
-        `gstin` = p_gstin,
-        `business_reg_number` = p_business_reg_number,
-        `ApmcLicenseNumber` = p_apmc_license_number,
-        `business_type` = p_business_type,
-        `business_address` = p_business_address,
-        `district` = p_district,
-        `state` = p_state,
-        `pin_code` = p_pin_code,
-        `gst_billing_enabled` = CASE WHEN p_gstin IS NOT NULL AND p_gstin <> '' THEN 1 ELSE `gst_billing_enabled` END,
-        `compliance_updated_at` = UTC_TIMESTAMP(6),
-        `updated_at` = UTC_TIMESTAMP(6)
-    WHERE `id` = p_id;
+    DECLARE v_exists BIGINT DEFAULT NULL;
+    DECLARE v_vendor_id BIGINT DEFAULT NULL;
+    DECLARE v_user_id BIGINT DEFAULT NULL;
+    DECLARE v_clean_gstin VARCHAR(15) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    DECLARE v_clean_email VARCHAR(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    DECLARE v_clean_owner VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
 
-    CALL `sp_VendorProfile_GetById`(p_id);
+    START TRANSACTION;
+
+    SELECT vp.`id`, vp.`vendor_id`, v.`UserId`
+      INTO v_exists, v_vendor_id, v_user_id
+      FROM `vendor_profiles` vp
+      LEFT JOIN `Vendors` v ON v.`Id` = vp.`vendor_id`
+     WHERE vp.`id` = p_id
+     LIMIT 1
+     FOR UPDATE;
+
+    IF v_exists IS NOT NULL THEN
+        SET v_clean_gstin = NULLIF(UPPER(TRIM(COALESCE(p_gstin, ''))), '');
+        SET v_clean_email = NULLIF(TRIM(COALESCE(p_email, '')), '');
+        SET v_clean_owner = NULLIF(TRIM(COALESCE(p_owner_name, '')), '');
+
+        IF v_clean_gstin IS NOT NULL AND EXISTS (
+            SELECT 1 FROM `vendor_profiles` WHERE `id` <> p_id AND `gstin` COLLATE utf8mb4_unicode_ci = v_clean_gstin
+        ) THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '409|This GSTIN is already registered to another vendor.';
+        END IF;
+
+        IF v_user_id IS NOT NULL THEN
+            IF v_clean_email IS NOT NULL AND EXISTS (
+                SELECT 1 FROM `Users` WHERE `Id` <> v_user_id AND LOWER(`Email`) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_email)
+            ) THEN
+                SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '409|This email address is already registered to another account.';
+            END IF;
+
+            UPDATE `Users`
+               SET `Email` = COALESCE(v_clean_email, `Email`),
+                   `FullName` = COALESCE(v_clean_owner, `FullName`),
+                   `UpdatedAt` = UTC_TIMESTAMP(6)
+             WHERE `Id` = v_user_id
+               AND ((v_clean_email IS NOT NULL AND COALESCE(`Email`, '') COLLATE utf8mb4_unicode_ci <> v_clean_email)
+                 OR (v_clean_owner IS NOT NULL AND `FullName` COLLATE utf8mb4_unicode_ci <> v_clean_owner));
+        END IF;
+
+        UPDATE `vendor_profiles`
+           SET `owner_name` = COALESCE(v_clean_owner, `owner_name`),
+               `email` = COALESCE(v_clean_email, `email`),
+               `business_name` = TRIM(COALESCE(p_business_name, '')),
+               `gstin` = v_clean_gstin,
+               `business_reg_number` = TRIM(COALESCE(p_business_reg_number, '')),
+               `ApmcLicenseNumber` = NULLIF(TRIM(COALESCE(p_apmc_license_number, '')), ''),
+               `business_type` = TRIM(COALESCE(p_business_type, '')),
+               `business_address` = TRIM(COALESCE(p_business_address, '')),
+               `district` = TRIM(COALESCE(p_district, '')),
+               `state` = TRIM(COALESCE(p_state, '')),
+               `pin_code` = LEFT(TRIM(COALESCE(p_pin_code, '')), 6),
+               `gst_billing_enabled` = CASE WHEN v_clean_gstin IS NOT NULL THEN 1 ELSE 0 END,
+               `compliance_updated_at` = UTC_TIMESTAMP(6),
+               `updated_at` = UTC_TIMESTAMP(6)
+         WHERE `id` = p_id;
+    END IF;
+
+    COMMIT;
+
+    IF v_exists IS NOT NULL THEN
+        CALL `sp_VendorProfile_GetById`(p_id);
+    END IF;
 END$$
 
 -- 5. sp_VendorProfile_GetAllPrimaryBanks
@@ -306,8 +366,8 @@ BEGIN
     LIMIT 1;
 
     SELECT CASE
-        WHEN EXISTS (SELECT 1 FROM `Users` WHERE `Mobile` = p_mobile AND `Id` <> p_user_id)
-          OR EXISTS (SELECT 1 FROM `vendor_profiles` WHERE `mobile` = p_mobile AND COALESCE(`vendor_id`, 0) <> v_vendor_id)
+        WHEN EXISTS (SELECT 1 FROM `Users` WHERE `Mobile` COLLATE utf8mb4_unicode_ci = p_mobile AND `Id` <> p_user_id)
+          OR EXISTS (SELECT 1 FROM `vendor_profiles` WHERE `mobile` COLLATE utf8mb4_unicode_ci = p_mobile AND COALESCE(`vendor_id`, 0) <> v_vendor_id)
         THEN 1
         ELSE 0
     END AS IsInUse;
@@ -320,7 +380,7 @@ CREATE PROCEDURE `sp_VendorProfile_HasRecentMobileOtp`(
 )
 BEGIN
     SELECT CASE
-        WHEN EXISTS (SELECT 1 FROM `otp_verifications` WHERE `purpose` = p_purpose AND `created_at` >= p_since_utc)
+        WHEN EXISTS (SELECT 1 FROM `otp_verifications` WHERE `purpose` COLLATE utf8mb4_unicode_ci = p_purpose AND `created_at` >= p_since_utc)
         THEN 1
         ELSE 0
     END AS HasRecent;

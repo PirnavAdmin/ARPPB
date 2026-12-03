@@ -1,326 +1,279 @@
+using System.Data.Common;
+using System.Globalization;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
+using AgriPurchaseBilling.Application.Interfaces.VendorPortal;
 using AgriPurchaseBilling.Domain.Entities;
-using AgriPurchaseBilling.Domain.Enums;
 using AgriPurchaseBilling.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
 
 namespace AgriPurchaseBilling.Infrastructure.Repositories
 {
     public sealed class VendorProfileRepository : IVendorProfileRepository
     {
-        private readonly AppDbContext _context;
+        private readonly VendorPortalDb _db;
 
-        public VendorProfileRepository(AppDbContext context)
+        public VendorProfileRepository(VendorPortalDb db)
         {
-            _context = context;
+            _db = db;
         }
 
-        // The context uses a retrying execution strategy, which refuses a manual transaction unless the whole unit
-        // of work runs through the strategy (otherwise every call fails with "does not support user-initiated transactions").
         public Task<VendorProfile?> GetOrCreateProfileByUserIdAsync(
             long userId,
             CancellationToken cancellationToken = default) =>
-            _context.Database.CreateExecutionStrategy().ExecuteAsync(
-                () => GetOrCreateProfileCoreAsync(userId, cancellationToken));
-
-        private async Task<VendorProfile?> GetOrCreateProfileCoreAsync(
-            long userId,
-            CancellationToken cancellationToken)
-        {
-            await using var transaction = await _context.Database
-                .BeginTransactionAsync(cancellationToken);
-
-            var user = await _context.Users.FirstOrDefaultAsync(
-                x => x.Id == userId && x.Role == UserRole.Vendor,
+            _db.ProcAsync(
+                "sp_VendorProfile_GetOrCreateByUserId",
+                new (string, object?)[] { ("p_user_id", userId) },
+                ReadFirstProfileAsync,
                 cancellationToken);
-            if (user == null)
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                return null;
-            }
-
-            var vendor = await _context.Vendors.FirstOrDefaultAsync(
-                x => x.UserId == userId,
-                cancellationToken);
-
-            if (vendor == null)
-            {
-                vendor = new Vendor
-                {
-                    UserId = user.Id,
-                    VendorCode = $"VEN-{user.CreatedAt.Year}-{user.Id:D4}",
-                    CreatedAt = user.CreatedAt,
-                    UpdatedAt = DateTime.UtcNow
-                };
-                _context.Vendors.Add(vendor);
-                await _context.SaveChangesAsync(cancellationToken);
-            }
-
-            var profile = await _context.VendorProfiles.FirstOrDefaultAsync(
-                x => x.VendorId == vendor.Id || x.VendorCode == vendor.VendorCode,
-                cancellationToken);
-
-            if (profile == null)
-            {
-                profile = new VendorProfile
-                {
-                    VendorId = vendor.Id,
-                    VendorCode = vendor.VendorCode,
-                    BusinessName = user.FullName,
-                    OwnerName = user.FullName,
-                    Mobile = user.Mobile,
-                    Email = user.Email ?? string.Empty,
-                    Gstin = string.Empty,
-                    BusinessRegNumber = string.Empty,
-                    BusinessType = string.Empty,
-                    BusinessAddress = string.Empty,
-                    District = string.Empty,
-                    State = string.Empty,
-                    PinCode = string.Empty,
-                    IsActive = user.IsActive,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                };
-                _context.VendorProfiles.Add(profile);
-            }
-            else
-            {
-                bool profileChanged = false;
-                if (profile.VendorId == null)
-                {
-                    profile.VendorId = vendor.Id;
-                    profileChanged = true;
-                }
-                if (profile.Mobile != user.Mobile)
-                {
-                    profile.Mobile = user.Mobile;
-                    profileChanged = true;
-                }
-                if (profile.OwnerName != user.FullName)
-                {
-                    profile.OwnerName = user.FullName;
-                    profileChanged = true;
-                }
-                if (profile.Email != (user.Email ?? string.Empty))
-                {
-                    profile.Email = user.Email ?? string.Empty;
-                    profileChanged = true;
-                }
-                if (profileChanged)
-                {
-                    profile.UpdatedAt = DateTime.UtcNow;
-                }
-            }
-
-            await _context.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return profile;
-        }
 
         public Task<List<VendorProfile>> GetAllProfilesAsync(
             CancellationToken cancellationToken = default) =>
-            _context.VendorProfiles.AsNoTracking()
-                .OrderBy(x => x.Id)
-                .ToListAsync(cancellationToken);
+            _db.ProcAsync(
+                "sp_VendorProfile_GetAll",
+                Array.Empty<(string, object?)>(),
+                ReadProfileListAsync,
+                cancellationToken);
 
         public Task<VendorProfile?> GetProfileByIdAsync(
             long id,
             CancellationToken cancellationToken = default) =>
-            _context.VendorProfiles.AsNoTracking()
-                .Include(x => x.Vendor)
-                .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+            _db.ProcAsync(
+                "sp_VendorProfile_GetById",
+                new (string, object?)[] { ("p_id", id) },
+                ReadFirstProfileAsync,
+                cancellationToken);
 
         public async Task<VendorProfile?> UpdateProfileAsync(
             long id,
             UpdateVendorProfileRequest request,
             CancellationToken cancellationToken = default)
         {
-            var profile = await _context.VendorProfiles
-                .Include(x => x.Vendor)
-                .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
-            if (profile == null)
-            {
-                return null;
-            }
-
-            var now = DateTime.UtcNow;
             var gstin = (request.Gstin ?? string.Empty).Trim().ToUpperInvariant();
-            if (gstin.Length > 0 &&
-                await _context.VendorProfiles.AnyAsync(x => x.Id != id && x.Gstin == gstin, cancellationToken))
+            try
             {
-                throw new VendorProfileConflictException("This GSTIN is already registered to another vendor.");
-            }
-
-            // Owner name and email live on the user account (the vendor's login identity).
-            var user = profile.Vendor == null
-                ? null
-                : await _context.Users.FirstOrDefaultAsync(x => x.Id == profile.Vendor.UserId, cancellationToken);
-            if (user != null)
-            {
-                var email = request.Email?.Trim();
-                if (!string.IsNullOrEmpty(email) && !string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase))
-                {
-                    if (await _context.Users.AnyAsync(x => x.Id != user.Id && x.Email == email, cancellationToken))
+                return await _db.ProcAsync(
+                    "sp_VendorProfile_Update",
+                    new (string, object?)[]
                     {
-                        throw new VendorProfileConflictException("This email address is already registered to another account.");
-                    }
-                    user.Email = email;
-                    profile.Email = email;
-                    user.UpdatedAt = now;
-                }
-
-                var owner = request.OwnerName?.Trim();
-                if (!string.IsNullOrEmpty(owner) && user.FullName != owner)
-                {
-                    user.FullName = owner;
-                    profile.OwnerName = owner;
-                    user.UpdatedAt = now;
-                }
+                        ("p_id", id),
+                        ("p_owner_name", string.IsNullOrWhiteSpace(request.OwnerName) ? null : request.OwnerName.Trim()),
+                        ("p_email", string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim()),
+                        ("p_business_name", (request.BusinessName ?? string.Empty).Trim()),
+                        ("p_gstin", gstin.Length == 0 ? null : gstin),
+                        ("p_business_reg_number", (request.BusinessRegistrationNumber ?? string.Empty).Trim()),
+                        ("p_apmc_license_number", string.IsNullOrWhiteSpace(request.ApmcLicenseNumber) ? null : request.ApmcLicenseNumber.Trim()),
+                        ("p_business_type", (request.BusinessType ?? string.Empty).Trim()),
+                        ("p_business_address", (request.BusinessAddress ?? string.Empty).Trim()),
+                        ("p_district", (request.District ?? string.Empty).Trim()),
+                        ("p_state", (request.State ?? string.Empty).Trim()),
+                        ("p_pin_code", (request.PinCode ?? string.Empty).Trim()),
+                    },
+                    ReadFirstProfileAsync,
+                    cancellationToken);
             }
-
-            profile.BusinessName = (request.BusinessName ?? string.Empty).Trim();
-            profile.Gstin = gstin.Length == 0 ? null : gstin;
-            profile.GstBillingEnabled = gstin.Length > 0;
-            profile.ApmcLicenseNumber = string.IsNullOrWhiteSpace(request.ApmcLicenseNumber) ? null : request.ApmcLicenseNumber.Trim();
-            profile.BusinessRegNumber = (request.BusinessRegistrationNumber ?? string.Empty).Trim();
-            profile.BusinessType = (request.BusinessType ?? string.Empty).Trim();
-            profile.BusinessAddress = (request.BusinessAddress ?? string.Empty).Trim();
-            profile.District = (request.District ?? string.Empty).Trim();
-            profile.State = (request.State ?? string.Empty).Trim();
-            profile.PinCode = (request.PinCode ?? string.Empty).Trim();
-            profile.UpdatedAt = now;
-            profile.ComplianceUpdatedAt = now;
-
-            await _context.SaveChangesAsync(cancellationToken);
-            return profile;
+            catch (VendorPortalException ex) when (ex.StatusCode == 409)
+            {
+                throw new VendorProfileConflictException(ex.Message);
+            }
         }
 
         public Task<List<VendorBankAccount>> GetAllPrimaryBanksAsync(
             CancellationToken cancellationToken = default) =>
-            _context.VendorBankAccounts.AsNoTracking()
-                .Where(x => x.IsPrimary)
-                .OrderBy(x => x.Id)
-                .ToListAsync(cancellationToken);
+            _db.ProcAsync(
+                "sp_VendorProfile_GetAllPrimaryBanks",
+                Array.Empty<(string, object?)>(),
+                ReadBankListAsync,
+                cancellationToken);
 
         public Task<VendorBankAccount?> GetPrimaryBankAsync(
             long vendorProfileId,
             CancellationToken cancellationToken = default) =>
-            _context.VendorBankAccounts.AsNoTracking()
-                .Where(x => x.VendorProfileId == vendorProfileId && x.IsPrimary)
-                .OrderBy(x => x.Id)
-                .FirstOrDefaultAsync(cancellationToken);
+            _db.ProcAsync(
+                "sp_VendorProfile_GetPrimaryBank",
+                new (string, object?)[] { ("p_vendor_profile_id", vendorProfileId) },
+                ReadFirstBankAsync,
+                cancellationToken);
 
         public async Task<bool> UpsertBankAsync(
             long vendorProfileId,
             UpdateVendorBankDetailsRequest request,
-            CancellationToken cancellationToken = default)
-        {
-            var account = await _context.VendorBankAccounts.FirstOrDefaultAsync(
-                x => x.VendorProfileId == vendorProfileId && x.IsPrimary,
-                cancellationToken);
-
-            if (account == null)
-            {
-                account = new VendorBankAccount
+            CancellationToken cancellationToken = default) =>
+            await _db.ProcAsync(
+                "sp_VendorProfile_UpsertBank",
+                new (string, object?)[]
                 {
-                    VendorProfileId = vendorProfileId,
-                    AccountHolderName = request.AccountHolderName.Trim(),
-                    BankName = request.BankName.Trim(),
-                    BranchName = request.BranchName.Trim(),
-                    AccountNumber = request.AccountNumber.Trim(),
-                    IfscCode = request.IfscCode.Trim().ToUpperInvariant(),
-                    IsPrimary = true,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                };
-                _context.VendorBankAccounts.Add(account);
-            }
-            else
-            {
-                account.AccountHolderName = request.AccountHolderName.Trim();
-                account.BankName = request.BankName.Trim();
-                account.BranchName = request.BranchName.Trim();
-                account.AccountNumber = request.AccountNumber.Trim();
-                account.IfscCode = request.IfscCode.Trim().ToUpperInvariant();
-                account.UpdatedAt = DateTime.UtcNow;
-            }
-
-            await _context.SaveChangesAsync(cancellationToken);
-            return true;
-        }
+                    ("p_vendor_profile_id", vendorProfileId),
+                    ("p_account_holder_name", (request.AccountHolderName ?? string.Empty).Trim()),
+                    ("p_bank_name", (request.BankName ?? string.Empty).Trim()),
+                    ("p_branch_name", (request.BranchName ?? string.Empty).Trim()),
+                    ("p_account_number", (request.AccountNumber ?? string.Empty).Trim()),
+                    ("p_ifsc_code", (request.IfscCode ?? string.Empty).Trim().ToUpperInvariant()),
+                },
+                RowMapper.ReadScalarLongAsync,
+                cancellationToken) > 0;
 
         public async Task<bool> IsMobileInUseAsync(
             long userId,
             string mobile,
-            CancellationToken cancellationToken = default)
-        {
-            long vendorId = await _context.Vendors
-                .Where(x => x.UserId == userId)
-                .Select(x => x.Id)
-                .FirstOrDefaultAsync(cancellationToken);
+            CancellationToken cancellationToken = default) =>
+            await _db.ProcAsync(
+                "sp_VendorProfile_IsMobileInUse",
+                new (string, object?)[]
+                {
+                    ("p_user_id", userId),
+                    ("p_mobile", mobile),
+                },
+                RowMapper.ReadScalarLongAsync,
+                cancellationToken) > 0;
 
-            return await _context.Users.AnyAsync(
-                       x => x.Mobile == mobile && x.Id != userId,
-                       cancellationToken)
-                   || await _context.VendorProfiles.AnyAsync(
-                       x => x.Mobile == mobile && (x.VendorId == null || x.VendorId != vendorId),
-                       cancellationToken);
-        }
-
-        public Task<bool> HasRecentMobileChangeOtpAsync(
+        public async Task<bool> HasRecentMobileChangeOtpAsync(
             long userId,
             DateTime sinceUtc,
-            CancellationToken cancellationToken = default)
-        {
-            string purpose = $"VendorMobileChange:{userId}";
-            return _context.UserOtps.AnyAsync(
-                x => x.Purpose == purpose && x.CreatedAt >= sinceUtc,
-                cancellationToken);
-        }
+            CancellationToken cancellationToken = default) =>
+            await _db.ProcAsync(
+                "sp_VendorProfile_HasRecentMobileOtp",
+                new (string, object?)[]
+                {
+                    ("p_purpose", $"VendorMobileChange:{userId}"),
+                    ("p_since_utc", sinceUtc),
+                },
+                RowMapper.ReadScalarLongAsync,
+                cancellationToken) > 0;
 
         public async Task<bool> UpdateMobileWithHistoryAsync(
             long userId,
             string mobile,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default) =>
+            await _db.ProcAsync(
+                "sp_VendorProfile_UpdateMobileWithHistory",
+                new (string, object?)[]
+                {
+                    ("p_user_id", userId),
+                    ("p_new_mobile", mobile),
+                },
+                RowMapper.ReadScalarLongAsync,
+                cancellationToken) > 0;
+
+        private static async Task<VendorProfile?> ReadFirstProfileAsync(DbDataReader reader)
         {
-            var user = await _context.Users.FirstOrDefaultAsync(
-                x => x.Id == userId && x.Role == UserRole.Vendor,
-                cancellationToken);
-            var vendor = await _context.Vendors.FirstOrDefaultAsync(
-                x => x.UserId == userId,
-                cancellationToken);
-            if (user == null || vendor == null)
+            var list = await ReadProfileListAsync(reader);
+            return list.Count > 0 ? list[0] : null;
+        }
+
+        private static async Task<List<VendorProfile>> ReadProfileListAsync(DbDataReader reader)
+        {
+            var results = new List<VendorProfile>();
+            while (await reader.ReadAsync())
             {
-                return false;
+                long id = Convert.ToInt64(reader["Id"], CultureInfo.InvariantCulture);
+                long? vendorId = IsNull(reader, "VendorId") ? null : Convert.ToInt64(reader["VendorId"], CultureInfo.InvariantCulture);
+                string vendorCode = GetStr(reader, "VendorCode");
+                long? vendorUserId = HasColumn(reader, "VendorUserId") && !IsNull(reader, "VendorUserId")
+                    ? Convert.ToInt64(reader["VendorUserId"], CultureInfo.InvariantCulture)
+                    : null;
+
+                var profile = new VendorProfile
+                {
+                    Id = id,
+                    VendorId = vendorId,
+                    VendorCode = vendorCode,
+                    BusinessName = GetStr(reader, "BusinessName"),
+                    OwnerName = GetStr(reader, "OwnerName"),
+                    Mobile = GetStr(reader, "Mobile"),
+                    Email = GetStr(reader, "Email"),
+                    Gstin = IsNull(reader, "Gstin") ? null : GetStr(reader, "Gstin"),
+                    BusinessRegNumber = GetStr(reader, "BusinessRegNumber"),
+                    ApmcLicenseNumber = IsNull(reader, "ApmcLicenseNumber") ? null : GetStr(reader, "ApmcLicenseNumber"),
+                    BusinessType = GetStr(reader, "BusinessType"),
+                    BusinessAddress = GetStr(reader, "BusinessAddress"),
+                    District = GetStr(reader, "District"),
+                    State = GetStr(reader, "State"),
+                    PinCode = GetStr(reader, "PinCode"),
+                    IsActive = GetBool(reader, "IsActive"),
+                    IsVerified = GetBool(reader, "IsVerified"),
+                    OtpSecurityEnabled = GetBool(reader, "OtpSecurityEnabled"),
+                    GstBillingEnabled = GetBool(reader, "GstBillingEnabled"),
+                    ComplianceUpdatedAt = GetNullableUtc(reader, "ComplianceUpdatedAt"),
+                    CreatedAt = GetNullableUtc(reader, "CreatedAt") ?? DateTime.UtcNow,
+                    UpdatedAt = GetNullableUtc(reader, "UpdatedAt") ?? DateTime.UtcNow,
+                    Vendor = vendorId.HasValue && vendorUserId.HasValue
+                        ? new Vendor
+                        {
+                            Id = vendorId.Value,
+                            UserId = vendorUserId.Value,
+                            VendorCode = vendorCode,
+                        }
+                        : null,
+                };
+                results.Add(profile);
             }
+            return results;
+        }
 
-            var profile = await _context.VendorProfiles.FirstOrDefaultAsync(
-                x => x.VendorId == vendor.Id,
-                cancellationToken);
-            if (profile == null || user.Mobile == mobile)
+        private static async Task<VendorBankAccount?> ReadFirstBankAsync(DbDataReader reader)
+        {
+            var list = await ReadBankListAsync(reader);
+            return list.Count > 0 ? list[0] : null;
+        }
+
+        private static async Task<List<VendorBankAccount>> ReadBankListAsync(DbDataReader reader)
+        {
+            var results = new List<VendorBankAccount>();
+            while (await reader.ReadAsync())
             {
-                return false;
+                results.Add(new VendorBankAccount
+                {
+                    Id = Convert.ToInt64(reader["Id"], CultureInfo.InvariantCulture),
+                    VendorProfileId = Convert.ToInt64(reader["VendorProfileId"], CultureInfo.InvariantCulture),
+                    AccountHolderName = GetStr(reader, "AccountHolderName"),
+                    BankName = GetStr(reader, "BankName"),
+                    BranchName = GetStr(reader, "BranchName"),
+                    AccountNumber = GetStr(reader, "AccountNumber"),
+                    IfscCode = GetStr(reader, "IfscCode"),
+                    IsPrimary = GetBool(reader, "IsPrimary"),
+                    CreatedAt = GetNullableUtc(reader, "CreatedAt") ?? DateTime.UtcNow,
+                    UpdatedAt = GetNullableUtc(reader, "UpdatedAt") ?? DateTime.UtcNow,
+                });
             }
+            return results;
+        }
 
-            var now = DateTime.UtcNow;
-            _context.UserMobileHistories.Add(new UserMobileHistory
+        private static bool HasColumn(DbDataReader reader, string name)
+        {
+            for (int i = 0; i < reader.FieldCount; i++)
             {
-                UserId = userId,
-                OldMobile = user.Mobile,
-                NewMobile = mobile,
-                OldMobileStatus = "Inactive",
-                NewMobileStatus = "Active",
-                ChangedAt = now
-            });
+                if (string.Equals(reader.GetName(i), name, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
 
-            user.Mobile = mobile;
-            user.UpdatedAt = now;
-            profile.Mobile = mobile;
-            profile.UpdatedAt = now;
+        private static bool IsNull(DbDataReader reader, string name)
+        {
+            int idx = reader.GetOrdinal(name);
+            return reader.IsDBNull(idx);
+        }
 
-            await _context.SaveChangesAsync(cancellationToken);
-            return true;
+        private static string GetStr(DbDataReader reader, string name)
+        {
+            int idx = reader.GetOrdinal(name);
+            return reader.IsDBNull(idx) ? string.Empty : Convert.ToString(reader.GetValue(idx), CultureInfo.InvariantCulture) ?? string.Empty;
+        }
+
+        private static bool GetBool(DbDataReader reader, string name)
+        {
+            int idx = reader.GetOrdinal(name);
+            if (reader.IsDBNull(idx)) return false;
+            var val = reader.GetValue(idx);
+            return val is bool b ? b : Convert.ToInt64(val, CultureInfo.InvariantCulture) != 0;
+        }
+
+        private static DateTime? GetNullableUtc(DbDataReader reader, string name)
+        {
+            int idx = reader.GetOrdinal(name);
+            if (reader.IsDBNull(idx)) return null;
+            var dt = Convert.ToDateTime(reader.GetValue(idx), CultureInfo.InvariantCulture);
+            return dt.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(dt, DateTimeKind.Utc) : dt;
         }
     }
 }
