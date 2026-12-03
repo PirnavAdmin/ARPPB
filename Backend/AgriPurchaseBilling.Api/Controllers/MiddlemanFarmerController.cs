@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AgriPurchaseBilling.Api.Controllers
@@ -38,6 +39,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// GET /api/v1/middleman/farmer-management
         /// </summary>
         [HttpGet]
+        [EndpointSummary("List all farmers")]
         public async Task<IActionResult> GetFarmers([FromQuery] MiddlemanFarmerQueryDto query, [FromQuery] string? partyFilter = null)
         {
             var userId = GetUserId();
@@ -54,6 +56,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// GET /api/v1/middleman/farmers/{id}
         /// </summary>
         [HttpGet("{id}")]
+        [EndpointSummary("Get farmer details by ID")]
         public async Task<IActionResult> GetFarmerById(string id)
         {
             var userId = GetUserId();
@@ -70,6 +73,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// POST /api/v1/middleman/farmers
         /// </summary>
         [HttpPost]
+        [EndpointSummary("Register a new farmer")]
         public async Task<IActionResult> RegisterFarmer([FromBody] RegisterFarmerRequest request)
         {
             if (request == null)
@@ -97,6 +101,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// PUT /api/v1/middleman/farmers/{id}
         /// </summary>
         [HttpPut("{id}")]
+        [EndpointSummary("Update farmer details")]
         public async Task<IActionResult> UpdateFarmer(string id, [FromBody] UpdateFarmerRequest request)
         {
             if (request == null)
@@ -119,6 +124,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// GET /api/v1/middleman/farmers/{id}/history
         /// </summary>
         [HttpGet("{id}/history")]
+        [EndpointSummary("Get farmer purchase and ledger history")]
         public async Task<IActionResult> GetFarmerHistory(string id)
         {
             var userId = GetUserId();

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Backend.AgriPurchaseBilling.Api.Controllers
@@ -43,6 +44,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         /// GET /api/v1/middleman/notifications
         /// </summary>
         [HttpGet]
+        [EndpointSummary("Get notifications and unread stats")]
         public async Task<IActionResult> Get([FromQuery] MiddlemanNotificationQuery query, CancellationToken ct)
         {
             var userId = CurrentUserId;
@@ -73,6 +75,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         /// POST /api/v1/middleman/notifications
         /// </summary>
         [HttpPost]
+        [EndpointSummary("Create a notification")]
         public async Task<IActionResult> Create([FromBody] MiddlemanNotificationDto dto, CancellationToken ct)
         {
             var userId = CurrentUserId;
@@ -105,6 +108,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         [HttpPatch("{id}/read")]
         [HttpPut("{id}/read")]
         [HttpPost("{id}/read")]
+        [EndpointSummary("Mark notification as read")]
         public async Task<IActionResult> MarkRead(string id, CancellationToken ct)
         {
             var userId = CurrentUserId;
@@ -119,6 +123,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         [HttpPatch("read-all")]
         [HttpPut("read-all")]
         [HttpPost("read-all")]
+        [EndpointSummary("Mark all notifications as read")]
         public async Task<IActionResult> MarkAllRead(CancellationToken ct)
         {
             var userId = CurrentUserId;
@@ -127,6 +132,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         }
 
         [HttpDelete("{id}")]
+        [EndpointSummary("Delete a notification")]
         public async Task<IActionResult> Delete(string id, CancellationToken ct)
         {
             var userId = CurrentUserId;

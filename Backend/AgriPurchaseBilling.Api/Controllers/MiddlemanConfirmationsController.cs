@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AgriPurchaseBilling.Api.Controllers
@@ -40,6 +41,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// GET /api/v1/middleman/otp
         /// </summary>
         [HttpGet]
+        [EndpointSummary("Get OTP confirmations summary and list")]
         public async Task<IActionResult> GetConfirmations(
             [FromQuery] string? id = null,
             [FromQuery] MiddlemanOtpQueryDto? query = null,
@@ -113,6 +115,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// POST /api/v1/middleman/confirmations/{id}/verify
         /// </summary>
         [HttpPost("{id}/verify")]
+        [EndpointSummary("Verify OTP for a transaction")]
         public async Task<IActionResult> VerifyOtp(string id, [FromBody] MiddlemanVerifyOtpRequest request)
         {
             var userId = GetUserId();
@@ -138,6 +141,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// POST /api/v1/middleman/confirmations/{id}/resend
         /// </summary>
         [HttpPost("{id}/resend")]
+        [EndpointSummary("Resend OTP for a transaction")]
         public async Task<IActionResult> ResendOtp(string id)
         {
             var userId = GetUserId();
@@ -162,6 +166,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// POST /api/v1/middleman/confirmations/{id}/reject
         /// </summary>
         [HttpPost("{id}/reject")]
+        [EndpointSummary("Reject OTP for a transaction")]
         public async Task<IActionResult> RejectOtp(string id, [FromBody] MiddlemanRejectOtpRequest request)
         {
             var userId = GetUserId();
