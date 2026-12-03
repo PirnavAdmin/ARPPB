@@ -35,12 +35,16 @@ function extractList(res, keys = ['items', 'records', 'batches', 'list', 'data']
 function extractApiError(err, fallback = 'Request failed. Please try again.') {
   const data = err?.response?.data;
   if (typeof data === 'string' && data.trim()) return data.trim();
-  if (data?.message) return String(data.message);
-  if (data?.title) return String(data.title);
-  if (data?.errors && typeof data.errors === 'object') {
-    const first = Object.values(data.errors).flat()[0];
+  if (Array.isArray(data?.errors) && data.errors.length > 0) {
+    const firstItem = data.errors.find((e) => e);
+    if (firstItem) return String(firstItem);
+  }
+  if (data?.errors && typeof data.errors === 'object' && !Array.isArray(data.errors)) {
+    const first = Object.values(data.errors).flat().find((e) => e);
     if (first) return String(first);
   }
+  if (data?.message) return String(data.message);
+  if (data?.title) return String(data.title);
   return err?.message || fallback;
 }
 
@@ -1568,22 +1572,26 @@ function buildVendorFinishedProductRequestDto(payload = {}) {
     [payload.packageSize, payload.packagingType].filter(Boolean).join(' ').trim() ||
     '50 Kg PP Woven Bag';
 
-  const mfg =
+  const parsedMfg =
     payload.manufacturingDate || payload.mfgDate
       ? new Date(payload.manufacturingDate || payload.mfgDate)
       : new Date();
-  const exp = payload.expiryDate
+  const mfg = Number.isNaN(parsedMfg.getTime()) ? new Date() : parsedMfg;
+  const parsedExp = payload.expiryDate
     ? new Date(payload.expiryDate)
     : new Date(mfg.getTime() + 270 * 24 * 3600 * 1000);
+  const exp = Number.isNaN(parsedExp.getTime())
+    ? new Date(mfg.getTime() + 270 * 24 * 3600 * 1000)
+    : parsedExp;
 
   return {
     productName: String(payload.productName || 'Finished Product').trim(),
     category: String(payload.category || 'Food Grains & Cereals').trim(),
     sourceRawMaterial: String(payload.sourceRawMaterial || 'Paddy').trim(),
     brandName: String(payload.brandName || 'Rayalaseema Gold').trim(),
-    packaging,
+    packaging: String(packaging),
     initialQuantity: Number(payload.availableQuantity ?? payload.initialQuantity ?? 0),
-    unit: payload.unit || 'Quintal',
+    unit: String(payload.unit || 'Quintal'),
     mfgDate: mfg.toISOString(),
     expiryDate: exp.toISOString(),
     productionCost: Number(payload.productionCost) || 0,
@@ -1591,8 +1599,8 @@ function buildVendorFinishedProductRequestDto(payload = {}) {
     minThresholdQuantity: Number(
       payload.minimumStockLevel ?? payload.minThresholdQuantity ?? 15
     ),
-    status: payload.status || 'Active',
-    imageUrl: payload.imageUrl || null,
+    status: String(payload.status || 'Active'),
+    imageUrl: payload.imageUrl ? String(payload.imageUrl) : null,
   };
 }
 
@@ -1661,13 +1669,22 @@ export async function adjustVendorFinishedProductStockApi(id, payload = {}) {
       : payload.adjustmentType === 'Deduct'
       ? -Math.abs(qty)
       : Math.abs(qty);
+  const rawRef =
+    payload.batchNumber ?? payload.referenceId ?? payload.batchId ?? null;
+  const cleanReferenceId =
+    rawRef !== null && rawRef !== undefined && String(rawRef).trim() !== ''
+      ? String(rawRef).trim()
+      : null;
   const reqBody = {
     quantityAdjustment: signedAdjustment,
     reason: String(payload.reason || 'Manual stock adjustment').trim(),
-    referenceId: payload.batchId || payload.referenceId || null,
+    referenceId: cleanReferenceId,
   };
   try {
-    const res = await api.post(Endpoints.VendorFinishedProducts.adjustStock(id), reqBody);
+    const res = await api.post(
+      Endpoints.VendorFinishedProducts.adjustStock(String(id)),
+      reqBody
+    );
     const dto = res.data?.data ?? res.data;
     return dto && typeof dto === 'object' ? mapVendorFinishedProductDto(dto) : { success: true };
   } catch (err) {

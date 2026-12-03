@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import VendorFormField, { INPUT_CLASSES } from '../VendorFormField';
 import { formatCurrency, formatNumber } from '../../../utils/formatCurrency';
 
@@ -8,64 +8,107 @@ export function UpdateProductStock({
   onAdjust,
   onCancel,
 }) {
-  const productBatches = batches.filter((b) => b.productId === product?.id);
-  const [selectedBatchId, setSelectedBatchId] = useState(
-    productBatches[0]?.id || ''
+  const productBatches = useMemo(() => {
+    if (!product) return [];
+    const prodNameLower = String(product.productName || '').trim().toLowerCase();
+    return batches.filter(
+      (b) =>
+        (b.productId && b.productId === product.id) ||
+        (prodNameLower &&
+          String(b.productName || '').trim().toLowerCase() === prodNameLower)
+    );
+  }, [batches, product]);
+
+  const [selectedBatchId, setSelectedBatchId] = useState(() =>
+    productBatches[0]?.id !== undefined && productBatches[0]?.id !== null
+      ? String(productBatches[0].id)
+      : ''
   );
   const [adjustmentType, setAdjustmentType] = useState('Add'); // 'Add' | 'Deduct'
   const [quantity, setQuantity] = useState(5);
-  const [reason, setReason] = useState('Physical stock verification & audit reconciliation');
+  const [reason, setReason] = useState(
+    'Physical stock verification & audit reconciliation'
+  );
   const [newSellingPrice, setNewSellingPrice] = useState(
-    product?.sellingPrice || ''
+    product?.sellingPrice ?? ''
   );
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!product) return;
+    setSelectedBatchId(
+      productBatches[0]?.id !== undefined && productBatches[0]?.id !== null
+        ? String(productBatches[0].id)
+        : ''
+    );
+    setNewSellingPrice(product.sellingPrice ?? '');
+    setError('');
+  }, [product?.id, product?.sellingPrice, productBatches]);
 
   if (!product) return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setError('');
+
     if (!reason.trim()) {
       setError('A stock adjustment reason is mandatory.');
       return;
     }
-    if (Number(quantity) <= 0) {
+    const numericQty = Number(quantity);
+    if (!Number.isFinite(numericQty) || numericQty <= 0) {
       setError('Adjustment quantity must be greater than zero.');
       return;
     }
     if (
       adjustmentType === 'Deduct' &&
-      Number(quantity) > Number(product.availableQuantity || 0)
+      numericQty > Number(product.availableQuantity || 0)
     ) {
       setError(
-        `Cannot deduct ${quantity} ${product.unit}. Only ${product.availableQuantity} ${product.unit} available.`
+        `Cannot deduct ${numericQty} ${product.unit}. Only ${product.availableQuantity} ${product.unit} available.`
       );
       return;
     }
 
-    const selectedBatch = productBatches.find((b) => b.id === selectedBatchId);
+    const selectedBatch = productBatches.find(
+      (b) => String(b.id) === String(selectedBatchId)
+    );
     if (
       adjustmentType === 'Deduct' &&
       selectedBatch &&
-      Number(quantity) > Number(selectedBatch.availableQuantity || 0)
+      numericQty > Number(selectedBatch.availableQuantity || 0)
     ) {
       setError(
-        `Cannot deduct ${quantity} ${product.unit} from batch ${selectedBatch.batchNumber}. Only ${selectedBatch.availableQuantity} ${selectedBatch.unit} available in this batch.`
+        `Cannot deduct ${numericQty} ${product.unit} from batch ${selectedBatch.batchNumber}. Only ${selectedBatch.availableQuantity} ${selectedBatch.unit} available in this batch.`
       );
       return;
     }
 
-    const res = await onAdjust({
-      productId: product.id,
-      batchId: selectedBatchId || null,
-      adjustmentType,
-      quantity: Number(quantity),
-      reason: reason.trim(),
-      newSellingPrice,
-    });
+    setIsSubmitting(true);
+    try {
+      const res = await onAdjust({
+        productId: product.id,
+        batchId: selectedBatch
+          ? String(selectedBatch.id)
+          : selectedBatchId
+          ? String(selectedBatchId)
+          : null,
+        batchNumber: selectedBatch?.batchNumber
+          ? String(selectedBatch.batchNumber)
+          : null,
+        adjustmentType,
+        quantity: numericQty,
+        reason: reason.trim(),
+        newSellingPrice,
+      });
 
-    if (res && !res.success) {
-      setError(res.message || 'Unable to adjust stock.');
+      if (res && !res.success) {
+        setError(res.message || 'Unable to adjust stock.');
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -99,14 +142,14 @@ export function UpdateProductStock({
           <select
             id="adj-batch"
             value={selectedBatchId}
-            onChange={(e) => setSelectedBatchId(e.target.value)}
+            onChange={(e) => setSelectedBatchId(String(e.target.value))}
             className={INPUT_CLASSES}
           >
             {productBatches.length === 0 ? (
               <option value="">General Product Pool</option>
             ) : (
               productBatches.map((b) => (
-                <option key={b.id} value={b.id}>
+                <option key={String(b.id)} value={String(b.id)}>
                   {b.batchNumber} ({b.id}) – Avail: {b.availableQuantity} {b.unit}
                 </option>
               ))
@@ -176,15 +219,17 @@ export function UpdateProductStock({
         <button
           type="button"
           onClick={onCancel}
-          className="px-4 py-2 rounded-lg font-semibold bg-brand-light text-brand-primary hover:bg-brand-secondary hover:text-white cursor-pointer"
+          disabled={isSubmitting}
+          className="px-4 py-2 rounded-lg font-semibold bg-brand-light text-brand-primary hover:bg-brand-secondary hover:text-white cursor-pointer disabled:opacity-50"
         >
           Cancel
         </button>
         <button
           type="submit"
-          className="px-4 py-2 rounded-lg font-semibold bg-brand-primary text-white hover:bg-brand-secondary cursor-pointer"
+          disabled={isSubmitting}
+          className="px-4 py-2 rounded-lg font-semibold bg-brand-primary text-white hover:bg-brand-secondary cursor-pointer disabled:opacity-50"
         >
-          Confirm Stock Adjustment
+          {isSubmitting ? 'Updating Stock...' : 'Confirm Stock Adjustment'}
         </button>
       </div>
     </form>
@@ -192,4 +237,3 @@ export function UpdateProductStock({
 }
 
 export default UpdateProductStock;
-

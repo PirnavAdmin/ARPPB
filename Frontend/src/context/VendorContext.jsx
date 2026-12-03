@@ -1388,7 +1388,7 @@ export function VendorProvider({ children }) {
   }, [products, refreshVendorPortalData]);
 
   const adjustFinishedProductStock = useCallback(
-    async ({ productId, batchId, adjustmentType, quantity, reason, newSellingPrice }) => {
+    async ({ productId, batchId, batchNumber, adjustmentType, quantity, reason, newSellingPrice }) => {
       const prod = products.find((p) => p.id === productId || String(p.rawId) === String(productId));
       if (!prod) return { success: false, message: 'Product not found.' };
 
@@ -1406,18 +1406,19 @@ export function VendorProvider({ children }) {
       const sellPrice =
         newSellingPrice !== undefined && newSellingPrice !== ''
           ? safeNumber(newSellingPrice, prod.sellingPrice)
-          : prod.sellingPrice;
+          : safeNumber(prod.sellingPrice, 0);
 
       const targetProdId = prod.productId || prod.rawId || productId;
       try {
         await adjustVendorFinishedProductStockApi(targetProdId, {
           batchId,
+          batchNumber,
           adjustmentType,
           quantity,
           reason,
         });
         // Persist selling price update to DB as well if changed
-        if (sellPrice !== prod.sellingPrice) {
+        if (round2(sellPrice) !== round2(safeNumber(prod.sellingPrice, 0)) && sellPrice > 0) {
           await updateVendorFinishedProductApi(targetProdId, {
             ...prod,
             sellingPrice: sellPrice,
