@@ -45,10 +45,18 @@ export function CustomerProductDetailsModal({
       footer={
         <div className="flex flex-wrap items-center justify-between w-full gap-3">
           <div className="text-xs text-[#64748B]">
-            Estimated Subtotal:{' '}
-            <strong className="text-sm font-extrabold text-[#0F766E]">
-              {formatCurrency(lineEstimate)}
-            </strong>
+            {(product.sellerType || 'Vendor') !== 'Vendor' ? (
+              <span className="font-semibold text-amber-700">
+                Direct ordering from {product.sellerType}s is currently unavailable.
+              </span>
+            ) : (
+              <>
+                Estimated Subtotal:{' '}
+                <strong className="text-sm font-extrabold text-[#0F766E]">
+                  {formatCurrency(lineEstimate)}
+                </strong>
+              </>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -60,15 +68,19 @@ export function CustomerProductDetailsModal({
             </button>
             <button
               type="button"
-              disabled={isOutOfStock}
+              disabled={isOutOfStock || !['Vendor', 'Farmer'].includes(product.sellerType || 'Vendor')}
               onClick={() => {
                 onAddToCart?.(product, qty);
                 onClose();
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-[#0F766E] text-white hover:bg-[#115E59] disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-[#0F766E] text-white hover:bg-[#115E59] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               <ShoppingCart className="w-4 h-4" />
-              <span>Add to Cart ({qty} {product.unit})</span>
+              <span>
+                {!['Vendor', 'Farmer'].includes(product.sellerType || 'Vendor')
+                  ? 'Ordering Unavailable'
+                  : `Add to Cart (${qty} ${product.unit})`}
+              </span>
             </button>
           </div>
         </div>
@@ -154,7 +166,7 @@ export function CustomerProductDetailsModal({
               </div>
             </div>
 
-            {!isOutOfStock && (
+            {!isOutOfStock && (product.sellerType || 'Vendor') === 'Vendor' && (
               <div className="flex items-center gap-2.5 bg-white px-3 py-1.5 rounded-xl border border-[#E2E8F0]">
                 <span className="text-xs font-semibold text-[#64748B]">Quantity:</span>
                 <button

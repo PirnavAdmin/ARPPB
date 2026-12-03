@@ -155,7 +155,7 @@ export default function CustomerOrders() {
 
       if (
         debouncedSearch &&
-        ![o.id, o.salesId, o.customerName, o.businessName, o.product, o.cancelReason]
+        ![o.id, o.salesId, o.customerName, o.businessName, o.product, o.utrNumber, o.cancelReason]
           .filter(Boolean)
           .some((val) =>
             String(val).toLowerCase().includes(debouncedSearch.toLowerCase())
@@ -314,6 +314,7 @@ export default function CustomerOrders() {
         { key: 'totalAmount', label: 'Total Amount (INR)' },
         { key: 'orderDate', label: 'Order Date' },
         { key: 'expectedDeliveryDate', label: 'Expected Delivery Date' },
+        { key: 'utrNumber', label: 'UTR Number' },
         { key: 'otpStatus', label: 'OTP Status' },
         { key: 'paymentStatus', label: 'Payment Status' },
         { key: 'orderStatus', label: 'Order Status' },
@@ -479,6 +480,21 @@ export default function CustomerOrders() {
       key: 'expectedDeliveryDate',
       label: 'Expected Delivery Date',
       render: (row) => <span>{formatDate(row.expectedDeliveryDate)}</span>,
+    },
+    {
+      key: 'utrNumber',
+      label: 'UTR Number',
+      render: (row) =>
+        row.utrNumber ? (
+          <span
+            className="font-mono text-xs font-semibold text-brand-text whitespace-nowrap"
+            title={row.utrNumber}
+          >
+            {row.utrNumber}
+          </span>
+        ) : (
+          <span className="text-xs text-brand-muted">N/A</span>
+        ),
     },
     {
       key: 'otpStatus',

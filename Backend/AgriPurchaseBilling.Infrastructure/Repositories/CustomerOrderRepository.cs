@@ -161,6 +161,25 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     .ToDictionaryAsync(p => p.Id, p => p.Category, cancellationToken)
                 : new Dictionary<long, string>();
 
+            var vendorIds = sales.Select(s => s.VendorId).Distinct().ToList();
+            var vendorProfiles = vendorIds.Count > 0
+                ? await _context.VendorProfiles.AsNoTracking()
+                    .Where(vp => vp.VendorId.HasValue && vendorIds.Contains(vp.VendorId.Value))
+                    .Select(vp => new { VendorId = vp.VendorId!.Value, vp.BusinessName, vp.OwnerName })
+                    .ToListAsync(cancellationToken)
+                : new();
+            var sellerNameMap = vendorProfiles
+                .GroupBy(vp => vp.VendorId)
+                .ToDictionary(
+                    g => g.Key,
+                    g =>
+                    {
+                        var vp = g.First();
+                        if (!string.IsNullOrWhiteSpace(vp.BusinessName) && vp.BusinessName != "string") return vp.BusinessName;
+                        if (!string.IsNullOrWhiteSpace(vp.OwnerName) && vp.OwnerName != "string") return vp.OwnerName;
+                        return $"Vendor #{vp.VendorId}";
+                    });
+
             var items = sales.Select(s =>
             {
                 var firstItem = s.Items.FirstOrDefault();
@@ -190,6 +209,11 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     Quantity = totalQty,
                     Unit = unit,
                     TotalAmount = s.TotalAmount,
+                    AmountPaid = s.AmountReceived,
+                    RemainingBalance = Math.Max(0m, s.TotalAmount - s.AmountReceived),
+                    PaymentStatus = string.IsNullOrWhiteSpace(s.PaymentStatus) ? "Unpaid" : s.PaymentStatus,
+                    PaymentMethod = ResolvePaymentMethodFromTerms(s.PaymentTerms),
+                    SellerName = sellerNameMap.TryGetValue(s.VendorId, out string? sn) ? sn : $"Vendor #{s.VendorId}",
                     OrderStatus = s.OrderStatus,
                     ExpectedDeliveryDate = s.ExpectedDeliveryDate,
                     ExpectedPaymentDate = s.ExpectedPaymentDate,
@@ -330,6 +354,10 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 ExpectedDeliveryDate = sale.ExpectedDeliveryDate,
                 ExpectedPaymentDate = sale.ExpectedPaymentDate,
                 TotalAmount = sale.TotalAmount,
+                AmountPaid = sale.AmountReceived,
+                RemainingBalance = Math.Max(0m, sale.TotalAmount - sale.AmountReceived),
+                PaymentStatus = string.IsNullOrWhiteSpace(sale.PaymentStatus) ? "Unpaid" : sale.PaymentStatus,
+                PaymentMethod = ResolvePaymentMethodFromTerms(sale.PaymentTerms),
                 DeliveryAddress = sale.DeliveryAddress,
                 CancellationReason = sale.CancelReason,
                 SellerName = sellerName,
@@ -341,6 +369,192 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 UnitPrice = firstItem?.PricePerUnit ?? 0m,
                 Timeline = timeline
             };
+        }
+
+        public async Task<CustomerOrderPaymentDetailsDto?> GetOrderPaymentDetailsAsync(
+            long customerUserId,
+            string orderIdentifier,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(orderIdentifier))
+            {
+                return null;
+            }
+
+            string cleanId = orderIdentifier.Trim().ToLowerInvariant();
+            bool isNumeric = long.TryParse(cleanId, out long numericId);
+
+            var sale = await _context.VpSales.AsNoTracking()
+                .Where(s =>
+                    s.CustomerUserId == customerUserId &&
+                    s.OrderStatus.ToLower() != "draft" &&
+                    ((isNumeric && s.Id == numericId) || s.OrderCode.ToLower() == cleanId))
+                .Select(s => new { s.OrderCode, s.VendorId, s.TotalAmount })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (sale == null)
+            {
+                return null;
+            }
+
+            var vendorProfile = await _context.VendorProfiles.AsNoTracking()
+                .Where(vp => vp.VendorId == sale.VendorId)
+                .OrderBy(vp => vp.Id)
+                .Select(vp => new { vp.Id, vp.BusinessName })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            string sellerName = vendorProfile != null && !string.IsNullOrWhiteSpace(vendorProfile.BusinessName)
+                ? vendorProfile.BusinessName
+                : await _context.Vendors.AsNoTracking()
+                    .Where(v => v.Id == sale.VendorId)
+                    .Select(v => v.VendorCode)
+                    .FirstOrDefaultAsync(cancellationToken) ?? $"Vendor #{sale.VendorId}";
+
+            var primaryBank = vendorProfile == null
+                ? null
+                : await _context.VendorBankAccounts.AsNoTracking()
+                    .Where(b => b.VendorProfileId == vendorProfile.Id && b.IsPrimary)
+                    .OrderBy(b => b.Id)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+            return new CustomerOrderPaymentDetailsDto
+            {
+                OrderId = sale.OrderCode,
+                VendorId = sale.VendorId,
+                SellerName = sellerName,
+                AmountPayable = sale.TotalAmount,
+                BankDetails = primaryBank == null
+                    ? null
+                    : new CustomerCartVendorBankDetailsDto
+                    {
+                        AccountHolderName = primaryBank.AccountHolderName,
+                        BankName = primaryBank.BankName,
+                        BranchName = primaryBank.BranchName,
+                        FullAccountNumber = (primaryBank.AccountNumber ?? string.Empty).Trim(),
+                        IfscCode = primaryBank.IfscCode
+                    }
+            };
+        }
+
+        private static string? ResolvePaymentMethodFromTerms(string? paymentTerms)
+        {
+            if (string.IsNullOrWhiteSpace(paymentTerms)) return null;
+            string t = paymentTerms.Trim();
+            if (t.Equals("COD", StringComparison.OrdinalIgnoreCase) ||
+                t.Contains("Cash on Delivery", StringComparison.OrdinalIgnoreCase))
+            {
+                return "COD";
+            }
+            if (t.Equals("BankTransfer", StringComparison.OrdinalIgnoreCase) ||
+                t.Contains("Bank Transfer", StringComparison.OrdinalIgnoreCase))
+            {
+                return "BankTransfer";
+            }
+            if (t.Equals("UPI", StringComparison.OrdinalIgnoreCase))
+            {
+                return "UPI";
+            }
+            return null;
+        }
+
+        public async Task<(bool Found, bool Eligible, string? ErrorMessage, SubmitOrderPaymentReferenceResponseDto? Data)> SubmitPaymentReferenceAsync(
+            long customerUserId,
+            string orderIdentifier,
+            string? paymentMethod,
+            string transactionReference,
+            DateTime transactionDate,
+            CancellationToken cancellationToken = default)
+        {
+            string cleanId = orderIdentifier.Trim().ToLowerInvariant();
+            bool hasNumericId = long.TryParse(cleanId, out long numericId);
+
+            var sale = await _context.VpSales
+                .FirstOrDefaultAsync(
+                    s => s.CustomerUserId == customerUserId &&
+                         s.OrderStatus.ToLower() != "draft" &&
+                         ((hasNumericId && s.Id == numericId) || s.OrderCode.ToLower() == cleanId),
+                    cancellationToken);
+
+            if (sale == null)
+            {
+                return (false, false, "Order not found.", null);
+            }
+
+            if (string.Equals(sale.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase))
+            {
+                return (true, false, "Order payment is already marked as Paid.", null);
+            }
+
+            string resolvedMethod = ResolvePaymentMethodFromTerms(sale.PaymentTerms) ?? (string.IsNullOrWhiteSpace(paymentMethod) ? "BankTransfer" : paymentMethod.Trim());
+            if (string.Equals(resolvedMethod, "COD", StringComparison.OrdinalIgnoreCase))
+            {
+                return (true, false, "Cash on Delivery orders do not accept bank transfer reference submission.", null);
+            }
+
+            sale.PaymentStatus = "Pending Verification";
+            sale.UpdatedAt = DateTime.UtcNow;
+
+            var now = DateTime.UtcNow;
+            var payment = await _context.CustomerPayments
+                .FirstOrDefaultAsync(
+                    p => p.SellerType == "Vendor" && p.OrderCode == sale.OrderCode,
+                    cancellationToken);
+
+            if (payment == null)
+            {
+                payment = new Domain.Entities.CustomerPayment
+                {
+                    SellerType = "Vendor",
+                    SellerId = sale.VendorId,
+                    OrderCode = sale.OrderCode,
+                    SaleId = sale.Id,
+                    CustomerUserId = customerUserId,
+                    PaymentMethod = resolvedMethod,
+                    PaymentStatus = "Pending Verification",
+                    Amount = sale.TotalAmount,
+                    LatestTransactionReference = transactionReference,
+                    LatestTransactionDate = transactionDate,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                };
+                _context.CustomerPayments.Add(payment);
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+            else
+            {
+                payment.PaymentMethod = resolvedMethod;
+                payment.PaymentStatus = "Pending Verification";
+                payment.LatestTransactionReference = transactionReference;
+                payment.LatestTransactionDate = transactionDate;
+                payment.RejectionReason = null;
+                payment.UpdatedAt = now;
+            }
+
+            int lastAttempt = await _context.CustomerPaymentAttempts
+                .Where(a => a.CustomerPaymentId == payment.Id)
+                .MaxAsync(a => (int?)a.AttemptNumber, cancellationToken) ?? 0;
+
+            _context.CustomerPaymentAttempts.Add(new Domain.Entities.CustomerPaymentAttempt
+            {
+                CustomerPaymentId = payment.Id,
+                AttemptNumber = lastAttempt + 1,
+                PaymentMethod = resolvedMethod,
+                TransactionReference = transactionReference,
+                TransactionDate = transactionDate,
+                AttemptStatus = "Pending Verification",
+                SubmittedAt = now
+            });
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return (true, true, null, new SubmitOrderPaymentReferenceResponseDto
+            {
+                OrderId = sale.OrderCode,
+                PaymentMethod = resolvedMethod,
+                PaymentStatus = sale.PaymentStatus,
+                TransactionReference = transactionReference,
+                TransactionDate = transactionDate
+            });
         }
     }
 }

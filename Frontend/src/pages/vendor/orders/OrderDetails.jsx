@@ -90,6 +90,7 @@ export default function OrderDetails({ order, isOpen, onClose }) {
         { label: 'Delivery Address', value: order.deliveryAddress || '—' },
         { label: 'Order Date', value: formatDate(order.orderDate) },
         { label: 'Expected Delivery', value: formatDate(order.expectedDeliveryDate) },
+        { label: 'UTR Number', value: order.utrNumber || 'N/A' },
         { label: 'OTP Confirmation', value: order.otpStatus },
         { label: 'Payment Status', value: order.paymentStatus },
         { label: 'Current Order Status', value: order.orderStatus },
@@ -353,6 +354,19 @@ export default function OrderDetails({ order, isOpen, onClose }) {
                   {formatDate(order.expectedDeliveryDate)}
                 </span>
               </div>
+            </div>
+            <div>
+              <span className="text-brand-muted block">UTR Number</span>
+              {order.utrNumber ? (
+                <span
+                  className="font-mono font-semibold text-brand-text break-all"
+                  title={order.utrNumber}
+                >
+                  {order.utrNumber}
+                </span>
+              ) : (
+                <span className="text-brand-muted">N/A</span>
+              )}
             </div>
           </div>
 
