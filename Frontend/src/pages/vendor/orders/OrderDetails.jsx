@@ -391,13 +391,36 @@ export default function OrderDetails({ order, isOpen, onClose }) {
               <span>Total Order Value</span>
               <span>{formatCurrency(order.totalAmount)}</span>
             </div>
-            <div className="pt-2 flex items-center justify-between">
+            <div className="flex justify-between">
+              <span className="text-brand-muted">Amount Received</span>
+              <span className="font-semibold text-brand-success">
+                {formatCurrency(order.receivedAmount ?? order.amountReceived ?? 0)}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-brand-muted">Outstanding Balance</span>
+              <span className="font-semibold text-brand-text">
+                {formatCurrency(
+                  order.dueAmount ??
+                    Math.max(
+                      0,
+                      Number(order.totalAmount || 0) -
+                        Number(order.receivedAmount ?? order.amountReceived ?? 0)
+                    )
+                )}
+              </span>
+            </div>
+            <div className="pt-2 border-t border-brand-border/60 flex items-center justify-between">
               <span className="text-brand-muted">OTP Status:</span>
               <VendorStatusBadge status={order.otpStatus} />
             </div>
             <div className="flex items-center justify-between">
               <span className="text-brand-muted">Payment Status:</span>
               <VendorStatusBadge status={order.paymentStatus} />
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-brand-muted">Order Status:</span>
+              <VendorStatusBadge status={order.orderStatus} />
             </div>
           </div>
         </div>

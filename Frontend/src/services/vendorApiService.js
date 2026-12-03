@@ -610,6 +610,42 @@ export function mapVendorSalesBatchDto(dto = {}, existing = {}) {
   };
 }
 
+export function normalizeVendorOtpStatus(rawStatus, fallback = 'Pending') {
+  const s = String(rawStatus || '').trim();
+  if (!s) return fallback;
+  const lower = s.toLowerCase();
+  if (lower === 'verified') return 'Verified';
+  if (lower === 'sent' || lower === 'notsent' || lower === 'not sent' || lower === 'pending') return 'Pending';
+  if (lower === 'failed') return 'Failed';
+  if (lower === 'expired') return 'Expired';
+  if (lower === 'rejected') return 'Rejected';
+  if (lower === 'cancelled' || lower === 'canceled') return 'Cancelled';
+  return s;
+}
+
+export function normalizeVendorPaymentStatus(rawStatus, totalAmount = 0, receivedAmount = 0) {
+  const s = String(rawStatus || '').trim();
+  const lower = s.toLowerCase();
+
+  // Preserve explicit terminal / special payment statuses returned by backend
+  if (lower === 'failed') return 'Failed';
+  if (lower === 'refunded') return 'Refunded';
+  if (lower === 'cancelled' || lower === 'canceled') return 'Cancelled';
+
+  const total = Number(totalAmount) || 0;
+  const paid = Number(receivedAmount) || 0;
+
+  // Authoritative calculation from actual backend payment totals (prevents partial payments showing Paid)
+  if (total > 0 && paid > 0) {
+    return paid >= total - 0.01 ? 'Paid' : 'Partially Paid';
+  }
+
+  if (lower === 'paid') return 'Paid';
+  if (lower === 'partial' || lower === 'partially paid') return 'Partially Paid';
+  if (lower === 'unpaid' || lower === 'pending' || !s) return 'Pending';
+  return s;
+}
+
 export function mapVendorSaleDto(dto = {}, existing = {}) {
   if (!dto || typeof dto !== 'object') return existing;
   const rawId = dto.id ?? dto.saleId ?? existing.rawId ?? null;
@@ -691,9 +727,19 @@ export function mapVendorSaleDto(dto = {}, existing = {}) {
     paymentTerms: dto.paymentTerms || existing.paymentTerms || 'Net 15 Days',
     otpId: dto.otpId || dto.otpConfirmationCode || existing.otpId || null,
     otpConfirmationId: dto.otpConfirmationId ?? existing.otpConfirmationId ?? null,
-    confirmationStatus: dto.confirmationStatus || dto.otpStatus || existing.confirmationStatus || 'Pending',
-    otpStatus: dto.otpStatus || dto.confirmationStatus || existing.otpStatus || 'Pending',
-    paymentStatus: dto.paymentStatus || existing.paymentStatus || 'Unpaid',
+    confirmationStatus: normalizeVendorOtpStatus(
+      dto.confirmationStatus || dto.otpStatus || existing.confirmationStatus,
+      'Pending'
+    ),
+    otpStatus: normalizeVendorOtpStatus(
+      dto.otpStatus || dto.confirmationStatus || existing.otpStatus,
+      'Pending'
+    ),
+    paymentStatus: normalizeVendorPaymentStatus(
+      dto.paymentStatus || existing.paymentStatus,
+      totalAmount,
+      receivedAmount
+    ),
     salesStatus: dto.salesStatus || dto.orderStatus || dto.status || existing.salesStatus || 'New',
     orderStatus: dto.orderStatus || dto.salesStatus || dto.status || existing.orderStatus || 'New',
     stockAllocationStage: dto.stockAllocationStage || existing.stockAllocationStage || 'Reserved',
@@ -776,8 +822,12 @@ export function mapVendorOrderDto(dto = {}, existing = {}) {
     otpId: dto.otpId || dto.otpConfirmationCode || existing.otpId || null,
     otpConfirmationId: dto.otpConfirmationId ?? existing.otpConfirmationId ?? null,
     otpExpiresAt: dto.otpExpiresAt ?? existing.otpExpiresAt ?? null,
-    otpStatus: dto.otpStatus || existing.otpStatus || 'Pending',
-    paymentStatus: dto.paymentStatus || existing.paymentStatus || 'Unpaid',
+    otpStatus: normalizeVendorOtpStatus(dto.otpStatus || existing.otpStatus, 'Pending'),
+    paymentStatus: normalizeVendorPaymentStatus(
+      dto.paymentStatus || existing.paymentStatus,
+      totalAmount,
+      receivedAmount
+    ),
     orderStatus: dto.orderStatus || dto.status || existing.orderStatus || 'New',
     stockAllocationStage:
       dto.stockAllocationStage || existing.stockAllocationStage || 'Reserved',

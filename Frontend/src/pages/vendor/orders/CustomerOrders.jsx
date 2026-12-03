@@ -393,10 +393,12 @@ export default function CustomerOrders() {
       value: filters.paymentStatus,
       options: [
         { label: 'All Payment Status', value: 'All' },
-        { label: 'Paid', value: 'Paid' },
-        { label: 'Partially Paid', value: 'Partially Paid' },
-        { label: 'Unpaid', value: 'Unpaid' },
         { label: 'Pending', value: 'Pending' },
+        { label: 'Partially Paid', value: 'Partially Paid' },
+        { label: 'Paid', value: 'Paid' },
+        { label: 'Failed', value: 'Failed' },
+        { label: 'Refunded', value: 'Refunded' },
+        { label: 'Cancelled', value: 'Cancelled' },
       ],
     },
   ];
@@ -486,7 +488,17 @@ export default function CustomerOrders() {
     {
       key: 'paymentStatus',
       label: 'Payment Status',
-      render: (row) => <VendorStatusBadge status={row.paymentStatus} />,
+      render: (row) => (
+        <div className="space-y-0.5">
+          <VendorStatusBadge status={row.paymentStatus} />
+          {row.paymentStatus === 'Partially Paid' && (
+            <p className="text-[10px] text-brand-muted whitespace-nowrap">
+              Paid {formatCurrency(row.receivedAmount || 0)} • Due{' '}
+              {formatCurrency(row.dueAmount ?? Math.max(0, Number(row.totalAmount || 0) - Number(row.receivedAmount || 0)))}
+            </p>
+          )}
+        </div>
+      ),
     },
     {
       key: 'orderStatus',
