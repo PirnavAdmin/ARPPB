@@ -812,6 +812,15 @@ export function mapVendorOrderDto(dto = {}, existing = {}) {
     expectedPaymentDate: dto.expectedPaymentDate
       ? String(dto.expectedPaymentDate).slice(0, 10)
       : existing.expectedPaymentDate || '',
+    utrNumber:
+      (dto.utrNumber ??
+        dto.transactionReference ??
+        dto.paymentReference ??
+        dto.utr ??
+        existing.utrNumber ??
+        '')
+        .toString()
+        .trim() || null,
     paymentTerms: dto.paymentTerms || existing.paymentTerms || '',
     notes: dto.notes ?? existing.notes ?? '',
     cancelReason: dto.cancelReason ?? existing.cancelReason ?? '',
