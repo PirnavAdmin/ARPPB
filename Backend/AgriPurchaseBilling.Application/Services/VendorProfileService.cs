@@ -292,6 +292,7 @@ namespace AgriPurchaseBilling.Application.Services
                 return null;
             }
 
+            await KeepAccountNumberWhenMaskedAsync(profile.Id, request, cancellationToken);
             await _repository.UpsertBankAsync(profile.Id, request, cancellationToken);
             var bank = await _repository.GetPrimaryBankAsync(profile.Id, cancellationToken);
             if (bank == null)
@@ -312,6 +313,27 @@ namespace AgriPurchaseBilling.Application.Services
             }
 
             return MapBank(bank, reveal: false);
+        }
+
+        /// <summary>
+        /// The edit form is pre-filled with the masked number. Sending it back unchanged keeps the saved account number.
+        /// </summary>
+        private async Task KeepAccountNumberWhenMaskedAsync(
+            long vendorProfileId,
+            UpdateVendorBankDetailsRequest request,
+            CancellationToken cancellationToken)
+        {
+            var submitted = request.AccountNumber.Trim();
+            if (submitted.All(char.IsAsciiDigit)) return;
+
+            var current = await _repository.GetPrimaryBankAsync(vendorProfileId, cancellationToken);
+            if (current == null ||
+                !string.Equals(MapBank(current, reveal: false).AccountNumber, submitted, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("Enter the full account number (9 to 18 digits).");
+            }
+
+            request.AccountNumber = current.AccountNumber;
         }
 
         // ------------------------------------------------------------------
@@ -359,7 +381,8 @@ namespace AgriPurchaseBilling.Application.Services
                     LastUpdated = profile.ComplianceUpdatedAt
                 },
                 Business = MapBusiness(profile),
-                BankDetails = bank == null ? null : MapBank(bank, reveal: false)
+                // Always present: blank values replace anything the screen still holds from an earlier login.
+                BankDetails = bank == null ? new VendorBankDetailsDto() : MapBank(bank, reveal: false)
             };
         }
 

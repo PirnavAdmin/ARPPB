@@ -57,16 +57,26 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 await _context.SaveChangesAsync(cancellationToken);
             }
 
+            // The vendor's own profile is the one linked by vendor id. An unlinked row is adopted only when both the
+            // code and the mobile match, so a new vendor never inherits someone else's profile or bank details.
             var profile = await _context.VendorProfiles.FirstOrDefaultAsync(
-                x => x.VendorId == vendor.Id || x.VendorCode == vendor.VendorCode,
-                cancellationToken);
+                    x => x.VendorId == vendor.Id,
+                    cancellationToken)
+                ?? await _context.VendorProfiles.FirstOrDefaultAsync(
+                    x => x.VendorId == null && x.VendorCode == vendor.VendorCode && x.Mobile == user.Mobile,
+                    cancellationToken);
 
             if (profile == null)
             {
+                // Vendor codes are unique per profile: if another row already holds this one, add the vendor id.
+                var codeTaken = await _context.VendorProfiles.AnyAsync(
+                    x => x.VendorCode == vendor.VendorCode,
+                    cancellationToken);
+
                 profile = new VendorProfile
                 {
                     VendorId = vendor.Id,
-                    VendorCode = vendor.VendorCode,
+                    VendorCode = codeTaken ? $"{vendor.VendorCode}-{vendor.Id}" : vendor.VendorCode,
                     BusinessName = user.FullName,
                     OwnerName = user.FullName,
                     Mobile = user.Mobile,
@@ -216,9 +226,11 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             UpdateVendorBankDetailsRequest request,
             CancellationToken cancellationToken = default)
         {
-            var account = await _context.VendorBankAccounts.FirstOrDefaultAsync(
-                x => x.VendorProfileId == vendorProfileId && x.IsPrimary,
-                cancellationToken);
+            // Same ordering as GetPrimaryBankAsync, so the row that is updated is the row that is shown.
+            var account = await _context.VendorBankAccounts
+                .Where(x => x.VendorProfileId == vendorProfileId && x.IsPrimary)
+                .OrderBy(x => x.Id)
+                .FirstOrDefaultAsync(cancellationToken);
 
             if (account == null)
             {

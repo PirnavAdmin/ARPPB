@@ -130,7 +130,8 @@ namespace AgriPurchaseBilling.Application.DTOs
         [Required, StringLength(150)]
         public string BranchName { get; set; } = string.Empty;
 
-        [Required, RegularExpression(@"^[0-9]{9,18}$", ErrorMessage = "Account number must contain 9 to 18 digits.")]
+        // Digits for a new number, or the masked value (XXXXX1234) returned by GET when it is left unchanged.
+        [Required, RegularExpression(@"^([0-9]{9,18}|[Xx]{5,14}[0-9]{4})$", ErrorMessage = "Account number must contain 9 to 18 digits.")]
         public string AccountNumber { get; set; } = string.Empty;
 
         [Required, RegularExpression(@"^[A-Za-z]{4}0[A-Za-z0-9]{6}$", ErrorMessage = "IFSC code format is invalid.")]
