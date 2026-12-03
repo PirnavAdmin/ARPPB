@@ -250,6 +250,14 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     try
                     {
                         await ApplyCheckoutChangesAsync(customerUserId, orders, confirmations, notifications, stockDeltas, cancellationToken);
+
+                        // Vendor records (stock movement and order notification) are saved with the order.
+                        foreach (var order in orders)
+                        {
+                            await _context.Database.ExecuteSqlInterpolatedAsync(
+                                $"CALL sp_vp_customer_order_placed({order.Id})", cancellationToken);
+                        }
+
                         await tx.CommitAsync(cancellationToken);
                         return orders;
                     }

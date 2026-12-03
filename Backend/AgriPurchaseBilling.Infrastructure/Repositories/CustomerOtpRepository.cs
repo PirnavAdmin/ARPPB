@@ -3,6 +3,7 @@ using AgriPurchaseBilling.Application.Interfaces;
 using AgriPurchaseBilling.Domain.Entities;
 using AgriPurchaseBilling.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using MySqlConnector;
 
 namespace AgriPurchaseBilling.Infrastructure.Repositories
 {
@@ -333,6 +334,35 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
         {
             _context.CustomerNotifications.Add(notification);
             await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        public async Task SyncVendorOrderRecordsAsync(long saleId, CancellationToken cancellationToken = default)
+        {
+            if (!_context.Database.IsRelational()) return;
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"CALL sp_vp_customer_order_sync({saleId}, 0)", cancellationToken);
+        }
+
+        public async Task<string?> RejectCustomerOrderAsync(
+            long customerUserId,
+            long saleId,
+            string reason,
+            CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                await _context.Database.ExecuteSqlInterpolatedAsync(
+                    $"CALL sp_vp_customer_order_reject({customerUserId}, {saleId}, {reason})", cancellationToken);
+            }
+            catch (MySqlException ex) when (ex.SqlState == "45000")
+            {
+                // Procedure messages have the form "httpStatus|message".
+                return ex.Message[(ex.Message.IndexOf('|') + 1)..];
+            }
+
+            // The procedure changed these rows; drop the tracked copies so later reads are fresh.
+            _context.ChangeTracker.Clear();
+            return null;
         }
 
         private async Task<VpOtpConfirmation?> FindConfirmationEntityAsync(

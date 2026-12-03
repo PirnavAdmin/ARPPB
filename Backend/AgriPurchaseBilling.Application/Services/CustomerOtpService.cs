@@ -199,6 +199,7 @@ namespace AgriPurchaseBilling.Application.Services
                         sale.OrderStatus = "Confirmed";
                     }
                     await _repository.UpdateSaleAsync(sale, cancellationToken);
+                    await _repository.SyncVendorOrderRecordsAsync(sale.Id, cancellationToken);
                 }
             }
 
@@ -338,20 +339,20 @@ namespace AgriPurchaseBilling.Application.Services
                 ? request.RejectionReason.Trim()
                 : "Declined by customer";
 
-            entity.OtpStatus = "Rejected";
-            await _repository.UpdateConfirmationAsync(entity, cancellationToken);
-
-            // Cancel linked sale
             if (entity.SaleId.HasValue)
             {
-                var sale = await _repository.GetSaleByIdAsync(entity.SaleId.Value, cancellationToken);
-                if (sale != null)
+                // Cancels the linked order, returns its stock and marks the confirmation Rejected.
+                var refusal = await _repository.RejectCustomerOrderAsync(
+                    customerUserId, entity.SaleId.Value, reason, cancellationToken);
+                if (refusal != null)
                 {
-                    sale.OrderStatus = "Cancelled";
-                    sale.CancelReason = reason;
-                    sale.OtpStatus = "Rejected";
-                    await _repository.UpdateSaleAsync(sale, cancellationToken);
+                    return ApiResponse<CustomerConfirmationDetailDto>.Fail(refusal);
                 }
+            }
+            else
+            {
+                entity.OtpStatus = "Rejected";
+                await _repository.UpdateConfirmationAsync(entity, cancellationToken);
             }
 
             // Insert notification

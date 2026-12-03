@@ -158,7 +158,14 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         {
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
-            var sale = await _orders.CancelAsync(vendorId, numericId, request.Reason, ct);
+            var current = await _sales.GetSaleAsync(vendorId, numericId, "orders", ct);
+
+            // The screen's Reject button posts here. Pending orders go through the reject procedure,
+            // which returns customer-order stock to the right product.
+            var sale = current is not null && PendingStatuses.Contains(current.OrderStatus, StringComparer.OrdinalIgnoreCase)
+                // The saved reason is only what the vendor typed; the procedure refuses a blank one.
+                ? await _orders.RejectAsync(vendorId, numericId, request.Reason ?? string.Empty, ct)
+                : await _orders.CancelAsync(vendorId, numericId, request.Reason, ct);
             return Success(await ToOrderAsync(vendorId, sale, ct), "Order cancelled.");
         }
 
