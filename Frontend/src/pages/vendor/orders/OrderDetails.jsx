@@ -391,7 +391,26 @@ export default function OrderDetails({ order, isOpen, onClose }) {
               <span>Total Order Value</span>
               <span>{formatCurrency(order.totalAmount)}</span>
             </div>
-            <div className="pt-2 flex items-center justify-between">
+            <div className="flex justify-between">
+              <span className="text-brand-muted">Amount Received</span>
+              <span className="font-semibold text-brand-success">
+                {formatCurrency(order.receivedAmount ?? order.amountReceived ?? 0)}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-brand-muted">Outstanding Balance</span>
+              <span className="font-semibold text-brand-text">
+                {formatCurrency(
+                  order.dueAmount ??
+                    Math.max(
+                      0,
+                      Number(order.totalAmount || 0) -
+                        Number(order.receivedAmount ?? order.amountReceived ?? 0)
+                    )
+                )}
+              </span>
+            </div>
+            <div className="pt-2 border-t border-brand-border/60 flex items-center justify-between">
               <span className="text-brand-muted">OTP Status:</span>
               <VendorStatusBadge status={order.otpStatus} />
             </div>
@@ -399,8 +418,55 @@ export default function OrderDetails({ order, isOpen, onClose }) {
               <span className="text-brand-muted">Payment Status:</span>
               <VendorStatusBadge status={order.paymentStatus} />
             </div>
+            <div className="flex items-center justify-between">
+              <span className="text-brand-muted">Order Status:</span>
+              <VendorStatusBadge status={order.orderStatus} />
+            </div>
           </div>
         </div>
+
+        {/* Ordered Line Items Breakdown (when returned by backend) */}
+        {Array.isArray(order.items) && order.items.length > 0 && (
+          <div className="rounded-xl border border-brand-border overflow-hidden text-xs">
+            <div className="px-4 py-2.5 bg-brand-background/70 border-b border-brand-border font-bold text-brand-text">
+              Ordered Items ({order.items.length})
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-brand-light/40 border-b border-brand-border text-brand-primary">
+                    <th className="px-3.5 py-2 font-bold uppercase">Product</th>
+                    <th className="px-3.5 py-2 font-bold uppercase">Batch</th>
+                    <th className="px-3.5 py-2 font-bold uppercase text-right">Qty</th>
+                    <th className="px-3.5 py-2 font-bold uppercase text-right">Unit Price</th>
+                    <th className="px-3.5 py-2 font-bold uppercase text-right">Line Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-brand-border">
+                  {order.items.map((item, idx) => (
+                    <tr key={item.id || idx}>
+                      <td className="px-3.5 py-2 font-semibold text-brand-text">
+                        {item.productName}
+                      </td>
+                      <td className="px-3.5 py-2 font-mono text-brand-muted">
+                        {item.batchCode || item.batchNumber || '—'}
+                      </td>
+                      <td className="px-3.5 py-2 text-right font-medium">
+                        {item.quantity ?? item.sellingQuantity} {item.unit || order.unit}
+                      </td>
+                      <td className="px-3.5 py-2 text-right">
+                        {formatCurrency(item.pricePerUnit ?? item.unitPrice ?? 0)}
+                      </td>
+                      <td className="px-3.5 py-2 text-right font-bold text-brand-primary">
+                        {formatCurrency(item.lineTotal ?? item.subtotal ?? 0)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
     </VendorModal>
   );
