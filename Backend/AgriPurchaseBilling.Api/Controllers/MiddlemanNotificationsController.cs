@@ -106,8 +106,6 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         }
 
         [HttpPatch("{id}/read")]
-        [HttpPut("{id}/read")]
-        [HttpPost("{id}/read")]
         [EndpointSummary("Mark notification as read")]
         public async Task<IActionResult> MarkRead(string id, CancellationToken ct)
         {
@@ -121,8 +119,6 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         }
 
         [HttpPatch("read-all")]
-        [HttpPut("read-all")]
-        [HttpPost("read-all")]
         [EndpointSummary("Mark all notifications as read")]
         public async Task<IActionResult> MarkAllRead(CancellationToken ct)
         {

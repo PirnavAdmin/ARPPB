@@ -110,14 +110,9 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
 
         /// <summary>
         /// Retrieves paginated list of all registered Middlemen with search and district filters.
-        /// GET /api/v1/middleman/middlemen
-        /// GET /api/v1/middleman-management
-        /// GET /api/v1/middleman-profile/all
         /// GET /api/v1/middleman/profile/all
         /// </summary>
         [HttpGet("all")]
-        [HttpGet("/api/v1/middleman/middlemen")]
-        [HttpGet("/api/v1/middleman-management")]
         [EndpointSummary("List all registered middlemen")]
         [ProducesResponseType(typeof(ApiResponse<MiddlemanProfilePageDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetAllMiddlemen([FromQuery] MiddlemanProfileQueryDto query, CancellationToken ct)

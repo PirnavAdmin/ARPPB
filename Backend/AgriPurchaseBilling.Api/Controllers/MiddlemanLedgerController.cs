@@ -195,10 +195,8 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// <summary>
         /// Settle an existing ledger voucher (full settlement or partial amount with payment details).
         /// POST /api/v1/middleman/ledger/{id}/settle
-        /// PUT /api/v1/middleman/ledger/{id}/settle
         /// </summary>
         [HttpPost("{id}/settle")]
-        [HttpPut("{id}/settle")]
         [EndpointSummary("Settle a ledger entry")]
         public async Task<IActionResult> Settle(string id, [FromBody] SettleLedgerRequest? request = null)
         {
