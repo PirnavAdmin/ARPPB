@@ -15,6 +15,7 @@ namespace AgriPurchaseBilling.Api.Filters
         {
             "mobile",
             "alternateMobile",
+            "profilePicture",
             "farmName",
             "totalLandArea",
             "soilType",

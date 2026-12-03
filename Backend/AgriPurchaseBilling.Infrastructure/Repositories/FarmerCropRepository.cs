@@ -78,10 +78,15 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
 
         public async Task<bool> UpdateCropAsync(
             FarmerCrop crop,
+            FarmerCropYieldLog? yieldLog = null,
             CancellationToken cancellationToken = default)
         {
             crop.UpdatedAt = DateTime.UtcNow;
             _context.Set<FarmerCrop>().Update(crop);
+            if (yieldLog != null)
+            {
+                await _context.FarmerCropYieldLogs.AddAsync(yieldLog, cancellationToken);
+            }
             return await _context.SaveChangesAsync(cancellationToken) > 0;
         }
 

@@ -463,6 +463,28 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
         [MaxLength(500)] public string? Reason { get; set; }
     }
 
+    public sealed class RejectOrderRequest
+    {
+        [Required(ErrorMessage = "A rejection reason is required."), MaxLength(500)]
+        public string Reason { get; set; } = string.Empty;
+    }
+
+    public sealed class OrderHistoryQuery
+    {
+        /// <summary>
+        /// Omitted / All = every accepted or rejected order. Also: Pending, Accepted, Rejected,
+        /// or one status (New, Confirmed, Processing, Packed, Shipped, Delivered, Completed, Cancelled).
+        /// </summary>
+        public string? Status { get; set; }
+        public string? Search { get; set; }
+        /// <summary>Today, Yesterday, Last 7 Days, This Month, Last Month; when given it replaces From / To.</summary>
+        public string? DatePreset { get; set; }
+        public DateTime? From { get; set; }
+        public DateTime? To { get; set; }
+        public int Page { get; set; } = 1;
+        public int PageSize { get; set; } = 20;
+    }
+
     // ---------------------------------------------------------------
     // OTP Confirmations
     // ---------------------------------------------------------------

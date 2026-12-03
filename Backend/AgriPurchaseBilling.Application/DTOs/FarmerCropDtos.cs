@@ -75,6 +75,9 @@ namespace AgriPurchaseBilling.Application.DTOs
         [Required(ErrorMessage = "Harvest Date is required.")]
         public DateTime HarvestDate { get; set; }
 
+        [Range(0.0, 10000000.0, ErrorMessage = "Available Stock cannot be negative.")]
+        public decimal? AvailableQuantity { get; set; }
+
         [Required(ErrorMessage = "Expected Selling Price is required.")]
         [Range(0.01, 10000000.0, ErrorMessage = "Expected Selling Price must be greater than 0.")]
         public decimal ExpectedSellingPrice { get; set; }

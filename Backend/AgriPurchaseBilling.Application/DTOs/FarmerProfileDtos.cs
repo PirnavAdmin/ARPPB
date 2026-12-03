@@ -36,6 +36,7 @@ namespace AgriPurchaseBilling.Application.DTOs
         public required string FullName { get; set; }
         public required string Mobile { get; set; }
         public string? AlternateMobile { get; set; }
+        public string? ProfilePicture { get; set; }
         public string? Email { get; set; }
         public bool IsActive { get; set; } = true;
         public FarmLocationDto FarmLocation { get; set; } = new();
@@ -52,6 +53,8 @@ namespace AgriPurchaseBilling.Application.DTOs
 
         [RegularExpression(@"^[6-9]\d{9}$", ErrorMessage = "Alternate mobile must be a valid 10-digit Indian mobile number.")]
         public string? AlternateMobile { get; set; }
+
+        public string? ProfilePicture { get; set; }
 
         // Farm Location & Landholding
         [StringLength(150, ErrorMessage = "Farm Name cannot exceed 150 characters.")]

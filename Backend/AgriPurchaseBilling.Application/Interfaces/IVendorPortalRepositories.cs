@@ -53,6 +53,16 @@ namespace AgriPurchaseBilling.Application.Interfaces.VendorPortal
         Task<SaleDto> UpdateStatusAsync(long vendorId, long id, string status, CancellationToken ct);
         Task<SaleDto> CancelAsync(long vendorId, long id, string? reason, CancellationToken ct);
 
+        /// <summary>Accepts a pending, OTP-verified order (sp_vp_order_accept).</summary>
+        Task<SaleDto> AcceptAsync(long vendorId, long id, CancellationToken ct);
+
+        /// <summary>Rejects a pending order with a reason and restores its stock (sp_vp_order_reject).</summary>
+        Task<SaleDto> RejectAsync(long vendorId, long id, string reason, CancellationToken ct);
+
+        /// <summary>Paged orders whose status is one of <paramref name="statuses"/>, latest change first.</summary>
+        Task<PagedResult<SaleDto>> GetHistoryAsync(
+            long vendorId, IReadOnlyCollection<string> statuses, OrderHistoryQuery query, CancellationToken ct);
+
         /// <summary>Status tabs with counts and every dropdown (customers are the ones that actually have orders).</summary>
         Task<OrderFilterOptionsDto> GetFilterOptionsAsync(long vendorId, CancellationToken ct);
 
