@@ -14,7 +14,6 @@ import SalesRevenueChart from './SalesRevenueChart';
 import ProfitLossChart from './ProfitLossChart';
 import RecentTransactions from './RecentTransactions';
 import PendingConfirmations from './PendingConfirmations';
-import VendorOrdersManagement from './orders/VendorOrdersManagement';
 import { isDateInRange, formatDate } from '../../../utils/formatDate';
 import { round2, safeNumber } from '../../../utils/calculations';
 import { exportToCSV } from '../../../utils/exportUtils';
@@ -39,7 +38,6 @@ export function VendorDashboard() {
   const [customStart, setCustomStart] = useState(() => dayjs().subtract(30, 'day').format('YYYY-MM-DD'));
   const [customEnd, setCustomEnd] = useState(() => dayjs().format('YYYY-MM-DD'));
   const [lastRefreshed, setLastRefreshed] = useState(() => new Date());
-  const [ordersRefreshSignal, setOrdersRefreshSignal] = useState(0);
 
   const referenceDate = dayjs().format('YYYY-MM-DD');
 
@@ -232,7 +230,6 @@ export function VendorDashboard() {
     if (typeof refreshVendorPortalData === 'function') {
       await refreshVendorPortalData(false);
     }
-    setOrdersRefreshSignal((prev) => prev + 1);
     setLastRefreshed(new Date());
     toast.success('Dashboard metrics and charts refreshed from database.');
   };
@@ -343,9 +340,6 @@ export function VendorDashboard() {
 
       {/* 6.2 10 Summary KPI Cards */}
       <DashboardStats stats={dashboardMetrics} />
-
-      {/* Vendor Order Management (New / Accepted / Rejected Customer Orders) */}
-      <VendorOrdersManagement externalRefreshSignal={ordersRefreshSignal} />
 
       {/* 6.9 Pending Confirmations Panel */}
       <PendingConfirmations />
