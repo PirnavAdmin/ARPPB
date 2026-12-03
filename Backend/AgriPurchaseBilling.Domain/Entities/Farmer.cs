@@ -8,6 +8,7 @@ namespace AgriPurchaseBilling.Domain.Entities
         public required string FarmerCode { get; set; }
         public string? Mobile { get; set; }
         public string? AlternateMobile { get; set; }
+        public string? ProfilePicture { get; set; }
 
         // Farm Location & Landholding
         public string? FarmName { get; set; }
