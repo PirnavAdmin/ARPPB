@@ -84,6 +84,78 @@ namespace AgriPurchaseBilling.Api.Controllers
             return Ok(result);
         }
 
+        /// <summary>
+        /// Retrieves vendor bank payment details strictly for an order owned by the authenticated customer.
+        /// Returns 404 if the order does not exist or belongs to another customer.
+        /// </summary>
+        [HttpGet("{id}/payment-details")]
+        [ProducesResponseType(typeof(ApiResponse<CustomerOrderPaymentDetailsDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<CustomerOrderPaymentDetailsDto>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ApiResponse<CustomerOrderPaymentDetailsDto>), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<IActionResult> GetOrderPaymentDetails(
+            [FromRoute] string id,
+            CancellationToken cancellationToken)
+        {
+            if (!TryGetAuthenticatedCustomerUserId(out long customerUserId))
+            {
+                return Unauthorized(ApiResponse<CustomerOrderPaymentDetailsDto>.Fail("Invalid or missing customer authentication claim."));
+            }
+
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                return BadRequest(ApiResponse<CustomerOrderPaymentDetailsDto>.Fail("Order identifier is required."));
+            }
+
+            var result = await _orderService.GetOrderPaymentDetailsAsync(customerUserId, id, cancellationToken);
+            if (!result.Success)
+            {
+                if (result.Message.Contains("not found", StringComparison.OrdinalIgnoreCase))
+                {
+                    return NotFound(result);
+                }
+
+                return BadRequest(result);
+            }
+
+            return Ok(result);
+        }
+
+        [HttpPost("{id}/payment-reference")]
+        [ProducesResponseType(typeof(ApiResponse<SubmitOrderPaymentReferenceResponseDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<SubmitOrderPaymentReferenceResponseDto>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> SubmitPaymentReference(
+            string id,
+            [FromBody] SubmitOrderPaymentReferenceRequestDto request,
+            CancellationToken cancellationToken)
+        {
+            if (!TryGetAuthenticatedCustomerUserId(out long customerUserId))
+            {
+                return Unauthorized(ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Invalid or missing customer authentication claim."));
+            }
+
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                return BadRequest(ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Order identifier is required."));
+            }
+
+            var result = await _orderService.SubmitPaymentReferenceAsync(customerUserId, id, request, cancellationToken);
+            if (!result.Success)
+            {
+                if (result.Message.Contains("not found", StringComparison.OrdinalIgnoreCase))
+                {
+                    return NotFound(result);
+                }
+
+                return BadRequest(result);
+            }
+
+            return Ok(result);
+        }
+
         private bool TryGetAuthenticatedCustomerUserId(out long customerUserId)
         {
             string? claimValue = User.FindFirstValue(ClaimTypes.NameIdentifier);

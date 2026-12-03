@@ -23,6 +23,19 @@ namespace AgriPurchaseBilling.Application.Interfaces
             long customerUserId,
             string orderIdentifier,
             CancellationToken cancellationToken = default);
+
+        Task<CustomerOrderPaymentDetailsDto?> GetOrderPaymentDetailsAsync(
+            long customerUserId,
+            string orderIdentifier,
+            CancellationToken cancellationToken = default);
+
+        Task<(bool Found, bool Eligible, string? ErrorMessage, SubmitOrderPaymentReferenceResponseDto? Data)> SubmitPaymentReferenceAsync(
+            long customerUserId,
+            string orderIdentifier,
+            string? paymentMethod,
+            string transactionReference,
+            DateTime transactionDate,
+            CancellationToken cancellationToken = default);
     }
 }
 

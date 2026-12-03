@@ -30,6 +30,10 @@ namespace AgriPurchaseBilling.Infrastructure.Data
         public DbSet<VpSaleItem> VpSaleItems => Set<VpSaleItem>();
         public DbSet<CustomerNotification> CustomerNotifications => Set<CustomerNotification>();
         public DbSet<CustomerCartItem> CustomerCartItems => Set<CustomerCartItem>();
+        public DbSet<CustomerFarmerCartItem> CustomerFarmerCartItems => Set<CustomerFarmerCartItem>();
+        public DbSet<CustomerFarmerOrderLink> CustomerFarmerOrderLinks => Set<CustomerFarmerOrderLink>();
+        public DbSet<CustomerPayment> CustomerPayments => Set<CustomerPayment>();
+        public DbSet<CustomerPaymentAttempt> CustomerPaymentAttempts => Set<CustomerPaymentAttempt>();
         public DbSet<VpOtpConfirmation> VpOtpConfirmations => Set<VpOtpConfirmation>();
         public DbSet<MiddlemanLedger> MiddlemanLedgers => Set<MiddlemanLedger>();
         public DbSet<MiddlemanInventory> MiddlemanInventories => Set<MiddlemanInventory>();
@@ -979,6 +983,136 @@ namespace AgriPurchaseBilling.Infrastructure.Data
                 entity.Property(e => e.IsActive).HasColumnName("is_active").HasDefaultValue(true);
                 entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
                 entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP");
+            });
+
+            // 19. Customer Farmer Cart Items (Option A)
+            modelBuilder.Entity<CustomerFarmerCartItem>(entity =>
+            {
+                entity.ToTable("customer_farmer_cart_items");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id");
+                entity.Property(e => e.CustomerUserId).HasColumnName("customer_user_id").IsRequired();
+                entity.Property(e => e.FarmerCropId).HasColumnName("farmer_crop_id").IsRequired();
+                entity.Property(e => e.Quantity).HasColumnName("quantity").HasPrecision(12, 2).IsRequired();
+                entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
+                entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP");
+
+                entity.HasIndex(e => new { e.CustomerUserId, e.FarmerCropId })
+                    .IsUnique()
+                    .HasDatabaseName("UQ_cfci_user_crop");
+                entity.HasIndex(e => e.CustomerUserId)
+                    .HasDatabaseName("IX_cfci_customer_user");
+
+                entity.HasOne(e => e.CustomerUser)
+                    .WithMany()
+                    .HasForeignKey(e => e.CustomerUserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.FarmerCrop)
+                    .WithMany()
+                    .HasForeignKey(e => e.FarmerCropId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // 20. Customer Farmer Order Links (Option A)
+            modelBuilder.Entity<CustomerFarmerOrderLink>(entity =>
+            {
+                entity.ToTable("customer_farmer_order_links");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id");
+                entity.Property(e => e.CustomerUserId).HasColumnName("customer_user_id").IsRequired();
+                entity.Property(e => e.FarmerSellProductId).HasColumnName("farmer_sell_product_id").IsRequired();
+                entity.Property(e => e.FarmerMySaleId).HasColumnName("farmer_my_sale_id");
+                entity.Property(e => e.OrderCode).HasColumnName("order_code").HasMaxLength(64).IsRequired();
+                entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
+                entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP");
+
+                entity.HasIndex(e => e.FarmerSellProductId).IsUnique().HasDatabaseName("UQ_cfol_sell_product");
+                entity.HasIndex(e => e.FarmerMySaleId).IsUnique().HasDatabaseName("UQ_cfol_my_sale");
+                entity.HasIndex(e => e.OrderCode).IsUnique().HasDatabaseName("UQ_cfol_order_code");
+                entity.HasIndex(e => e.CustomerUserId).HasDatabaseName("IX_cfol_customer_user");
+
+                entity.HasOne(e => e.CustomerUser)
+                    .WithMany()
+                    .HasForeignKey(e => e.CustomerUserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.FarmerSellProduct)
+                    .WithMany()
+                    .HasForeignKey(e => e.FarmerSellProductId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.FarmerMySale)
+                    .WithMany()
+                    .HasForeignKey(e => e.FarmerMySaleId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // 21. Customer Payments
+            modelBuilder.Entity<CustomerPayment>(entity =>
+            {
+                entity.ToTable("customer_payments");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id");
+                entity.Property(e => e.CustomerFarmerOrderLinkId).HasColumnName("customer_farmer_order_link_id");
+                entity.Property(e => e.SellerType).HasColumnName("seller_type").HasMaxLength(20).IsRequired();
+                entity.Property(e => e.SellerId).HasColumnName("seller_id").IsRequired();
+                entity.Property(e => e.OrderCode).HasColumnName("order_code").HasMaxLength(64).IsRequired();
+                entity.Property(e => e.SaleId).HasColumnName("sale_id");
+                entity.Property(e => e.CustomerUserId).HasColumnName("customer_user_id").IsRequired();
+                entity.Property(e => e.PaymentMethod).HasColumnName("payment_method").HasMaxLength(30).IsRequired();
+                entity.Property(e => e.PaymentStatus).HasColumnName("payment_status").HasMaxLength(30).IsRequired();
+                entity.Property(e => e.Amount).HasColumnName("amount").HasPrecision(12, 2).IsRequired();
+                entity.Property(e => e.LatestTransactionReference).HasColumnName("latest_transaction_reference").HasMaxLength(128);
+                entity.Property(e => e.LatestTransactionDate).HasColumnName("latest_transaction_date");
+                entity.Property(e => e.RejectionReason).HasColumnName("rejection_reason").HasMaxLength(500);
+                entity.Property(e => e.VerifiedByUserId).HasColumnName("verified_by_user_id");
+                entity.Property(e => e.VerifiedAt).HasColumnName("verified_at");
+                entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
+                entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP");
+
+                entity.HasIndex(e => new { e.SellerType, e.OrderCode })
+                    .IsUnique()
+                    .HasDatabaseName("UQ_customer_payments_seller_order");
+                entity.HasIndex(e => e.CustomerUserId).HasDatabaseName("IX_cp_customer_user");
+                entity.HasIndex(e => e.CustomerFarmerOrderLinkId).HasDatabaseName("IX_cp_link_id");
+
+                entity.HasOne(e => e.CustomerFarmerOrderLink)
+                    .WithMany()
+                    .HasForeignKey(e => e.CustomerFarmerOrderLinkId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.CustomerUser)
+                    .WithMany()
+                    .HasForeignKey(e => e.CustomerUserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // 22. Customer Payment Attempts
+            modelBuilder.Entity<CustomerPaymentAttempt>(entity =>
+            {
+                entity.ToTable("customer_payment_attempts");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id");
+                entity.Property(e => e.CustomerPaymentId).HasColumnName("customer_payment_id").IsRequired();
+                entity.Property(e => e.AttemptNumber).HasColumnName("attempt_number").IsRequired();
+                entity.Property(e => e.PaymentMethod).HasColumnName("payment_method").HasMaxLength(30).IsRequired();
+                entity.Property(e => e.TransactionReference).HasColumnName("transaction_reference").HasMaxLength(128);
+                entity.Property(e => e.TransactionDate).HasColumnName("transaction_date");
+                entity.Property(e => e.AttemptStatus).HasColumnName("attempt_status").HasMaxLength(30).IsRequired();
+                entity.Property(e => e.RejectionReason).HasColumnName("rejection_reason").HasMaxLength(500);
+                entity.Property(e => e.SubmittedAt).HasColumnName("submitted_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
+                entity.Property(e => e.ReviewedByUserId).HasColumnName("reviewed_by_user_id");
+                entity.Property(e => e.ReviewedAt).HasColumnName("reviewed_at");
+
+                entity.HasIndex(e => new { e.CustomerPaymentId, e.AttemptNumber })
+                    .IsUnique()
+                    .HasDatabaseName("UQ_customer_payment_attempts_num");
+
+                entity.HasOne(e => e.CustomerPayment)
+                    .WithMany()
+                    .HasForeignKey(e => e.CustomerPaymentId)
+                    .OnDelete(DeleteBehavior.Restrict);
             });
         }
     }

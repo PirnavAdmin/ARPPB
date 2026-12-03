@@ -238,6 +238,83 @@ namespace AgriPurchaseBilling.Application.Services
                 return normalizedUtc.AddHours(5).AddMinutes(30).Date;
             }
         }
+
+        public async Task<ApiResponse<CustomerOrderPaymentDetailsDto>> GetOrderPaymentDetailsAsync(
+            long customerUserId,
+            string orderIdentifier,
+            CancellationToken cancellationToken = default)
+        {
+            if (customerUserId <= 0)
+            {
+                return ApiResponse<CustomerOrderPaymentDetailsDto>.Fail("Invalid authenticated customer identity.");
+            }
+
+            if (string.IsNullOrWhiteSpace(orderIdentifier))
+            {
+                return ApiResponse<CustomerOrderPaymentDetailsDto>.Fail("Order identifier is required.");
+            }
+
+            var details = await _orderRepository.GetOrderPaymentDetailsAsync(customerUserId, orderIdentifier, cancellationToken);
+            if (details == null)
+            {
+                return ApiResponse<CustomerOrderPaymentDetailsDto>.Fail("Order not found.");
+            }
+
+            return ApiResponse<CustomerOrderPaymentDetailsDto>.Ok(
+                details,
+                "Order payment details retrieved successfully.");
+        }
+
+        public async Task<ApiResponse<SubmitOrderPaymentReferenceResponseDto>> SubmitPaymentReferenceAsync(
+            long customerUserId,
+            string orderIdentifier,
+            SubmitOrderPaymentReferenceRequestDto request,
+            CancellationToken cancellationToken = default)
+        {
+            if (customerUserId <= 0)
+            {
+                return ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Invalid authenticated customer identity.");
+            }
+
+            if (string.IsNullOrWhiteSpace(orderIdentifier))
+            {
+                return ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Order identifier is required.");
+            }
+
+            string cleanRef = (request?.TransactionReference ?? string.Empty).Trim();
+            if (cleanRef.Length < 6 || cleanRef.Length > 40)
+            {
+                return ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Enter a valid 6 to 40 character alphanumeric UTR / transaction reference.");
+            }
+
+            DateTime txDate = request?.TransactionDate ?? DateTime.UtcNow;
+            if (txDate > DateTime.UtcNow.AddDays(1))
+            {
+                return ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Transaction date cannot be in the future.");
+            }
+
+            var (found, eligible, errorMessage, data) = await _orderRepository.SubmitPaymentReferenceAsync(
+                customerUserId,
+                orderIdentifier,
+                request?.PaymentMethod,
+                cleanRef,
+                txDate,
+                cancellationToken);
+
+            if (!found)
+            {
+                return ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Order not found.");
+            }
+
+            if (!eligible || data == null)
+            {
+                return ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail(errorMessage ?? "Order is not eligible for payment reference submission.");
+            }
+
+            return ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Ok(
+                data,
+                "Payment reference submitted successfully and is pending vendor verification.");
+        }
     }
 }
 

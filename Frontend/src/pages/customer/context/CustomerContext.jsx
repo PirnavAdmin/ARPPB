@@ -15,6 +15,7 @@ import {
   INITIAL_NOTIFICATIONS,
 } from '../data/customerData';
 import { useAuth } from '../../../hooks/useAuth';
+import customerFarmerCartService from '../../../services/customer/customerFarmerCartService';
 import {
   fetchCustomerProfile,
   updateCustomerProfileApi,
@@ -57,6 +58,10 @@ import {
 import {
   fetchCustomerDashboardSummary,
 } from '../../../services/customer/customerDashboardService';
+import {
+  fetchCustomerCartPaymentOptions,
+  submitCustomerOrderPaymentReferenceApi,
+} from '../../../services/customer/customerPaymentService';
 import {
   mapBackendProductToUiProduct,
   mapBackendCategoryToUiCategory,
@@ -208,6 +213,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
   const checkoutIdempotencyKeyRef = useRef('');
+  const removingCartKeysRef = useRef(new Set());
   const [orders, setOrders] = useState(() => readStoredJson(storageKey(CUSTOMER_STORAGE_KEYS.ORDERS), token ? [] : INITIAL_ORDERS));
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [ordersError, setOrdersError] = useState('');
@@ -385,8 +391,46 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
           setCartLoading(true);
           setCartError('');
           try {
-            const res = await fetchCustomerCart();
+            const [vendorResult, farmerResult] = await Promise.allSettled([
+              fetchCustomerCart(),
+              customerFarmerCartService.getFarmerCart(),
+            ]);
+            const res = vendorResult.status === 'fulfilled' ? vendorResult.value : null;
+            if (vendorResult.status === 'rejected') {
+              throw vendorResult.reason;
+            }
             const rawItems = Array.isArray(res?.items) ? res.items : [];
+            const farmerRawItems =
+              farmerResult.status === 'fulfilled' && Array.isArray(farmerResult.value?.data?.items)
+                ? farmerResult.value.data.items
+                : [];
+            const mappedFarmerCart = farmerRawItems.map((item) => {
+              const cartKey = buildCompositeProductKey('Farmer', item.productId);
+              return {
+                cartItemId: `farmer-${item.productId}`,
+                cartKey,
+                sellerType: 'Farmer',
+                sellerProductId: item.productId,
+                productId: item.productId,
+                quantity: item.quantity,
+                product: {
+                  id: item.productId,
+                  sellerProductId: item.productId,
+                  sellerType: 'Farmer',
+                  productKey: cartKey,
+                  name: item.productName,
+                  category: 'Farmer Direct',
+                  price: item.pricePerUnit,
+                  unit: item.unit,
+                  availableQuantity: item.availableQuantity ?? 0,
+                  stockStatus: (item.availableQuantity ?? 0) > 0 ? 'In Stock' : 'Out of Stock',
+                  sellerName: item.sellerName || 'Verified Farmer',
+                  sellerId: item.sellerId,
+                  location: '',
+                  image: resolveProductImage({ name: item.productName, category: 'Farmer Direct' }),
+                },
+              };
+            });
             const mappedCart = rawItems.map((item) => {
               const sellerType = normalizeSellerType(item.sellerType, item.sellerCategory);
               const sellerProductId = item.sellerProductId ?? item.productId;
@@ -420,9 +464,10 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
                 },
               };
             });
-            setCart(mappedCart);
+            const combinedCart = [...mappedCart, ...mappedFarmerCart];
+            setCart(combinedCart);
             setCartLoaded(true);
-            return mappedCart;
+            return combinedCart;
           } catch (e) {
             setCartError(e?.message || 'Failed to load shopping cart.');
             return false;
@@ -624,7 +669,9 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
 
     if (pathname.startsWith('/customer/confirmations')) {
       loadConfirmations();
-      refreshProfile();
+      if (!profileCustomerIdRef.current) {
+        refreshProfile();
+      }
       return;
     }
 
@@ -789,8 +836,27 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       setCartError('');
 
       if (token) {
+        if (resolvedSellerType === 'Farmer') {
+          if (!isNaN(Number(resolvedProductId)) && Number(resolvedProductId) > 0) {
+            try {
+              await customerFarmerCartService.addFarmerCartItem(Number(resolvedProductId), qtyToAdd);
+              await Promise.allSettled([
+                loadCart({ force: true }),
+                loadDashboard({ force: true }),
+              ]);
+              toast.success(`Added ${qtyToAdd} ${product.unit} of ${product.name} to Farmer Cart.`);
+              return true;
+            } catch (err) {
+              const errMsg = err?.message || 'Failed to add Farmer product to cart.';
+              setCartError(errMsg);
+              toast.error(errMsg);
+              return false;
+            }
+          }
+          return false;
+        }
         if (resolvedSellerType !== 'Vendor') {
-          const msg = `${resolvedSellerType} cart integration requires backend Option B cart API support.`;
+          const msg = `${resolvedSellerType} cart integration is not supported.`;
           setCartError(msg);
           toast.error(msg);
           return false;
@@ -876,6 +942,26 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       checkoutIdempotencyKeyRef.current = '';
       setCartError('');
 
+      if (token && existingCartEntry?.sellerType === 'Farmer') {
+        const lockKey = existingCartEntry.cartKey || `Farmer:${existingCartEntry.productId}`;
+        if (removingCartKeysRef.current.has(lockKey)) return;
+        removingCartKeysRef.current.add(lockKey);
+        try {
+          await customerFarmerCartService.removeFarmerCartItem(Number(existingCartEntry.productId));
+          setCart((prev) => prev.filter((item) => item.cartKey !== existingCartEntry.cartKey));
+          loadDashboard({ force: true }).catch(() => {});
+          toast.info('Removed Farmer item from My Cart.');
+          return;
+        } catch (err) {
+          const errMsg = err?.message || 'Failed to remove Farmer item from cart.';
+          setCartError(errMsg);
+          toast.error(errMsg);
+          return;
+        } finally {
+          removingCartKeysRef.current.delete(lockKey);
+        }
+      }
+
       if (token && existingCartEntry?.cartItemId) {
         try {
           await updateCustomerCartItemApi(existingCartEntry.cartItemId, clamped);
@@ -916,6 +1002,26 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       checkoutIdempotencyKeyRef.current = '';
       setCartError('');
 
+      if (token && existingCartEntry?.sellerType === 'Farmer') {
+        const lockKey = existingCartEntry.cartKey || `Farmer:${existingCartEntry.productId}`;
+        if (removingCartKeysRef.current.has(lockKey)) return;
+        removingCartKeysRef.current.add(lockKey);
+        try {
+          await customerFarmerCartService.removeFarmerCartItem(Number(existingCartEntry.productId));
+          setCart((prev) => prev.filter((item) => item.cartKey !== existingCartEntry.cartKey));
+          loadDashboard({ force: true }).catch(() => {});
+          toast.info('Removed Farmer item from My Cart.');
+          return;
+        } catch (err) {
+          const errMsg = err?.message || 'Failed to remove Farmer item from cart.';
+          setCartError(errMsg);
+          toast.error(errMsg);
+          return;
+        } finally {
+          removingCartKeysRef.current.delete(lockKey);
+        }
+      }
+
       if (token && existingCartEntry?.cartItemId) {
         try {
           await removeCustomerCartItemApi(existingCartEntry.cartItemId);
@@ -953,27 +1059,81 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
     checkoutIdempotencyKeyRef.current = '';
     setCartError('');
     if (token) {
-      try {
-        await clearCustomerCartApi();
-        await Promise.allSettled([
-          loadCart({ force: true }),
-          loadDashboard({ force: true }),
-        ]);
-        return;
-      } catch (err) {
-        const errMsg = err?.message || 'Failed to clear cart.';
+      const hasVendor = cart.some((item) => item.sellerType !== 'Farmer');
+      const hasFarmer = cart.some((item) => item.sellerType === 'Farmer');
+      const [vendorClear, farmerClear] = await Promise.allSettled([
+        hasVendor ? clearCustomerCartApi() : Promise.resolve(),
+        hasFarmer ? customerFarmerCartService.clearFarmerCart() : Promise.resolve(),
+      ]);
+      const errors = [];
+      if (vendorClear.status === 'rejected') {
+        errors.push(vendorClear.reason?.message || 'Failed to clear Vendor cart.');
+      }
+      if (farmerClear.status === 'rejected') {
+        errors.push(farmerClear.reason?.message || 'Failed to clear Farmer cart.');
+      }
+      await Promise.allSettled([
+        loadCart({ force: true }),
+        loadDashboard({ force: true }),
+      ]);
+      if (errors.length > 0) {
+        const errMsg = errors.join(' ');
         setCartError(errMsg);
         toast.error(errMsg);
-        return;
       }
+      return;
     }
     setCart([]);
   }, [token, loadCart, loadDashboard]);
 
   // Place order from My Cart (Real backend checkout only — never fabricate orders or OTPs)
+  const loadCartPaymentOptions = useCallback(
+    (vendorIds = [], options = {}) => {
+      const sortedKey = Array.from(
+        new Set((vendorIds || []).map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0))
+      )
+        .sort((a, b) => a - b)
+        .join(',');
+      if (!token || !sortedKey) {
+        return Promise.resolve({ available: false, vendors: {}, errorMessage: '' });
+      }
+      return runDeduped(
+        `cart-payment-options:${sortedKey}`,
+        () => fetchCustomerCartPaymentOptions(vendorIds),
+        options
+      );
+    },
+    [token, runDeduped]
+  );
+
+  const submitOrderPaymentReference = useCallback(
+    async (orderId, { paymentMethod, transactionReference, transactionDate } = {}) => {
+      if (!token) {
+        const msg = 'Please sign in as a Customer to submit a payment reference.';
+        toast.error(msg);
+        return { success: false, message: msg };
+      }
+      const res = await submitCustomerOrderPaymentReferenceApi(orderId, {
+        paymentMethod,
+        transactionReference,
+        transactionDate,
+      });
+      await loadOrders({ force: true });
+      toast.success('Payment reference submitted for vendor verification.');
+      return { success: true, data: res };
+    },
+    [token, loadOrders]
+  );
+
   const placeOrdersFromCart = useCallback(
-    async (deliveryAddressObj) => {
+    async (deliveryAddressObj, vendorPayments = null) => {
       if (cartItems.length === 0) return { success: false, error: 'Your cart is empty.', orders: [] };
+      if (cartItems.some((item) => item.sellerType === 'Farmer')) {
+        const msg = 'Farmer ordering is not yet available. Please remove Farmer items before checking out Vendor items.';
+        setCheckoutError(msg);
+        toast.error(msg);
+        return { success: false, error: msg, orders: [] };
+      }
       setCheckoutError('');
 
       if (!token) {
@@ -994,13 +1154,21 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
             : `IDEM-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
       }
 
+      const resolvedPaymentTerms =
+        Array.isArray(vendorPayments) && vendorPayments.length > 0
+          ? vendorPayments.every((vp) => vp.paymentMethod === 'COD')
+            ? 'Cash on Delivery'
+            : 'Per-Vendor Manual Payment'
+          : 'Credit - 3 Working Days';
+
       setCheckoutLoading(true);
       try {
         const checkoutRes = await checkoutCustomerCartApi({
           deliveryAddressId: typeof deliveryAddressObj?.id === 'number' ? deliveryAddressObj.id : null,
           deliveryAddress: formattedAddress,
-          paymentTerms: 'Credit - 3 Working Days',
+          paymentTerms: resolvedPaymentTerms,
           idempotencyKey: checkoutIdempotencyKeyRef.current,
+          vendorPayments,
         });
 
         if (checkoutRes && (checkoutRes.orders?.length > 0 || checkoutRes.totalOrdersCreated > 0)) {
@@ -1014,7 +1182,27 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
             loadCart({ force: true }),
           ]);
 
-          const createdOrders = (checkoutRes.orders || []).map(mapBackendOrderToUiOrder).filter(Boolean);
+          const createdOrders = (checkoutRes.orders || [])
+            .map((orderDto) => {
+              const mapped = mapBackendOrderToUiOrder(orderDto);
+              if (!mapped) return null;
+              if (Array.isArray(vendorPayments)) {
+                const matchedSel = vendorPayments.find(
+                  (vp) =>
+                    (vp.vendorId && orderDto.vendorId && Number(vp.vendorId) === Number(orderDto.vendorId)) ||
+                    (vp.sellerName && mapped.sellerName && vp.sellerName === mapped.sellerName)
+                );
+                if (matchedSel && !mapped.paymentMethod) {
+                  return {
+                    ...mapped,
+                    paymentMethod: matchedSel.paymentMethod,
+                    transactionReference: matchedSel.transactionReference || mapped.transactionReference,
+                  };
+                }
+              }
+              return mapped;
+            })
+            .filter(Boolean);
           const createdOtps = (checkoutRes.otps || [])
             .map((o) => mapBackendConfirmationToUiConfirmation(o, profile.customerId))
             .filter(Boolean);
@@ -1090,12 +1278,31 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       if (token && confirmationId) {
         try {
           const res = await verifyCustomerOtpApi(confirmationId, cleaned);
-          await Promise.allSettled([
+          const verifiedItem = res?.data || res;
+
+          setConfirmations((prev) =>
+            prev.map((c) => {
+              const cid = c.rawId || c.id;
+              if (cid !== confirmationId && c.id !== target.id) return c;
+              return {
+                ...c,
+                otpStatus: 'Confirmed',
+                confirmedAt: verifiedItem?.confirmedAt || new Date().toISOString(),
+              };
+            })
+          );
+
+          // Invalidate cached domains so orders/purchases refresh on next view without blocking OTP UI
+          delete domainCacheRef.current.loadedAt.orders;
+          delete domainCacheRef.current.loadedAt.purchases;
+          delete domainCacheRef.current.loadedAt.confirmations;
+          delete domainCacheRef.current.loadedAt.dashboard;
+
+          void Promise.allSettled([
             loadConfirmations({ force: true }),
-            loadOrders({ force: true }),
-            loadPurchases({ force: true }),
             loadDashboard({ force: true }),
           ]);
+
           toast.success(res?.message || 'Transaction Confirmed Successfully!');
           return {
             success: true,
@@ -1116,7 +1323,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
         message: 'Authentication required to verify OTP.',
       };
     },
-    [confirmations, profile.customerId, token, loadConfirmations, loadOrders, loadPurchases, loadDashboard]
+    [confirmations, profile.customerId, token, loadConfirmations, loadDashboard]
   );
 
   const expireOtpConfirmation = useCallback((otpId) => {
@@ -1525,6 +1732,8 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       updateCartQuantity,
       removeFromCart,
       clearCart,
+      loadCartPaymentOptions,
+      submitOrderPaymentReference,
       placeOrdersFromCart,
       verifyOtpConfirmation,
       expireOtpConfirmation,
@@ -1575,6 +1784,8 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       updateCartQuantity,
       removeFromCart,
       clearCart,
+      loadCartPaymentOptions,
+      submitOrderPaymentReference,
       placeOrdersFromCart,
       verifyOtpConfirmation,
       expireOtpConfirmation,

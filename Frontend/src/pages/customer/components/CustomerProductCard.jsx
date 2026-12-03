@@ -197,7 +197,7 @@ export const CustomerProductCard = memo(function CustomerProductCard({
 
         {/* Quantity Selector + Actions */}
         <div className={`mt-auto flex flex-col ${compact ? 'pt-1 gap-1.5' : 'pt-2 gap-2'}`}>
-          {!isOutOfStock && (
+          {!isOutOfStock && (product.sellerType || 'Vendor') === 'Vendor' && (
             <div
               className={`flex items-center justify-between gap-2 bg-[#F8FAFC] border border-[#E2E8F0] ${
                 compact ? 'px-2 py-0.5 rounded-lg' : 'px-2.5 py-1.5 rounded-xl'
@@ -248,20 +248,34 @@ export const CustomerProductCard = memo(function CustomerProductCard({
               <span>View Details</span>
             </button>
 
-            <button
-              type="button"
-              disabled={isOutOfStock}
-              onClick={() => {
-                onAddToCart?.(product, qty);
-                setQty(1);
-              }}
-              className={`inline-flex items-center justify-center gap-1 font-bold bg-[#0F766E] text-white hover:bg-[#115E59] disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-2xs ${
-                compact ? 'h-12 px-2 rounded-lg text-[11px] leading-tight' : 'px-3 py-2 rounded-xl text-xs'
-              }`}
-            >
-              <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
-              <span>{isOutOfStock ? 'Unavailable' : 'Add to Cart'}</span>
-            </button>
+            {!['Vendor', 'Farmer'].includes(product.sellerType || 'Vendor') ? (
+              <button
+                type="button"
+                disabled
+                title="Direct ordering from Farmers is not available yet."
+                className={`inline-flex items-center justify-center gap-1 font-bold bg-slate-200 text-slate-600 cursor-not-allowed ${
+                  compact ? 'h-12 px-2 rounded-lg text-[11px] leading-tight' : 'px-3 py-2 rounded-xl text-xs'
+                }`}
+              >
+                <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+                <span>Ordering Unavailable</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isOutOfStock}
+                onClick={() => {
+                  onAddToCart?.(product, qty);
+                  setQty(1);
+                }}
+                className={`inline-flex items-center justify-center gap-1 font-bold bg-[#0F766E] text-white hover:bg-[#115E59] disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-2xs ${
+                  compact ? 'h-12 px-2 rounded-lg text-[11px] leading-tight' : 'px-3 py-2 rounded-xl text-xs'
+                }`}
+              >
+                <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+                <span>{isOutOfStock ? 'Unavailable' : 'Add to Cart'}</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
