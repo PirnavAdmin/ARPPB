@@ -89,6 +89,46 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             return Success(VendorOrderMapper.ToPrint(rows, summary, query.Status, DateTime.UtcNow));
         }
 
+        /// <summary>
+        /// Order history, latest change first. status: omitted / All (accepted and rejected orders), Pending,
+        /// Accepted, Rejected, or a single order status. Also supports search, datePreset or from/to, and paging.
+        /// </summary>
+        [HttpGet("history")]
+        public async Task<IActionResult> GetHistory([FromQuery] OrderHistoryQuery query, CancellationToken ct)
+        {
+            var statuses = HistoryStatuses(query.Status);
+            var vendorId = await VendorIdAsync(ct);
+            var page = await _orders.GetHistoryAsync(vendorId, statuses, query, ct);
+            var timeline = await _orders.GetTimelineAsync(vendorId, page.Items.Select(s => s.Id), ct);
+            var byOrder = timeline.ToLookup(t => t.OrderId);
+
+            return Success(new PagedResult<OrderDto>
+            {
+                Total = page.Total,
+                Page = page.Page,
+                PageSize = page.PageSize,
+                Items = page.Items.Select(s => VendorOrderMapper.ToOrder(s, byOrder[s.Id])).ToList()
+            });
+        }
+
+        /// <summary>Accepts a pending order (customer OTP verified): Confirmed → Processing.</summary>
+        [HttpPut("{id}/accept")]
+        public async Task<IActionResult> Accept(string id, CancellationToken ct)
+        {
+            var vendorId = await VendorIdAsync(ct);
+            var sale = await _orders.AcceptAsync(vendorId, ParseNumericId(id), ct);
+            return Success(await ToOrderAsync(vendorId, sale, ct), "Order accepted.");
+        }
+
+        /// <summary>Rejects a pending (New or Confirmed) order with a reason; stock is restored.</summary>
+        [HttpPut("{id}/reject")]
+        public async Task<IActionResult> Reject(string id, [FromBody] RejectOrderRequest request, CancellationToken ct)
+        {
+            var vendorId = await VendorIdAsync(ct);
+            var sale = await _orders.RejectAsync(vendorId, ParseNumericId(id), request.Reason, ct);
+            return Success(await ToOrderAsync(vendorId, sale, ct), "Order rejected.");
+        }
+
         /// <summary>Order details with product lines and status history (the "Manage" button).</summary>
         [HttpGet("{id}")]
         public async Task<IActionResult> GetOrder(string id, CancellationToken ct)
@@ -120,6 +160,26 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             var numericId = ParseNumericId(id);
             var sale = await _orders.CancelAsync(vendorId, numericId, request.Reason, ct);
             return Success(await ToOrderAsync(vendorId, sale, ct), "Order cancelled.");
+        }
+
+        private static readonly string[] PendingStatuses = { "New", "Confirmed" };
+        private static readonly string[] AcceptedStatuses = { "Processing", "Packed", "Shipped", "Delivered", "Completed" };
+        private static readonly string[] RejectedStatuses = { "Cancelled" };
+
+        private static string[] HistoryStatuses(string? filter)
+        {
+            var value = filter?.Trim();
+            if (string.IsNullOrEmpty(value) || value.Equals("All", StringComparison.OrdinalIgnoreCase))
+                return AcceptedStatuses.Concat(RejectedStatuses).ToArray();
+            if (value.Equals("Pending", StringComparison.OrdinalIgnoreCase)) return PendingStatuses;
+            if (value.Equals("Accepted", StringComparison.OrdinalIgnoreCase)) return AcceptedStatuses;
+            if (value.Equals("Rejected", StringComparison.OrdinalIgnoreCase)) return RejectedStatuses;
+
+            var single = PendingStatuses.Concat(AcceptedStatuses).Concat(RejectedStatuses)
+                .FirstOrDefault(s => s.Equals(value, StringComparison.OrdinalIgnoreCase));
+            return single is null
+                ? throw new VendorPortalException(400, "Unknown order status filter.")
+                : new[] { single };
         }
 
         private static long ParseNumericId(string value)

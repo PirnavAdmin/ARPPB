@@ -356,6 +356,60 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 ct)
             ?? throw new VendorPortalException(404, "Order not found.");
 
+        public async Task<SaleDto> AcceptAsync(long vendorId, long id, CancellationToken ct) =>
+            await _db.ProcAsync(
+                "sp_vp_order_accept",
+                new (string, object?)[] { ("p_vendor", vendorId), ("p_id", id) },
+                VendorSaleReader.ReadAsync,
+                ct)
+            ?? throw new VendorPortalException(404, "Order not found.");
+
+        public async Task<SaleDto> RejectAsync(long vendorId, long id, string reason, CancellationToken ct) =>
+            await _db.ProcAsync(
+                "sp_vp_order_reject",
+                new (string, object?)[] { ("p_vendor", vendorId), ("p_id", id), ("p_reason", reason.Trim()) },
+                VendorSaleReader.ReadAsync,
+                ct)
+            ?? throw new VendorPortalException(404, "Order not found.");
+
+        public async Task<PagedResult<SaleDto>> GetHistoryAsync(
+            long vendorId, IReadOnlyCollection<string> statuses, OrderHistoryQuery q, CancellationToken ct)
+        {
+            var page = Args.Page(q.Page);
+            var size = Args.Size(q.PageSize);
+            var from = Args.Day(q.From);
+            var to = Args.Day(q.To);
+            if (VendorOrderMapper.ResolveDayRange(q.DatePreset, DateTime.UtcNow) is { } range)
+            {
+                from = range.From;
+                to = range.To;
+            }
+
+            return await _db.ProcAsync(
+                "sp_vp_order_history",
+                new (string, object?)[]
+                {
+                    ("p_vendor", vendorId),
+                    ("p_statuses", string.Join(",", statuses)),
+                    ("p_search", Args.Clean(q.Search)),
+                    ("p_from", from),
+                    ("p_to", to),
+                    ("p_page", page),
+                    ("p_size", size)
+                },
+                async r =>
+                {
+                    var total = await RowMapper.ReadScalarLongAsync(r);
+                    await r.NextResultAsync();
+                    var sales = await RowMapper.ReadListAsync<SaleDto>(r);
+                    await r.NextResultAsync();
+                    var items = await RowMapper.ReadListAsync<SaleItemDto>(r);
+                    VendorSalesRepository.Attach(sales, items);
+                    return new PagedResult<SaleDto> { Total = total, Page = page, PageSize = size, Items = sales };
+                },
+                ct);
+        }
+
         public async Task<List<OrderExportRowDto>> GetExportRowsAsync(long vendorId, SalesQuery q, CancellationToken ct)
         {
             var (from, to, customer) = await SaleFilters.ResolveAsync(_db, vendorId, q, ct);
