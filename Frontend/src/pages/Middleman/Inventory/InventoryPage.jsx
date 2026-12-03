@@ -30,6 +30,10 @@ export const InventoryPage = () => {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 8;
+  const inventoryCropOptions = useMemo(
+    () => Array.from(new Set((inventory || []).map((batch) => batch.cropName).filter(Boolean))).sort(),
+    [inventory]
+  );
 
   const [viewingBatch, setViewingBatch] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -211,7 +215,7 @@ export const InventoryPage = () => {
               setCropFilter(val);
               setCurrentPage(1);
             }}
-            options={CROP_LIST}
+            options={inventoryCropOptions}
           />
 
           <FilterDropdown

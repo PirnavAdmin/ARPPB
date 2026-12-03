@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { History, Check, ArrowRight } from 'lucide-react';
+import { toast } from 'sonner';
 import { useMiddleman } from '../../../context/middleman';
 import { MiddlemanPageHeader } from '../components/layout/MiddlemanPageHeader';
 import { CustomerSalesForm } from '../components/sales/CustomerSalesForm';
@@ -47,13 +48,21 @@ export const SalesToCustomersPage = ({ initialDraftSaved = false }) => {
   }, [isDraftRoute]);
 
     const handleSubmit = async (payload) => {
-      const created = await createCustomerSale(payload, false);
-      setSubmittedTxn(created);
+      try {
+        const created = await createCustomerSale(payload, false);
+        setSubmittedTxn(created);
+      } catch (error) {
+        toast.error(error?.response?.data?.message || error?.message || 'Unable to create customer sale.');
+      }
     };
 
       const handleSaveDraft = async (payload) => {
-        const created = await createCustomerSale(payload, true);
-        setSubmittedTxn(created);
+        try {
+          const created = await createCustomerSale(payload, true);
+          setSubmittedTxn(created);
+        } catch (error) {
+          toast.error(error?.response?.data?.message || error?.message || 'Unable to save customer sale draft.');
+        }
       };
 
       const handleCloseModal = () => {
@@ -129,7 +138,7 @@ export const SalesToCustomersPage = ({ initialDraftSaved = false }) => {
                 <p className="text-xs text-[#64748B] text-center mb-6 leading-relaxed">
                   {submittedTxn.otpStatus === 'Draft'
                     ? 'Draft saved. You can reopen and finalize later.'
-                    : 'Customer OTP confirmation request logged. Inventory will be updated on delivery confirmation.'}
+                    : 'Customer OTP confirmation request logged. Inventory will be updated after OTP authorization.'}
                 </p>
 
                 <div className="grid grid-cols-2 gap-3 sm:gap-4">

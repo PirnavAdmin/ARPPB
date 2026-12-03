@@ -13,10 +13,12 @@ namespace AgriPurchaseBilling.Infrastructure.Services
     public class MiddlemanCustomerService : IMiddlemanCustomerService
     {
         private readonly AppDbContext _context;
+        private readonly IMiddlemanInventoryService _inventoryService;
 
-        public MiddlemanCustomerService(AppDbContext context)
+        public MiddlemanCustomerService(AppDbContext context, IMiddlemanInventoryService inventoryService)
         {
             _context = context;
+            _inventoryService = inventoryService;
         }
 
         public async Task<MiddlemanCustomerPageDto> GetCustomersAsync(long middlemanId, MiddlemanCustomerQueryDto query)
@@ -572,6 +574,17 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanCustomerSaleDto> CreateCustomerSaleAsync(long middlemanId, CreateMiddlemanCustomerSaleRequest request)
         {
+            if (!request.IsDraft)
+            {
+                var availableStock = await _inventoryService.GetAvailableStockForSaleAsync(
+                    middlemanId, request.CropName, request.Variety, request.Unit);
+                if (request.Quantity > availableStock)
+                {
+                    throw new InvalidOperationException(
+                        $"Insufficient available stock for {request.CropName}. Available quantity: {availableStock}.");
+                }
+            }
+
             // Resolve Customer from both offline MiddlemanCustomers and Portal Customers
             var offlineCust = !string.IsNullOrWhiteSpace(request.CustomerId)
                 ? await _context.MiddlemanCustomers.FirstOrDefaultAsync(c =>

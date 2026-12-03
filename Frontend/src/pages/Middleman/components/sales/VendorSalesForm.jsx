@@ -47,9 +47,13 @@ export const VendorSalesForm = ({
   const availableStock = useMemo(() => {
     if (!formData.cropName) return 0;
     return inventory
-      .filter((b) => b.cropName === formData.cropName)
+      .filter((b) =>
+        b.cropName === formData.cropName &&
+        (b.variety || b.cropVariety || 'Standard') === formData.variety &&
+        (b.unit || 'Quintal') === formData.unit
+      )
       .reduce((acc, b) => acc + (Number(b.availableQuantity) || 0), 0);
-  }, [inventory, formData.cropName]);
+  }, [inventory, formData.cropName, formData.variety, formData.unit]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -65,6 +69,17 @@ export const VendorSalesForm = ({
       deliveryLocation: v ? `${v.address}, ${v.district}` : '',
     }));
     if (errors.vendorId) setErrors((prev) => ({ ...prev, vendorId: null }));
+  };
+
+  const handleProductSelect = (product) => {
+    setFormData((prev) => ({
+      ...prev,
+      cropName: product.cropName,
+      variety: product.variety,
+      unit: product.unit,
+      quantity: '',
+    }));
+    setErrors((prev) => ({ ...prev, cropName: null, quantity: null }));
   };
 
   // Live calculation
@@ -168,6 +183,8 @@ export const VendorSalesForm = ({
         <SalesProductSelector
           formData={formData}
           onChange={handleChange}
+          onProductSelect={handleProductSelect}
+          inventory={inventory}
           availableStock={availableStock}
           subtotal={totals.subtotal}
           errors={errors}

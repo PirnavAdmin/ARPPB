@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { History, CheckCircle2, ArrowRight } from 'lucide-react';
+import { toast } from 'sonner';
 import { useMiddleman } from '../../../context/middleman';
 import { MiddlemanPageHeader } from '../components/layout/MiddlemanPageHeader';
 import { VendorSalesForm } from '../components/sales/VendorSalesForm';
@@ -13,13 +14,21 @@ export const SalesToVendorsPage = () => {
   const [submittedTxn, setSubmittedTxn] = useState(null);
 
   const handleSubmit = async (payload) => {
-    const created = await createVendorSale(payload, false);
-    setSubmittedTxn(created);
+    try {
+      const created = await createVendorSale(payload, false);
+      setSubmittedTxn(created);
+    } catch (error) {
+      toast.error(error?.response?.data?.message || error?.message || 'Unable to create vendor sale.');
+    }
   };
 
   const handleSaveDraft = async (payload) => {
-    const created = await createVendorSale(payload, true);
-    setSubmittedTxn(created);
+    try {
+      const created = await createVendorSale(payload, true);
+      setSubmittedTxn(created);
+    } catch (error) {
+      toast.error(error?.response?.data?.message || error?.message || 'Unable to save vendor sale draft.');
+    }
   };
 
   return (
