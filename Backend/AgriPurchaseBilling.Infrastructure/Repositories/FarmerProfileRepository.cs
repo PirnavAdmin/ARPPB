@@ -155,6 +155,11 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 farmer.AlternateMobile = string.IsNullOrWhiteSpace(request.AlternateMobile) ? null : request.AlternateMobile.Trim();
             }
 
+            if (request.ProfilePicture != null)
+            {
+                farmer.ProfilePicture = string.IsNullOrWhiteSpace(request.ProfilePicture) ? null : request.ProfilePicture.Trim();
+            }
+
             if (request.FarmName != null)
             {
                 farmer.FarmName = string.IsNullOrWhiteSpace(request.FarmName) ? null : request.FarmName.Trim();
@@ -354,6 +359,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 FullName = f.User?.FullName ?? string.Empty,
                 Mobile = f.User?.Mobile ?? f.Mobile ?? string.Empty,
                 AlternateMobile = f.AlternateMobile,
+                ProfilePicture = f.ProfilePicture,
                 Email = f.User?.Email,
                 IsActive = f.User?.IsActive ?? true,
                 FarmLocation = new FarmLocationDto

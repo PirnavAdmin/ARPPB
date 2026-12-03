@@ -158,6 +158,7 @@ namespace AgriPurchaseBilling.Infrastructure.Data
                 entity.Property(e => e.PinCode).HasMaxLength(10);
                 entity.Property(e => e.Address).HasMaxLength(500);
                 entity.Property(e => e.Mobile).HasMaxLength(10);
+                entity.Property(e => e.ProfilePicture).HasColumnType("longtext");
                 entity.Property(e => e.AlternateMobile).HasMaxLength(10);
                 entity.HasOne(e => e.BankAccount)
                     .WithOne(b => b.Farmer)

@@ -178,7 +178,30 @@ namespace AgriPurchaseBilling.Application.Services
                 crop.StorageLocation = request.StorageLocation.Trim();
                 crop.CropDescription = request.CropDescription?.Trim();
 
-                bool updated = await _cropRepository.UpdateCropAsync(crop, cancellationToken);
+                FarmerCropYieldLog? stockAdjustmentLog = null;
+                if (request.AvailableQuantity.HasValue)
+                {
+                    decimal newAvailable = decimal.Round(request.AvailableQuantity.Value, 2, MidpointRounding.AwayFromZero);
+                    decimal previousAvailable = crop.AvailableQuantity;
+                    if (newAvailable != previousAvailable)
+                    {
+                        crop.AvailableQuantity = newAvailable;
+                        crop.HarvestedQuantity = Math.Max(crop.SoldQuantity, newAvailable + crop.SoldQuantity);
+
+                        stockAdjustmentLog = new FarmerCropYieldLog
+                        {
+                            FarmerCropId = crop.Id,
+                            AdditionalQuantity = newAvailable - previousAvailable,
+                            PreviousAvailableQuantity = previousAvailable,
+                            NewAvailableQuantity = newAvailable,
+                            CreatedAt = DateTime.UtcNow
+                        };
+                    }
+                }
+
+                crop.Status = ComputeCropStatus(crop);
+
+                bool updated = await _cropRepository.UpdateCropAsync(crop, stockAdjustmentLog, cancellationToken);
                 if (!updated)
                 {
                     return ApiResponse<CropResponseDto>.Fail("Failed to update crop details.");

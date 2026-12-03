@@ -27,6 +27,7 @@ namespace AgriPurchaseBilling.Application.Interfaces
 
         Task<bool> UpdateCropAsync(
             FarmerCrop crop,
+            FarmerCropYieldLog? yieldLog = null,
             CancellationToken cancellationToken = default);
 
         Task<bool> AddYieldStockAsync(
