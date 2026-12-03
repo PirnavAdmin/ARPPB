@@ -145,7 +145,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             }
 
             var now = DateTime.UtcNow;
-            var gstin = request.Gstin.Trim().ToUpperInvariant();
+            var gstin = (request.Gstin ?? string.Empty).Trim().ToUpperInvariant();
             if (gstin.Length > 0 &&
                 await _context.VendorProfiles.AnyAsync(x => x.Id != id && x.Gstin == gstin, cancellationToken))
             {
@@ -179,15 +179,16 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 }
             }
 
-            profile.BusinessName = request.BusinessName.Trim();
+            profile.BusinessName = (request.BusinessName ?? string.Empty).Trim();
             profile.Gstin = gstin.Length == 0 ? null : gstin;
+            profile.GstBillingEnabled = gstin.Length > 0;
             profile.ApmcLicenseNumber = string.IsNullOrWhiteSpace(request.ApmcLicenseNumber) ? null : request.ApmcLicenseNumber.Trim();
-            profile.BusinessRegNumber = request.BusinessRegistrationNumber.Trim();
-            profile.BusinessType = request.BusinessType.Trim();
-            profile.BusinessAddress = request.BusinessAddress.Trim();
-            profile.District = request.District.Trim();
-            profile.State = request.State.Trim();
-            profile.PinCode = request.PinCode.Trim();
+            profile.BusinessRegNumber = (request.BusinessRegistrationNumber ?? string.Empty).Trim();
+            profile.BusinessType = (request.BusinessType ?? string.Empty).Trim();
+            profile.BusinessAddress = (request.BusinessAddress ?? string.Empty).Trim();
+            profile.District = (request.District ?? string.Empty).Trim();
+            profile.State = (request.State ?? string.Empty).Trim();
+            profile.PinCode = (request.PinCode ?? string.Empty).Trim();
             profile.UpdatedAt = now;
             profile.ComplianceUpdatedAt = now;
 
@@ -263,7 +264,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                        x => x.Mobile == mobile && x.Id != userId,
                        cancellationToken)
                    || await _context.VendorProfiles.AnyAsync(
-                       x => x.Mobile == mobile && x.VendorId != vendorId,
+                       x => x.Mobile == mobile && (x.VendorId == null || x.VendorId != vendorId),
                        cancellationToken);
         }
 

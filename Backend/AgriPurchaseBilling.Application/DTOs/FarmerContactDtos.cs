@@ -10,6 +10,7 @@ namespace AgriPurchaseBilling.Application.DTOs
     {
         public long Id { get; set; }
         public string Name { get; set; } = string.Empty;
+        public string Category { get; set; } = string.Empty;
         public string MobileNumber { get; set; } = string.Empty;
         public string BusinessName { get; set; } = string.Empty;
     }

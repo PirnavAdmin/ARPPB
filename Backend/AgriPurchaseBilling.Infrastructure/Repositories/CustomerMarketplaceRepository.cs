@@ -121,25 +121,6 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 filtered = filtered.Where(x => x.SellingPrice <= maxPrice);
             }
 
-            int totalCount = await filtered.CountAsync(cancellationToken);
-            int totalPages = totalCount == 0
-                ? 0
-                : (int)Math.Ceiling(totalCount / (double)query.PageSize);
-
-            if (totalCount == 0 || (query.Page - 1) * query.PageSize >= totalCount)
-            {
-                return new CustomerMarketplacePagedProductsDto
-                {
-                    Items = new List<CustomerMarketplaceProductDto>(),
-                    Page = query.Page,
-                    PageSize = query.PageSize,
-                    TotalCount = totalCount,
-                    TotalPages = totalPages,
-                    HasNextPage = false,
-                    HasPreviousPage = query.Page > 1 && totalCount > 0
-                };
-            }
-
             IQueryable<MarketplaceProductProjection> ordered = query.SortBy switch
             {
                 "popular" => filtered
@@ -152,10 +133,54 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 _ => filtered.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.ProductId)
             };
 
-            var rows = await ordered
-                .Skip((query.Page - 1) * query.PageSize)
-                .Take(query.PageSize)
-                .ToListAsync(cancellationToken);
+            int totalCount;
+            List<MarketplaceProductProjection> rows;
+
+            if (query.Page == 1)
+            {
+                rows = await ordered
+                    .Take(query.PageSize + 1)
+                    .ToListAsync(cancellationToken);
+
+                if (rows.Count <= query.PageSize)
+                {
+                    totalCount = rows.Count;
+                }
+                else
+                {
+                    totalCount = await filtered.CountAsync(cancellationToken);
+                    rows = rows.Take(query.PageSize).ToList();
+                }
+            }
+            else
+            {
+                totalCount = await filtered.CountAsync(cancellationToken);
+                if (totalCount == 0 || (query.Page - 1) * query.PageSize >= totalCount)
+                {
+                    int emptyTotalPages = totalCount == 0
+                        ? 0
+                        : (int)Math.Ceiling(totalCount / (double)query.PageSize);
+                    return new CustomerMarketplacePagedProductsDto
+                    {
+                        Items = new List<CustomerMarketplaceProductDto>(),
+                        Page = query.Page,
+                        PageSize = query.PageSize,
+                        TotalCount = totalCount,
+                        TotalPages = emptyTotalPages,
+                        HasNextPage = false,
+                        HasPreviousPage = query.Page > 1 && totalCount > 0
+                    };
+                }
+
+                rows = await ordered
+                    .Skip((query.Page - 1) * query.PageSize)
+                    .Take(query.PageSize)
+                    .ToListAsync(cancellationToken);
+            }
+
+            int totalPages = totalCount == 0
+                ? 0
+                : (int)Math.Ceiling(totalCount / (double)query.PageSize);
 
             var items = rows.Select(MapToProductDto).ToList();
 

@@ -283,8 +283,9 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         private static long ParseNumericId(string value)
         {
             if (long.TryParse(value, out var id)) return id;
-            var digits = System.Text.RegularExpressions.Regex.Replace(value ?? "", @"\D", "");
-            return long.TryParse(digits, out var parsed) ? parsed : 0;
+            var match = System.Text.RegularExpressions.Regex.Match(value ?? "", @"(\d+)$");
+            if (match.Success && long.TryParse(match.Groups[1].Value, out var parsed)) return parsed;
+            throw new VendorPortalException(404, "Sale not found.");
         }
     }
 }

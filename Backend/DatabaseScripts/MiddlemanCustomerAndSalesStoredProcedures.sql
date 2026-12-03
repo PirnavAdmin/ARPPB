@@ -7,7 +7,7 @@
 -- 1. TABLE: middleman_customers
 CREATE TABLE IF NOT EXISTS `middleman_customers` (
     `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
-    `middleman_id` BIGINT NOT NULL DEFAULT 57,
+    `middleman_id` BIGINT NOT NULL,
     `customer_id` VARCHAR(50) NOT NULL,
     `name` VARCHAR(150) NOT NULL,
     `mobile` VARCHAR(20) NOT NULL,
@@ -29,30 +29,9 @@ CREATE TABLE IF NOT EXISTS `middleman_customers` (
     KEY `idx_mm_customers_district` (`district`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 2. INITIAL SEED DATA FOR CUSTOMERS
-INSERT INTO `middleman_customers` 
-(`middleman_id`, `customer_id`, `name`, `mobile`, `email`, `address`, `district`, `state`, `pin_code`, `total_purchases`, `total_purchase_value`, `outstanding_receivables`, `status`, `notes`)
-SELECT 57, 'CUST-0001', 'Annapurna Wholesale Supermart Pvt. Ltd.', '9848500111', 'annapurna.mart@gmail.com', 'Ring Road, Near NTR Stadium', 'Guntur', 'Andhra Pradesh', '522002', 3, 438000.00, 0.00, 'Active', 'Regular buyer of fine Paddy and Chilli produce.'
-WHERE NOT EXISTS (SELECT 1 FROM `middleman_customers` WHERE `customer_id` = 'CUST-0001');
-
-INSERT INTO `middleman_customers` 
-(`middleman_id`, `customer_id`, `name`, `mobile`, `email`, `address`, `district`, `state`, `pin_code`, `total_purchases`, `total_purchase_value`, `outstanding_receivables`, `status`, `notes`)
-SELECT 57, 'CUST-0002', 'Raju Kirana & Agro Stores', '9849123456', 'raju.kirana@gmail.com', 'Shop 12, Main Road', 'Krishna', 'Andhra Pradesh', '521301', 2, 195000.00, 0.00, 'Active', 'Retail store ordering weekly pulses and grains.'
-WHERE NOT EXISTS (SELECT 1 FROM `middleman_customers` WHERE `customer_id` = 'CUST-0002');
-
-INSERT INTO `middleman_customers` 
-(`middleman_id`, `customer_id`, `name`, `mobile`, `email`, `address`, `district`, `state`, `pin_code`, `total_purchases`, `total_purchase_value`, `outstanding_receivables`, `status`, `notes`)
-SELECT 57, 'CUST-0003', 'Balaji Provision & Retail Store', '9440556677', 'balaji.stores@yahoo.com', 'Trunk Road, Opposite Bus Stand', 'Prakasam', 'Andhra Pradesh', '523001', 1, 85000.00, 0.00, 'Active', 'Consumer grain buyer.'
-WHERE NOT EXISTS (SELECT 1 FROM `middleman_customers` WHERE `customer_id` = 'CUST-0003');
-
-INSERT INTO `middleman_customers` 
-(`middleman_id`, `customer_id`, `name`, `mobile`, `email`, `address`, `district`, `state`, `pin_code`, `total_purchases`, `total_purchase_value`, `outstanding_receivables`, `status`, `notes`)
-SELECT 57, 'CUST-0004', 'Kisan Direct Retail Outlet', '9652889900', 'kisan.direct@outlook.com', 'Market Yard Gate 1', 'Guntur', 'Andhra Pradesh', '522201', 1, 120000.00, 0.00, 'Active', 'Direct farm-to-consumer store.'
-WHERE NOT EXISTS (SELECT 1 FROM `middleman_customers` WHERE `customer_id` = 'CUST-0004');
-
 DELIMITER $$
 
--- 3. STORED PROCEDURES
+-- 2. STORED PROCEDURES
 DROP PROCEDURE IF EXISTS `sp_Middleman_GetCustomers`$$
 CREATE PROCEDURE `sp_Middleman_GetCustomers`(
     IN `p_middleman_id` BIGINT,

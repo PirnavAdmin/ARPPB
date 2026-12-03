@@ -1,4 +1,4 @@
-﻿using AgriPurchaseBilling.Application.DTOs;
+using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using AgriPurchaseBilling.Application.Security;
 using Microsoft.Extensions.Hosting;
@@ -87,7 +87,7 @@ namespace AgriPurchaseBilling.Application.Services
                 throw new ArgumentException("Customer ID must be greater than zero.", nameof(customerId));
             }
 
-            ValidateAddressDto(dto.Label, dto.RecipientName, dto.ContactNumber, dto.AddressLine, dto.District, dto.State, dto.PinCode);
+            ValidateAddressDto(dto.Label, dto.RecipientName, dto.ContactNumber, dto.AddressLine, dto.District, dto.State, dto.PinCode, dto.Latitude, dto.Longitude);
 
             _logger.LogInformation("Service: Adding delivery address for CustomerId: {CustomerId}", customerId);
             return await _repository.AddDeliveryAddressAsync(customerId, dto, cancellationToken);
@@ -107,7 +107,7 @@ namespace AgriPurchaseBilling.Application.Services
                 throw new ArgumentException("Customer ID must be greater than zero.", nameof(customerId));
             }
 
-            ValidateAddressDto(dto.Label, dto.RecipientName, dto.ContactNumber, dto.AddressLine, dto.District, dto.State, dto.PinCode);
+            ValidateAddressDto(dto.Label, dto.RecipientName, dto.ContactNumber, dto.AddressLine, dto.District, dto.State, dto.PinCode, dto.Latitude, dto.Longitude);
 
             _logger.LogInformation("Service: Updating delivery address {AddressId} for CustomerId: {CustomerId}", addressId, customerId);
             return await _repository.UpdateDeliveryAddressAsync(addressId, customerId, dto, cancellationToken);
@@ -302,7 +302,7 @@ namespace AgriPurchaseBilling.Application.Services
                 throw new ArgumentException("PIN Code must be exactly 6 digits.");
         }
 
-        private static void ValidateAddressDto(string label, string recipient, string contact, string line, string district, string state, string pin)
+        private static void ValidateAddressDto(string label, string recipient, string contact, string line, string district, string state, string pin, decimal? latitude, decimal? longitude)
         {
             if (string.IsNullOrWhiteSpace(label))
                 throw new ArgumentException("Address label is required.");
@@ -324,6 +324,12 @@ namespace AgriPurchaseBilling.Application.Services
 
             if (string.IsNullOrWhiteSpace(pin) || !Regex.IsMatch(pin.Trim(), @"^[0-9]{6}$"))
                 throw new ArgumentException("PIN Code must be exactly 6 digits.");
+
+            if (latitude.HasValue && (latitude.Value < -90m || latitude.Value > 90m))
+                throw new ArgumentException("Latitude must be between -90 and 90.");
+
+            if (longitude.HasValue && (longitude.Value < -180m || longitude.Value > 180m))
+                throw new ArgumentException("Longitude must be between -180 and 180.");
         }
     }
 }

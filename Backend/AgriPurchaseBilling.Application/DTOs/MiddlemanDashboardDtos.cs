@@ -7,13 +7,13 @@ namespace AgriPurchaseBilling.Application.DTOs
     public class MiddlemanDashboardResponseDto
     {
         [JsonPropertyName("totalMiddlemen")]
-        public long TotalMiddlemen { get; set; } = 7;
+        public long TotalMiddlemen { get; set; }
 
         [JsonPropertyName("activeMiddlemen")]
-        public long ActiveMiddlemen { get; set; } = 7;
+        public long ActiveMiddlemen { get; set; }
 
         [JsonPropertyName("inactiveMiddlemen")]
-        public long InactiveMiddlemen { get; set; } = 0;
+        public long InactiveMiddlemen { get; set; }
 
         [JsonPropertyName("profile")]
         public DashboardMiddlemanProfileDto Profile { get; set; } = new();
@@ -55,131 +55,131 @@ namespace AgriPurchaseBilling.Application.DTOs
     public class DashboardMiddlemanProfileDto
     {
         [JsonPropertyName("id")]
-        public long Id { get; set; } = 57;
+        public long Id { get; set; }
 
         [JsonPropertyName("userId")]
-        public long UserId { get; set; } = 57;
+        public long UserId { get; set; }
 
         [JsonPropertyName("middlemanId")]
-        public string MiddlemanId { get; set; } = "MID-0057";
+        public string MiddlemanId { get; set; } = string.Empty;
 
         [JsonPropertyName("middlemenCode")]
-        public string MiddlemenCode { get; set; } = "MID-0057";
+        public string MiddlemenCode { get; set; } = string.Empty;
 
         [JsonPropertyName("businessName")]
-        public string BusinessName { get; set; } = "K Forms";
+        public string BusinessName { get; set; } = string.Empty;
 
         [JsonPropertyName("registeredBusinessName")]
-        public string RegisteredBusinessName { get; set; } = "K Forms";
+        public string RegisteredBusinessName { get; set; } = string.Empty;
 
         [JsonPropertyName("ownerName")]
-        public string OwnerName { get; set; } = "K Srinivas Reddy";
+        public string OwnerName { get; set; } = string.Empty;
 
         [JsonPropertyName("fullName")]
-        public string FullName { get; set; } = "K Srinivas Reddy";
+        public string FullName { get; set; } = string.Empty;
 
         [JsonPropertyName("email")]
-        public string Email { get; set; } = "ksreddy.traders@gmail.com";
+        public string Email { get; set; } = string.Empty;
 
         [JsonPropertyName("mobile")]
-        public string Mobile { get; set; } = "9848012345";
+        public string Mobile { get; set; } = string.Empty;
 
         [JsonPropertyName("role")]
-        public string Role { get; set; } = "Middleman";
+        public string Role { get; set; } = string.Empty;
 
         [JsonPropertyName("isActive")]
-        public bool IsActive { get; set; } = true;
+        public bool IsActive { get; set; }
 
         [JsonPropertyName("gstin")]
-        public string Gstin { get; set; } = "36AAAAA0000A1Z5";
+        public string Gstin { get; set; } = string.Empty;
 
         [JsonPropertyName("district")]
-        public string District { get; set; } = "Kurnool";
+        public string District { get; set; } = string.Empty;
 
         [JsonPropertyName("state")]
-        public string State { get; set; } = "Andhra Pradesh";
+        public string State { get; set; } = string.Empty;
     }
 
     public class MiddlemanDashboardMetricsDto
     {
         // 5 Primary Metrics (Carousel Slide 1/2)
         [JsonPropertyName("totalFarmers")]
-        public int TotalFarmers { get; set; } = 6;
+        public int TotalFarmers { get; set; }
 
         [JsonPropertyName("totalVendors")]
-        public int TotalVendors { get; set; } = 5;
+        public int TotalVendors { get; set; }
 
         [JsonPropertyName("totalCustomers")]
-        public int TotalCustomers { get; set; } = 4;
+        public int TotalCustomers { get; set; }
 
         [JsonPropertyName("totalPurchasesCount")]
-        public int TotalPurchasesCount { get; set; } = 6;
+        public int TotalPurchasesCount { get; set; }
 
         [JsonPropertyName("totalSalesCount")]
-        public int TotalSalesCount { get; set; } = 7;
+        public int TotalSalesCount { get; set; }
 
         // 5 Additional Metrics (Carousel Slide 2/2)
         [JsonPropertyName("availableInventory")]
-        public decimal AvailableInventory { get; set; } = 250m;
+        public decimal AvailableInventory { get; set; }
 
         [JsonPropertyName("availableInventoryUnits")]
-        public decimal AvailableInventoryUnits { get; set; } = 250m;
+        public decimal AvailableInventoryUnits { get; set; }
 
         [JsonPropertyName("totalAvailableInventory")]
-        public decimal TotalAvailableInventory { get; set; } = 250m;
+        public decimal TotalAvailableInventory { get; set; }
 
         [JsonPropertyName("totalPurchaseValue")]
-        public decimal TotalPurchaseValue { get; set; } = 4635000m;
+        public decimal TotalPurchaseValue { get; set; }
 
         [JsonPropertyName("totalSalesValue")]
-        public decimal TotalSalesValue { get; set; } = 3452750m;
+        public decimal TotalSalesValue { get; set; }
 
         [JsonPropertyName("expectedReceivables")]
-        public decimal ExpectedReceivables { get; set; } = 1195000m;
+        public decimal ExpectedReceivables { get; set; }
 
         [JsonPropertyName("expectedPayables")]
-        public decimal ExpectedPayables { get; set; } = 475000m;
+        public decimal ExpectedPayables { get; set; }
 
         // Financial & Settlement Summary
         [JsonPropertyName("amountReceived")]
-        public decimal AmountReceived { get; set; } = 2257750m;
+        public decimal AmountReceived { get; set; }
 
         [JsonPropertyName("amountPaid")]
-        public decimal AmountPaid { get; set; } = 4160000m;
+        public decimal AmountPaid { get; set; }
 
         [JsonPropertyName("totalCogs")]
-        public decimal TotalCogs { get; set; } = 2270500m;
+        public decimal TotalCogs { get; set; }
 
         [JsonPropertyName("grossProfit")]
-        public decimal GrossProfit { get; set; } = 1182250m;
+        public decimal GrossProfit { get; set; }
 
         [JsonPropertyName("marginPercentage")]
-        public decimal MarginPercentage { get; set; } = 22.0m;
+        public decimal MarginPercentage { get; set; }
 
         [JsonPropertyName("profitMargin")]
-        public decimal ProfitMargin { get; set; } = 22.0m;
+        public decimal ProfitMargin { get; set; }
 
         [JsonPropertyName("netOutstanding")]
-        public decimal NetOutstanding { get; set; } = 720000m;
+        public decimal NetOutstanding { get; set; }
 
         [JsonPropertyName("pendingConfirmationsCount")]
-        public int PendingConfirmationsCount { get; set; } = 3;
+        public int PendingConfirmationsCount { get; set; }
 
         [JsonPropertyName("unreadNotificationsCount")]
-        public int UnreadNotificationsCount { get; set; } = 4;
+        public int UnreadNotificationsCount { get; set; }
 
         // Aliases for compatibility
         [JsonPropertyName("activeFarmersCount")]
-        public int ActiveFarmersCount { get; set; } = 6;
+        public int ActiveFarmersCount { get; set; }
 
         [JsonPropertyName("activeVendorsCount")]
-        public int ActiveVendorsCount { get; set; } = 5;
+        public int ActiveVendorsCount { get; set; }
 
         [JsonPropertyName("activeCustomersCount")]
-        public int ActiveCustomersCount { get; set; } = 4;
+        public int ActiveCustomersCount { get; set; }
 
         [JsonPropertyName("totalStockQuantity")]
-        public decimal TotalStockQuantity { get; set; } = 250m;
+        public decimal TotalStockQuantity { get; set; }
 
         [JsonPropertyName("cropInventory")]
         public List<CropInventoryMetricDto> CropInventory { get; set; } = new();

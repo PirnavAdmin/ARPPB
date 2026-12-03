@@ -1,3 +1,4 @@
+using AgriPurchaseBilling.Api.Controllers;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -10,7 +11,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
     [Authorize]
     [Route("api/v1/farmer/profile")]
     [Produces("application/json")]
-    public class FarmerProfileController : ControllerBase
+    public class FarmerProfileController : FarmerApiControllerBase
     {
         private readonly IFarmerProfileService _farmerProfileService;
 
@@ -296,22 +297,6 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             return Ok(result);
         }
 
-        private long ResolveUserId(long? _)
-        {
-            if (User?.Identity?.IsAuthenticated == true)
-            {
-                var idClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
-                           ?? User.FindFirst("id")?.Value
-                           ?? User.FindFirst("userId")?.Value
-                           ?? User.FindFirst("sub")?.Value;
-
-                if (!string.IsNullOrEmpty(idClaim) && long.TryParse(idClaim, out var authUserId))
-                {
-                    return authUserId;
-                }
-            }
-
-            return 0;
-        }
+        private long ResolveUserId(long? _) => base.ResolveUserId(null, allowExplicitUserId: false);
     }
 }

@@ -28,6 +28,7 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorOperations
         public int TotalPurchases { get; set; }
         public decimal TotalPurchaseAmount { get; set; }
         public int TotalCustomers { get; set; }
+        public int ActiveCustomers { get; set; }
         public decimal TotalSales { get; set; }
         public int TotalOrders { get; set; }
     }

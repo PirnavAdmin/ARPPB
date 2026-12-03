@@ -71,43 +71,6 @@ CREATE TABLE IF NOT EXISTS `middleman_vendor_sales` (
     KEY `idx_mm_vendor_sales_sales_date` (`sales_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 3. INITIAL SEED DATA FOR VENDORS
-INSERT INTO `middleman_vendors` 
-(`middleman_id`, `vendor_id`, `business_name`, `owner_name`, `mobile`, `email`, `business_type`, `gst_number`, `address`, `district`, `state`, `pin_code`, `total_purchases`, `total_purchase_value`, `outstanding_receivables`, `status`, `notes`)
-SELECT 57, 'VEN-0001', 'Kaveri Modern Rice Millers Ltd', 'V. Raghava Rao', '9848112233', 'purchases@kaveririce.com', 'Processing Unit', '37AAACK1234F1Z1', 'Industrial Development Area, Autonagar, Guntur', 'Guntur', 'Andhra Pradesh', '522001', 8, 2450000.00, 320000.00, 'Active', 'Major buyer of Paddy BPT 5204 & MTU 1010 varieties.'
-WHERE NOT EXISTS (SELECT 1 FROM `middleman_vendors` WHERE `vendor_id` = 'VEN-0001');
-
-INSERT INTO `middleman_vendors` 
-(`middleman_id`, `vendor_id`, `business_name`, `owner_name`, `mobile`, `email`, `business_type`, `gst_number`, `address`, `district`, `state`, `pin_code`, `total_purchases`, `total_purchase_value`, `outstanding_receivables`, `status`, `notes`)
-SELECT 57, 'VEN-0002', 'Annapurna Spices & Exports Corp', 'K. Subba Rao', '9849223344', 'info@annapurnaspices.in', 'Wholesaler', '37AABCA5678B1Z2', 'Chilli Market Yard Gate 2, Guntur', 'Guntur', 'Andhra Pradesh', '522004', 6, 3180000.00, 450000.00, 'Active', 'Export-grade dry red chilli wholesaler.'
-WHERE NOT EXISTS (SELECT 1 FROM `middleman_vendors` WHERE `vendor_id` = 'VEN-0002');
-
-INSERT INTO `middleman_vendors` 
-(`middleman_id`, `vendor_id`, `business_name`, `owner_name`, `mobile`, `email`, `business_type`, `gst_number`, `address`, `district`, `state`, `pin_code`, `total_purchases`, `total_purchase_value`, `outstanding_receivables`, `status`, `notes`)
-SELECT 57, 'VEN-0003', 'Godavari Feeds & Agro Commodities', 'N. Prasad Reddy', '9440334455', 'supply@godavarifeeds.com', 'Distributor', '36AAECG9012D1Z3', 'Plot 18, NH-65 Bypass, Suryapet', 'Suryapet', 'Telangana', '508213', 5, 1220000.00, 110000.00, 'Active', 'Buys yellow maize and broken grain in bulk.'
-WHERE NOT EXISTS (SELECT 1 FROM `middleman_vendors` WHERE `vendor_id` = 'VEN-0003');
-
-INSERT INTO `middleman_vendors` 
-(`middleman_id`, `vendor_id`, `business_name`, `owner_name`, `mobile`, `email`, `business_type`, `gst_number`, `address`, `district`, `state`, `pin_code`, `total_purchases`, `total_purchase_value`, `outstanding_receivables`, `status`, `notes`)
-SELECT 57, 'VEN-0004', 'Deccan Cotton Ginning & Pressing Mills', 'B. Jagadish Kumar', '9885114422', 'deccan.ginning@gmail.com', 'Processing Unit', '36AAGCD3456C1Z4', 'Station Road, Warangal', 'Warangal', 'Telangana', '506002', 4, 2650000.00, 280000.00, 'Active', 'Procures raw seed cotton (Kapas) directly.'
-WHERE NOT EXISTS (SELECT 1 FROM `middleman_vendors` WHERE `vendor_id` = 'VEN-0004');
-
-INSERT INTO `middleman_vendors` 
-(`middleman_id`, `vendor_id`, `business_name`, `owner_name`, `mobile`, `email`, `business_type`, `gst_number`, `address`, `district`, `state`, `pin_code`, `total_purchases`, `total_purchase_value`, `outstanding_receivables`, `status`, `notes`)
-SELECT 57, 'VEN-0005', 'Sri Venkateswara Grain Traders', 'Ch. Venkata Ramana', '9652009988', 'sv.grain.traders@outlook.com', 'Trader', '37AABCS7890E1Z6', 'Main Bazar, Tadepalligudem', 'West Godavari', 'Andhra Pradesh', '534101', 3, 840000.00, 0.00, 'Active', 'Deals in coarse and fine grain cereals.'
-WHERE NOT EXISTS (SELECT 1 FROM `middleman_vendors` WHERE `vendor_id` = 'VEN-0005');
-
--- 4. INITIAL SEED DATA FOR VENDOR SALES
-INSERT INTO `middleman_vendor_sales`
-(`middleman_id`, `sale_id`, `vendor_id`, `vendor_name`, `owner_name`, `mobile`, `business_name`, `crop_name`, `variety`, `quality_grade`, `quantity`, `unit`, `rate`, `subtotal`, `transportation_charges`, `other_charges`, `total_amount`, `sales_date`, `expected_delivery_date`, `expected_payment_date`, `delivery_location`, `otp_status`, `confirmation_date`, `status`, `notes`)
-SELECT 57, 'SAL-0001', 'VEN-0002', 'Annapurna Spices & Exports Corp', 'K. Subba Rao', '9849223344', 'Annapurna Spices & Exports Corp', 'Chilli', 'Teja (S17)', 'Grade A', 60.00, 'Quintal', 22800.00, 1368000.00, 12000.00, 3000.00, 1383000.00, '2026-10-16 10:00:00', '2026-10-18 10:00:00', '2026-10-31 10:00:00', 'Chilli Market Yard Gate 2, Guntur', 'Confirmed', '2026-10-16 16:20:00', 'Completed', 'Export packing lot dispatched.'
-WHERE NOT EXISTS (SELECT 1 FROM `middleman_vendor_sales` WHERE `sale_id` = 'SAL-0001');
-
-INSERT INTO `middleman_vendor_sales`
-(`middleman_id`, `sale_id`, `vendor_id`, `vendor_name`, `owner_name`, `mobile`, `business_name`, `crop_name`, `variety`, `quality_grade`, `quantity`, `unit`, `rate`, `subtotal`, `transportation_charges`, `other_charges`, `total_amount`, `sales_date`, `expected_delivery_date`, `expected_payment_date`, `delivery_location`, `otp_status`, `confirmation_date`, `status`, `notes`)
-SELECT 57, 'SAL-0002', 'VEN-0001', 'Kaveri Modern Rice Millers Ltd', 'V. Raghava Rao', '9848112233', 'Kaveri Modern Rice Millers Ltd', 'Paddy', 'BPT 5204 (Samba Mahsuri)', 'Grade A', 140.00, 'Quintal', 2750.00, 385000.00, 8000.00, 2000.00, 395000.00, '2026-10-21 11:00:00', '2026-10-22 11:00:00', '2026-11-04 11:00:00', 'Autonagar Mill Premises, Guntur', 'Confirmed', '2026-10-21 11:45:00', 'Completed', 'Direct bulk delivery to silos.'
-WHERE NOT EXISTS (SELECT 1 FROM `middleman_vendor_sales` WHERE `sale_id` = 'SAL-0002');
-
 DELIMITER $$
 
 -- 5. SP: sp_Middleman_GetVendors

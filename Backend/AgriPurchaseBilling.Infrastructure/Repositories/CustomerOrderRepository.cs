@@ -84,25 +84,6 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                         (si.ProcessingBatchRef != null && si.ProcessingBatchRef.ToLower().Contains(term))));
             }
 
-            int totalCount = await baseQuery.CountAsync(cancellationToken);
-            int totalPages = totalCount == 0
-                ? 0
-                : (int)Math.Ceiling(totalCount / (double)query.PageSize);
-
-            if (totalCount == 0 || (query.Page - 1) * query.PageSize >= totalCount)
-            {
-                return new CustomerOrderPagedDto
-                {
-                    Items = new List<CustomerOrderListDto>(),
-                    Page = query.Page,
-                    PageSize = query.PageSize,
-                    TotalCount = totalCount,
-                    TotalPages = totalPages,
-                    HasNextPage = false,
-                    HasPreviousPage = query.Page > 1 && totalCount > 0
-                };
-            }
-
             // Order sorting
             IQueryable<VpSale> ordered = (normalizedSortBy, isAsc) switch
             {
@@ -116,22 +97,69 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 _ => baseQuery.OrderByDescending(s => s.SaleDate).ThenByDescending(s => s.CreatedAt).ThenByDescending(s => s.Id)
             };
 
-            var sales = await ordered
-                .Include(s => s.Items)
-                .Skip((query.Page - 1) * query.PageSize)
-                .Take(query.PageSize)
-                .ToListAsync(cancellationToken);
+            int totalCount;
+            List<VpSale> sales;
 
-            // Fetch categories for all products present in the page's order items
+            if (query.Page == 1)
+            {
+                sales = await ordered
+                    .Include(s => s.Items)
+                    .Take(query.PageSize + 1)
+                    .ToListAsync(cancellationToken);
+
+                if (sales.Count <= query.PageSize)
+                {
+                    totalCount = sales.Count;
+                }
+                else
+                {
+                    totalCount = await baseQuery.CountAsync(cancellationToken);
+                    sales = sales.Take(query.PageSize).ToList();
+                }
+            }
+            else
+            {
+                totalCount = await baseQuery.CountAsync(cancellationToken);
+                if (totalCount == 0 || (query.Page - 1) * query.PageSize >= totalCount)
+                {
+                    int emptyTotalPages = totalCount == 0
+                        ? 0
+                        : (int)Math.Ceiling(totalCount / (double)query.PageSize);
+                    return new CustomerOrderPagedDto
+                    {
+                        Items = new List<CustomerOrderListDto>(),
+                        Page = query.Page,
+                        PageSize = query.PageSize,
+                        TotalCount = totalCount,
+                        TotalPages = emptyTotalPages,
+                        HasNextPage = false,
+                        HasPreviousPage = query.Page > 1 && totalCount > 0
+                    };
+                }
+
+                sales = await ordered
+                    .Include(s => s.Items)
+                    .Skip((query.Page - 1) * query.PageSize)
+                    .Take(query.PageSize)
+                    .ToListAsync(cancellationToken);
+            }
+
+            int totalPages = totalCount == 0
+                ? 0
+                : (int)Math.Ceiling(totalCount / (double)query.PageSize);
+
+            // Fetch categories for all products present in the page's order items (skip query when empty)
             var batchIds = sales
                 .SelectMany(s => s.Items)
                 .Select(i => i.FinishedBatchId)
                 .Distinct()
                 .ToList();
 
-            var categoryMap = await _context.VendorFinishedProducts.AsNoTracking()
-                .Where(p => batchIds.Contains(p.Id))
-                .ToDictionaryAsync(p => p.Id, p => p.Category, cancellationToken);
+            var categoryMap = batchIds.Count > 0
+                ? await _context.VendorFinishedProducts.AsNoTracking()
+                    .Where(p => batchIds.Contains(p.Id))
+                    .ToDictionaryAsync(p => p.Id, p => p.Category, cancellationToken)
+                : new Dictionary<long, string>();
 
             var items = sales.Select(s =>
             {
@@ -211,9 +239,6 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             var vendorProfile = await _context.VendorProfiles.AsNoTracking()
                 .FirstOrDefaultAsync(vp => vp.VendorId == sale.VendorId, cancellationToken);
 
-            var vendor = await _context.Vendors.AsNoTracking()
-                .FirstOrDefaultAsync(v => v.Id == sale.VendorId, cancellationToken);
-
             string? sellerName = null;
             if (vendorProfile != null && !string.IsNullOrWhiteSpace(vendorProfile.BusinessName) && vendorProfile.BusinessName != "string")
             {
@@ -223,9 +248,14 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             {
                 sellerName = vendorProfile.OwnerName;
             }
-            else if (vendor != null)
+            else
             {
-                sellerName = vendor.VendorCode;
+                var vendor = await _context.Vendors.AsNoTracking()
+                    .FirstOrDefaultAsync(v => v.Id == sale.VendorId, cancellationToken);
+                if (vendor != null)
+                {
+                    sellerName = vendor.VendorCode;
+                }
             }
 
             string? sellerDistrict = vendorProfile?.District;

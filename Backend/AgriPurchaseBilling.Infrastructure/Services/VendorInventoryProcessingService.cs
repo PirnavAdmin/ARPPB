@@ -9,8 +9,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs.VendorOperations;
 using AgriPurchaseBilling.Application.Interfaces;
+using AgriPurchaseBilling.Application.Interfaces.VendorPortal;
 using AgriPurchaseBilling.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using MySqlConnector;
 
 namespace AgriPurchaseBilling.Infrastructure.Services
 {
@@ -319,43 +321,98 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             return batch;
         }
 
+        private static VendorPortalException TranslateSqlError(MySqlException ex)
+        {
+            var msg = ex.Message ?? "Database error.";
+            var sep = msg.IndexOf('|');
+            if (sep > 0 && int.TryParse(msg[..sep], out var statusCode) && statusCode >= 400 && statusCode < 600)
+            {
+                return new VendorPortalException(statusCode, msg[(sep + 1)..].Trim());
+            }
+            return new VendorPortalException(400, msg);
+        }
+
+        private static decimal ConvertUnitQuantity(decimal qty, string? fromUnit, string? toUnit)
+        {
+            var f = (fromUnit ?? "Quintal").Trim().ToLowerInvariant();
+            var t = (toUnit ?? "Quintal").Trim().ToLowerInvariant();
+            if (f == t) return qty;
+            if ((f == "kg" || f == "kgs") && (t == "quintal" || t == "qtl")) return Math.Round(qty / 100m, 4);
+            if ((f == "quintal" || f == "qtl") && (t == "kg" || t == "kgs")) return Math.Round(qty * 100m, 4);
+            if ((f == "ton" || f == "tonne" || f == "mt") && (t == "quintal" || t == "qtl")) return Math.Round(qty * 10m, 4);
+            if ((f == "quintal" || f == "qtl") && (t == "ton" || t == "tonne" || t == "mt")) return Math.Round(qty / 10m, 4);
+            return qty;
+        }
+
         public async Task<VendorProcessingBatchDto> CreateProcessingBatchAsync(long vendorId, CreateProcessingBatchRequest request, CancellationToken cancellationToken = default)
         {
-            var totalOutputQty = request.Outputs.Sum(o => o.OutputQuantity);
+            if (string.IsNullOrWhiteSpace(request.SourceStockId))
+                throw new VendorPortalException(400, "Source raw material stock batch is required.");
+            if (request.InputQuantity <= 0)
+                throw new VendorPortalException(400, "Input quantity must be greater than zero.");
+            if (request.ProcessingExpenses < 0)
+                throw new VendorPortalException(400, "Processing expenses cannot be negative.");
+            if (request.Outputs == null || request.Outputs.Count == 0)
+                throw new VendorPortalException(400, "At least one processing output product is required.");
+            if (request.Outputs.Any(o => string.IsNullOrWhiteSpace(o.OutputProductName) || o.OutputQuantity <= 0))
+                throw new VendorPortalException(400, "Each processing output must have a product name and quantity greater than zero.");
+
+            var inputUnit = string.IsNullOrWhiteSpace(request.Unit) ? "Quintal" : request.Unit.Trim();
+            var totalOutputQty = request.Outputs
+                .Where(o => !string.Equals(o.OutputType, "Waste", StringComparison.OrdinalIgnoreCase))
+                .Sum(o => ConvertUnitQuantity(o.OutputQuantity, o.Unit, inputUnit));
             long newBatchId = 0;
             string processingCode = string.Empty;
 
             var conn = await GetOpenConnectionAsync(cancellationToken);
-            await using (var cmd = conn.CreateCommand())
+            await using var tx = await conn.BeginTransactionAsync(cancellationToken);
+            try
             {
-                cmd.CommandText = "CALL sp_Vendor_CreateProcessingBatch(@p_vendor_id, @p_raw_material_name, @p_source_stock_id, @p_input_quantity, @p_unit, @p_total_output_quantity, @p_processing_expenses, @p_notes);";
-                AddParam(cmd, "@p_vendor_id", vendorId);
-                AddParam(cmd, "@p_raw_material_name", request.RawMaterialName.Trim());
-                AddParam(cmd, "@p_source_stock_id", request.SourceStockId.Trim());
-                AddParam(cmd, "@p_input_quantity", request.InputQuantity);
-                AddParam(cmd, "@p_unit", request.Unit);
-                AddParam(cmd, "@p_total_output_quantity", totalOutputQty);
-                AddParam(cmd, "@p_processing_expenses", request.ProcessingExpenses);
-                AddParam(cmd, "@p_notes", Clean(request.Notes));
-
-                await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-                if (await reader.ReadAsync(cancellationToken))
+                await using (var cmd = conn.CreateCommand())
                 {
-                    newBatchId = SafeLong(reader["BatchId"]);
-                    processingCode = SafeString(reader["ProcessingCode"]);
-                }
-            }
+                    cmd.Transaction = tx;
+                    cmd.CommandText = "CALL sp_Vendor_CreateProcessingBatch(@p_vendor_id, @p_raw_material_name, @p_source_stock_id, @p_input_quantity, @p_unit, @p_total_output_quantity, @p_processing_expenses, @p_notes);";
+                    AddParam(cmd, "@p_vendor_id", vendorId);
+                    AddParam(cmd, "@p_raw_material_name", request.RawMaterialName.Trim());
+                    AddParam(cmd, "@p_source_stock_id", request.SourceStockId.Trim());
+                    AddParam(cmd, "@p_input_quantity", request.InputQuantity);
+                    AddParam(cmd, "@p_unit", inputUnit);
+                    AddParam(cmd, "@p_total_output_quantity", totalOutputQty);
+                    AddParam(cmd, "@p_processing_expenses", request.ProcessingExpenses);
+                    AddParam(cmd, "@p_notes", Clean(request.Notes));
 
-            foreach (var o in request.Outputs)
+                    await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+                    if (await reader.ReadAsync(cancellationToken))
+                    {
+                        newBatchId = SafeLong(reader["BatchId"]);
+                        processingCode = SafeString(reader["ProcessingCode"]);
+                    }
+                }
+
+                foreach (var o in request.Outputs)
+                {
+                    await using var outCmd = conn.CreateCommand();
+                    outCmd.Transaction = tx;
+                    outCmd.CommandText = "CALL sp_Vendor_AddProcessingOutput(@p_processing_batch_id, @p_output_product_name, @p_output_quantity, @p_unit, @p_output_type);";
+                    AddParam(outCmd, "@p_processing_batch_id", newBatchId);
+                    AddParam(outCmd, "@p_output_product_name", o.OutputProductName.Trim());
+                    AddParam(outCmd, "@p_output_quantity", o.OutputQuantity);
+                    AddParam(outCmd, "@p_unit", string.IsNullOrWhiteSpace(o.Unit) ? inputUnit : o.Unit.Trim());
+                    AddParam(outCmd, "@p_output_type", string.IsNullOrWhiteSpace(o.OutputType) ? "Main Product" : o.OutputType.Trim());
+                    await outCmd.ExecuteNonQueryAsync(cancellationToken);
+                }
+
+                await tx.CommitAsync(cancellationToken);
+            }
+            catch (MySqlException ex) when (ex.SqlState == "45000")
             {
-                await using var outCmd = conn.CreateCommand();
-                outCmd.CommandText = "CALL sp_Vendor_AddProcessingOutput(@p_processing_batch_id, @p_output_product_name, @p_output_quantity, @p_unit, @p_output_type);";
-                AddParam(outCmd, "@p_processing_batch_id", newBatchId);
-                AddParam(outCmd, "@p_output_product_name", o.OutputProductName.Trim());
-                AddParam(outCmd, "@p_output_quantity", o.OutputQuantity);
-                AddParam(outCmd, "@p_unit", o.Unit);
-                AddParam(outCmd, "@p_output_type", o.OutputType);
-                await outCmd.ExecuteNonQueryAsync(cancellationToken);
+                await tx.RollbackAsync(cancellationToken);
+                throw TranslateSqlError(ex);
+            }
+            catch
+            {
+                await tx.RollbackAsync(cancellationToken);
+                throw;
             }
 
             return (await GetProcessingBatchByIdAsync(vendorId, processingCode, cancellationToken))!;
@@ -542,14 +599,21 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             AddParam(cmd, "@p_product_id_or_code", productCodeOrId.Trim());
             AddParam(cmd, "@p_quantity_adjustment", request.QuantityAdjustment);
             AddParam(cmd, "@p_reference_id", Clean(request.ReferenceId));
-            AddParam(cmd, "@p_reason", request.Reason.Trim());
+            AddParam(cmd, "@p_reason", (request.Reason ?? string.Empty).Trim());
 
-            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-            if (await reader.ReadAsync(cancellationToken))
+            try
             {
-                return SafeBool(reader["Adjusted"]);
+                await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+                if (await reader.ReadAsync(cancellationToken))
+                {
+                    return SafeBool(reader["Adjusted"]);
+                }
+                return false;
             }
-            return false;
+            catch (MySqlException ex) when (ex.SqlState == "45000")
+            {
+                throw TranslateSqlError(ex);
+            }
         }
 
         public async Task<List<VendorFinishedProductMovementDto>> GetFinishedProductMovementsAsync(long vendorId, string productCodeOrId, CancellationToken cancellationToken = default)

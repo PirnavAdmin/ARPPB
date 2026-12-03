@@ -21,11 +21,10 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanInventorySummaryDto> GetSummaryAsync(long middlemanId)
         {
-            await EnsureSeedDataAsync(middlemanId);
 
             var batches = await _context.MiddlemanInventories
                 .AsNoTracking()
-                .Where(x => x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0)
+                .Where(x => x.MiddlemanId == middlemanId)
                 .OrderByDescending(x => x.Id)
                 .ToListAsync();
 
@@ -39,10 +38,10 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             return new MiddlemanInventorySummaryDto
             {
                 MiddlemanId = middlemanId,
-                TotalPurchasedStock = totalPurchased > 0 ? totalPurchased : 770m,
-                TotalSoldStock = totalSold > 0 ? totalSold : 520m,
-                AvailableStock = totalAvail > 0 ? totalAvail : 250m,
-                LowStockBatches = lowStockCount > 0 ? lowStockCount : 2,
+                TotalPurchasedStock = totalPurchased,
+                TotalSoldStock = totalSold,
+                AvailableStock = totalAvail,
+                LowStockBatches = lowStockCount,
                 TotalBatches = batches.Count,
                 Batches = batchDtos
             };
@@ -50,11 +49,10 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanInventoryPageDto> GetBatchesAsync(long middlemanId, MiddlemanInventoryQueryDto query)
         {
-            await EnsureSeedDataAsync(middlemanId);
 
             var queryable = _context.MiddlemanInventories
                 .AsNoTracking()
-                .Where(x => x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0);
+                .Where(x => x.MiddlemanId == middlemanId);
 
             // Filter: Crop
             if (!string.IsNullOrWhiteSpace(query.Crop) && !string.Equals(query.Crop, "ALL", StringComparison.OrdinalIgnoreCase))
@@ -107,11 +105,10 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanInventoryBatchDto?> GetBatchByIdAsync(long middlemanId, string idOrCode)
         {
-            await EnsureSeedDataAsync(middlemanId);
 
             var queryable = _context.MiddlemanInventories
                 .AsNoTracking()
-                .Where(x => x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0);
+                .Where(x => x.MiddlemanId == middlemanId);
 
             MiddlemanInventory? batch = null;
             if (long.TryParse(idOrCode, out var numericId))
@@ -138,7 +135,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             var entity = new MiddlemanInventory
             {
-                MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                MiddlemanId = middlemanId,
                 StockCode = stockCode,
                 CropName = request.CropName,
                 CropVariety = request.Variety ?? "Standard",
@@ -174,7 +171,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         public async Task<MiddlemanInventoryBatchDto?> UpdateBatchAsync(long middlemanId, long id, UpdateInventoryBatchRequest request)
         {
             var entity = await _context.MiddlemanInventories
-                .FirstOrDefaultAsync(x => x.Id == id && (x.MiddlemanId == middlemanId || x.MiddlemanId == 57 || x.MiddlemanId == 0));
+                .FirstOrDefaultAsync(x => x.Id == id && x.MiddlemanId == middlemanId);
 
             if (entity == null) return null;
 
@@ -238,14 +235,14 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         private async Task EnsureSeedDataAsync(long middlemanId)
         {
-            var exists = await _context.MiddlemanInventories.AnyAsync(x => x.MiddlemanId == middlemanId || x.MiddlemanId == 57);
+            var exists = await _context.MiddlemanInventories.AnyAsync(x => x.MiddlemanId == middlemanId);
             if (exists) return;
 
             var defaultBatches = new List<MiddlemanInventory>
             {
                 new()
                 {
-                    MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                    MiddlemanId = middlemanId,
                     StockCode = "STK-0001",
                     CropName = "Chilli",
                     CropVariety = "Teja (S17)",
@@ -273,7 +270,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 },
                 new()
                 {
-                    MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                    MiddlemanId = middlemanId,
                     StockCode = "STK-0002",
                     CropName = "Paddy",
                     CropVariety = "BPT 5204 (Samba Mahsuri)",
@@ -301,7 +298,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 },
                 new()
                 {
-                    MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                    MiddlemanId = middlemanId,
                     StockCode = "STK-0003",
                     CropName = "Maize",
                     CropVariety = "Kaveri 50",
@@ -329,7 +326,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 },
                 new()
                 {
-                    MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                    MiddlemanId = middlemanId,
                     StockCode = "STK-0004",
                     CropName = "Cotton",
                     CropVariety = "Bunny Bt",
@@ -357,7 +354,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 },
                 new()
                 {
-                    MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                    MiddlemanId = middlemanId,
                     StockCode = "STK-0005",
                     CropName = "Wheat",
                     CropVariety = "Sharbati",
@@ -385,7 +382,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 },
                 new()
                 {
-                    MiddlemanId = middlemanId > 0 ? middlemanId : 57,
+                    MiddlemanId = middlemanId,
                     StockCode = "STK-0006",
                     CropName = "Groundnut",
                     CropVariety = "Kadiri 6",

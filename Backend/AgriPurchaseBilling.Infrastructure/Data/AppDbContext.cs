@@ -525,6 +525,8 @@ namespace AgriPurchaseBilling.Infrastructure.Data
                 entity.Property(e => e.District).HasColumnName("district").HasMaxLength(100).IsRequired();
                 entity.Property(e => e.State).HasColumnName("state").HasMaxLength(100).IsRequired();
                 entity.Property(e => e.PinCode).HasColumnName("pin_code").HasMaxLength(10).IsRequired();
+                entity.Property(e => e.Latitude).HasColumnName("latitude").HasPrecision(10, 7);
+                entity.Property(e => e.Longitude).HasColumnName("longitude").HasPrecision(10, 7);
                 entity.Property(e => e.IsDefault).HasColumnName("is_default").HasDefaultValue(false);
                 entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP(6)");
                 entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6)");

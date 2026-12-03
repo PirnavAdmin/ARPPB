@@ -71,7 +71,8 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 baseQuery = baseQuery.Where(c => c.SentAt <= query.EndDate.Value);
             }
 
-            int totalCount = await baseQuery.CountAsync(cancellationToken);
+            int page = Math.Max(1, query.Page);
+            int pageSize = Math.Clamp(query.PageSize, 1, 50);
 
             // Sorting
             string sortBy = (query.SortBy ?? "requestDate").ToLowerInvariant();
@@ -87,51 +88,114 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 _ => desc ? baseQuery.OrderByDescending(c => c.SentAt) : baseQuery.OrderBy(c => c.SentAt)
             };
 
-            int page = Math.Max(1, query.Page);
-            int pageSize = Math.Clamp(query.PageSize, 1, 50);
-
-            var items = await baseQuery
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
-                .ToListAsync(cancellationToken);
-
-            var vendorIds = items.Select(c => c.VendorId).Distinct().ToList();
-            var vendorProfiles = await _context.VendorProfiles
-                .AsNoTracking()
-                .Where(vp => vp.VendorId.HasValue && vendorIds.Contains(vp.VendorId.Value))
-                .Select(vp => new
+            // Project only fields needed for list + join VendorProfiles in one query to avoid extra DB round-trips
+            var projectedQuery =
+                from c in baseQuery
+                join vp in _context.VendorProfiles.AsNoTracking() on c.VendorId equals vp.VendorId into vpGroup
+                from vp in vpGroup.DefaultIfEmpty()
+                select new
                 {
-                    VendorId = vp.VendorId!.Value,
-                    Name = !string.IsNullOrWhiteSpace(vp.BusinessName) ? vp.BusinessName : vp.OwnerName
-                })
-                .ToDictionaryAsync(
-                    vp => vp.VendorId,
-                    vp => vp.Name,
-                    cancellationToken);
-
-            var dtos = items.Select(c =>
-            {
-                string seller = vendorProfiles.TryGetValue(c.VendorId, out var name) ? name : $"Vendor #{c.VendorId}";
-                decimal unitPrice = c.Quantity > 0 ? Math.Round(c.Amount / c.Quantity, 2) : c.Amount;
-
-                return new CustomerConfirmationListDto
-                {
-                    Id = c.Id,
-                    ConfirmationCode = c.ConfirmationCode ?? $"OTP-{c.Id:D4}",
-                    OrderId = c.Sale?.OrderCode ?? $"ORD-{c.SaleId ?? c.Id:D4}",
-                    TransactionId = c.TransactionCode,
-                    ProductName = c.Product ?? "Agricultural Harvest",
-                    Quantity = c.Quantity,
-                    Unit = c.Unit ?? "Unit",
-                    UnitPrice = unitPrice,
-                    TotalAmount = c.Amount,
-                    RequestDate = c.SentAt,
-                    ExpiresAt = c.ExpiresAt,
-                    OtpStatus = c.OtpStatus,
-                    Attempts = c.Attempts,
-                    SellerName = seller
+                    c.Id,
+                    c.ConfirmationCode,
+                    SaleOrderCode = c.Sale != null ? c.Sale.OrderCode : null,
+                    c.SaleId,
+                    c.TransactionCode,
+                    c.Product,
+                    c.Quantity,
+                    c.Unit,
+                    c.Amount,
+                    c.SentAt,
+                    c.ExpiresAt,
+                    c.OtpStatus,
+                    c.Attempts,
+                    c.VendorId,
+                    VendorBusinessName = vp != null ? vp.BusinessName : null,
+                    VendorOwnerName = vp != null ? vp.OwnerName : null
                 };
-            }).ToList();
+
+            int totalCount;
+            List<CustomerConfirmationListDto> dtos;
+
+            if (page == 1)
+            {
+                var probeRows = await projectedQuery
+                    .Take(pageSize + 1)
+                    .ToListAsync(cancellationToken);
+
+                if (probeRows.Count <= pageSize)
+                {
+                    totalCount = probeRows.Count;
+                }
+                else
+                {
+                    totalCount = await baseQuery.CountAsync(cancellationToken);
+                    probeRows = probeRows.Take(pageSize).ToList();
+                }
+
+                dtos = probeRows.Select(c =>
+                {
+                    string seller = !string.IsNullOrWhiteSpace(c.VendorBusinessName)
+                        ? c.VendorBusinessName
+                        : !string.IsNullOrWhiteSpace(c.VendorOwnerName)
+                            ? c.VendorOwnerName
+                            : $"Vendor #{c.VendorId}";
+                    decimal unitPrice = c.Quantity > 0 ? Math.Round(c.Amount / c.Quantity, 2) : c.Amount;
+
+                    return new CustomerConfirmationListDto
+                    {
+                        Id = c.Id,
+                        ConfirmationCode = c.ConfirmationCode ?? $"OTP-{c.Id:D4}",
+                        OrderId = c.SaleOrderCode ?? $"ORD-{c.SaleId ?? c.Id:D4}",
+                        TransactionId = c.TransactionCode,
+                        ProductName = c.Product ?? "Agricultural Harvest",
+                        Quantity = c.Quantity,
+                        Unit = c.Unit ?? "Unit",
+                        UnitPrice = unitPrice,
+                        TotalAmount = c.Amount,
+                        RequestDate = c.SentAt,
+                        ExpiresAt = c.ExpiresAt,
+                        OtpStatus = c.OtpStatus,
+                        Attempts = c.Attempts,
+                        SellerName = seller
+                    };
+                }).ToList();
+            }
+            else
+            {
+                totalCount = await baseQuery.CountAsync(cancellationToken);
+                var pageRows = await projectedQuery
+                    .Skip((page - 1) * pageSize)
+                    .Take(pageSize)
+                    .ToListAsync(cancellationToken);
+
+                dtos = pageRows.Select(c =>
+                {
+                    string seller = !string.IsNullOrWhiteSpace(c.VendorBusinessName)
+                        ? c.VendorBusinessName
+                        : !string.IsNullOrWhiteSpace(c.VendorOwnerName)
+                            ? c.VendorOwnerName
+                            : $"Vendor #{c.VendorId}";
+                    decimal unitPrice = c.Quantity > 0 ? Math.Round(c.Amount / c.Quantity, 2) : c.Amount;
+
+                    return new CustomerConfirmationListDto
+                    {
+                        Id = c.Id,
+                        ConfirmationCode = c.ConfirmationCode ?? $"OTP-{c.Id:D4}",
+                        OrderId = c.SaleOrderCode ?? $"ORD-{c.SaleId ?? c.Id:D4}",
+                        TransactionId = c.TransactionCode,
+                        ProductName = c.Product ?? "Agricultural Harvest",
+                        Quantity = c.Quantity,
+                        Unit = c.Unit ?? "Unit",
+                        UnitPrice = unitPrice,
+                        TotalAmount = c.Amount,
+                        RequestDate = c.SentAt,
+                        ExpiresAt = c.ExpiresAt,
+                        OtpStatus = c.OtpStatus,
+                        Attempts = c.Attempts,
+                        SellerName = seller
+                    };
+                }).ToList();
+            }
 
             return new CustomerConfirmationPagedDto
             {
@@ -139,7 +203,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 Page = page,
                 PageSize = pageSize,
                 TotalCount = totalCount,
-                TotalPages = (int)Math.Ceiling((double)totalCount / pageSize)
+                TotalPages = totalCount == 0 ? 0 : (int)Math.Ceiling((double)totalCount / pageSize)
             };
         }
 

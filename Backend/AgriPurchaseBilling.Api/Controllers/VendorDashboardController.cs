@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using AgriPurchaseBilling.Api.Controllers.VendorPortal;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.DTOs.VendorOperations;
 using AgriPurchaseBilling.Application.Interfaces;
@@ -20,6 +21,7 @@ namespace AgriPurchaseBilling.Api.Controllers
     [Authorize(Roles = "Vendor")]
     [Route("api/v1/vendor/dashboard")]
     [Produces("application/json")]
+    [ServiceFilter(typeof(VendorPortalExceptionFilter))]
     public sealed class VendorDashboardController : ControllerBase
     {
         private readonly IVendorDashboardService _dashboardService;
@@ -46,7 +48,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             {
                 return await _vendorResolver.GetVendorIdAsync(userId, cancellationToken);
             }
-            return 1;
+            throw new VendorPortalException(401, "Invalid user token.");
         }
 
         /// <summary>

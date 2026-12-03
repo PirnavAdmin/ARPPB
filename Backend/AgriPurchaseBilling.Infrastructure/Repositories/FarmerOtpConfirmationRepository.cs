@@ -128,7 +128,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
 
                 items.AddRange(confirmedList.Select(m =>
                 {
-                    string otpCodeId = $"OTP-2026-{(m.Id + 300):D3}";
+                    string otpCodeId = FarmerOtpCodeHelper.FormatOtpId(m.Date, m.Id);
                     return new FarmerOtpConfirmationItemDto
                     {
                         Id = otpCodeId,
@@ -186,7 +186,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     }
                 }
 
-                string otpCodeId = $"OTP-2026-{(s.Id + 300):D3}";
+                string otpCodeId = FarmerOtpCodeHelper.FormatOtpId(s.CreatedAt, s.Id);
 
                 items.Add(new FarmerOtpConfirmationItemDto
                 {
@@ -324,21 +324,16 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 if (mySale != null) return mySale.SellProductId ?? mySale.Id;
             }
 
-            // 2. Format: "OTP-2026-301" -> (301 - 300 = 1)
-            if (idOrCode.StartsWith("OTP-2026-", StringComparison.OrdinalIgnoreCase))
+            // 2. Format: "OTP-{YYYY}-301" -> (301 - 300 = 1) across any year
+            if (FarmerOtpCodeHelper.TryParseDerivedSaleId(idOrCode, out long derivedSaleId))
             {
-                string suffix = idOrCode.Substring(9);
-                if (long.TryParse(suffix, out long parsedOtpNum))
-                {
-                    long derivedSaleId = parsedOtpNum > 300 ? parsedOtpNum - 300 : parsedOtpNum;
-                    bool sellExists = await _context.FarmerSellProducts
-                        .AnyAsync(s => s.Id == derivedSaleId && s.FarmerId == farmerId, cancellationToken);
-                    if (sellExists) return derivedSaleId;
+                bool sellExists = await _context.FarmerSellProducts
+                    .AnyAsync(s => s.Id == derivedSaleId && s.FarmerId == farmerId, cancellationToken);
+                if (sellExists) return derivedSaleId;
 
-                    var mySale = await _context.FarmerMySales
-                        .FirstOrDefaultAsync(m => m.Id == derivedSaleId && m.FarmerId == farmerId, cancellationToken);
-                    if (mySale != null) return mySale.SellProductId ?? mySale.Id;
-                }
+                var mySale = await _context.FarmerMySales
+                    .FirstOrDefaultAsync(m => m.Id == derivedSaleId && m.FarmerId == farmerId, cancellationToken);
+                if (mySale != null) return mySale.SellProductId ?? mySale.Id;
             }
 
             // 3. Match SaleCode or OtpCode in FarmerSellProducts

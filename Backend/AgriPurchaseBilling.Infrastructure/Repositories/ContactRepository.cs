@@ -59,12 +59,13 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                         Name = (u.MiddlemanProfile != null && !string.IsNullOrEmpty(u.MiddlemanProfile.OwnerName))
                             ? u.MiddlemanProfile.OwnerName
                             : u.FullName,
+                        Category = "Middleman",
                         MobileNumber = (u.MiddlemanProfile != null && !string.IsNullOrEmpty(u.MiddlemanProfile.Mobile))
                             ? u.MiddlemanProfile.Mobile
                             : u.Mobile,
-                        BusinessName = u.MiddlemanProfile != null
+                        BusinessName = (u.MiddlemanProfile != null && !string.IsNullOrEmpty(u.MiddlemanProfile.RegisteredBusinessName))
                             ? u.MiddlemanProfile.RegisteredBusinessName
-                            : string.Empty
+                            : u.FullName
                     })
                     .ToListAsync(ct);
             }
@@ -97,12 +98,13 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                         Name = (u.Vendor != null && u.Vendor.Profile != null && !string.IsNullOrEmpty(u.Vendor.Profile.OwnerName))
                             ? u.Vendor.Profile.OwnerName
                             : u.FullName,
+                        Category = "Vendor",
                         MobileNumber = (u.Vendor != null && u.Vendor.Profile != null && !string.IsNullOrEmpty(u.Vendor.Profile.Mobile))
                             ? u.Vendor.Profile.Mobile
                             : u.Mobile,
-                        BusinessName = (u.Vendor != null && u.Vendor.Profile != null)
+                        BusinessName = (u.Vendor != null && u.Vendor.Profile != null && !string.IsNullOrEmpty(u.Vendor.Profile.BusinessName))
                             ? u.Vendor.Profile.BusinessName
-                            : string.Empty
+                            : u.FullName
                     })
                     .ToListAsync(ct);
             }
@@ -125,8 +127,9 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     {
                         Id = u.Id,
                         Name = u.FullName,
+                        Category = "Customer",
                         MobileNumber = u.Mobile,
-                        BusinessName = string.Empty
+                        BusinessName = u.FullName
                     })
                     .ToListAsync(ct);
             }
@@ -189,7 +192,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     Category = "Vendor",
                     MobileNumber = (vp != null && !string.IsNullOrEmpty(vp.Mobile)) ? vp.Mobile : user.Mobile,
                     Email = (vp != null && !string.IsNullOrEmpty(vp.Email)) ? vp.Email : user.Email,
-                    BusinessName = vp?.BusinessName,
+                    BusinessName = (!string.IsNullOrEmpty(vp?.BusinessName)) ? vp.BusinessName : user.FullName,
                     Village = vp?.District,
                     Address = vp?.BusinessAddress
                 };
@@ -230,7 +233,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     Category = "Customer",
                     MobileNumber = user.Mobile,
                     Email = user.Email,
-                    BusinessName = null,
+                    BusinessName = user.FullName,
                     Village = profile?.District,
                     Address = profile?.Address
                 };

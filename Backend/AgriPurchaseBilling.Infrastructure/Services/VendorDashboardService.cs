@@ -66,6 +66,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     var totalMiddlemen = SafeInt(reader["TotalMiddlemen"]);
                     var activeMiddlemen = SafeInt(reader["ActiveMiddlemen"]);
                     var totalCustomers = SafeInt(reader["TotalCustomers"]);
+                    var activeCustomers = SafeInt(reader["ActiveCustomers"]);
 
                     var farmerCount = SafeInt(reader["FarmerPurchaseCount"]);
                     var farmerQty = SafeDecimal(reader["FarmerPurchaseQuantity"]);
@@ -90,6 +91,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         TotalPurchases = farmerCount + middlemanCount,
                         TotalPurchaseAmount = farmerAmount + middlemanAmount,
                         TotalCustomers = totalCustomers,
+                        ActiveCustomers = activeCustomers > 0 ? activeCustomers : totalCustomers,
                         TotalSales = totalSales,
                         TotalOrders = totalOrders
                     };
