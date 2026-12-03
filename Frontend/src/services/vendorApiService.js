@@ -32,6 +32,50 @@ function extractList(res, keys = ['items', 'records', 'batches', 'list', 'data']
   return null;
 }
 
+function extractApiError(err, fallback = 'Request failed. Please try again.') {
+  const data = err?.response?.data;
+  if (typeof data === 'string' && data.trim()) return data.trim();
+  if (data?.message) return String(data.message);
+  if (data?.title) return String(data.title);
+  if (data?.errors && typeof data.errors === 'object') {
+    const first = Object.values(data.errors).flat()[0];
+    if (first) return String(first);
+  }
+  return err?.message || fallback;
+}
+
+function throwApiError(err, fallback) {
+  const message = extractApiError(err, fallback);
+  const error = new Error(message);
+  error.status = err?.response?.status ?? null;
+  error.original = err;
+  throw error;
+}
+
+export function mapVendorStockMovementDto(dto = {}) {
+  if (!dto || typeof dto !== 'object') return dto;
+  const rawId = dto.id ?? null;
+  const id = dto.movementId || dto.movementCode || (rawId ? `MOV-${String(rawId).padStart(4, '0')}` : 'MOV-0001');
+  return {
+    ...dto,
+    rawId,
+    id,
+    stockId: dto.stockCode || dto.stockId || '',
+    batchNumber: dto.batchNumber || '',
+    cropName: dto.cropName || '',
+    date: dto.date || (dto.movementDate ? String(dto.movementDate).slice(0, 10) : ''),
+    movementDate: dto.movementDate || dto.date || '',
+    type: dto.type || dto.movementType || 'Stock Movement',
+    movementType: dto.movementType || dto.type || 'Stock Movement',
+    referenceId: dto.referenceId || '',
+    quantity: Number(dto.quantity ?? dto.quantityChange ?? 0),
+    quantityChange: Number(dto.quantityChange ?? dto.quantity ?? 0),
+    unit: dto.unit || 'Quintal',
+    balanceAfter: Number(dto.balanceAfter ?? 0),
+    remarks: dto.remarks || '',
+  };
+}
+
 /* ==========================================================================
    DTO MAPPERS FOR VENDOR PORTAL
    ========================================================================== */
@@ -96,10 +140,26 @@ export function mapVendorFarmerDto(dto = {}, existing = {}) {
     totalQuantity: Number(
       dto.totalPurchaseQuantity ?? dto.totalQuantity ?? existing.totalQuantity ?? 0
     ),
+    totalPurchaseAmount: Number(
+      dto.totalPurchaseAmount ?? dto.totalPurchaseValue ?? existing.totalPurchaseAmount ?? 0
+    ),
     totalPurchaseValue: Number(
       dto.totalPurchaseAmount ?? dto.totalPurchaseValue ?? existing.totalPurchaseValue ?? 0
     ),
+    dueAmount: Number(dto.dueAmount ?? dto.pendingPayables ?? existing.dueAmount ?? 0),
     pendingPayables: Number(dto.dueAmount ?? dto.pendingPayables ?? existing.pendingPayables ?? 0),
+    totalPaid: Number(
+      dto.completedPayments ??
+        dto.totalPaid ??
+        Math.max(
+          0,
+          Number(dto.totalPurchaseAmount ?? dto.totalPurchaseValue ?? 0) -
+            Number(dto.dueAmount ?? dto.pendingPayables ?? 0)
+        )
+    ),
+    transactions: Array.isArray(dto.transactions) ? dto.transactions : existing.transactions,
+    payments: Array.isArray(dto.payments) ? dto.payments : existing.payments,
+    otpLogs: Array.isArray(dto.otpLogs) ? dto.otpLogs : existing.otpLogs,
     status: dto.status || (dto.isActive === false ? 'Inactive' : existing.status || 'Active'),
     createdAt:
       dto.createdAt || dto.registeredAt
@@ -175,8 +235,14 @@ export function mapVendorMiddlemanDto(dto = {}, existing = {}) {
     purchaseValue: Number(
       dto.totalTransactionAmount ?? dto.purchaseValue ?? existing.purchaseValue ?? 0
     ),
+    totalPurchaseAmount: Number(
+      dto.totalTransactionAmount ?? dto.totalPurchaseValue ?? existing.totalPurchaseAmount ?? 0
+    ),
     totalPurchaseValue: Number(
       dto.totalTransactionAmount ?? dto.totalPurchaseValue ?? existing.totalPurchaseValue ?? 0
+    ),
+    dueAmount: Number(
+      dto.dueAmount ?? dto.outstandingPayables ?? existing.dueAmount ?? 0
     ),
     outstandingPayables: Number(
       dto.dueAmount ?? dto.outstandingPayables ?? existing.outstandingPayables ?? 0
@@ -184,6 +250,18 @@ export function mapVendorMiddlemanDto(dto = {}, existing = {}) {
     pendingPayables: Number(
       dto.dueAmount ?? dto.pendingPayables ?? existing.pendingPayables ?? 0
     ),
+    totalPaid: Number(
+      dto.paymentsSettled ??
+        dto.totalPaid ??
+        Math.max(
+          0,
+          Number(dto.totalTransactionAmount ?? dto.totalPurchaseValue ?? 0) -
+            Number(dto.dueAmount ?? dto.outstandingPayables ?? 0)
+        )
+    ),
+    transactions: Array.isArray(dto.transactions) ? dto.transactions : existing.transactions,
+    payments: Array.isArray(dto.payments) ? dto.payments : existing.payments,
+    otpLogs: Array.isArray(dto.otpLogs) ? dto.otpLogs : existing.otpLogs,
     status: dto.status || (dto.isActive === false ? 'Inactive' : existing.status || 'Active'),
     createdAt:
       dto.createdAt || dto.registeredAt
@@ -239,20 +317,30 @@ export function mapVendorCustomerDto(dto = {}, existing = {}) {
       dto.totalPurchaseQuantity ?? dto.totalPurchasedQty ?? existing.totalPurchasedQty ?? 0
     ),
     totalPurchaseQuantity: Number(
-      dto.totalPurchaseQuantity ?? dto.totalPurchaseQuantity ?? existing.totalPurchaseQuantity ?? 0
+      dto.totalPurchaseQuantity ?? dto.totalPurchasedQty ?? existing.totalPurchaseQuantity ?? 0
     ),
     totalPurchaseValue: Number(
       dto.totalSalesAmount ?? dto.totalPurchaseValue ?? existing.totalPurchaseValue ?? 0
     ),
     totalSalesAmount: Number(
-      dto.totalSalesAmount ?? dto.totalSalesAmount ?? existing.totalSalesAmount ?? 0
+      dto.totalSalesAmount ?? dto.totalPurchaseValue ?? existing.totalSalesAmount ?? 0
     ),
     outstandingReceivables: Number(
-      dto.dueAmount ?? dto.receivableAmount ?? dto.outstandingReceivables ?? existing.outstandingReceivables ?? 0
+      dto.dueAmount ??
+        dto.receivableAmount ??
+        dto.outstandingReceivable ??
+        dto.outstandingReceivables ??
+        existing.outstandingReceivables ??
+        0
     ),
     receivableAmount: Number(
-      dto.dueAmount ?? dto.receivableAmount ?? dto.receivableAmount ?? existing.receivableAmount ?? 0
+      dto.dueAmount ??
+        dto.receivableAmount ??
+        dto.outstandingReceivable ??
+        existing.receivableAmount ??
+        0
     ),
+    orders: Array.isArray(dto.orders) ? dto.orders : existing.orders,
     status: dto.status || (dto.isActive === false ? 'Inactive' : existing.status || 'Active'),
     createdAt: dto.createdAt
       ? String(dto.createdAt).slice(0, 10)
@@ -262,10 +350,12 @@ export function mapVendorCustomerDto(dto = {}, existing = {}) {
 
 export function mapVendorRawMaterialDto(dto = {}, existing = {}) {
   if (!dto || typeof dto !== 'object') return existing;
-  const rawId = dto.id ?? dto.stockId ?? existing.rawId ?? null;
+  const rawId = dto.id ?? existing.rawId ?? null;
   const id =
     dto.stockCode ||
-    (typeof dto.id === 'string' && dto.id.startsWith('STK-')
+    (typeof dto.stockId === 'string' && dto.stockId.startsWith('STK-')
+      ? dto.stockId
+      : typeof dto.id === 'string' && dto.id.startsWith('STK-')
       ? dto.id
       : rawId
       ? `STK-${String(rawId).padStart(4, '0')}`
@@ -278,7 +368,15 @@ export function mapVendorRawMaterialDto(dto = {}, existing = {}) {
   const availableQuantity = Number(
     dto.availableQuantity ?? Math.max(0, purchasedQuantity - processedQuantity)
   );
-  const minimumThreshold = Number(dto.minimumThreshold ?? existing.minimumThreshold ?? 15);
+  const minimumThreshold = Number(
+    dto.minimumThreshold ?? dto.minThresholdQuantity ?? existing.minimumThreshold ?? 15
+  );
+  const averageCost = Number(dto.averageCost ?? dto.unitCost ?? existing.averageCost ?? 0);
+  const computedPurchaseCost = Number((purchasedQuantity * averageCost).toFixed(2));
+  const normalizedStatus =
+    String(dto.status || '').toLowerCase() === 'depleted' || availableQuantity <= 0
+      ? 'Exhausted'
+      : dto.status || (availableQuantity <= minimumThreshold ? 'Low Stock' : 'In Stock');
 
   return {
     ...existing,
@@ -299,20 +397,14 @@ export function mapVendorRawMaterialDto(dto = {}, existing = {}) {
     availableQuantity,
     minimumThreshold,
     unit: dto.unit || existing.unit || 'Quintal',
-    averageCost: Number(dto.averageCost ?? dto.unitCost ?? existing.averageCost ?? 0),
+    averageCost,
     totalPurchaseCost: Number(
-      dto.totalPurchaseCost ?? dto.totalCost ?? existing.totalPurchaseCost ?? 0
+      dto.totalPurchaseCost ?? dto.totalCost ?? (computedPurchaseCost || existing.totalPurchaseCost || 0)
     ),
     qualityGrade: dto.qualityGrade || existing.qualityGrade || 'Grade A (Standard FAQ)',
     storageLocation:
-      dto.storageLocation || existing.storageLocation || 'Kurnool Main Godown - Bay A1',
-    status:
-      dto.status ||
-      (availableQuantity <= 0
-        ? 'Exhausted'
-        : availableQuantity <= minimumThreshold
-        ? 'Low Stock'
-        : 'In Stock'),
+      dto.storageLocation || existing.storageLocation || 'Main Warehouse',
+    status: normalizedStatus,
     relatedProcessingIds: Array.isArray(dto.relatedProcessingIds)
       ? dto.relatedProcessingIds
       : existing.relatedProcessingIds || [],
@@ -336,6 +428,24 @@ export function mapVendorProcessingDto(dto = {}, existing = {}) {
       : existing.id || 'PROC-0001');
 
   const rawOutputs = Array.isArray(dto.outputs) ? dto.outputs : existing.outputs || [];
+  const totalProcessingExpenses = Number(
+    dto.totalProcessingExpenses ??
+      dto.processingExpenses ??
+      existing.totalProcessingExpenses ??
+      0
+  );
+  const totalBatchCost = Number(dto.totalBatchCost ?? existing.totalBatchCost ?? 0);
+  const allocatedRawMaterialCost = Number(
+    dto.allocatedRawMaterialCost ??
+      (totalBatchCost > 0
+        ? Math.max(0, Number((totalBatchCost - totalProcessingExpenses).toFixed(2)))
+        : existing.allocatedRawMaterialCost ?? 0)
+  );
+  const inputQuantity = Number(dto.inputQuantity ?? existing.inputQuantity ?? 0);
+  const derivedInputUnitCost =
+    inputQuantity > 0 && allocatedRawMaterialCost > 0
+      ? Number((allocatedRawMaterialCost / inputQuantity).toFixed(2))
+      : 0;
   const outputs = rawOutputs.map((o) => ({
     ...o,
     productName: o.productName || o.outputProductName || 'Processed Output',
@@ -343,6 +453,7 @@ export function mapVendorProcessingDto(dto = {}, existing = {}) {
     outputQuantity: Number(o.outputQuantity ?? 0),
     outputUnit: o.outputUnit || o.unit || dto.inputUnit || 'Quintal',
     outputType: o.outputType || 'Main Product',
+    finishedBatchId: o.finishedBatchId || (dto.status === 'Completed' ? id : null),
   }));
 
   return {
@@ -361,9 +472,9 @@ export function mapVendorProcessingDto(dto = {}, existing = {}) {
       dto.rawMaterialBatchNumber || dto.sourceStockId || existing.rawMaterialBatchNumber || '',
     supplierReference: dto.supplierReference || existing.supplierReference || '',
     originalPurchaseId: dto.originalPurchaseId || existing.originalPurchaseId || '',
-    inputQuantity: Number(dto.inputQuantity ?? existing.inputQuantity ?? 0),
+    inputQuantity,
     inputUnit: dto.inputUnit || dto.unit || existing.inputUnit || 'Quintal',
-    batchUnitCost: Number(dto.batchUnitCost ?? dto.unitCost ?? existing.batchUnitCost ?? 0),
+    batchUnitCost: Number(dto.batchUnitCost ?? (derivedInputUnitCost || existing.batchUnitCost || 0)),
     outputs,
     actualOutputQuantity: Number(
       dto.actualOutputQuantity ??
@@ -375,23 +486,14 @@ export function mapVendorProcessingDto(dto = {}, existing = {}) {
     wastageQuantity: Number(dto.wastageQuantity ?? existing.wastageQuantity ?? 0),
     wastagePercentage: Number(dto.wastagePercentage ?? existing.wastagePercentage ?? 0),
     expenses: dto.expenses || existing.expenses || {},
-    totalProcessingExpenses: Number(
-      dto.totalProcessingExpenses ??
-        dto.processingExpenses ??
-        existing.totalProcessingExpenses ??
-        0
-    ),
-    allocatedRawMaterialCost: Number(
-      dto.allocatedRawMaterialCost ?? existing.allocatedRawMaterialCost ?? 0
-    ),
-    totalBatchCost: Number(dto.totalBatchCost ?? existing.totalBatchCost ?? 0),
+    totalProcessingExpenses,
+    allocatedRawMaterialCost,
+    totalBatchCost,
     costPerUnit: Number(dto.costPerUnit ?? dto.unitCost ?? existing.costPerUnit ?? 0),
     processingLocation:
-      dto.processingLocation ||
-      existing.processingLocation ||
-      'Kurnool Modern Processing Hub - Unit 1',
+      dto.processingLocation || existing.processingLocation || '',
     batchNumber: dto.batchNumber || existing.batchNumber || id,
-    operatorName: dto.operatorName || existing.operatorName || 'M. Veerabhadraiah',
+    operatorName: dto.operatorName || existing.operatorName || '',
     notes: dto.notes ?? existing.notes ?? '',
     status: dto.status || existing.status || 'Completed',
   };
@@ -427,6 +529,8 @@ export function mapVendorFinishedProductDto(dto = {}, existing = {}) {
     ...existing,
     rawId,
     id,
+    productId: dto.productId || dto.productCode || id,
+    productCode: dto.productCode || dto.productId || id,
     productName: dto.productName || dto.name || existing.productName || '',
     category: dto.category || existing.category || 'Food Grains & Cereals',
     sourceRawMaterial: dto.sourceRawMaterial || existing.sourceRawMaterial || 'Paddy',
@@ -513,12 +617,39 @@ export function mapVendorSaleDto(dto = {}, existing = {}) {
       ? `SALE-${String(rawId).padStart(4, '0')}`
       : existing.id || 'SALE-0001');
 
+  const mappedItems = Array.isArray(dto.items)
+    ? dto.items.map((it) => ({
+        ...it,
+        finishedBatchId: it.finishedBatchId ?? it.batchId ?? null,
+        batchId: it.finishedBatchId ?? it.batchId ?? null,
+        productName: it.productName || '',
+        batchNumber: it.batchCode || it.batchNumber || '',
+        sellingQuantity: Number(it.sellingQuantity ?? it.quantity ?? 0),
+        quantity: Number(it.quantity ?? it.sellingQuantity ?? 0),
+        unit: it.unit || dto.unit || 'Quintal',
+        unitPrice: Number(it.pricePerUnit ?? it.unitPrice ?? 0),
+        pricePerUnit: Number(it.pricePerUnit ?? it.unitPrice ?? 0),
+        productionCost: Number(it.productionCost ?? it.costPerUnit ?? 0),
+        costPerUnit: Number(it.costPerUnit ?? it.productionCost ?? 0),
+        subtotal: Number(it.lineTotal ?? it.subtotal ?? 0),
+      }))
+    : existing.items || [];
+
+  const totalAmount = Number(dto.totalAmount ?? dto.finalAmount ?? existing.totalAmount ?? 0);
+  const receivedAmount = Number(dto.receivedAmount ?? dto.amountReceived ?? existing.receivedAmount ?? 0);
+  const balanceDue = Number(
+    dto.balanceDue ?? dto.dueAmount ?? Math.max(0, Number((totalAmount - receivedAmount).toFixed(2)))
+  );
+
   return {
     ...existing,
     rawId,
     id,
+    saleCode: dto.saleCode || id,
+    orderCode: dto.orderCode || dto.orderId || existing.orderCode || `ORD-${String(rawId || 1).padStart(4, '0')}`,
     orderId: dto.orderCode || dto.orderId || existing.orderId || `ORD-${String(rawId || 1).padStart(4, '0')}`,
-    customerId: dto.customerCode || dto.customerId || existing.customerId || 'CUST-0001',
+    customerUserId: dto.customerUserId ?? existing.customerUserId ?? null,
+    customerId: dto.customerCode || dto.customerId || existing.customerId || '',
     customerName: dto.customerName || existing.customerName || '',
     businessName: dto.businessName || existing.businessName || '',
     mobileNumber: dto.mobileNumber || dto.mobile || existing.mobileNumber || '',
@@ -526,23 +657,26 @@ export function mapVendorSaleDto(dto = {}, existing = {}) {
     deliveryAddress: dto.deliveryAddress || existing.deliveryAddress || '',
     district: dto.district || existing.district || '',
     state: dto.state || existing.state || 'Andhra Pradesh',
-    product: dto.product || dto.productName || existing.product || '',
+    product: dto.product || dto.productName || mappedItems[0]?.productName || existing.product || '',
     productId: dto.productCode || dto.productId || existing.productId || '',
-    batchId: dto.batchId || existing.batchId || null,
-    batchNumber: dto.batchNumber || existing.batchNumber || 'Standard Batch',
-    quantity: Number(dto.quantity ?? existing.quantity ?? 0),
-    unit: dto.unit || existing.unit || 'Quintal',
-    unitPrice: Number(dto.unitPrice ?? dto.pricePerUnit ?? existing.unitPrice ?? 0),
-    items: Array.isArray(dto.items) ? dto.items : existing.items || [],
-    subtotal: Number(dto.subtotal ?? existing.subtotal ?? 0),
-    discount: Number(dto.discount ?? existing.discount ?? 0),
-    tax: Number(dto.tax ?? existing.tax ?? 0),
+    batchId: dto.batchId || mappedItems[0]?.finishedBatchId || existing.batchId || null,
+    batchNumber: dto.batchNumber || mappedItems[0]?.batchNumber || existing.batchNumber || 'Standard Batch',
+    quantity: Number(dto.quantity ?? (mappedItems.reduce((s, it) => s + Number(it.quantity || 0), 0) || existing.quantity || 0)),
+    unit: dto.unit || mappedItems[0]?.unit || existing.unit || 'Quintal',
+    unitPrice: Number(dto.unitPrice ?? dto.pricePerUnit ?? mappedItems[0]?.pricePerUnit ?? existing.unitPrice ?? 0),
+    items: mappedItems,
+    subtotal: Number(dto.subtotal ?? dto.itemsSubtotal ?? existing.subtotal ?? 0),
+    discount: Number(dto.discount ?? dto.discountAmount ?? existing.discount ?? 0),
+    tax: Number(dto.tax ?? dto.taxAmount ?? existing.tax ?? 0),
     deliveryCharges: Number(dto.deliveryCharges ?? existing.deliveryCharges ?? 0),
     otherCharges: Number(dto.otherCharges ?? existing.otherCharges ?? 0),
-    totalAmount: Number(dto.totalAmount ?? dto.finalAmount ?? existing.totalAmount ?? 0),
-    receivedAmount: Number(dto.receivedAmount ?? existing.receivedAmount ?? 0),
-    salesDate: dto.salesDate
-      ? String(dto.salesDate).slice(0, 10)
+    totalAmount,
+    receivedAmount,
+    amountReceived: receivedAmount,
+    balanceDue,
+    dueAmount: balanceDue,
+    salesDate: (dto.salesDate || dto.saleDate)
+      ? String(dto.salesDate || dto.saleDate).slice(0, 10)
       : existing.salesDate || new Date().toISOString().slice(0, 10),
     expectedDeliveryDate: dto.expectedDeliveryDate
       ? String(dto.expectedDeliveryDate).slice(0, 10)
@@ -551,10 +685,13 @@ export function mapVendorSaleDto(dto = {}, existing = {}) {
       ? String(dto.expectedPaymentDate).slice(0, 10)
       : existing.expectedPaymentDate || '',
     paymentTerms: dto.paymentTerms || existing.paymentTerms || 'Net 15 Days',
-    otpId: dto.otpId || existing.otpId || null,
+    otpId: dto.otpId || dto.otpConfirmationCode || existing.otpId || null,
+    otpConfirmationId: dto.otpConfirmationId ?? existing.otpConfirmationId ?? null,
     confirmationStatus: dto.confirmationStatus || dto.otpStatus || existing.confirmationStatus || 'Pending',
-    paymentStatus: dto.paymentStatus || existing.paymentStatus || 'Pending',
-    salesStatus: dto.salesStatus || dto.status || existing.salesStatus || 'New',
+    otpStatus: dto.otpStatus || dto.confirmationStatus || existing.otpStatus || 'Pending',
+    paymentStatus: dto.paymentStatus || existing.paymentStatus || 'Unpaid',
+    salesStatus: dto.salesStatus || dto.orderStatus || dto.status || existing.salesStatus || 'New',
+    orderStatus: dto.orderStatus || dto.salesStatus || dto.status || existing.orderStatus || 'New',
     stockAllocationStage: dto.stockAllocationStage || existing.stockAllocationStage || 'Reserved',
     notes: dto.notes ?? existing.notes ?? '',
   };
@@ -571,11 +708,24 @@ export function mapVendorOrderDto(dto = {}, existing = {}) {
       ? `ORD-${String(rawId).padStart(4, '0')}`
       : existing.id || 'ORD-0001');
 
+  const totalAmount = Number(dto.totalAmount ?? existing.totalAmount ?? 0);
+  const receivedAmount = Number(
+    dto.amountReceived ?? dto.receivedAmount ?? existing.receivedAmount ?? 0
+  );
+  const dueAmount = Number(
+    dto.dueAmount ??
+      dto.balanceDue ??
+      Math.max(0, Number((totalAmount - receivedAmount).toFixed(2)))
+  );
+
   return {
     ...existing,
     rawId,
     id,
-    salesId: dto.salesCode || dto.salesId || existing.salesId || '',
+    orderCode: dto.orderCode || id,
+    saleCode: dto.salesCode || dto.saleCode || dto.salesId || existing.saleCode || '',
+    salesId: dto.salesCode || dto.saleCode || dto.salesId || existing.salesId || '',
+    customerUserId: dto.customerUserId ?? existing.customerUserId ?? null,
     customerId: dto.customerCode || dto.customerId || existing.customerId || '',
     customerName: dto.customerName || existing.customerName || '',
     businessName: dto.businessName || existing.businessName || '',
@@ -586,6 +736,7 @@ export function mapVendorOrderDto(dto = {}, existing = {}) {
     batchReferences: Array.isArray(dto.batchReferences)
       ? dto.batchReferences
       : existing.batchReferences || [],
+    items: Array.isArray(dto.items) ? dto.items : existing.items || [],
     quantity: Number(dto.quantity ?? existing.quantity ?? 0),
     unit: dto.unit || existing.unit || 'Quintal',
     price: Number(dto.price ?? dto.unitPrice ?? existing.price ?? 0),
@@ -593,16 +744,28 @@ export function mapVendorOrderDto(dto = {}, existing = {}) {
     discount: Number(dto.discount ?? existing.discount ?? 0),
     tax: Number(dto.tax ?? existing.tax ?? 0),
     deliveryCharges: Number(dto.deliveryCharges ?? existing.deliveryCharges ?? 0),
-    totalAmount: Number(dto.totalAmount ?? existing.totalAmount ?? 0),
+    otherCharges: Number(dto.otherCharges ?? existing.otherCharges ?? 0),
+    totalAmount,
+    receivedAmount,
+    amountReceived: receivedAmount,
+    dueAmount,
+    balanceDue: dueAmount,
     orderDate: dto.orderDate
       ? String(dto.orderDate).slice(0, 10)
       : existing.orderDate || new Date().toISOString().slice(0, 10),
     expectedDeliveryDate: dto.expectedDeliveryDate
       ? String(dto.expectedDeliveryDate).slice(0, 10)
       : existing.expectedDeliveryDate || '',
-    otpId: dto.otpId || existing.otpId || null,
+    expectedPaymentDate: dto.expectedPaymentDate
+      ? String(dto.expectedPaymentDate).slice(0, 10)
+      : existing.expectedPaymentDate || '',
+    paymentTerms: dto.paymentTerms || existing.paymentTerms || '',
+    notes: dto.notes ?? existing.notes ?? '',
+    cancelReason: dto.cancelReason ?? existing.cancelReason ?? '',
+    otpId: dto.otpId || dto.otpConfirmationCode || existing.otpId || null,
+    otpConfirmationId: dto.otpConfirmationId ?? existing.otpConfirmationId ?? null,
     otpStatus: dto.otpStatus || existing.otpStatus || 'Pending',
-    paymentStatus: dto.paymentStatus || existing.paymentStatus || 'Pending',
+    paymentStatus: dto.paymentStatus || existing.paymentStatus || 'Unpaid',
     orderStatus: dto.orderStatus || dto.status || existing.orderStatus || 'New',
     stockAllocationStage:
       dto.stockAllocationStage || existing.stockAllocationStage || 'Reserved',
@@ -645,6 +808,10 @@ export function mapVendorConfirmationDto(dto = {}, existing = {}, topLevelDevOtp
           ? `${dto.quantity} ${dto.unit}`
           : String(dto.quantity)
         : existing.quantity || '',
+    unit: dto.unit || existing.unit || '',
+    saleId: dto.saleId ?? existing.saleId ?? null,
+    saleOrderStatus: dto.saleOrderStatus || existing.saleOrderStatus || '',
+    saleOrderCode: dto.saleOrderCode || existing.saleOrderCode || '',
     amount: Number(dto.amount ?? dto.totalAmount ?? existing.amount ?? 0),
     otpStatus: dto.otpStatus || dto.status || existing.otpStatus || 'Pending',
     demoOtpCode,
@@ -654,7 +821,7 @@ export function mapVendorConfirmationDto(dto = {}, existing = {}, topLevelDevOtp
       dto.confirmationDate || dto.confirmedAt || dto.verifiedAt || existing.confirmationDate || null,
     expiryTime: dto.expiryTime || dto.expiresAt || existing.expiryTime || '',
     attempts: Number(dto.attempts ?? existing.attempts ?? 0),
-    maxAttempts: Number(dto.maxAttempts ?? existing.maxAttempts ?? 3),
+    maxAttempts: Number(dto.maxAttempts ?? existing.maxAttempts ?? 5),
     attemptHistory: Array.isArray(dto.attemptHistory)
       ? dto.attemptHistory
       : existing.attemptHistory || [],
@@ -685,21 +852,28 @@ export function mapVendorLedgerDto(dto = {}, existing = {}) {
         : existing.outstandingAmount ?? 0)
   );
 
-  const status =
-    dto.status ||
-    existing.status ||
-    (outstandingAmount <= 0 && totalAmount > 0
-      ? 'Paid'
-      : settledAmount > 0
-      ? 'Partially Paid'
-      : 'Unpaid');
+  const rawStatus = String(dto.status || existing.status || '').trim();
+  let status = rawStatus;
+  if (rawStatus.toLowerCase() === 'cancelled') {
+    status = 'Cancelled';
+  } else if (totalAmount > 0) {
+    if (outstandingAmount <= 0) {
+      status = 'Paid';
+    } else if (settledAmount > 0) {
+      status = 'Partially Paid';
+    } else {
+      status = 'Unpaid';
+    }
+  } else if (!status) {
+    status = 'Paid';
+  }
 
   return {
     ...existing,
     rawId,
     id,
-    date: dto.date
-      ? String(dto.date).slice(0, 10)
+    date: (dto.date || dto.entryDate)
+      ? String(dto.date || dto.entryDate).slice(0, 10)
       : existing.date || new Date().toISOString().slice(0, 10),
     transactionId:
       dto.transactionId ||
@@ -849,17 +1023,16 @@ function buildVendorFarmerRequestDto(payload = {}) {
       : String(payload.registeredCrops || payload.crop || 'Paddy').trim();
 
   return {
-    fullName: String(payload.farmerName || payload.fullName || 'Farmer').trim(),
+    fullName: String(payload.farmerName || payload.fullName || '').trim(),
     fatherOrSpouseName: String(payload.fatherName || payload.fatherOrSpouseName || '').trim() || null,
     mobileNumber:
-      String(payload.mobileNumber || payload.mobile || '').replace(/\D/g, '').slice(-10) ||
-      '9876543210',
+      String(payload.mobileNumber || payload.mobile || '').replace(/\D/g, '').slice(-10),
     email: String(payload.email || '').trim() || null,
-    village: String(payload.village || payload.mandal || 'Village').trim(),
-    district: String(payload.district || 'Kurnool').trim(),
+    village: String(payload.village || payload.mandal || '').trim(),
+    district: String(payload.district || '').trim(),
     state: String(payload.state || 'Andhra Pradesh').trim(),
     pinCode: String(payload.pinCode || '').trim() || null,
-    landAcres: Number(payload.landAcres ?? payload.totalLandArea ?? 5),
+    landAcres: Number(payload.landAcres ?? payload.totalLandArea ?? 0),
     registeredCrops,
     bankAccountNumber: String(payload.accountNumber || payload.bankAccountNumber || '').trim() || null,
     ifscCode: String(payload.ifscCode || '').trim().toUpperCase() || null,
@@ -898,8 +1071,8 @@ export async function createVendorFarmerApi(payload = {}) {
     const res = await api.post(Endpoints.VendorFarmers.create, reqBody);
     const dto = res.data?.data ?? res.data;
     return dto ? mapVendorFarmerDto(dto, payload) : null;
-  } catch {
-    return null;
+  } catch (err) {
+    throwApiError(err, 'Failed to register farmer.');
   }
 }
 
@@ -915,28 +1088,28 @@ export async function fetchVendorFarmerByIdApi(id) {
 }
 
 export async function updateVendorFarmerApi(id, payload = {}) {
-  if (!id) return null;
+  if (!id) throw new Error('Farmer ID is required.');
   try {
     const targetId = payload.rawId || id;
     const reqBody = buildVendorFarmerRequestDto(payload);
     const res = await api.put(Endpoints.VendorFarmers.update(targetId), reqBody);
     const dto = res.data?.data ?? res.data;
     return dto ? mapVendorFarmerDto(dto, payload) : null;
-  } catch {
-    return null;
+  } catch (err) {
+    throwApiError(err, 'Failed to update farmer details.');
   }
 }
 
 export async function updateVendorFarmerStatusApi(id, status) {
-  if (!id) return null;
+  if (!id) throw new Error('Farmer ID is required.');
   try {
     const res = await api.patch(Endpoints.VendorFarmers.updateStatus(id), {
       status,
       isActive: status === 'Active',
     });
-    return res.data?.data ?? res.data ?? null;
-  } catch {
-    return null;
+    return res.data?.data ?? res.data ?? { success: true };
+  } catch (err) {
+    throwApiError(err, 'Failed to update farmer status.');
   }
 }
 
@@ -986,21 +1159,20 @@ export async function exportVendorFarmersApi(params = {}) {
 function buildVendorMiddlemanRequestDto(payload = {}) {
   return {
     fullName: String(
-      payload.ownerName || payload.fullName || payload.businessName || 'Middleman'
+      payload.ownerName || payload.fullName || payload.businessName || ''
     ).trim(),
     email: String(payload.email || '').trim() || null,
     mobileNumber:
-      String(payload.mobileNumber || payload.mobile || '').replace(/\D/g, '').slice(-10) ||
-      '9876543210',
+      String(payload.mobileNumber || payload.mobile || '').replace(/\D/g, '').slice(-10),
     businessName: String(
-      payload.businessName || payload.ownerName || 'Agri Commission Agency'
+      payload.businessName || payload.ownerName || ''
     ).trim(),
     gstin: String(payload.gstNumber || payload.gstin || '').trim().toUpperCase() || null,
     pan: String(payload.pan || '').trim().toUpperCase() || null,
     marketYardLocation: String(
-      payload.village || payload.marketYardLocation || payload.address || payload.district || 'Market Yard'
+      payload.village || payload.marketYardLocation || payload.address || payload.district || ''
     ).trim(),
-    district: String(payload.district || 'Kurnool').trim(),
+    district: String(payload.district || '').trim(),
     state: String(payload.state || 'Andhra Pradesh').trim(),
     pinCode: String(payload.pinCode || '').trim() || null,
     openingBalance: Number(payload.openingBalance) || 0,
@@ -1038,8 +1210,8 @@ export async function createVendorMiddlemanApi(payload = {}) {
     const res = await api.post(Endpoints.VendorMiddlemen.create, reqBody);
     const dto = res.data?.data ?? res.data;
     return dto ? mapVendorMiddlemanDto(dto, payload) : null;
-  } catch {
-    return null;
+  } catch (err) {
+    throwApiError(err, 'Failed to register middleman.');
   }
 }
 
@@ -1055,28 +1227,28 @@ export async function fetchVendorMiddlemanByIdApi(id) {
 }
 
 export async function updateVendorMiddlemanApi(id, payload = {}) {
-  if (!id) return null;
+  if (!id) throw new Error('Middleman ID is required.');
   try {
     const targetId = payload.rawId || id;
     const reqBody = buildVendorMiddlemanRequestDto(payload);
     const res = await api.put(Endpoints.VendorMiddlemen.update(targetId), reqBody);
     const dto = res.data?.data ?? res.data;
     return dto ? mapVendorMiddlemanDto(dto, payload) : null;
-  } catch {
-    return null;
+  } catch (err) {
+    throwApiError(err, 'Failed to update middleman details.');
   }
 }
 
 export async function updateVendorMiddlemanStatusApi(id, status) {
-  if (!id) return null;
+  if (!id) throw new Error('Middleman ID is required.');
   try {
     const res = await api.patch(Endpoints.VendorMiddlemen.updateStatus(id), {
       status,
       isActive: status === 'Active',
     });
-    return res.data?.data ?? res.data ?? null;
-  } catch {
-    return null;
+    return res.data?.data ?? res.data ?? { success: true };
+  } catch (err) {
+    throwApiError(err, 'Failed to update middleman status.');
   }
 }
 
@@ -1125,7 +1297,7 @@ export async function exportVendorMiddlemenApi(params = {}) {
 
 function buildVendorCustomerRequestDto(payload = {}) {
   const customerName = String(
-    payload.customerName || payload.fullName || payload.businessName || 'Customer'
+    payload.customerName || payload.fullName || payload.businessName || ''
   ).trim();
   const businessName = String(payload.businessName || customerName).trim();
 
@@ -1134,11 +1306,10 @@ function buildVendorCustomerRequestDto(payload = {}) {
     businessName,
     customerType: payload.customerType || 'Wholesaler',
     mobileNumber:
-      String(payload.mobileNumber || payload.mobile || '').replace(/\D/g, '').slice(-10) ||
-      '9876543210',
+      String(payload.mobileNumber || payload.mobile || '').replace(/\D/g, '').slice(-10),
     email: String(payload.email || '').trim() || null,
-    address: String(payload.address || payload.district || 'Main Road').trim(),
-    district: String(payload.district || 'Kurnool').trim(),
+    address: String(payload.address || payload.district || '').trim(),
+    district: String(payload.district || '').trim(),
     state: String(payload.state || 'Andhra Pradesh').trim(),
     pinCode: String(payload.pinCode || '').trim() || null,
     gstin: String(payload.gstNumber || payload.gstin || '').trim().toUpperCase() || null,
@@ -1179,8 +1350,8 @@ export async function createVendorCustomerApi(payload = {}) {
     const res = await api.post(Endpoints.VendorCustomers.create, reqBody);
     const dto = res.data?.data ?? res.data;
     return dto ? mapVendorCustomerDto(dto, payload) : null;
-  } catch {
-    return null;
+  } catch (err) {
+    throwApiError(err, 'Failed to register customer.');
   }
 }
 
@@ -1196,28 +1367,28 @@ export async function fetchVendorCustomerByIdApi(id) {
 }
 
 export async function updateVendorCustomerApi(id, payload = {}) {
-  if (!id) return null;
+  if (!id) throw new Error('Customer ID is required.');
   try {
     const targetId = payload.rawId || id;
     const reqBody = buildVendorCustomerRequestDto(payload);
     const res = await api.put(Endpoints.VendorCustomers.update(targetId), reqBody);
     const dto = res.data?.data ?? res.data;
     return dto ? mapVendorCustomerDto(dto, payload) : null;
-  } catch {
-    return null;
+  } catch (err) {
+    throwApiError(err, 'Failed to update customer details.');
   }
 }
 
 export async function updateVendorCustomerStatusApi(id, status) {
-  if (!id) return null;
+  if (!id) throw new Error('Customer ID is required.');
   try {
     const res = await api.patch(Endpoints.VendorCustomers.updateStatus(id), {
       status,
       isActive: status === 'Active',
     });
-    return res.data?.data ?? res.data ?? null;
-  } catch {
-    return null;
+    return res.data?.data ?? res.data ?? { success: true };
+  } catch (err) {
+    throwApiError(err, 'Failed to update customer status.');
   }
 }
 
@@ -1267,7 +1438,8 @@ export async function fetchVendorRawMaterialByIdApi(id) {
 export async function fetchVendorRawMaterialMovementsApi(params = {}) {
   try {
     const res = await api.get(Endpoints.VendorRawMaterialInventory.movements, { params });
-    return extractList(res, ['items', 'movements', 'data']);
+    const list = extractList(res, ['items', 'movements', 'data']);
+    return list ? list.map((item) => mapVendorStockMovementDto(item)) : null;
   } catch {
     return null;
   }
@@ -1331,14 +1503,16 @@ export async function fetchVendorProcessingBatchesApi(params = {}) {
 }
 
 export async function createVendorProcessingBatchApi(payload = {}) {
+  const sourceStockId = String(payload.stockId || payload.sourceStockId || '').trim();
+  if (!sourceStockId) {
+    throw new Error('Please select a valid raw material stock batch.');
+  }
   try {
     const reqBody = {
       rawMaterialName: String(
-        payload.rawMaterial || payload.rawMaterialName || 'Paddy'
+        payload.rawMaterial || payload.rawMaterialName || ''
       ).trim(),
-      sourceStockId: String(
-        payload.stockId || payload.sourceStockId || 'STK-0001'
-      ).trim(),
+      sourceStockId,
       inputQuantity: Number(payload.inputQuantity) || 0,
       unit: payload.inputUnit || payload.unit || 'Quintal',
       processingExpenses: Number(
@@ -1347,7 +1521,7 @@ export async function createVendorProcessingBatchApi(payload = {}) {
       notes: payload.notes || null,
       outputs: (payload.outputs || []).map((o) => ({
         outputProductName: String(
-          o.productName || o.outputProductName || 'Processed Product'
+          o.productName || o.outputProductName || ''
         ).trim(),
         outputQuantity: Number(o.outputQuantity) || 0,
         unit: o.outputUnit || o.unit || payload.inputUnit || 'Quintal',
@@ -1357,8 +1531,8 @@ export async function createVendorProcessingBatchApi(payload = {}) {
     const res = await api.post(Endpoints.VendorProcessing.create, reqBody);
     const dto = res.data?.data ?? res.data;
     return dto ? mapVendorProcessingDto(dto, payload) : null;
-  } catch {
-    return null;
+  } catch (err) {
+    throwApiError(err, 'Failed to create processing batch.');
   }
 }
 
@@ -1450,8 +1624,7 @@ export async function createVendorFinishedProductApi(payload = {}) {
     const dto = res.data?.data ?? res.data;
     return dto ? mapVendorFinishedProductDto(dto, payload) : null;
   } catch (err) {
-    console.warn('[createVendorFinishedProductApi] error:', err?.response?.data || err?.message || err);
-    return null;
+    throwApiError(err, 'Failed to create finished product.');
   }
 }
 
@@ -1461,14 +1634,13 @@ export async function fetchVendorFinishedProductByIdApi(id) {
     const res = await api.get(Endpoints.VendorFinishedProducts.getById(id));
     const dto = res.data?.data ?? res.data;
     return dto ? mapVendorFinishedProductDto(dto) : null;
-  } catch (err) {
-    console.warn('[fetchVendorFinishedProductByIdApi] error:', err?.response?.data || err?.message || err);
+  } catch {
     return null;
   }
 }
 
 export async function updateVendorFinishedProductApi(id, payload = {}) {
-  if (!id) return null;
+  if (!id) throw new Error('Product ID is required.');
   try {
     const targetId = payload.rawId || id;
     const reqBody = buildVendorFinishedProductRequestDto(payload);
@@ -1476,13 +1648,12 @@ export async function updateVendorFinishedProductApi(id, payload = {}) {
     const dto = res.data?.data ?? res.data;
     return dto ? mapVendorFinishedProductDto(dto, payload) : null;
   } catch (err) {
-    console.warn('[updateVendorFinishedProductApi] error:', err?.response?.data || err?.message || err);
-    return null;
+    throwApiError(err, 'Failed to update finished product.');
   }
 }
 
 export async function adjustVendorFinishedProductStockApi(id, payload = {}) {
-  if (!id) return null;
+  if (!id) throw new Error('Product ID is required.');
   const qty = Number(payload.quantity ?? payload.quantityAdjustment ?? 0);
   const signedAdjustment =
     payload.quantityAdjustment !== undefined
@@ -1499,8 +1670,8 @@ export async function adjustVendorFinishedProductStockApi(id, payload = {}) {
     const res = await api.post(Endpoints.VendorFinishedProducts.adjustStock(id), reqBody);
     const dto = res.data?.data ?? res.data;
     return dto && typeof dto === 'object' ? mapVendorFinishedProductDto(dto) : { success: true };
-  } catch {
-    return null;
+  } catch (err) {
+    throwApiError(err, 'Failed to adjust finished product stock.');
   }
 }
 
@@ -1542,20 +1713,25 @@ export async function exportVendorFinishedProductsApi(params = {}) {
 
 function buildVendorSaleRequestDto(payload = {}, isDraft = false) {
   const customerUserId =
-    Number(payload.customerUserId || payload.rawCustomerId || payload.rawId) ||
-    Number(String(payload.customerId || '').replace(/\D/g, '')) ||
-    1;
+    Number(payload.rawCustomerId || payload.customerUserId || payload.rawId) ||
+    Number(String(payload.customerId || '').match(/(\d+)$/)?.[1]) ||
+    0;
+  if (!customerUserId || customerUserId <= 0) {
+    throw new Error('Please select a valid registered customer.');
+  }
   const items = (payload.items || []).map((i) => {
     const rawBatchId =
       i.finishedBatchId ||
       i.batchRawId ||
       i.rawId ||
-      (i.batchId && !isNaN(Number(i.batchId)) ? Number(i.batchId) : null) ||
-      (i.productId && !isNaN(Number(i.productId)) ? Number(i.productId) : null);
+      (i.batchId && !isNaN(Number(i.batchId)) ? Number(i.batchId) : null);
+    if (!rawBatchId || Number(rawBatchId) <= 0) {
+      throw new Error(`No valid sellable finished batch found for "${i.productName || 'item'}".`);
+    }
 
     return {
-      finishedBatchId: Number(rawBatchId) || 1,
-      quantity: Number(i.sellingQuantity ?? i.quantity ?? 1),
+      finishedBatchId: Number(rawBatchId),
+      quantity: Number(i.sellingQuantity ?? i.quantity ?? 0),
       pricePerUnit: Number(i.pricePerUnit ?? i.unitPrice ?? 0),
     };
   });
@@ -1668,8 +1844,7 @@ export async function createVendorSaleApi(payload = {}, isDraft = false) {
     }
     return mapped;
   } catch (err) {
-    console.warn('[createVendorSaleApi] error:', err?.response?.data || err?.message || err);
-    return null;
+    throwApiError(err, 'Failed to save sales order.');
   }
 }
 
@@ -1767,8 +1942,8 @@ export async function fetchVendorOrderByIdApi(id) {
 }
 
 export async function updateVendorOrderStatusApi(id, nextStatus, reason = '') {
-  if (!id) return null;
-  const cleanId = String(id).replace(/^ORD-0*/i, '') || id;
+  if (!id) throw new Error('Order ID is required.');
+  const cleanId = String(id).match(/(\d+)$/)?.[1] || id;
   try {
     if (nextStatus === 'Cancelled') {
       const res = await api.post(Endpoints.VendorOrders.cancel(cleanId), {
@@ -1780,21 +1955,21 @@ export async function updateVendorOrderStatusApi(id, nextStatus, reason = '') {
       status: nextStatus,
     });
     return res.data?.data ?? res.data ?? null;
-  } catch {
-    return null;
+  } catch (err) {
+    throwApiError(err, `Failed to update order status to ${nextStatus}.`);
   }
 }
 
 export async function cancelVendorOrderApi(id, reason = '') {
-  if (!id) return null;
-  const cleanId = String(id).replace(/^ORD-0*/i, '') || id;
+  if (!id) throw new Error('Order ID is required.');
+  const cleanId = String(id).match(/(\d+)$/)?.[1] || id;
   try {
     const res = await api.post(Endpoints.VendorOrders.cancel(cleanId), {
       reason,
     });
     return res.data?.data ?? res.data ?? null;
-  } catch {
-    return null;
+  } catch (err) {
+    throwApiError(err, 'Failed to cancel order.');
   }
 }
 
@@ -1872,26 +2047,31 @@ export async function fetchVendorConfirmationByIdApi(id) {
 }
 
 export async function verifyVendorConfirmationOtpApi(id, otp) {
-  if (!id) return null;
-  const cleanId = String(id).replace(/^OTP-0*/i, '') || id;
+  if (!id) throw new Error('Confirmation ID is required.');
+  const cleanId = String(id).match(/(\d+)$/)?.[1] || id;
   try {
     const res = await api.post(Endpoints.VendorConfirmations.verify(cleanId), {
       otp: String(otp || '').trim(),
     });
-    return res.data?.data ?? res.data ?? null;
-  } catch {
-    return null;
+    const dto = res.data?.data ?? res.data;
+    return dto ? mapVendorConfirmationDto(dto) : { success: true };
+  } catch (err) {
+    throwApiError(err, 'OTP verification failed.');
   }
 }
 
 export async function resendVendorConfirmationOtpApi(id) {
-  if (!id) return null;
-  const cleanId = String(id).replace(/^OTP-0*/i, '') || id;
+  if (!id) throw new Error('Confirmation ID is required.');
+  const cleanId = String(id).match(/(\d+)$/)?.[1] || id;
   try {
     const res = await api.post(Endpoints.VendorConfirmations.resend(cleanId));
-    return res.data?.data ?? res.data ?? null;
-  } catch {
-    return null;
+    const dto = res.data?.data ?? res.data;
+    const topDevOtp = res.data?.devOtp || null;
+    const mapped = dto ? mapVendorConfirmationDto(dto, {}, topDevOtp) : {};
+    if (topDevOtp) mapped.devOtp = topDevOtp;
+    return mapped;
+  } catch (err) {
+    throwApiError(err, 'Failed to resend OTP.');
   }
 }
 
@@ -1941,67 +2121,89 @@ export async function fetchVendorLedgerByIdApi(id) {
 
 export async function payVendorSupplierApi(payload = {}) {
   try {
-    const rawEntryId = payload.ledgerEntryId && !isNaN(Number(payload.ledgerEntryId))
-      ? Number(payload.ledgerEntryId)
-      : null;
-    const refCode = payload.ledgerEntryCode || payload.referenceTransactionId || payload.id || null;
+    const rawEntryId =
+      payload.ledgerEntryId && !isNaN(Number(payload.ledgerEntryId))
+        ? Number(payload.ledgerEntryId)
+        : null;
+    const rawRef = payload.ledgerEntryCode || payload.referenceTransactionId || null;
+    // Never pass synthetic PAY-S-* codes as ledgerEntryCode (would 404 on backend)
+    const isSyntheticRef = rawRef && /^PAY-S-/i.test(String(rawRef).trim());
+    const ledgerEntryCode = !isSyntheticRef && rawRef ? String(rawRef).trim() : null;
+
     const reqBody = {
       ledgerEntryId: rawEntryId,
-      ledgerEntryCode: refCode ? String(refCode).trim() : null,
+      ledgerEntryCode,
       partyName: String(payload.partyName || '').trim() || null,
       amount: Number(payload.amount) || 0,
       paymentMode: payload.paymentMode || 'NEFT / RTGS',
-      referenceNo: String(payload.referenceTransactionId || payload.referenceNo || '').trim() || null,
+      referenceNo: String(payload.referenceNo || payload.referenceTransactionId || '').trim() || null,
     };
     const res = await api.post(Endpoints.VendorLedger.paySupplier, reqBody);
-    const dto = res.data?.data ?? res.data;
-    return dto ? mapVendorLedgerDto(dto) : null;
+    const data = res.data?.data ?? res.data;
+    return {
+      appliedAmount: Number(data?.appliedAmount ?? reqBody.amount),
+      unappliedAmount: Number(data?.unappliedAmount ?? 0),
+      entries: Array.isArray(data?.entries) ? data.entries.map((e) => mapVendorLedgerDto(e)) : [],
+    };
   } catch (err) {
-    console.warn('[payVendorSupplierApi] error:', err?.response?.data || err?.message || err);
-    return null;
+    throwApiError(err, 'Failed to record supplier payment.');
   }
 }
 
 export async function recordVendorCustomerReceiptApi(payload = {}) {
   try {
     const rawSaleId = payload.saleId && !isNaN(Number(payload.saleId)) ? Number(payload.saleId) : null;
-    const rawCustomerUserId = payload.customerUserId && !isNaN(Number(payload.customerUserId))
-      ? Number(payload.customerUserId)
-      : null;
-    const refCode = payload.saleCode || payload.referenceTransactionId || payload.id || null;
-    const customerCode = payload.customerCode || (payload.partyCategory === 'Customer' ? payload.partyId : null);
+    const rawCustomerUserId =
+      payload.customerUserId && !isNaN(Number(payload.customerUserId))
+        ? Number(payload.customerUserId)
+        : null;
+    const rawRef = payload.saleCode || payload.referenceTransactionId || null;
+    const isSyntheticRef = rawRef && /^RCP-C-/i.test(String(rawRef).trim());
+    const saleCode = !isSyntheticRef && rawRef ? String(rawRef).trim() : null;
+    const customerCode =
+      payload.customerCode ||
+      (payload.partyCategory === 'Customer' && payload.partyId ? payload.partyId : null) ||
+      (payload.partyCategory === 'Customer' && payload.partyName ? payload.partyName : null);
+
     const reqBody = {
       saleId: rawSaleId,
-      saleCode: refCode ? String(refCode).trim() : null,
+      saleCode,
       customerUserId: rawCustomerUserId,
       customerCode: customerCode ? String(customerCode).trim() : null,
       amount: Number(payload.amount) || 0,
       paymentMode: payload.paymentMode || 'NEFT / RTGS',
-      referenceNo: String(payload.referenceTransactionId || payload.referenceNo || '').trim() || null,
+      referenceNo: String(payload.referenceNo || payload.referenceTransactionId || '').trim() || null,
     };
     const res = await api.post(Endpoints.VendorLedger.receipts, reqBody);
-    const dto = res.data?.data ?? res.data;
-    return dto ? mapVendorLedgerDto(dto) : null;
+    const data = res.data?.data ?? res.data;
+    return {
+      appliedAmount: Number(data?.appliedAmount ?? reqBody.amount),
+      unappliedAmount: Number(data?.unappliedAmount ?? 0),
+      entries: Array.isArray(data?.entries) ? data.entries.map((e) => mapVendorLedgerDto(e)) : [],
+    };
   } catch (err) {
-    console.warn('[recordVendorCustomerReceiptApi] error:', err?.response?.data || err?.message || err);
-    return null;
+    throwApiError(err, 'Failed to record customer receipt.');
   }
 }
 
 export async function settleVendorLedgerEntryApi(id, payload = {}) {
-  if (!id) return null;
-  const cleanId = String(id).replace(/^LDG-0*/i, '') || id;
+  if (!id) throw new Error('Ledger voucher ID is required.');
+  const cleanId = String(id).match(/(\d+)$/)?.[1] || id;
   try {
     const reqBody = {
       amount: Number(payload.amount) || 0,
       paymentMode: payload.paymentMode || 'NEFT / RTGS',
-      referenceNo: String(payload.referenceTransactionId || payload.referenceNo || '').trim(),
+      referenceNo: String(payload.referenceNo || payload.referenceTransactionId || '').trim() || null,
     };
     const res = await api.post(Endpoints.VendorLedger.settle(cleanId), reqBody);
-    const dto = res.data?.data ?? res.data;
-    return dto ? mapVendorLedgerDto(dto) : null;
-  } catch {
-    return null;
+    const data = res.data?.data ?? res.data;
+    return {
+      appliedAmount: Number(data?.appliedAmount ?? reqBody.amount),
+      unappliedAmount: Number(data?.unappliedAmount ?? 0),
+      entries: Array.isArray(data?.entries) ? data.entries.map((e) => mapVendorLedgerDto(e)) : [],
+    };
+  } catch (err) {
+    throwApiError(err, 'Failed to settle ledger voucher.');
   }
 }
 
@@ -2030,12 +2232,12 @@ export async function fetchVendorNotificationsApi(params = {}) {
 
 export async function markVendorNotificationReadApi(id) {
   if (!id) return null;
-  const cleanId = String(id).replace(/^NTF-0*/i, '') || id;
+  const cleanId = String(id).match(/(\d+)$/)?.[1] || id;
   try {
     const res = await api.put(Endpoints.VendorNotifications.markRead(cleanId));
     return res.data ?? { success: true };
-  } catch {
-    return null;
+  } catch (err) {
+    throwApiError(err, 'Failed to mark notification as read.');
   }
 }
 
@@ -2043,19 +2245,19 @@ export async function markAllVendorNotificationsReadApi() {
   try {
     const res = await api.put(Endpoints.VendorNotifications.markAllRead);
     return res.data ?? { success: true };
-  } catch {
-    return null;
+  } catch (err) {
+    throwApiError(err, 'Failed to mark all notifications as read.');
   }
 }
 
 export async function deleteVendorNotificationApi(id) {
   if (!id) return null;
-  const cleanId = String(id).replace(/^NTF-0*/i, '') || id;
+  const cleanId = String(id).match(/(\d+)$/)?.[1] || id;
   try {
     const res = await api.delete(Endpoints.VendorNotifications.delete(cleanId));
     return res.data ?? { success: true };
-  } catch {
-    return null;
+  } catch (err) {
+    throwApiError(err, 'Failed to delete notification.');
   }
 }
 
@@ -2106,7 +2308,17 @@ export function mapVendorPurchaseDto(dto = {}, existing = {}) {
     dueAmount: Number(dto.dueAmount ?? existing.dueAmount ?? 0),
     paidAmount: Number(dto.paidAmount ?? existing.paidAmount ?? 0),
     paymentStatus: dto.paymentStatus || existing.paymentStatus || 'Pending',
-    status: dto.paymentStatus === 'Paid' ? 'Confirmed' : existing.status || 'Pending OTP Confirmation',
+    otpConfirmationId: dto.otpConfirmationId ?? existing.otpConfirmationId ?? null,
+    otpConfirmationCode: dto.otpConfirmationCode || existing.otpConfirmationCode || null,
+    otpStatus: dto.otpStatus || existing.otpStatus || null,
+    status:
+      String(dto.paymentStatus || '').toLowerCase() === 'draft'
+        ? 'Draft'
+        : String(dto.paymentStatus || '').toLowerCase() === 'cancelled'
+        ? 'Cancelled'
+        : dto.otpStatus && ['Sent', 'Pending'].includes(dto.otpStatus)
+        ? 'Pending OTP Confirmation'
+        : existing.status || 'Confirmed',
     purchaseDate: dto.purchaseDate
       ? String(dto.purchaseDate).slice(0, 10)
       : existing.purchaseDate || new Date().toISOString().slice(0, 10),
@@ -2115,7 +2327,7 @@ export function mapVendorPurchaseDto(dto = {}, existing = {}) {
 
 export async function fetchVendorPurchasesSummaryApi() {
   try {
-    const res = await api.get('/api/v1/vendor/purchases/summary');
+    const res = await api.get(Endpoints.VendorPurchases.summary);
     return res.data?.data ?? res.data ?? null;
   } catch {
     return null;
@@ -2124,7 +2336,9 @@ export async function fetchVendorPurchasesSummaryApi() {
 
 export async function fetchVendorPurchasesApi(params = {}) {
   try {
-    const res = await api.get(Endpoints.VendorPurchases.getAll, { params });
+    const res = await api.get(Endpoints.VendorPurchases.getAll, {
+      params: { pageSize: 200, ...params },
+    });
     const list = extractList(res, ['items', 'purchases', 'data']);
     return list ? list.map((item) => mapVendorPurchaseDto(item)) : null;
   } catch {
@@ -2153,29 +2367,37 @@ export async function createVendorPurchaseApi(payload = {}) {
     const supplierCategory = isMiddleman ? 'Middleman' : 'Farmer';
 
     const supplierNumericId =
-      payload.supplierRawId ||
-      payload.supplierIdNum ||
-      Number(String(payload.supplierId || '').replace(/\D/g, '')) ||
-      1;
+      Number(payload.supplierRawId || payload.supplierIdNum) ||
+      Number(String(payload.supplierId || '').match(/(\d+)$/)?.[1]) ||
+      0;
+    if (!supplierNumericId || supplierNumericId <= 0) {
+      throw new Error(`Please select a valid registered ${supplierCategory.toLowerCase()}.`);
+    }
 
-    const quantity = Number(payload.quantity || 1);
-    const ratePerUnit = Number(payload.rate || payload.ratePerUnit || 1);
-    const totalAmount = Number(payload.totalAmount || quantity * ratePerUnit);
-    const dueAmount = Number(payload.dueAmount ?? totalAmount);
+    const quantity = Number(payload.quantity || 0);
+    const ratePerUnit = Number(payload.rate ?? payload.ratePerUnit ?? 0);
+    if (quantity <= 0 || ratePerUnit <= 0) {
+      throw new Error('Quantity and rate per unit must be greater than zero.');
+    }
+    const totalAmount = Number(payload.totalAmount ?? (quantity * ratePerUnit).toFixed(2));
+    const dueAmount =
+      payload.dueAmount !== undefined && payload.dueAmount !== null
+        ? Number(payload.dueAmount)
+        : totalAmount;
 
     const reqBody = {
       supplierCategory,
       supplierId: supplierNumericId,
-      purchaseCode: payload.purchaseCode || payload.id || null,
+      purchaseCode: payload.purchaseCode || null,
       billNumber: payload.billNumber || null,
-      cropName: String(payload.cropName || payload.crop || 'Paddy').trim(),
+      cropName: String(payload.cropName || payload.crop || '').trim(),
       cropVariety: String(payload.cropVariety || payload.variety || 'Standard').trim(),
       quantity,
       unit: payload.unit || 'Quintal',
       ratePerUnit,
       totalAmount,
       dueAmount,
-      paymentStatus: payload.paymentStatus || 'Pending',
+      paymentStatus: payload.paymentStatus || (dueAmount <= 0 ? 'Paid' : dueAmount < totalAmount ? 'Partial' : 'Pending'),
       purchaseDate: payload.purchaseDate
         ? new Date(payload.purchaseDate).toISOString()
         : new Date().toISOString(),
@@ -2183,16 +2405,17 @@ export async function createVendorPurchaseApi(payload = {}) {
 
     const res = await api.post(Endpoints.VendorPurchases.create, reqBody);
     const dto = res.data?.data ?? res.data;
-    return dto ? mapVendorPurchaseDto(dto) : { success: true };
+    const mapped = dto ? mapVendorPurchaseDto(dto) : { success: true };
+    if (res.data?.devOtp) mapped.devOtp = res.data.devOtp;
+    return mapped;
   } catch (err) {
-    console.warn('createVendorPurchaseApi warning:', err?.response?.data || err?.message);
-    return null;
+    throwApiError(err, 'Failed to create purchase record.');
   }
 }
 
 export async function updateVendorPurchaseStatusApi(id, supplierCategory, statusPayload = {}) {
-  if (!id) return null;
-  const cleanId = String(id).replace(/^PUR-[FM]-0*/i, '') || id;
+  if (!id) throw new Error('Purchase ID is required.');
+  const cleanId = String(id).match(/(\d+)$/)?.[1] || id;
   try {
     const res = await api.patch(
       Endpoints.VendorPurchases.updateStatus(cleanId),
@@ -2201,8 +2424,8 @@ export async function updateVendorPurchaseStatusApi(id, supplierCategory, status
     );
     const dto = res.data?.data ?? res.data;
     return dto ? mapVendorPurchaseDto(dto) : { success: true };
-  } catch {
-    return null;
+  } catch (err) {
+    throwApiError(err, 'Failed to update purchase status.');
   }
 }
 

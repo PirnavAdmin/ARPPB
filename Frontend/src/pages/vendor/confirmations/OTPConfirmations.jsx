@@ -1,7 +1,6 @@
 import { useVendor } from '../../../hooks/useVendor';
 import { OTP_STATUSES } from '../../../utils/constants';
 import SharedOtpConfirmations from '../../../components/shared/otp-confirmations/OtpConfirmations';
-import { fetchVendorConfirmationByIdApi } from '../../../services/vendorApiService';
 
 const VENDOR_OTP_TABS = [
   { id: 'Farmer', label: 'Farmer Confirmations' },
@@ -17,19 +16,14 @@ export default function OTPConfirmations() {
     resendTransactionOtp,
   } = useVendor();
 
-  const handleVerifyOtp = ({ otpId, transactionId, enteredCode }) => {
-    fetchVendorConfirmationByIdApi(otpId || transactionId);
-    return verifyTransactionOtp({
+  const handleVerifyOtp = ({ otpId, transactionId, enteredCode }) =>
+    verifyTransactionOtp({
       otpId,
       transactionId,
       enteredCode,
     });
-  };
 
-  const handleResendOtp = (otpId) => {
-    fetchVendorConfirmationByIdApi(otpId);
-    return resendTransactionOtp(otpId);
-  };
+  const handleResendOtp = (otpId) => resendTransactionOtp(otpId);
 
   return (
     <SharedOtpConfirmations

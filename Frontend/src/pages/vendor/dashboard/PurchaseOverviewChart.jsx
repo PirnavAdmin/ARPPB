@@ -19,7 +19,7 @@ export function PurchaseOverviewChart({ purchases = [] }) {
   const chartData = useMemo(() => {
     const grouped = {};
     purchases.forEach((p) => {
-      if (p.status === 'Draft') return;
+      if (p.status === 'Draft' || p.status === 'Cancelled') return;
       const periodKey = dayjs(p.purchaseDate).format('DD MMM');
       if (!grouped[periodKey]) {
         grouped[periodKey] = {
@@ -50,8 +50,12 @@ export function PurchaseOverviewChart({ purchases = [] }) {
   }, [purchases]);
 
   const summary = useMemo(() => {
-    const farmerList = purchases.filter((p) => p.supplierCategory === 'Farmer' && p.status !== 'Draft');
-    const midList = purchases.filter((p) => p.supplierCategory === 'Middleman' && p.status !== 'Draft');
+    const farmerList = purchases.filter(
+      (p) => p.supplierCategory === 'Farmer' && p.status !== 'Draft' && p.status !== 'Cancelled'
+    );
+    const midList = purchases.filter(
+      (p) => p.supplierCategory === 'Middleman' && p.status !== 'Draft' && p.status !== 'Cancelled'
+    );
     return {
       farmerTxns: farmerList.length,
       farmerQty: farmerList.reduce((s, p) => s + Number(p.quantity || 0), 0),

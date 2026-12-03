@@ -37,7 +37,7 @@ export function ProfitLossChart({ financialData }) {
     },
     {
       label: 'Estimated Profit',
-      amount: Math.max(0, estimatedProfit),
+      amount: estimatedProfit,
       fill: estimatedProfit >= 0 ? '#16A34A' : '#DC2626',
     },
   ];

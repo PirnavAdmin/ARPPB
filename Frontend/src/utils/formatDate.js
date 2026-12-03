@@ -37,7 +37,9 @@ export function addDaysISO(dateInput, days = 7) {
  * Reference "now" defaults to the latest date in dataset or current date.
  */
 export function isDateInRange(dateStr, preset = 'all', customStart = '', customEnd = '', referenceDate = null) {
-  if (!preset || preset === 'all') return true;
+  if (!preset) return true;
+  const normPreset = String(preset).trim().toLowerCase().replace(/\s+/g, '');
+  if (normPreset === 'all' || normPreset === 'alldates' || normPreset === 'alltime') return true;
   if (!dateStr) return false;
 
   const target = dayjs(dateStr).startOf('day');
@@ -45,22 +47,24 @@ export function isDateInRange(dateStr, preset = 'all', customStart = '', customE
 
   const ref = referenceDate ? dayjs(referenceDate).startOf('day') : dayjs().startOf('day');
 
-  switch (preset) {
+  switch (normPreset) {
     case 'today':
       return target.isSame(ref, 'day');
     case 'yesterday':
       return target.isSame(ref.subtract(1, 'day'), 'day');
-    case 'last7': {
+    case 'last7':
+    case 'last7days': {
       const start = ref.subtract(6, 'day');
       return (target.isAfter(start) || target.isSame(start, 'day')) && (target.isBefore(ref) || target.isSame(ref, 'day'));
     }
-    case 'last30': {
+    case 'last30':
+    case 'last30days': {
       const start = ref.subtract(29, 'day');
       return (target.isAfter(start) || target.isSame(start, 'day')) && (target.isBefore(ref) || target.isSame(ref, 'day'));
     }
-    case 'thisMonth':
+    case 'thismonth':
       return target.isSame(ref, 'month') && target.isSame(ref, 'year');
-    case 'lastMonth': {
+    case 'lastmonth': {
       const lastMonth = ref.subtract(1, 'month');
       return target.isSame(lastMonth, 'month') && target.isSame(lastMonth, 'year');
     }

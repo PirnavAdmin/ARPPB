@@ -6,21 +6,36 @@ import { formatDate } from '../../../utils/formatDate';
 export function ProductSalesHistory({ product, sales = [] }) {
   if (!product) return null;
 
-  const productSales = sales.filter(
-    (s) =>
-      s.productId === product?.id ||
-      s.productId === product?.productId ||
-      (s.items || []).some(
+  const targetName = String(product?.productName || '').trim().toLowerCase();
+  const productSales = sales
+    .map((s) => {
+      const items = Array.isArray(s.items) ? s.items : [];
+      const matchedItem = items.find(
         (it) =>
           it.productId === product?.id ||
-          it.productId === product?.productId ||
-          String(it.productName || it.product || '').trim().toLowerCase() ===
-            String(product?.productName || '').trim().toLowerCase()
-      ) ||
-      String(s.product || s.productName || '')
-        .toLowerCase()
-        .includes(String(product?.productName || '').toLowerCase())
-  );
+          (product?.rawId && String(it.productId) === String(product.rawId)) ||
+          (product?.productId && it.productId === product.productId) ||
+          (targetName &&
+            String(it.productName || it.product || '').trim().toLowerCase() === targetName)
+      );
+      const directMatch =
+        s.productId === product?.id ||
+        (product?.rawId && String(s.productId) === String(product.rawId)) ||
+        (product?.productId && s.productId === product.productId) ||
+        (targetName && String(s.product || s.productName || '').trim().toLowerCase() === targetName);
+
+      if (!matchedItem && !directMatch) return null;
+
+      return {
+        ...s,
+        batchNumber: matchedItem?.batchNumber || s.batchNumber || 'Standard',
+        quantity: matchedItem ? (matchedItem.sellingQuantity ?? matchedItem.quantity ?? s.quantity) : s.quantity,
+        unit: matchedItem?.unit || s.unit,
+        unitPrice: matchedItem?.pricePerUnit ?? s.unitPrice,
+        totalAmount: matchedItem?.subtotal ?? s.totalAmount,
+      };
+    })
+    .filter(Boolean);
 
   const columns = [
     {

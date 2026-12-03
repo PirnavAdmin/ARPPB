@@ -134,13 +134,13 @@ export function DashboardStats({ stats }) {
       onClick: () => navigate('/vendor/sales/history'),
     },
     {
-      id: 'customer-orders',
+      id: 'total-customers',
       title: 'Total Customers',
-      value: formatNumber(stats.totalOrdersCount, 0),
-      description: `${stats.completedOrdersCount} completed • ${stats.activeOrdersCount} in fulfilment`,
+      value: formatNumber(stats.totalCustomers ?? 0, 0),
+      description: `${stats.activeCustomers ?? stats.totalCustomers ?? 0} active registered buyers`,
       icon: UserRoundCheck,
-      trend: stats.ordersTrend,
-      onClick: () => navigate('/vendor/orders'),
+      trend: stats.customersTrend || null,
+      onClick: () => navigate('/vendor/customers'),
     },
   ];
 

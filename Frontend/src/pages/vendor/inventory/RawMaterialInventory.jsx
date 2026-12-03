@@ -13,10 +13,7 @@ import InventoryTable from './InventoryTable';
 import InventoryDetails from './InventoryDetails';
 import StockMovementHistory from './StockMovementHistory';
 import { CROP_OPTIONS, QUALITY_GRADES } from '../../../utils/constants';
-import {
-  fetchVendorRawMaterialByIdApi,
-  exportVendorRawMaterialsApi,
-} from '../../../services/vendorApiService';
+import { fetchVendorRawMaterialByIdApi } from '../../../services/vendorApiService';
 
 export function RawMaterialInventory() {
   const navigate = useNavigate();
@@ -44,16 +41,15 @@ export function RawMaterialInventory() {
 
   useEffect(() => {
     if (selectedBatch?.id) {
-      fetchVendorRawMaterialByIdApi(selectedBatch.id);
-      exportVendorRawMaterialsApi({ stockId: selectedBatch.id });
+      fetchVendorRawMaterialByIdApi(selectedBatch.rawId || selectedBatch.id).catch(() => {});
     }
-  }, [selectedBatch]);
+  }, [selectedBatch?.id, selectedBatch?.rawId]);
 
   const lowStockBatches = useMemo(
     () =>
       inventory.filter(
         (b) =>
-          Number(b.availableQuantity || 0) <= Number(b.minimumThreshold || 15) &&
+          Number(b.availableQuantity || 0) <= Number(b.minimumThreshold ?? 15) &&
           Number(b.availableQuantity || 0) > 0
       ),
     [inventory]
@@ -62,7 +58,7 @@ export function RawMaterialInventory() {
   const filteredInventory = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
     return inventory.filter((b) => {
-      if (cropFilter !== 'All' && b.cropName.toLowerCase() !== cropFilter.toLowerCase()) {
+      if (cropFilter !== 'All' && String(b.cropName || '').toLowerCase() !== cropFilter.toLowerCase()) {
         return false;
       }
       if (
@@ -75,7 +71,7 @@ export function RawMaterialInventory() {
       if (purchaseDateFilter && b.purchaseDate !== purchaseDateFilter) return false;
 
       const isLow =
-        Number(b.availableQuantity || 0) <= Number(b.minimumThreshold || 15) &&
+        Number(b.availableQuantity || 0) <= Number(b.minimumThreshold ?? 15) &&
         Number(b.availableQuantity || 0) > 0;
       const effectiveStatus =
         Number(b.availableQuantity || 0) <= 0
@@ -89,12 +85,12 @@ export function RawMaterialInventory() {
 
       if (q) {
         const match =
-          b.id.toLowerCase().includes(q) ||
-          b.batchNumber.toLowerCase().includes(q) ||
-          b.cropName.toLowerCase().includes(q) ||
-          b.cropVariety.toLowerCase().includes(q) ||
-          b.supplierName.toLowerCase().includes(q) ||
-          b.purchaseId.toLowerCase().includes(q);
+          String(b.id || '').toLowerCase().includes(q) ||
+          String(b.batchNumber || '').toLowerCase().includes(q) ||
+          String(b.cropName || '').toLowerCase().includes(q) ||
+          String(b.cropVariety || '').toLowerCase().includes(q) ||
+          String(b.supplierName || '').toLowerCase().includes(q) ||
+          String(b.purchaseId || '').toLowerCase().includes(q);
         if (!match) return false;
       }
       return true;

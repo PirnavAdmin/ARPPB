@@ -512,6 +512,10 @@ export const FarmerSales = {
   resendOtp: (id) => `/api/v1/farmer/sales/${id}/resend-otp`,
 };
 
+export const FarmerMarketPrices = {
+  getAll: "/api/v1/farmer/market-prices",
+};
+
 // --------------------------------------------------
 // FARMER - NOTIFICATIONS
 // --------------------------------------------------
@@ -653,6 +657,7 @@ const API_ENDPOINTS = {
   CustomerProfile,
   FarmerCrops,
   FarmerSales,
+  FarmerMarketPrices,
   FarmerNotifications,
   FARMER_SALES,
   FarmerProfile,

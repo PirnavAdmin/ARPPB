@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   UserCheck,
   Building2,
@@ -27,6 +27,7 @@ import {
 } from '../../../services/profileService';
 import FarmerPageHeader from '../components/FarmerPageHeader';
 import { AP_DISTRICTS, INDIAN_STATES } from '../../../utils/constants';
+import { fetchLocationByPincode } from '../../../services/customer/pincodeService';
 
 export default function MyProfile() {
   const { profile, updateProfile } = useFarmer();
@@ -36,6 +37,10 @@ export default function MyProfile() {
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [formData, setFormData] = useState({ ...profile });
+  const [isPinLookupLoading, setIsPinLookupLoading] = useState(false);
+  const [pinLookupStatus, setPinLookupStatus] = useState(null);
+  const pinLookupAbortRef = useRef(null);
+  const pinLookupSequenceRef = useRef(0);
 
   const [isEditingBank, setIsEditingBank] = useState(false);
   const [isSavingBank, setIsSavingBank] = useState(false);
@@ -103,13 +108,23 @@ export default function MyProfile() {
     loadProfileFromApi();
   }, [loadProfileFromApi]);
 
+  useEffect(() => () => {
+    pinLookupSequenceRef.current += 1;
+    pinLookupAbortRef.current?.abort();
+  }, []);
+
   const currentCleanPhone = String(profile.mobileNumber || '').replace(/\D/g, '').slice(-10);
   const formCleanPhone = String(formData.mobileNumber || '').replace(/\D/g, '').slice(-10);
   const hasPhoneChanged = Boolean(formCleanPhone && currentCleanPhone && formCleanPhone !== currentCleanPhone);
   const isPhoneCurrentlyVerified = hasPhoneChanged && isMobileVerified && verifiedPhone === formCleanPhone;
 
   const handleStartEditing = () => {
+    pinLookupAbortRef.current?.abort();
+    pinLookupAbortRef.current = null;
+    pinLookupSequenceRef.current += 1;
     setFormData({ ...profile });
+    setPinLookupStatus(null);
+    setIsPinLookupLoading(false);
     setIsEditing(true);
     resetVerification();
     setOtpInput('');
@@ -117,7 +132,12 @@ export default function MyProfile() {
   };
 
   const handleCancelEditing = () => {
+    pinLookupAbortRef.current?.abort();
+    pinLookupAbortRef.current = null;
+    pinLookupSequenceRef.current += 1;
     setFormData({ ...profile });
+    setPinLookupStatus(null);
+    setIsPinLookupLoading(false);
     setIsEditing(false);
     resetVerification();
     setOtpInput('');
@@ -126,6 +146,75 @@ export default function MyProfile() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+    if (name === 'pinCode') {
+      const pinCode = String(value || '').replace(/\D/g, '').slice(0, 6);
+      setFormData((prev) => ({
+        ...prev,
+        pinCode,
+        ...(pinCode.length === 6 && pinCode !== prev.pinCode
+          ? { village: '', mandal: '', district: '', state: '' }
+          : {}),
+      }));
+      setPinLookupStatus(null);
+
+      if (pinCode.length !== 6) {
+        pinLookupSequenceRef.current += 1;
+        pinLookupAbortRef.current?.abort();
+        pinLookupAbortRef.current = null;
+        setIsPinLookupLoading(false);
+        return;
+      }
+
+      const controller = new AbortController();
+      pinLookupAbortRef.current?.abort();
+      pinLookupAbortRef.current = controller;
+      const sequence = ++pinLookupSequenceRef.current;
+      setIsPinLookupLoading(true);
+
+      fetchLocationByPincode(pinCode, { signal: controller.signal })
+        .then((result) => {
+          if (sequence !== pinLookupSequenceRef.current || result.aborted) return;
+          if (!result.success) {
+            setPinLookupStatus({
+              type: 'error',
+              message: result.message || 'No location found for this PIN code.',
+            });
+            return;
+          }
+
+          setFormData((prev) => ({
+            ...prev,
+            village: result.locality || result.postOffices?.[0] || prev.village || '',
+            mandal: result.mandal || prev.mandal || '',
+            district: result.district || prev.district || '',
+            state: result.state || prev.state || '',
+          }));
+          setPinLookupStatus({
+            type: 'success',
+            message: `Location detected: ${[
+              result.locality || result.postOffices?.[0],
+              result.mandal,
+              result.district,
+              result.state,
+            ].filter(Boolean).join(', ')}`,
+          });
+        })
+        .catch((error) => {
+          if (error.name !== 'AbortError' && sequence === pinLookupSequenceRef.current) {
+            setPinLookupStatus({
+              type: 'error',
+              message: 'Unable to detect location. Please enter the address details manually.',
+            });
+          }
+        })
+        .finally(() => {
+          if (sequence === pinLookupSequenceRef.current) {
+            setIsPinLookupLoading(false);
+          }
+        });
+      return;
+    }
+
     if (name === 'mobileNumber') {
       const sanitized = value.replace(/[^\d+ ]/g, '');
       setFormData((prev) => ({ ...prev, [name]: sanitized }));
@@ -140,6 +229,13 @@ export default function MyProfile() {
 
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
+
+  const districtOptions = formData.district && !AP_DISTRICTS.includes(formData.district)
+    ? [...AP_DISTRICTS, formData.district]
+    : AP_DISTRICTS;
+  const stateOptions = formData.state && !INDIAN_STATES.includes(formData.state)
+    ? [...INDIAN_STATES, formData.state]
+    : INDIAN_STATES;
 
   const handleBankChange = (e) => {
     const { name, value } = e.target;
@@ -455,7 +551,7 @@ export default function MyProfile() {
                 <button
                   type="button"
                   onClick={handleSave}
-                  disabled={isSavingProfile}
+                  disabled={isSavingProfile || isPinLookupLoading}
                   className="inline-flex items-center gap-1.5 px-4 h-9 rounded-xl text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer shadow-xs disabled:opacity-50"
                 >
                   {isSavingProfile ? (
@@ -510,7 +606,8 @@ export default function MyProfile() {
               <span>•</span>
               <span className="inline-flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 text-[#0F766E]" />
-                {profile.village ? `${profile.village}, ${profile.district || 'Kurnool'} - ${profile.pinCode || ''}` : 'Kurnool, Andhra Pradesh'}
+                {[profile.village, profile.mandal, profile.district, profile.state].filter(Boolean).join(', ') || 'Location not added'}
+                {profile.pinCode ? ` - ${profile.pinCode}` : ''}
               </span>
             </p>
 
@@ -731,8 +828,8 @@ export default function MyProfile() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          <div className="lg:col-span-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               Farm / Enterprise Name
             </label>
@@ -777,7 +874,7 @@ export default function MyProfile() {
             />
           </div>
 
-          <div className="lg:col-span-2">
+          <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               Primary Harvested Crops
             </label>
@@ -795,10 +892,12 @@ export default function MyProfile() {
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
+        </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
-              Village / Locality
+              Village / City / Locality
             </label>
             <input
               type="text"
@@ -806,7 +905,7 @@ export default function MyProfile() {
               value={formData.village || ''}
               onChange={handleChange}
               disabled={!isEditing}
-              placeholder="Village name"
+              placeholder="Auto-filled from PIN code"
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
@@ -833,11 +932,12 @@ export default function MyProfile() {
             {isEditing ? (
               <select
                 name="district"
-                value={formData.district || 'Kurnool'}
+                value={formData.district || ''}
                 onChange={handleChange}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all cursor-pointer"
               >
-                {AP_DISTRICTS.map((dist) => (
+                <option value="">Select district</option>
+                {districtOptions.map((dist) => (
                   <option key={dist} value={dist}>
                     {dist}
                   </option>
@@ -846,7 +946,7 @@ export default function MyProfile() {
             ) : (
               <input
                 type="text"
-                value={formData.district || 'Kurnool'}
+                value={formData.district || ''}
                 disabled
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#64748B] bg-[#F8FAFC]"
               />
@@ -860,11 +960,12 @@ export default function MyProfile() {
             {isEditing ? (
               <select
                 name="state"
-                value={formData.state || 'Andhra Pradesh'}
+                value={formData.state || ''}
                 onChange={handleChange}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all cursor-pointer"
               >
-                {INDIAN_STATES.map((st) => (
+                <option value="">Select state</option>
+                {stateOptions.map((st) => (
                   <option key={st} value={st}>
                     {st}
                   </option>
@@ -873,7 +974,7 @@ export default function MyProfile() {
             ) : (
               <input
                 type="text"
-                value={formData.state || 'Andhra Pradesh'}
+                value={formData.state || ''}
                 disabled
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#64748B] bg-[#F8FAFC]"
               />
@@ -883,16 +984,29 @@ export default function MyProfile() {
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
               PIN Code
+              {isPinLookupLoading && (
+                <span className="ml-2 inline-flex items-center gap-1 normal-case font-medium text-[#0F766E]">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  Detecting location...
+                </span>
+              )}
             </label>
             <input
               type="text"
               name="pinCode"
+              inputMode="numeric"
+              maxLength={6}
               value={formData.pinCode || ''}
               onChange={handleChange}
               disabled={!isEditing}
-              placeholder="e.g. 518002"
+              placeholder="Enter 6 digits to auto-detect location"
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
+            {pinLookupStatus && (
+              <p className={`mt-1 text-[11px] font-medium ${pinLookupStatus.type === 'success' ? 'text-[#0F766E]' : 'text-[#DC2626]'}`}>
+                {pinLookupStatus.message}
+              </p>
+            )}
           </div>
         </div>
       </div>

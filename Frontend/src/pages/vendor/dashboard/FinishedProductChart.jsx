@@ -37,8 +37,10 @@ export function FinishedProductChart({ products = [] }) {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {products.map((prod) => {
-          const isLowStock =
-            Number(prod.availableQuantity || 0) <= Number(prod.minimumStockLevel || 15);
+          const avail = Number(prod.availableQuantity || 0);
+          const isOutOfStock = avail <= 0;
+          const isLowStock = !isOutOfStock && avail <= Number(prod.minimumStockLevel || 15);
+          const stockStatusLabel = isOutOfStock ? 'Out of Stock' : isLowStock ? 'Low Stock' : 'In Stock';
           const IconComp = getProductIcon(prod.productName);
           const totalPool =
             Number(prod.availableQuantity || 0) +
@@ -79,7 +81,7 @@ export function FinishedProductChart({ products = [] }) {
                     </div>
                   </div>
                   <VendorStatusBadge
-                    status={isLowStock ? 'Low Stock' : 'In Stock'}
+                    status={stockStatusLabel}
                     size="xs"
                   />
                 </div>

@@ -14,6 +14,7 @@ import CustomerModal from './CustomerModal';
 import CustomerStatusBadge from './CustomerStatusBadge';
 import { formatCurrency } from '../../../utils/formatCurrency';
 import { formatDate } from '../../../utils/formatDate';
+import { resolveProductImage } from '../data/productImageResolver';
 
 export function CustomerProductDetailsModal({
   product,
@@ -77,10 +78,17 @@ export function CustomerProductDetailsModal({
         <div className="md:col-span-2">
           <div className="rounded-2xl border border-[#E2E8F0] overflow-hidden bg-[#F8FAFC]">
             <img
-              src={product.image}
+              src={resolveProductImage(product)}
               alt={product.name}
               loading="lazy"
               decoding="async"
+              onError={(e) => {
+                const fallback = resolveProductImage({ ...product, image: null, imageUrl: null });
+                if (e.currentTarget.src !== fallback && !e.currentTarget.dataset.fallbackApplied) {
+                  e.currentTarget.dataset.fallbackApplied = '1';
+                  e.currentTarget.src = fallback;
+                }
+              }}
               className="w-full h-56 object-cover"
             />
           </div>

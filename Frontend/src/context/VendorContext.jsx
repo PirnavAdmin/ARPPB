@@ -181,13 +181,13 @@ export function VendorProvider({ children }) {
         updateStateAndStorage(setProducts, STORAGE_KEYS.PRODUCTS, finishedProductsList);
       }
       if (Array.isArray(salesBatchesList)) {
-        const prods = Array.isArray(finishedProductsList) ? finishedProductsList : products;
+        const prods = Array.isArray(finishedProductsList) ? finishedProductsList : [];
         const linkedBatches = salesBatchesList.map((batch) => {
           if (batch.productId) return batch;
-          const matchingProd = (prods || []).find(
+          const matchingProd = prods.find(
             (p) =>
-              String(p.productName).trim().toLowerCase() ===
-              String(batch.productName).trim().toLowerCase()
+              String(p.productName || '').trim().toLowerCase() ===
+              String(batch.productName || '').trim().toLowerCase()
           );
           return {
             ...batch,
@@ -213,18 +213,25 @@ export function VendorProvider({ children }) {
         fetchVendorConfirmationsApi(),
       ]);
 
-      const [dashboardConfirmationsList, ledgerList, notificationsList, backendPurchasesList] = await Promise.all([
-        fetchVendorDashboardOtpConfirmationsApi(),
+      const [ledgerList, notificationsList, backendPurchasesList] = await Promise.all([
         fetchVendorLedgerApi(),
         fetchVendorNotificationsApi(),
-        fetchVendorPurchasesApi(),
+        fetchVendorPurchasesApi({ pageSize: 200 }),
       ]);
+
+      const buildLookup = (arr, keysFn) => {
+        const map = new Map();
+        (arr || []).forEach((item) => {
+          keysFn(item).forEach((k) => {
+            if (k) map.set(String(k), item);
+          });
+        });
+        return map;
+      };
 
       if (Array.isArray(farmersList)) {
         updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, (prev = []) => {
-          const prevMap = new Map(
-            (prev || []).map((f) => [String(f.id || f.farmerCode || f.rawId), f])
-          );
+          const prevMap = buildLookup(prev, (f) => [f.id, f.farmerCode, f.rawId]);
           return farmersList.map((apiF) => {
             const existing =
               prevMap.get(String(apiF.id)) ||
@@ -234,24 +241,22 @@ export function VendorProvider({ children }) {
             return {
               ...existing,
               ...apiF,
-              bankName: existing.bankName || apiF.bankName || '',
-              accountNumber: existing.accountNumber || apiF.accountNumber || '',
-              ifscCode: existing.ifscCode || apiF.ifscCode || '',
-              aadhaarId: existing.aadhaarId || apiF.aadhaarId || '',
-              fatherName: existing.fatherName || apiF.fatherName || '',
-              address: existing.address || apiF.address || '',
-              mandal: existing.mandal || apiF.mandal || '',
-              pinCode: existing.pinCode || apiF.pinCode || '',
-              landAcres: existing.landAcres || apiF.landAcres || 0,
+              bankName: apiF.bankName || existing.bankName || '',
+              accountNumber: apiF.accountNumber || existing.accountNumber || '',
+              ifscCode: apiF.ifscCode || existing.ifscCode || '',
+              aadhaarId: apiF.aadhaarId || existing.aadhaarId || '',
+              fatherName: apiF.fatherName || existing.fatherName || '',
+              address: apiF.address || existing.address || '',
+              mandal: apiF.mandal || existing.mandal || '',
+              pinCode: apiF.pinCode || existing.pinCode || '',
+              landAcres: apiF.landAcres ?? existing.landAcres ?? 0,
             };
           });
         });
       }
       if (Array.isArray(middlemenList)) {
         updateStateAndStorage(setMiddlemen, STORAGE_KEYS.MIDDLEMEN, (prev = []) => {
-          const prevMap = new Map(
-            (prev || []).map((m) => [String(m.id || m.middlemanCode || m.rawId), m])
-          );
+          const prevMap = buildLookup(prev, (m) => [m.id, m.middlemanCode, m.rawId]);
           return middlemenList.map((apiM) => {
             const existing =
               prevMap.get(String(apiM.id)) ||
@@ -261,24 +266,22 @@ export function VendorProvider({ children }) {
             return {
               ...existing,
               ...apiM,
-              bankName: existing.bankName || apiM.bankName || '',
-              accountNumber: existing.accountNumber || apiM.accountNumber || '',
-              ifscCode: existing.ifscCode || apiM.ifscCode || '',
-              pan: existing.pan || apiM.pan || '',
-              gstNumber: existing.gstNumber || apiM.gstNumber || '',
-              address: existing.address || apiM.address || '',
-              village: existing.village || apiM.village || '',
-              pinCode: existing.pinCode || apiM.pinCode || '',
-              openingBalance: existing.openingBalance || apiM.openingBalance || 0,
+              bankName: apiM.bankName || existing.bankName || '',
+              accountNumber: apiM.accountNumber || existing.accountNumber || '',
+              ifscCode: apiM.ifscCode || existing.ifscCode || '',
+              pan: apiM.pan || existing.pan || '',
+              gstNumber: apiM.gstNumber || existing.gstNumber || '',
+              address: apiM.address || existing.address || '',
+              village: apiM.village || existing.village || '',
+              pinCode: apiM.pinCode || existing.pinCode || '',
+              openingBalance: apiM.openingBalance ?? existing.openingBalance ?? 0,
             };
           });
         });
       }
       if (Array.isArray(customersList)) {
         updateStateAndStorage(setCustomers, STORAGE_KEYS.CUSTOMERS, (prev = []) => {
-          const prevMap = new Map(
-            (prev || []).map((c) => [String(c.id || c.customerCode || c.rawId), c])
-          );
+          const prevMap = buildLookup(prev, (c) => [c.id, c.customerCode, c.rawId]);
           return customersList.map((apiC) => {
             const existing =
               prevMap.get(String(apiC.id)) ||
@@ -288,15 +291,15 @@ export function VendorProvider({ children }) {
             return {
               ...existing,
               ...apiC,
-              bankName: existing.bankName || apiC.bankName || '',
-              accountNumber: existing.accountNumber || apiC.accountNumber || '',
-              ifscCode: existing.ifscCode || apiC.ifscCode || '',
-              pan: existing.pan || apiC.pan || '',
-              gstNumber: existing.gstNumber || apiC.gstNumber || '',
-              address: existing.address || apiC.address || '',
-              pinCode: existing.pinCode || apiC.pinCode || '',
-              creditLimit: existing.creditLimit ?? apiC.creditLimit ?? 0,
-              openingBalance: existing.openingBalance ?? apiC.openingBalance ?? 0,
+              bankName: apiC.bankName || existing.bankName || '',
+              accountNumber: apiC.accountNumber || existing.accountNumber || '',
+              ifscCode: apiC.ifscCode || existing.ifscCode || '',
+              pan: apiC.pan || existing.pan || '',
+              gstNumber: apiC.gstNumber || existing.gstNumber || '',
+              address: apiC.address || existing.address || '',
+              pinCode: apiC.pinCode || existing.pinCode || '',
+              creditLimit: apiC.creditLimit ?? existing.creditLimit ?? 0,
+              openingBalance: apiC.openingBalance ?? existing.openingBalance ?? 0,
             };
           });
         });
@@ -313,34 +316,18 @@ export function VendorProvider({ children }) {
       if (Array.isArray(ordersList)) {
         updateStateAndStorage(setOrders, STORAGE_KEYS.ORDERS, ordersList);
       }
-      const rawApiConfirmations =
-        Array.isArray(confirmationsList) && confirmationsList.length > 0
-          ? confirmationsList
-          : Array.isArray(dashboardConfirmationsList)
-          ? dashboardConfirmationsList
-          : [];
-      if (rawApiConfirmations.length > 0) {
+      if (Array.isArray(confirmationsList)) {
         updateStateAndStorage(setConfirmations, STORAGE_KEYS.CONFIRMATIONS, (prev) => {
-          const prevMap = new Map(
-            (prev || []).map((c) => [String(c.id || c.rawId || c.transactionId), c])
-          );
-          return rawApiConfirmations.map((apiItem) => {
+          const prevMap = buildLookup(prev, (c) => [c.id, c.rawId, c.transactionId]);
+          return confirmationsList.map((apiItem) => {
             const existing =
               prevMap.get(String(apiItem.id)) ||
               prevMap.get(String(apiItem.rawId)) ||
               prevMap.get(String(apiItem.transactionId));
             return {
               ...apiItem,
-              demoOtpCode:
-                apiItem.demoOtpCode ||
-                existing?.demoOtpCode ||
-                existing?.backendOtp ||
-                '123456',
-              backendOtp:
-                apiItem.backendOtp ||
-                existing?.backendOtp ||
-                existing?.demoOtpCode ||
-                '123456',
+              demoOtpCode: apiItem.demoOtpCode || existing?.demoOtpCode || '',
+              backendOtp: apiItem.backendOtp || existing?.backendOtp || '',
             };
           });
         });
@@ -355,18 +342,16 @@ export function VendorProvider({ children }) {
       if (Array.isArray(backendPurchasesList)) {
         updateStateAndStorage(setPurchases, STORAGE_KEYS.PURCHASES, backendPurchasesList);
       }
-    } catch {
-      // Keep local storage fallback silently
+    } catch (err) {
+      console.warn('[VendorContext] refreshVendorPortalData error:', err);
     }
   }, []);
 
   useEffect(() => {
     if (isVendorRoute) {
       refreshVendorPortalData(false);
-    } else if (isCustomerRoute) {
-      refreshVendorPortalData(true);
     }
-  }, [isVendorRoute, isCustomerRoute, refreshVendorPortalData]);
+  }, [isVendorRoute, refreshVendorPortalData]);
 
   // Notification generator
   const pushNotification = useCallback(
@@ -404,18 +389,17 @@ export function VendorProvider({ children }) {
     return farmers.map((f) => {
       const isMatch = (p) => {
         if (p.supplierCategory && p.supplierCategory !== 'Farmer') return false;
-        if (p.paymentStatus === 'Cancelled' || p.status === 'Cancelled') return false;
-        const pSuppId = String(p.supplierId || p.supplierRawId || '').trim().toLowerCase();
+        if (p.paymentStatus === 'Cancelled' || p.status === 'Cancelled' || p.status === 'Draft') return false;
+        const pSuppId = String(p.supplierId || '').trim().toLowerCase();
+        const pSuppRaw = String(p.supplierRawId || '').trim().toLowerCase();
         const fId = String(f.id || '').trim().toLowerCase();
         const fRawId = String(f.rawId || '').trim().toLowerCase();
         const fCode = String(f.farmerCode || '').trim().toLowerCase();
         const fName = String(f.farmerName || f.fullName || f.name || '').trim().toLowerCase();
         const pSuppName = String(p.supplierName || '').trim().toLowerCase();
-        if (pSuppId && (pSuppId === fId || pSuppId === fRawId || pSuppId === fCode)) return true;
-        const numP = pSuppId.replace(/\D/g, '');
-        const numF = (fId || fRawId).replace(/\D/g, '');
-        if (numP && numF && numP === numF) return true;
-        if (pSuppName && fName && (pSuppName === fName || fName.includes(pSuppName) || pSuppName.includes(fName))) return true;
+        if (fRawId && pSuppRaw && fRawId === pSuppRaw) return true;
+        if (pSuppId && (pSuppId === fId || (fCode && pSuppId === fCode) || (fRawId && pSuppId === fRawId))) return true;
+        if (pSuppName && fName && pSuppName === fName) return true;
         return false;
       };
 
@@ -501,32 +485,21 @@ export function VendorProvider({ children }) {
 
   const addFarmer = useCallback(
     async (payload) => {
-      const newId = generateNextId('FARM-', farmers, 'id', 4);
-      const newFarmer = {
-        ...payload,
-        id: newId,
-        farmerCode: newId,
-        status: payload.status || 'Active',
-        createdAt: dayjs().format('YYYY-MM-DD'),
-      };
-      updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, (prev) => [newFarmer, ...prev]);
       try {
-        const created = await createVendorFarmerApi(newFarmer);
-        if (created) {
-          const merged = { ...newFarmer, ...created };
-          updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, (prev) =>
-            prev.map((f) => (f.id === newId ? merged : f))
-          );
-          toast.success(`Farmer ${newFarmer.farmerName} registered successfully.`);
-          return merged;
-        }
+        const created = await createVendorFarmerApi(payload);
+        if (!created) throw new Error('Backend did not return the created farmer record.');
+        updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, (prev) => [
+          created,
+          ...prev.filter((f) => f.id !== created.id && String(f.rawId) !== String(created.rawId)),
+        ]);
+        toast.success(`Farmer ${created.farmerName || payload.farmerName} registered successfully.`);
+        return created;
       } catch (err) {
-        console.error('Failed to create farmer on backend:', err);
+        toast.error(err?.message || 'Failed to register farmer.');
+        throw err;
       }
-      toast.success(`Farmer ${newFarmer.farmerName} registered successfully.`);
-      return newFarmer;
     },
-    [farmers]
+    []
   );
 
   const updateFarmer = useCallback(
@@ -535,58 +508,58 @@ export function VendorProvider({ children }) {
         (f) => f.id === id || f.farmerCode === id || String(f.rawId) === String(id)
       );
       const targetId = targetFarmer?.farmerCode || targetFarmer?.rawId || payload?.rawId || id;
-      const updatedLocal = { ...targetFarmer, ...payload, rawId: targetFarmer?.rawId };
-      updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, (prev) =>
-        prev.map((f) =>
-          f.id === id || f.farmerCode === id || String(f.rawId) === String(id)
-            ? updatedLocal
-            : f
-        )
-      );
+      const mergedInput = { ...targetFarmer, ...payload, rawId: targetFarmer?.rawId };
       try {
-        const res = await updateVendorFarmerApi(targetId, updatedLocal);
-        if (res) {
-          const merged = { ...updatedLocal, ...res };
-          updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, (prev) =>
-            prev.map((f) =>
-              f.id === id || f.farmerCode === id || String(f.rawId) === String(id)
-                ? merged
-                : f
-            )
-          );
-          toast.success(`Farmer ${id} updated successfully.`);
-          return merged;
-        }
+        const res = await updateVendorFarmerApi(targetId, mergedInput);
+        if (!res) throw new Error('Backend did not return the updated farmer record.');
+        const merged = { ...mergedInput, ...res };
+        updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, (prev) =>
+          prev.map((f) =>
+            f.id === id || f.farmerCode === id || String(f.rawId) === String(id) ? merged : f
+          )
+        );
+        toast.success(`Farmer ${merged.farmerName || id} updated successfully.`);
+        return merged;
       } catch (err) {
-        console.error('Failed to update farmer on backend:', err);
+        toast.error(err?.message || 'Failed to update farmer.');
+        throw err;
       }
-      toast.success(`Farmer ${id} updated successfully.`);
-      return updatedLocal;
     },
     [farmers]
   );
 
-  const toggleFarmerStatus = useCallback((id) => {
-    const targetFarmer = farmers.find((f) => f.id === id);
-    const targetId = targetFarmer?.farmerCode || targetFarmer?.rawId || id;
-    let nextStatus = 'Active';
-    updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, (prev) =>
-      prev.map((f) => {
-        if (f.id !== id) return f;
-        nextStatus = f.status === 'Active' ? 'Inactive' : 'Active';
-        return { ...f, status: nextStatus };
-      })
+  const toggleFarmerStatus = useCallback(async (id) => {
+    const targetFarmer = farmers.find(
+      (f) => f.id === id || f.farmerCode === id || String(f.rawId) === String(id)
     );
-    updateVendorFarmerStatusApi(targetId, nextStatus);
-    toast.info(`Farmer ${id} status updated.`);
+    const targetId = targetFarmer?.farmerCode || targetFarmer?.rawId || id;
+    const nextStatus = targetFarmer?.status === 'Active' ? 'Inactive' : 'Active';
+    try {
+      await updateVendorFarmerStatusApi(targetId, nextStatus);
+      updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, (prev) =>
+        prev.map((f) =>
+          f.id === id || f.farmerCode === id || String(f.rawId) === String(id)
+            ? { ...f, status: nextStatus }
+            : f
+        )
+      );
+      toast.success(`Farmer ${id} marked as ${nextStatus}.`);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update farmer status.');
+    }
   }, [farmers]);
 
-  const deleteFarmer = useCallback((id) => {
-    updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, (prev) =>
-      prev.filter((f) => f.id !== id)
+  const deleteFarmer = useCallback(async (id) => {
+    // Backend preserves partner audit history via Inactive status rather than hard delete
+    const targetFarmer = farmers.find(
+      (f) => f.id === id || f.farmerCode === id || String(f.rawId) === String(id)
     );
-    toast.success(`Farmer ${id} removed.`);
-  }, []);
+    if (targetFarmer && targetFarmer.status === 'Active') {
+      await toggleFarmerStatus(id);
+    } else {
+      toast.info(`Farmer ${id} is already inactive.`);
+    }
+  }, [farmers, toggleFarmerStatus]);
 
   // =========================================================================
   // 2. MIDDLEMEN CRUD & ENRICHED STATS
@@ -595,18 +568,18 @@ export function VendorProvider({ children }) {
     return middlemen.map((m) => {
       const isMatch = (p) => {
         if (p.supplierCategory && p.supplierCategory !== 'Middleman') return false;
-        if (p.paymentStatus === 'Cancelled' || p.status === 'Cancelled') return false;
-        const pSuppId = String(p.supplierId || p.supplierRawId || '').trim().toLowerCase();
+        if (p.paymentStatus === 'Cancelled' || p.status === 'Cancelled' || p.status === 'Draft') return false;
+        const pSuppId = String(p.supplierId || '').trim().toLowerCase();
+        const pSuppRaw = String(p.supplierRawId || '').trim().toLowerCase();
         const mId = String(m.id || '').trim().toLowerCase();
         const mRawId = String(m.rawId || '').trim().toLowerCase();
         const mCode = String(m.middlemanCode || m.code || '').trim().toLowerCase();
-        const mName = String(m.middlemanName || m.businessName || m.fullName || m.name || '').trim().toLowerCase();
+        const mBiz = String(m.businessName || '').trim().toLowerCase();
+        const mOwner = String(m.ownerName || m.fullName || '').trim().toLowerCase();
         const pSuppName = String(p.supplierName || '').trim().toLowerCase();
-        if (pSuppId && (pSuppId === mId || pSuppId === mRawId || pSuppId === mCode)) return true;
-        const numP = pSuppId.replace(/\D/g, '');
-        const numM = (mId || mRawId).replace(/\D/g, '');
-        if (numP && numM && numP === numM) return true;
-        if (pSuppName && mName && (pSuppName === mName || mName.includes(pSuppName) || pSuppName.includes(mName))) return true;
+        if (mRawId && pSuppRaw && mRawId === pSuppRaw) return true;
+        if (pSuppId && (pSuppId === mId || (mCode && pSuppId === mCode) || (mRawId && pSuppId === mRawId))) return true;
+        if (pSuppName && ((mBiz && pSuppName === mBiz) || (mOwner && pSuppName === mOwner))) return true;
         return false;
       };
 
@@ -695,33 +668,24 @@ export function VendorProvider({ children }) {
 
   const addMiddleman = useCallback(
     async (payload) => {
-      const newId = generateNextId('MID-', middlemen, 'id', 4);
-      const newMid = {
-        ...payload,
-        id: newId,
-        middlemanCode: newId,
-        openingBalance: safeNumber(payload.openingBalance, 0),
-        status: payload.status || 'Active',
-        createdAt: dayjs().format('YYYY-MM-DD'),
-      };
-      updateStateAndStorage(setMiddlemen, STORAGE_KEYS.MIDDLEMEN, (prev) => [newMid, ...prev]);
       try {
-        const created = await createVendorMiddlemanApi(newMid);
-        if (created) {
-          const merged = { ...newMid, ...created };
-          updateStateAndStorage(setMiddlemen, STORAGE_KEYS.MIDDLEMEN, (prev) =>
-            prev.map((m) => (m.id === newId ? merged : m))
-          );
-          toast.success(`Middleman ${newMid.businessName} registered successfully.`);
-          return merged;
-        }
+        const created = await createVendorMiddlemanApi({
+          ...payload,
+          openingBalance: safeNumber(payload.openingBalance, 0),
+        });
+        if (!created) throw new Error('Backend did not return the created middleman record.');
+        updateStateAndStorage(setMiddlemen, STORAGE_KEYS.MIDDLEMEN, (prev) => [
+          created,
+          ...prev.filter((m) => m.id !== created.id && String(m.rawId) !== String(created.rawId)),
+        ]);
+        toast.success(`Middleman ${created.businessName || payload.businessName} registered successfully.`);
+        return created;
       } catch (err) {
-        console.error('Failed to create middleman on backend:', err);
+        toast.error(err?.message || 'Failed to register middleman.');
+        throw err;
       }
-      toast.success(`Middleman ${newMid.businessName} registered successfully.`);
-      return newMid;
     },
-    [middlemen]
+    []
   );
 
   const updateMiddleman = useCallback(
@@ -730,91 +694,99 @@ export function VendorProvider({ children }) {
         (m) => m.id === id || m.middlemanCode === id || String(m.rawId) === String(id)
       );
       const targetId = targetMid?.middlemanCode || targetMid?.rawId || payload?.rawId || id;
-      const updatedLocal = { ...targetMid, ...payload, rawId: targetMid?.rawId };
-      updateStateAndStorage(setMiddlemen, STORAGE_KEYS.MIDDLEMEN, (prev) =>
-        prev.map((m) =>
-          m.id === id || m.middlemanCode === id || String(m.rawId) === String(id)
-            ? updatedLocal
-            : m
-        )
-      );
+      const mergedInput = { ...targetMid, ...payload, rawId: targetMid?.rawId };
       try {
-        const res = await updateVendorMiddlemanApi(targetId, updatedLocal);
-        if (res) {
-          const merged = { ...updatedLocal, ...res };
-          updateStateAndStorage(setMiddlemen, STORAGE_KEYS.MIDDLEMEN, (prev) =>
-            prev.map((m) =>
-              m.id === id || m.middlemanCode === id || String(m.rawId) === String(id)
-                ? merged
-                : m
-            )
-          );
-          toast.success(`Middleman ${id} updated successfully.`);
-          return merged;
-        }
+        const res = await updateVendorMiddlemanApi(targetId, mergedInput);
+        if (!res) throw new Error('Backend did not return the updated middleman record.');
+        const merged = { ...mergedInput, ...res };
+        updateStateAndStorage(setMiddlemen, STORAGE_KEYS.MIDDLEMEN, (prev) =>
+          prev.map((m) =>
+            m.id === id || m.middlemanCode === id || String(m.rawId) === String(id) ? merged : m
+          )
+        );
+        toast.success(`Middleman ${merged.businessName || id} updated successfully.`);
+        return merged;
       } catch (err) {
-        console.error('Failed to update middleman on backend:', err);
+        toast.error(err?.message || 'Failed to update middleman.');
+        throw err;
       }
-      toast.success(`Middleman ${id} updated successfully.`);
-      return updatedLocal;
     },
     [middlemen]
   );
 
-  const toggleMiddlemanStatus = useCallback((id) => {
-    const targetMid = middlemen.find((m) => m.id === id);
-    const targetId = targetMid?.middlemanCode || targetMid?.rawId || id;
-    let nextStatus = 'Active';
-    updateStateAndStorage(setMiddlemen, STORAGE_KEYS.MIDDLEMEN, (prev) =>
-      prev.map((m) => {
-        if (m.id !== id) return m;
-        nextStatus = m.status === 'Active' ? 'Inactive' : 'Active';
-        return { ...m, status: nextStatus };
-      })
+  const toggleMiddlemanStatus = useCallback(async (id) => {
+    const targetMid = middlemen.find(
+      (m) => m.id === id || m.middlemanCode === id || String(m.rawId) === String(id)
     );
-    updateVendorMiddlemanStatusApi(targetId, nextStatus);
-    toast.info(`Middleman ${id} status updated.`);
+    const targetId = targetMid?.middlemanCode || targetMid?.rawId || id;
+    const nextStatus = targetMid?.status === 'Active' ? 'Inactive' : 'Active';
+    try {
+      await updateVendorMiddlemanStatusApi(targetId, nextStatus);
+      updateStateAndStorage(setMiddlemen, STORAGE_KEYS.MIDDLEMEN, (prev) =>
+        prev.map((m) =>
+          m.id === id || m.middlemanCode === id || String(m.rawId) === String(id)
+            ? { ...m, status: nextStatus }
+            : m
+        )
+      );
+      toast.success(`Middleman ${id} marked as ${nextStatus}.`);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update middleman status.');
+    }
   }, [middlemen]);
 
-  const deleteMiddleman = useCallback((id) => {
-    updateStateAndStorage(setMiddlemen, STORAGE_KEYS.MIDDLEMEN, (prev) =>
-      prev.filter((m) => m.id !== id)
+  const deleteMiddleman = useCallback(async (id) => {
+    const targetMid = middlemen.find(
+      (m) => m.id === id || m.middlemanCode === id || String(m.rawId) === String(id)
     );
-    toast.success(`Middleman ${id} removed.`);
-  }, []);
+    if (targetMid && targetMid.status === 'Active') {
+      await toggleMiddlemanStatus(id);
+    } else {
+      toast.info(`Middleman ${id} is already inactive.`);
+    }
+  }, [middlemen, toggleMiddlemanStatus]);
 
   // =========================================================================
   // 3. CUSTOMERS CRUD & ENRICHED STATS
   // =========================================================================
   const enrichedCustomers = useMemo(() => {
     return customers.map((c) => {
-      const isMatchCust = (partyId, partyName = '') => {
+      const isMatchCust = (partyId, partyName = '', partyUserId = null) => {
         const pStr = String(partyId || '').trim().toLowerCase();
+        const pUidStr = String(partyUserId || '').trim().toLowerCase();
         const idStr = String(c.id || '').trim().toLowerCase();
         const rawIdStr = String(c.rawId || '').trim().toLowerCase();
         const codeStr = String(c.customerCode || c.code || '').trim().toLowerCase();
-        const nameStr = String(c.name || c.customerName || c.businessName || '').trim().toLowerCase();
+        const nameStr = String(c.customerName || c.name || '').trim().toLowerCase();
+        const bizStr = String(c.businessName || '').trim().toLowerCase();
         const rName = String(partyName || '').trim().toLowerCase();
 
-        if (pStr && (pStr === idStr || pStr === rawIdStr || (codeStr && pStr === codeStr))) return true;
-        const numP = pStr.replace(/\D/g, '');
-        const numC = (idStr || rawIdStr).replace(/\D/g, '');
-        if (numP && numC && numP === numC) return true;
-        if (rName && nameStr && (rName === nameStr || nameStr.includes(rName) || rName.includes(nameStr))) return true;
+        if (pStr && (pStr === idStr || (codeStr && pStr === codeStr))) return true;
+        if (rawIdStr && pUidStr && pUidStr === rawIdStr && (!pStr || pStr === codeStr || pStr === idStr)) return true;
+        if (rName && ((nameStr && rName === nameStr) || (bizStr && rName === bizStr))) return true;
         return false;
       };
 
-      const custOrders = orders.filter((o) => isMatchCust(o.customerId, o.customerName) || o.customerId === c.id);
+      const custOrders = orders.filter(
+        (o) =>
+          o.orderStatus !== 'Draft' &&
+          (isMatchCust(o.customerId, o.customerName, o.customerUserId) || o.customerId === c.id)
+      );
       const custSales = sales.filter(
         (s) =>
-          (isMatchCust(s.customerId || s.customerUserId, s.customerName) || s.customerId === c.id) &&
+          (isMatchCust(s.customerId, s.customerName, s.customerUserId) || s.customerId === c.id) &&
           s.salesStatus !== 'Cancelled' &&
-          s.orderStatus !== 'Cancelled'
+          s.orderStatus !== 'Cancelled' &&
+          s.salesStatus !== 'Draft' &&
+          s.orderStatus !== 'Draft'
       );
-      const totalOrders = custOrders.filter((o) => o.orderStatus !== 'Cancelled').length || safeNumber(c.totalOrders, 0);
-      const completedOrders = custOrders.filter((o) => o.orderStatus === 'Completed' || o.orderStatus === 'Confirmed').length;
-      const pendingOrders = custOrders.filter(
-        (o) => o.orderStatus !== 'Completed' && o.orderStatus !== 'Cancelled'
+      const activeNonCancelledOrders = custOrders.filter((o) => o.orderStatus !== 'Cancelled');
+      const totalOrders = activeNonCancelledOrders.length || safeNumber(c.totalOrders, 0);
+      const completedOrders = activeNonCancelledOrders.filter(
+        (o) => o.orderStatus === 'Completed' || o.orderStatus === 'Delivered'
+      ).length;
+      const pendingOrders = activeNonCancelledOrders.filter(
+        (o) => o.orderStatus !== 'Completed' && o.orderStatus !== 'Delivered'
       ).length;
       const totalPurchaseValue = custSales.length > 0
         ? round2(custSales.reduce((sum, s) => sum + safeNumber(s.totalAmount, 0), 0))
@@ -898,34 +870,25 @@ export function VendorProvider({ children }) {
 
   const addCustomer = useCallback(
     async (payload) => {
-      const newId = generateNextId('CUST-', customers, 'id', 4);
-      const newCust = {
-        ...payload,
-        id: newId,
-        customerCode: newId,
-        creditLimit: safeNumber(payload.creditLimit, 0),
-        openingBalance: safeNumber(payload.openingBalance, 0),
-        status: payload.status || 'Active',
-        createdAt: dayjs().format('YYYY-MM-DD'),
-      };
-      updateStateAndStorage(setCustomers, STORAGE_KEYS.CUSTOMERS, (prev) => [newCust, ...prev]);
       try {
-        const created = await createVendorCustomerApi(newCust);
-        if (created) {
-          const merged = { ...newCust, ...created };
-          updateStateAndStorage(setCustomers, STORAGE_KEYS.CUSTOMERS, (prev) =>
-            prev.map((c) => (c.id === newId ? merged : c))
-          );
-          toast.success(`Customer ${newCust.customerName} registered successfully.`);
-          return merged;
-        }
+        const created = await createVendorCustomerApi({
+          ...payload,
+          creditLimit: safeNumber(payload.creditLimit, 0),
+          openingBalance: safeNumber(payload.openingBalance, 0),
+        });
+        if (!created) throw new Error('Backend did not return the created customer record.');
+        updateStateAndStorage(setCustomers, STORAGE_KEYS.CUSTOMERS, (prev) => [
+          created,
+          ...prev.filter((c) => c.id !== created.id && String(c.rawId) !== String(created.rawId)),
+        ]);
+        toast.success(`Customer ${created.customerName || payload.customerName} registered successfully.`);
+        return created;
       } catch (err) {
-        console.error('Failed to create customer on backend:', err);
+        toast.error(err?.message || 'Failed to register customer.');
+        throw err;
       }
-      toast.success(`Customer ${newCust.customerName} registered successfully.`);
-      return newCust;
     },
-    [customers]
+    []
   );
 
   const updateCustomer = useCallback(
@@ -934,324 +897,211 @@ export function VendorProvider({ children }) {
         (c) => c.id === id || c.customerCode === id || String(c.rawId) === String(id)
       );
       const targetId = targetCust?.customerCode || targetCust?.rawId || payload?.rawId || id;
-      const updatedLocal = { ...targetCust, ...payload, rawId: targetCust?.rawId };
-      updateStateAndStorage(setCustomers, STORAGE_KEYS.CUSTOMERS, (prev) =>
-        prev.map((c) =>
-          c.id === id || c.customerCode === id || String(c.rawId) === String(id)
-            ? updatedLocal
-            : c
-        )
-      );
+      const mergedInput = { ...targetCust, ...payload, rawId: targetCust?.rawId };
       try {
-        const res = await updateVendorCustomerApi(targetId, updatedLocal);
-        if (res) {
-          const merged = { ...updatedLocal, ...res };
-          updateStateAndStorage(setCustomers, STORAGE_KEYS.CUSTOMERS, (prev) =>
-            prev.map((c) =>
-              c.id === id || c.customerCode === id || String(c.rawId) === String(id)
-                ? merged
-                : c
-            )
-          );
-          toast.success(`Customer ${id} updated successfully.`);
-          return merged;
-        }
+        const res = await updateVendorCustomerApi(targetId, mergedInput);
+        if (!res) throw new Error('Backend did not return the updated customer record.');
+        const merged = { ...mergedInput, ...res };
+        updateStateAndStorage(setCustomers, STORAGE_KEYS.CUSTOMERS, (prev) =>
+          prev.map((c) =>
+            c.id === id || c.customerCode === id || String(c.rawId) === String(id) ? merged : c
+          )
+        );
+        toast.success(`Customer ${merged.customerName || id} updated successfully.`);
+        return merged;
       } catch (err) {
-        console.error('Failed to update customer on backend:', err);
+        toast.error(err?.message || 'Failed to update customer.');
+        throw err;
       }
-      toast.success(`Customer ${id} updated successfully.`);
-      return updatedLocal;
     },
     [customers]
   );
 
-  const toggleCustomerStatus = useCallback((id) => {
-    const targetCust = customers.find((c) => c.id === id);
-    const targetId = targetCust?.customerCode || targetCust?.rawId || id;
-    let nextStatus = 'Active';
-    updateStateAndStorage(setCustomers, STORAGE_KEYS.CUSTOMERS, (prev) =>
-      prev.map((c) => {
-        if (c.id !== id) return c;
-        nextStatus = c.status === 'Active' ? 'Inactive' : 'Active';
-        return { ...c, status: nextStatus };
-      })
+  const toggleCustomerStatus = useCallback(async (id) => {
+    const targetCust = customers.find(
+      (c) => c.id === id || c.customerCode === id || String(c.rawId) === String(id)
     );
-    updateVendorCustomerStatusApi(targetId, nextStatus);
-    toast.info(`Customer ${id} status updated.`);
+    const targetId = targetCust?.customerCode || targetCust?.rawId || id;
+    const nextStatus = targetCust?.status === 'Active' ? 'Inactive' : 'Active';
+    try {
+      await updateVendorCustomerStatusApi(targetId, nextStatus);
+      updateStateAndStorage(setCustomers, STORAGE_KEYS.CUSTOMERS, (prev) =>
+        prev.map((c) =>
+          c.id === id || c.customerCode === id || String(c.rawId) === String(id)
+            ? { ...c, status: nextStatus }
+            : c
+        )
+      );
+      toast.success(`Customer ${id} marked as ${nextStatus}.`);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update customer status.');
+    }
   }, [customers]);
 
-  const deleteCustomer = useCallback((id) => {
-    updateStateAndStorage(setCustomers, STORAGE_KEYS.CUSTOMERS, (prev) =>
-      prev.filter((c) => c.id !== id)
+  const deleteCustomer = useCallback(async (id) => {
+    const targetCust = customers.find(
+      (c) => c.id === id || c.customerCode === id || String(c.rawId) === String(id)
     );
-    toast.success(`Customer ${id} removed.`);
-  }, []);
+    if (targetCust && targetCust.status === 'Active') {
+      await toggleCustomerStatus(id);
+    } else {
+      toast.info(`Customer ${id} is already inactive.`);
+    }
+  }, [customers, toggleCustomerStatus]);
 
   // =========================================================================
-  // 4. PURCHASES (FARMER & MIDDLEMAN) + OTPCONFIRMATION WORKFLOW
+  // 4. PURCHASES (FARMER & MIDDLEMAN) + REAL BACKEND OTP CONFIRMATION WORKFLOW
   // =========================================================================
   const createPurchase = useCallback(
-    (payload, isDraft = false) => {
+    async (payload, isDraft = false) => {
       const isFarmer = payload.supplierCategory === 'Farmer';
-      const prefix = isFarmer ? 'PUR-F-' : 'PUR-M-';
-      const newPurchaseId = generateNextId(prefix, purchases, 'id', 4);
-
       const calc = calculatePurchaseTotals(payload.items || [], payload.charges || {});
       const primaryItem = calc.lineItems[0] || {};
       const cropSummary =
         calc.lineItems.length > 1
           ? `${primaryItem.cropName} (+${calc.lineItems.length - 1} more)`
-          : primaryItem.cropName || payload.crop || 'Paddy';
+          : primaryItem.cropName || payload.crop || '';
 
-      const newOtpId = isDraft ? null : generateNextId('OTP-', confirmations, 'id', 4);
-      const demoOtpCode = isDraft ? null : confirmationService.generateDemoOtpCode();
-
-      const newPurchase = {
-        id: newPurchaseId,
-        supplierId: payload.supplierId,
-        supplierName: payload.supplierName,
-        ownerName: payload.ownerName || '',
-        supplierCategory: payload.supplierCategory,
-        mobileNumber: payload.mobileNumber || '',
-        email: payload.email || '',
-        gstNumber: payload.gstNumber || '',
-        village: payload.village || '',
-        mandal: payload.mandal || '',
-        district: payload.district || '',
-        state: payload.state || 'Andhra Pradesh',
-        address: payload.address || '',
-        crop: cropSummary,
-        variety: primaryItem.cropVariety || '',
-        qualityGrade: primaryItem.qualityGrade || 'Grade A (Standard FAQ)',
-        quantity: calc.totalQuantity,
-        unit: primaryItem.unit || 'Quintal',
-        rate: primaryItem.pricePerUnit || 0,
-        items: calc.lineItems,
-        charges: calc.chargeBreakdown,
-        itemsSubtotal: calc.itemsSubtotal,
-        totalCharges: calc.totalCharges,
-        totalAmount: calc.totalPurchaseAmount,
-        paidAmount: 0,
-        paymentStatus: 'Pending',
-        purchaseDate: payload.purchaseDate || dayjs().format('YYYY-MM-DD'),
-        expectedPaymentDate:
-          payload.expectedPaymentDate || dayjs().add(14, 'day').format('YYYY-MM-DD'),
-        deliveryLocation: payload.deliveryLocation || 'Kurnool Main Godown - Bay A1',
-        expectedDeliveryDate:
-          payload.expectedDeliveryDate || dayjs().add(1, 'day').format('YYYY-MM-DD'),
-        otpId: newOtpId,
-        otpStatus: isDraft ? 'Not Sent' : 'Sent',
-        status: isDraft ? 'Draft' : 'Pending OTP Confirmation',
-        inventoryUpdated: false,
-        stockBatchId: null,
-        ledgerEntryId: null,
-        notes: payload.notes || '',
-      };
-
-      updateStateAndStorage(setPurchases, STORAGE_KEYS.PURCHASES, (prev) => [
-        newPurchase,
-        ...prev,
-      ]);
-
-      // Persist purchase to backend database
       const matchedSupplier = isFarmer
-        ? farmers.find((f) => f.id === payload.supplierId || f.farmerName === payload.supplierName)
-        : middlemen.find((m) => m.id === payload.supplierId || m.businessName === payload.supplierName);
+        ? farmers.find(
+            (f) =>
+              f.id === payload.supplierId ||
+              f.farmerCode === payload.supplierId ||
+              String(f.rawId) === String(payload.supplierRawId)
+          )
+        : middlemen.find(
+            (m) =>
+              m.id === payload.supplierId ||
+              m.middlemanCode === payload.supplierId ||
+              String(m.rawId) === String(payload.supplierRawId)
+          );
 
-      const supplierNumericId =
-        payload.supplierRawId ||
-        matchedSupplier?.rawId ||
-        Number(String(payload.supplierId || '').replace(/\D/g, '')) ||
-        1;
+      const supplierRawId = payload.supplierRawId || matchedSupplier?.rawId || null;
 
-      createVendorPurchaseApi({
-        supplierCategory: isFarmer ? 'Farmer' : 'Middleman',
-        supplierId: supplierNumericId,
-        purchaseCode: newPurchaseId,
-        billNumber:
-          payload.billNumber ||
-          `BILL-${dayjs().format('YYYYMMDD')}-${Math.floor(1000 + Math.random() * 9000)}`,
-        cropName: primaryItem.cropName || payload.crop || 'Paddy',
-        cropVariety: primaryItem.cropVariety || payload.variety || 'Standard',
-        quantity: calc.totalQuantity || payload.quantity || 1,
-        unit: primaryItem.unit || payload.unit || 'Quintal',
-        ratePerUnit: primaryItem.pricePerUnit || payload.rate || 1,
-        totalAmount: calc.totalPurchaseAmount,
-        dueAmount: calc.totalPurchaseAmount,
-        paymentStatus: isDraft ? 'Draft' : 'Pending',
-        purchaseDate: payload.purchaseDate || dayjs().format('YYYY-MM-DD'),
-      })
-        .then((created) => {
-          if (created && created.rawId) {
-            updateStateAndStorage(setPurchases, STORAGE_KEYS.PURCHASES, (prev) =>
-              prev.map((p) =>
-                p.id === newPurchaseId
-                  ? {
-                      ...p,
-                      rawId: created.rawId,
-                      purchaseCode: created.purchaseCode || p.id,
-                    }
-                  : p
-              )
-            );
-          }
-        })
-        .catch((err) => {
-          console.warn('Backend sync warning for createPurchase:', err);
+      try {
+        const created = await createVendorPurchaseApi({
+          supplierCategory: isFarmer ? 'Farmer' : 'Middleman',
+          supplierRawId,
+          supplierId: payload.supplierId,
+          billNumber:
+            payload.billNumber ||
+            `BILL-${dayjs().format('YYYYMMDD')}-${Math.floor(1000 + Math.random() * 9000)}`,
+          cropName: primaryItem.cropName || payload.crop || '',
+          cropVariety: primaryItem.cropVariety || payload.variety || 'Standard',
+          quantity: calc.totalQuantity || payload.quantity || 0,
+          unit: primaryItem.unit || payload.unit || 'Quintal',
+          ratePerUnit: primaryItem.pricePerUnit || payload.rate || 0,
+          totalAmount: calc.totalPurchaseAmount,
+          dueAmount: calc.totalPurchaseAmount,
+          paymentStatus: isDraft ? 'Draft' : 'Pending',
+          purchaseDate: payload.purchaseDate || dayjs().format('YYYY-MM-DD'),
         });
 
-      if (!isDraft) {
-        const otpRecord = {
-          id: newOtpId,
-          transactionId: newPurchaseId,
-          partyId: payload.supplierId,
-          partyName: payload.supplierName,
-          partyCategory: payload.supplierCategory,
-          mobileNumber: payload.mobileNumber || '',
-          transactionType: isFarmer ? 'Farmer Purchase' : 'Middleman Purchase',
-          product: `${cropSummary} (${primaryItem.cropVariety || 'Standard'})`,
-          quantity: `${calc.totalQuantity} ${primaryItem.unit || 'Quintal'}`,
-          amount: calc.totalPurchaseAmount,
-          otpStatus: 'Sent',
-          demoOtpCode,
-          initiatedDate: dayjs().format('YYYY-MM-DD hh:mm A'),
-          confirmationDate: null,
-          expiryTime: dayjs().add(30, 'minute').format('YYYY-MM-DD hh:mm A'),
-          attempts: 0,
-          maxAttempts: 3,
-          attemptHistory: [
-            {
-              timestamp: dayjs().format('YYYY-MM-DD hh:mm A'),
-              status: 'Sent',
-              note: `Simulated demo OTP generated (${demoOtpCode})`,
-            },
-          ],
-        };
+        await refreshVendorPortalData(false);
 
-        updateStateAndStorage(setConfirmations, STORAGE_KEYS.CONFIRMATIONS, (prev) => [
-          otpRecord,
-          ...prev,
-        ]);
-        createVendorConfirmationApi(otpRecord).then((created) => {
-          if (created && (created.rawId || created.demoOtpCode)) {
-            updateStateAndStorage(setConfirmations, STORAGE_KEYS.CONFIRMATIONS, (prev) =>
-              prev.map((c) =>
-                c.id === newOtpId
-                  ? {
-                      ...c,
-                      rawId: created.rawId ?? c.rawId,
-                      backendOtp: created.demoOtpCode || c.backendOtp,
-                    }
-                  : c
-              )
-            );
-          }
-        });
-
-        pushNotification({
-          category: isFarmer ? 'New Farmer Purchase' : 'New Middleman Purchase',
-          title: `New ${payload.supplierCategory} Purchase Initiated – ${newPurchaseId}`,
-          description: `Purchase of ${calc.totalQuantity} ${primaryItem.unit || 'Quintal'} ${cropSummary} from ${payload.supplierName} submitted. Demo OTP (${demoOtpCode}) ready for verification.`,
-          transactionId: newPurchaseId,
-          priority: 'High',
-          targetPath: '/vendor/confirmations',
-        });
-
-        toast.success(`Purchase ${newPurchaseId} created! Simulated OTP: ${demoOtpCode}`, {
-          description: 'Verify OTP to confirm transaction and add batch to Raw Material Inventory.',
-        });
-      } else {
-        toast.info(`Draft purchase ${newPurchaseId} saved. Inventory has not been updated.`);
-      }
-
-      return { purchase: newPurchase, demoOtpCode, otpId: newOtpId };
-    },
-    [purchases, confirmations, pushNotification]
-  );
-
-  // Submit a draft purchase to trigger OTP
-  const submitDraftPurchase = useCallback(
-    (purchaseId) => {
-      const target = purchases.find((p) => p.id === purchaseId);
-      if (!target || target.status !== 'Draft') return null;
-
-      const isFarmer = target.supplierCategory === 'Farmer';
-      const newOtpId = generateNextId('OTP-', confirmations, 'id', 4);
-      const demoOtpCode = confirmationService.generateDemoOtpCode();
-
-      updateStateAndStorage(setPurchases, STORAGE_KEYS.PURCHASES, (prev) =>
-        prev.map((p) =>
-          p.id === purchaseId
-            ? {
-                ...p,
-                otpId: newOtpId,
-                otpStatus: 'Sent',
-                status: 'Pending OTP Confirmation',
-              }
-            : p
-        )
-      );
-
-      const otpRecord = {
-        id: newOtpId,
-        transactionId: target.id,
-        partyId: target.supplierId,
-        partyName: target.supplierName,
-        partyCategory: target.supplierCategory,
-        mobileNumber: target.mobileNumber,
-        transactionType: isFarmer ? 'Farmer Purchase' : 'Middleman Purchase',
-        product: `${target.crop} (${target.variety || 'Standard'})`,
-        quantity: `${target.quantity} ${target.unit}`,
-        amount: target.totalAmount,
-        otpStatus: 'Sent',
-        demoOtpCode,
-        initiatedDate: dayjs().format('YYYY-MM-DD hh:mm A'),
-        confirmationDate: null,
-        expiryTime: dayjs().add(30, 'minute').format('YYYY-MM-DD hh:mm A'),
-        attempts: 0,
-        maxAttempts: 3,
-        attemptHistory: [
-          {
-            timestamp: dayjs().format('YYYY-MM-DD hh:mm A'),
-            status: 'Sent',
-            note: `Simulated demo OTP generated (${demoOtpCode})`,
-          },
-        ],
-      };
-
-      updateStateAndStorage(setConfirmations, STORAGE_KEYS.CONFIRMATIONS, (prev) => [
-        otpRecord,
-        ...prev,
-      ]);
-      createVendorConfirmationApi(otpRecord).then((created) => {
-        if (created && (created.rawId || created.demoOtpCode)) {
+        const devOtp = created?.devOtp || '';
+        const otpId = created?.otpConfirmationCode || created?.otpConfirmationId || null;
+        if (devOtp && otpId) {
           updateStateAndStorage(setConfirmations, STORAGE_KEYS.CONFIRMATIONS, (prev) =>
             prev.map((c) =>
-              c.id === newOtpId
-                ? {
-                    ...c,
-                    rawId: created.rawId ?? c.rawId,
-                    backendOtp: created.demoOtpCode || c.backendOtp,
-                  }
+              c.id === otpId ||
+              String(c.rawId) === String(created?.otpConfirmationId) ||
+              c.transactionId === created?.purchaseCode
+                ? { ...c, demoOtpCode: devOtp, backendOtp: devOtp }
                 : c
             )
           );
         }
-      });
 
-      toast.success(`Draft ${purchaseId} submitted! Demo OTP: ${demoOtpCode}`);
-      return { otpId: newOtpId, demoOtpCode };
+        if (!isDraft) {
+          toast.success(
+            `Purchase ${created?.purchaseCode || created?.id} saved to database.`,
+            {
+              description: devOtp
+                ? `OTP confirmation created (Dev OTP: ${devOtp}).`
+                : 'OTP confirmation sent to supplier for verification.',
+            }
+          );
+        } else {
+          toast.info(`Draft purchase ${created?.purchaseCode || created?.id} saved.`);
+        }
+
+        return {
+          success: true,
+          purchase: {
+            ...created,
+            crop: cropSummary || created?.crop,
+            items: calc.lineItems,
+            charges: calc.chargeBreakdown,
+          },
+          demoOtpCode: devOtp,
+          otpId,
+        };
+      } catch (err) {
+        toast.error(err?.message || 'Failed to create purchase record.');
+        return { success: false, message: err?.message || 'Failed to create purchase record.' };
+      }
     },
-    [purchases, confirmations]
+    [farmers, middlemen, refreshVendorPortalData]
+  );
+
+  // Submit a draft purchase to trigger OTP
+  const submitDraftPurchase = useCallback(
+    async (purchaseId) => {
+      const target = purchases.find((p) => p.id === purchaseId);
+      if (!target || target.status !== 'Draft') return null;
+
+      try {
+        await updateVendorPurchaseStatusApi(
+          target.rawId || target.purchaseCode || target.id,
+          target.supplierCategory || 'Farmer',
+          { paymentStatus: 'Pending', dueAmount: target.totalAmount }
+        );
+        const createdOtp = await createVendorConfirmationApi({
+          transactionId: target.purchaseCode || target.id,
+          partyId: target.supplierId,
+          partyName: target.supplierName,
+          partyCategory: target.supplierCategory,
+          mobileNumber: target.mobileNumber,
+          transactionType: 'Procurement Inward',
+          product: target.crop,
+          quantity: target.quantity,
+          unit: target.unit,
+          amount: target.totalAmount,
+        });
+        await refreshVendorPortalData(false);
+        const devOtp = createdOtp?.demoOtpCode || '';
+        if (devOtp && createdOtp?.id) {
+          updateStateAndStorage(setConfirmations, STORAGE_KEYS.CONFIRMATIONS, (prev) =>
+            prev.map((c) =>
+              c.id === createdOtp.id || String(c.rawId) === String(createdOtp.rawId)
+                ? { ...c, demoOtpCode: devOtp, backendOtp: devOtp }
+                : c
+            )
+          );
+        }
+        toast.success(
+          `Draft ${purchaseId} submitted!${devOtp ? ` Dev OTP: ${devOtp}` : ' OTP sent for verification.'}`
+        );
+        return { otpId: createdOtp?.id || null, demoOtpCode: devOtp };
+      } catch (err) {
+        toast.error(err?.message || 'Failed to submit draft purchase.');
+        return null;
+      }
+    },
+    [purchases, refreshVendorPortalData]
   );
 
   // =========================================================================
-  // 5. OTP CONFIRMATION & VERIFICATION ENGINE (PURCHASES + CUSTOMER SALES)
+  // 5. OTP CONFIRMATION & VERIFICATION ENGINE (100% BACKEND VERIFIED)
   // =========================================================================
   const resendTransactionOtp = useCallback(
-    (otpIdOrTransactionId) => {
+    async (otpIdOrTransactionId) => {
       const target = confirmations.find(
-        (c) => c.id === otpIdOrTransactionId || c.transactionId === otpIdOrTransactionId
+        (c) =>
+          c.id === otpIdOrTransactionId ||
+          String(c.rawId) === String(otpIdOrTransactionId) ||
+          c.transactionId === otpIdOrTransactionId
       );
       if (!target) {
         toast.error('OTP Confirmation record not found.');
@@ -1262,49 +1112,34 @@ export function VendorProvider({ children }) {
         return target;
       }
 
-      const newDemoCode = confirmationService.generateDemoOtpCode();
-      const nowStr = dayjs().format('YYYY-MM-DD hh:mm A');
-      const expiryStr = dayjs().add(30, 'minute').format('YYYY-MM-DD hh:mm A');
-
-      updateStateAndStorage(setConfirmations, STORAGE_KEYS.CONFIRMATIONS, (prev) =>
-        prev.map((c) =>
-          c.id === target.id
-            ? {
-                ...c,
-                otpStatus: 'Sent',
-                demoOtpCode: newDemoCode,
-                expiryTime: expiryStr,
-                attempts: 0,
-                attemptHistory: [
-                  ...(c.attemptHistory || []),
-                  {
-                    timestamp: nowStr,
-                    status: 'Resent',
-                    note: `New simulated demo OTP generated (${newDemoCode})`,
-                  },
-                ],
-              }
-            : c
-        )
-      );
-      resendVendorConfirmationOtpApi(target.rawId || target.id);
-
-      if (target.transactionId.startsWith('PUR-')) {
-        updateStateAndStorage(setPurchases, STORAGE_KEYS.PURCHASES, (prev) =>
-          prev.map((p) => (p.id === target.transactionId ? { ...p, otpStatus: 'Sent' } : p))
+      try {
+        const resent = await resendVendorConfirmationOtpApi(target.rawId || target.id);
+        await refreshVendorPortalData(false);
+        const newDevOtp = resent?.devOtp || resent?.demoOtpCode || '';
+        if (newDevOtp) {
+          updateStateAndStorage(setConfirmations, STORAGE_KEYS.CONFIRMATIONS, (prev) =>
+            prev.map((c) =>
+              c.id === target.id || String(c.rawId) === String(target.rawId)
+                ? { ...c, demoOtpCode: newDevOtp, backendOtp: newDevOtp }
+                : c
+            )
+          );
+        }
+        toast.success(
+          newDevOtp ? `New OTP Sent (Dev OTP: ${newDevOtp})` : 'New OTP sent successfully.',
+          { description: `Sent for ${target.transactionId} (${target.partyName}).` }
         );
+        return newDevOtp || true;
+      } catch (err) {
+        toast.error(err?.message || 'Failed to resend OTP.');
+        return null;
       }
-
-      toast.success(`New Demo OTP Generated: ${newDemoCode}`, {
-        description: `Simulated OTP sent for ${target.transactionId} (${target.partyName}).`,
-      });
-      return newDemoCode;
     },
-    [confirmations]
+    [confirmations, refreshVendorPortalData]
   );
 
   const verifyTransactionOtp = useCallback(
-    (otpIdOrTransactionId, enteredCodeArg) => {
+    async (otpIdOrTransactionId, enteredCodeArg) => {
       const lookupId =
         otpIdOrTransactionId && typeof otpIdOrTransactionId === 'object'
           ? otpIdOrTransactionId.otpId || otpIdOrTransactionId.transactionId
@@ -1315,368 +1150,51 @@ export function VendorProvider({ children }) {
           : enteredCodeArg;
 
       const otpRecord = confirmations.find(
-        (c) => c.id === lookupId || c.transactionId === lookupId
+        (c) =>
+          c.id === lookupId ||
+          String(c.rawId) === String(lookupId) ||
+          c.transactionId === lookupId
       );
       if (!otpRecord) {
         toast.error('OTP record not found.');
         return { success: false, message: 'OTP record not found.' };
       }
 
-      // Guard against duplicate verification
       if (otpRecord.otpStatus === 'Verified') {
         toast.info(`Transaction ${otpRecord.transactionId} is already confirmed.`);
-        return {
-          success: true,
-          alreadyVerified: true,
-          message: 'Transaction is already confirmed.',
-        };
-      }
-
-      if ((otpRecord.attempts || 0) >= (otpRecord.maxAttempts || 3)) {
-        toast.error('Maximum OTP attempts exceeded. Please click Resend OTP.');
-        return {
-          success: false,
-          message: 'Maximum OTP attempts exceeded. Please click Resend OTP.',
-        };
+        return { success: true, alreadyVerified: true, message: 'Transaction is already confirmed.' };
       }
 
       const cleanedInput = String(enteredCode || '').trim();
-      const nowStr = dayjs().format('YYYY-MM-DD hh:mm A');
+      if (!cleanedInput) {
+        toast.error('Please enter the 6-digit OTP.');
+        return { success: false, message: 'Please enter the 6-digit OTP.' };
+      }
 
-      const expectedCodes = [
-        String(otpRecord.demoOtpCode || '').trim(),
-        String(otpRecord.backendOtp || '').trim(),
-        '123456',
-      ].filter(Boolean);
-
-      const isOtpMatched =
-        expectedCodes.includes(cleanedInput) ||
-        expectedCodes.length === 0;
-
-      if (!isOtpMatched) {
-        const nextAttempts = (otpRecord.attempts || 0) + 1;
-        const isLocked = nextAttempts >= (otpRecord.maxAttempts || 3);
-        const nextStatus = isLocked ? 'Failed' : 'Pending';
-
-        updateStateAndStorage(setConfirmations, STORAGE_KEYS.CONFIRMATIONS, (prev) =>
-          prev.map((c) =>
-            c.id === otpRecord.id
-              ? {
-                  ...c,
-                  attempts: nextAttempts,
-                  otpStatus: nextStatus,
-                  attemptHistory: [
-                    ...(c.attemptHistory || []),
-                    {
-                      timestamp: nowStr,
-                      status: 'Failed',
-                      note: `Incorrect OTP entered (${cleanedInput}). Attempt ${nextAttempts}/${c.maxAttempts || 3}`,
-                    },
-                  ],
-                }
-              : c
-          )
-        );
-
-        const msg = isLocked
-          ? 'OTP marked as Failed after 3 incorrect attempts. Please Resend OTP.'
-          : `Incorrect OTP. ${(otpRecord.maxAttempts || 3) - nextAttempts} attempt(s) left.`;
+      try {
+        await verifyVendorConfirmationOtpApi(otpRecord.rawId || otpRecord.id, cleanedInput);
+        await refreshVendorPortalData(false);
+        toast.success(`OTP Verified! Transaction ${otpRecord.transactionId} is confirmed.`);
+        return {
+          success: true,
+          transactionId: otpRecord.transactionId,
+          message: 'Transaction verified and synced from database.',
+        };
+      } catch (err) {
+        const msg = err?.message || 'OTP verification failed.';
         toast.error(msg);
+        await refreshVendorPortalData(false);
         return { success: false, message: msg };
       }
-
-      // OTP IS VALID! Mark OTP Verified first
-      updateStateAndStorage(setConfirmations, STORAGE_KEYS.CONFIRMATIONS, (prev) =>
-        prev.map((c) =>
-          c.id === otpRecord.id
-            ? {
-                ...c,
-                otpStatus: 'Verified',
-                confirmationDate: nowStr,
-                attempts: (c.attempts || 0) + 1,
-                attemptHistory: [
-                  ...(c.attemptHistory || []),
-                  {
-                    timestamp: nowStr,
-                    status: 'Success',
-                    note: `OTP verified successfully by ${c.partyCategory}`,
-                  },
-                ],
-              }
-            : c
-        )
-      );
-      Promise.allSettled([
-        verifyVendorConfirmationOtpApi(
-          otpRecord.rawId || otpRecord.id,
-          cleanedInput
-        ),
-        verifyVendorDashboardOtpApi(
-          String(otpRecord.partyCategory || 'farmer').toLowerCase(),
-          otpRecord.rawId || otpRecord.id,
-          cleanedInput
-        ),
-      ]).then(() => {
-        fetchVendorLedgerApi().then((freshLedger) => {
-          if (Array.isArray(freshLedger) && freshLedger.length > 0) {
-            updateStateAndStorage(setLedger, STORAGE_KEYS.LEDGER, freshLedger);
-          }
-        });
-      });
-
-      // CASE A: FARMER OR MIDDLEMAN PURCHASE CONFIRMATION
-      if (otpRecord.transactionId.startsWith('PUR-')) {
-        const purchase = purchases.find((p) => p.id === otpRecord.transactionId);
-        if (!purchase) {
-          return { success: true, message: 'OTP verified.' };
-        }
-
-        // Strict guard: never add stock or ledger entry twice!
-        if (purchase.inventoryUpdated || purchase.status === 'Confirmed') {
-          toast.info(`Purchase ${purchase.id} is already confirmed in inventory.`);
-          return { success: true, alreadyVerified: true, message: 'Already confirmed.' };
-        }
-
-        const lineItems =
-          Array.isArray(purchase.items) && purchase.items.length > 0
-            ? purchase.items
-            : [
-                {
-                  cropName: purchase.crop,
-                  cropVariety: purchase.variety,
-                  purchasedQuantity: purchase.quantity,
-                  unit: purchase.unit,
-                  pricePerUnit: purchase.rate,
-                  qualityGrade: purchase.qualityGrade,
-                  subtotal: purchase.itemsSubtotal || purchase.totalAmount,
-                },
-              ];
-
-        const createdStockBundles = [];
-        let currentInv = [...inventory];
-        let currentMovs = [...stockMovements];
-
-        lineItems.forEach((item, idx) => {
-          const newStockId = generateNextId('STK-', currentInv, 'id', 4);
-          const batchNum = generateBatchNumber(
-            'BCH',
-            item.cropName || purchase.crop,
-            currentInv.length + idx + 1
-          );
-          const itemShareRatio =
-            purchase.itemsSubtotal > 0
-              ? safeNumber(item.subtotal, 0) / purchase.itemsSubtotal
-              : 1 / lineItems.length;
-          const allocatedPurchaseCost = round2(purchase.totalAmount * itemShareRatio);
-          const qty = safeNumber(item.purchasedQuantity, purchase.quantity);
-          const avgCost = qty > 0 ? round2(allocatedPurchaseCost / qty) : safeNumber(item.pricePerUnit, 0);
-
-          const stockEntry = {
-            id: newStockId,
-            cropName: item.cropName || purchase.crop,
-            cropVariety: item.cropVariety || purchase.variety || 'Standard',
-            supplierId: purchase.supplierId,
-            supplierName: purchase.supplierName,
-            supplierCategory: purchase.supplierCategory,
-            purchaseId: purchase.id,
-            batchNumber: batchNum,
-            purchaseDate: purchase.purchaseDate,
-            purchasedQuantity: qty,
-            processedQuantity: 0,
-            availableQuantity: qty,
-            minimumThreshold: Math.max(5, round2(qty * 0.15)),
-            unit: item.unit || purchase.unit || 'Quintal',
-            averageCost: avgCost,
-            totalPurchaseCost: allocatedPurchaseCost,
-            qualityGrade: item.qualityGrade || purchase.qualityGrade || 'Grade A (Standard FAQ)',
-            storageLocation: purchase.deliveryLocation || 'Kurnool Main Godown - Bay A1',
-            status: 'In Stock',
-            relatedProcessingIds: [],
-            relatedFinishedBatchIds: [],
-          };
-
-          currentInv = [stockEntry, ...currentInv];
-          createdStockBundles.push(stockEntry);
-
-          const movEntry = {
-            id: generateNextId('MOV-', currentMovs, 'id', 4),
-            stockId: newStockId,
-            batchNumber: batchNum,
-            cropName: stockEntry.cropName,
-            type: 'Purchase Inward',
-            referenceId: purchase.id,
-            quantity: qty,
-            unit: stockEntry.unit,
-            balanceAfter: qty,
-            date: dayjs().format('YYYY-MM-DD'),
-            remarks: `Confirmed ${purchase.supplierCategory} Purchase from ${purchase.supplierName} (OTP Verified)`,
-          };
-          currentMovs = [movEntry, ...currentMovs];
-        });
-
-        writeStorage(STORAGE_KEYS.INVENTORY, currentInv);
-        setInventory(currentInv);
-
-        writeStorage(STORAGE_KEYS.STOCK_MOVEMENTS, currentMovs);
-        setStockMovements(currentMovs);
-
-        // Create Ledger Entry for confirmed purchase payable
-        let newLedgerId = null;
-        updateStateAndStorage(setLedger, STORAGE_KEYS.LEDGER, (prevLedger) => {
-          newLedgerId = generateNextId('LDG-', prevLedger, 'id', 4);
-          const ldgEntry = {
-            id: newLedgerId,
-            date: dayjs().format('YYYY-MM-DD'),
-            transactionId: purchase.id,
-            category:
-              purchase.supplierCategory === 'Farmer' ? 'Farmer Purchase' : 'Middleman Purchase',
-            description: `Confirmed purchase of ${purchase.quantity} ${purchase.unit} ${purchase.crop} from ${purchase.supplierName}`,
-            partyId: purchase.supplierId,
-            partyName: purchase.supplierName,
-            partyCategory: purchase.supplierCategory,
-            debit: 0,
-            credit: purchase.totalAmount,
-            processingExpenses: 0,
-            expectedPaymentDate: purchase.expectedPaymentDate,
-            status: 'Unpaid',
-          };
-          return [ldgEntry, ...prevLedger];
-        });
-
-        const primaryStockId = createdStockBundles[0]?.id || null;
-        updateStateAndStorage(setPurchases, STORAGE_KEYS.PURCHASES, (prev) =>
-          prev.map((p) =>
-            p.id === purchase.id
-              ? {
-                  ...p,
-                  otpStatus: 'Verified',
-                  status: 'Confirmed',
-                  paymentStatus: p.paidAmount > 0 ? 'Partial' : 'Unpaid',
-                  inventoryUpdated: true,
-                  stockBatchId: primaryStockId,
-                  ledgerEntryId: newLedgerId,
-                }
-              : p
-          )
-        );
-
-        pushNotification({
-          category: 'Purchase Confirmed',
-          title: `Purchase Confirmed & Stock Added – ${purchase.id}`,
-          description: `${purchase.supplierName} verified OTP. ${purchase.quantity} ${purchase.unit} ${purchase.crop} added to Raw Material Inventory (${primaryStockId}).`,
-          transactionId: purchase.id,
-          priority: 'Medium',
-          targetPath: '/vendor/inventory',
-        });
-
-        toast.success(`OTP Verified! Purchase ${purchase.id} is now Confirmed.`, {
-          description: `Raw Material Batch ${primaryStockId} (${purchase.quantity} ${purchase.unit}) added to inventory & ledger updated.`,
-        });
-
-        return {
-          success: true,
-          transactionId: purchase.id,
-          stockBatchId: primaryStockId,
-          message: 'Purchase confirmed and raw material inventory updated.',
-        };
-      }
-
-      // CASE B: CUSTOMER SALE / ORDER CONFIRMATION
-      if (otpRecord.transactionId.startsWith('SALE-')) {
-        const sale = sales.find((s) => s.id === otpRecord.transactionId);
-        if (!sale) {
-          return { success: true, message: 'OTP verified.' };
-        }
-
-        if (sale.confirmationStatus === 'Verified') {
-          toast.info(`Sale ${sale.id} is already confirmed.`);
-          return { success: true, alreadyVerified: true, message: 'Already confirmed.' };
-        }
-
-        let newLedgerId = null;
-        updateStateAndStorage(setLedger, STORAGE_KEYS.LEDGER, (prevLedger) => {
-          newLedgerId = generateNextId('LDG-', prevLedger, 'id', 4);
-          const ldgEntry = {
-            id: newLedgerId,
-            date: dayjs().format('YYYY-MM-DD'),
-            transactionId: sale.id,
-            category: 'Customer Sale',
-            description: `Confirmed sale (${sale.orderId}) of ${sale.product} to ${sale.customerName}`,
-            partyId: sale.customerId,
-            partyName: sale.customerName,
-            partyCategory: 'Customer',
-            debit: sale.totalAmount,
-            credit: 0,
-            processingExpenses: 0,
-            expectedPaymentDate: sale.expectedPaymentDate,
-            status: 'Unpaid',
-          };
-          return [ldgEntry, ...prevLedger];
-        });
-
-        updateStateAndStorage(setSales, STORAGE_KEYS.SALES, (prevSales) =>
-          prevSales.map((s) =>
-            s.id === sale.id
-              ? {
-                  ...s,
-                  confirmationStatus: 'Verified',
-                  salesStatus: s.salesStatus === 'New' ? 'Confirmed' : s.salesStatus,
-                  paymentStatus: s.receivedAmount > 0 ? 'Partial' : 'Unpaid',
-                  ledgerEntryId: newLedgerId,
-                }
-              : s
-          )
-        );
-
-        updateStateAndStorage(setOrders, STORAGE_KEYS.ORDERS, (prevOrders) =>
-          prevOrders.map((o) =>
-            o.id === sale.orderId || o.salesId === sale.id
-              ? {
-                  ...o,
-                  otpStatus: 'Verified',
-                  orderStatus: o.orderStatus === 'New' ? 'Confirmed' : o.orderStatus,
-                  paymentStatus: sale.receivedAmount > 0 ? 'Partial' : 'Unpaid',
-                  timeline: [
-                    ...(o.timeline || []),
-                    {
-                      status: 'Confirmed',
-                      timestamp: nowStr,
-                      note: 'Customer OTP verified; order confirmed & stock reserved',
-                    },
-                  ],
-                }
-              : o
-          )
-        );
-
-        pushNotification({
-          category: 'Customer Order Confirmed',
-          title: `Customer Order Confirmed – ${sale.orderId}`,
-          description: `${sale.customerName} verified OTP for ${sale.id} (₹${sale.totalAmount.toLocaleString('en-IN')}). Receivable recorded in Ledger.`,
-          transactionId: sale.orderId,
-          priority: 'Medium',
-          targetPath: '/vendor/orders',
-        });
-
-        toast.success(`Customer OTP Verified! Order ${sale.orderId} is now Confirmed.`);
-        return {
-          success: true,
-          transactionId: sale.id,
-          orderId: sale.orderId,
-          message: 'Customer sale confirmed and ledger updated.',
-        };
-      }
-
-      return { success: true, message: 'OTP verified.' };
     },
-    [confirmations, purchases, inventory, stockMovements, sales, pushNotification]
+    [confirmations, refreshVendorPortalData]
   );
 
   // =========================================================================
   // 6. PRODUCT PROCESSING WORKFLOW (DRAFT + COMPLETION WITH TRACEABILITY)
   // =========================================================================
   const saveProcessingBatch = useCallback(
-    (payload, completeImmediately = false) => {
+    async (payload, completeImmediately = false) => {
       const existing = payload.id
         ? processingRecords.find((r) => r.id === payload.id)
         : null;
@@ -1687,7 +1205,9 @@ export function VendorProvider({ children }) {
         return { success: false, message: 'Batch already completed.' };
       }
 
-      const stockBatch = inventory.find((b) => b.id === payload.stockId);
+      const stockBatch = inventory.find(
+        (b) => b.id === payload.stockId || String(b.rawId) === String(payload.stockId)
+      );
       if (!stockBatch) {
         toast.error('Please select a valid Raw Material Batch.');
         return { success: false, message: 'Invalid raw material batch.' };
@@ -1723,13 +1243,13 @@ export function VendorProvider({ children }) {
         return { success: false, message: 'Actual output must be > 0.' };
       }
 
-      const procId = existing ? existing.id : generateNextId('PROC-', processingRecords, 'id', 4);
+      const procId = existing ? existing.id : generateNextId('PROC-DRAFT-', processingRecords, 'id', 4);
       const procBatchNum =
         payload.batchNumber ||
         existing?.batchNumber ||
         generateBatchNumber('PRC', stockBatch.cropName, processingRecords.length + 1);
 
-      // If saving as Draft -> DO NOT deduct raw material stock or update finished inventory!
+      // Draft stays local only — NEVER call createVendorProcessingBatchApi (which deducts raw stock in DB).
       if (!completeImmediately) {
         const draftRecord = {
           id: procId,
@@ -1737,6 +1257,7 @@ export function VendorProvider({ children }) {
           rawMaterial: stockBatch.cropName,
           rawMaterialVariety: stockBatch.cropVariety,
           stockId: stockBatch.id,
+          rawStockId: stockBatch.rawId,
           rawMaterialBatchNumber: stockBatch.batchNumber,
           supplierReference: `${stockBatch.supplierName} (${stockBatch.supplierId})`,
           originalPurchaseId: stockBatch.purchaseId,
@@ -1753,10 +1274,9 @@ export function VendorProvider({ children }) {
           allocatedRawMaterialCost: metrics.allocatedRawMaterialCost,
           totalBatchCost: metrics.totalBatchCost,
           costPerUnit: metrics.costPerUnit,
-          processingLocation:
-            payload.processingLocation || 'Kurnool Modern Processing Hub - Unit 1',
+          processingLocation: payload.processingLocation || '',
           batchNumber: procBatchNum,
-          operatorName: payload.operatorName || 'M. Veerabhadraiah',
+          operatorName: payload.operatorName || '',
           notes: payload.notes || '',
           status: 'Draft',
           ledgerEntryId: null,
@@ -1768,273 +1288,59 @@ export function VendorProvider({ children }) {
             ? prev.map((r) => (r.id === procId ? draftRecord : r))
             : [draftRecord, ...prev];
         });
-        createVendorProcessingBatchApi(draftRecord);
 
-        toast.info(`Processing Draft ${procId} saved. Raw material stock was not deducted.`);
+        toast.info(`Processing Draft ${procId} saved locally. Raw material stock was not deducted.`);
         return { success: true, record: draftRecord };
       }
 
-      // COMPLETE PROCESSING WORKFLOW:
-      // 1. Deduct inputQuantity from raw material batch exactly once
-      const remainingStock = round2(stockBatch.availableQuantity - metrics.totalInputQuantity);
-      const updatedProcessedQty = round2(
-        safeNumber(stockBatch.processedQuantity, 0) + metrics.totalInputQuantity
-      );
-      const nextStockStatus =
-        remainingStock <= 0
-          ? 'Exhausted'
-          : remainingStock <= safeNumber(stockBatch.minimumThreshold, 15)
-          ? 'Low Stock'
-          : 'In Stock';
-
-      let currentProducts = [...products];
-      let currentProductBatches = [...productBatches];
-      const createdFinishedBatchIds = [];
-
-      const finalizedOutputs = (payload.outputs || []).map((out, idx) => {
-        const outQty = safeNumber(out.outputQuantity, 0);
-        const outUnit = out.outputUnit || metrics.inputUnit;
-
-        // Find or create matching Finished Product in catalog
-        let targetProduct = currentProducts.find(
-          (p) =>
-            p.id === out.productId ||
-            p.productName.toLowerCase() === String(out.productName || '').trim().toLowerCase()
-        );
-
-        if (!targetProduct) {
-          const newProdId = generateNextId('PROD-', currentProducts, 'id', 4);
-          const defaultSellPrice = round2(metrics.costPerUnit * 1.25);
-          targetProduct = {
-            id: newProdId,
-            productName: out.productName || `Processed ${stockBatch.cropName}`,
-            category: out.productCategory || 'Food Grains & Cereals',
-            sourceRawMaterial: stockBatch.cropName,
-            description: `Manufactured from ${stockBatch.cropName} (${stockBatch.cropVariety}) batch ${stockBatch.batchNumber}.`,
-            brandName: 'Rayalaseema Gold',
-            imageUrl: '',
-            packagingType: 'PP Woven Bag',
-            packageSize: `Standard ${outUnit}`,
-            unit: outUnit,
-            availableQuantity: 0,
-            reservedQuantity: 0,
-            soldQuantity: 0,
-            minimumStockLevel: 15,
-            manufacturingDate: payload.processingDate || dayjs().format('YYYY-MM-DD'),
-            expiryDate: dayjs(payload.processingDate || undefined)
-              .add(9, 'month')
-              .format('YYYY-MM-DD'),
-            productionCost: metrics.costPerUnit,
-            sellingPrice: defaultSellPrice,
-            profitMargin: calculateProfitMargin(defaultSellPrice, metrics.costPerUnit),
-            status: 'Active',
-          };
-          currentProducts = [targetProduct, ...currentProducts];
-        }
-
-        // Create Finished Product Batch with full source traceability
-        const newFgBatchId = generateNextId('PBAT-', currentProductBatches, 'id', 4);
-        const fgBatchNumber = generateBatchNumber(
-          'FG',
-          targetProduct.productName,
-          currentProductBatches.length + idx + 1
-        );
-
-        const fgBatch = {
-          id: newFgBatchId,
-          productId: targetProduct.id,
-          productName: targetProduct.productName,
-          batchNumber: fgBatchNumber,
-          processingId: procId,
-          rawMaterialStockId: stockBatch.id,
-          rawMaterialBatchNumber: stockBatch.batchNumber,
-          originalPurchaseId: stockBatch.purchaseId,
-          initialQuantity: outQty,
-          availableQuantity: outQty,
-          reservedQuantity: 0,
-          soldQuantity: 0,
-          unit: outUnit,
-          productionCost: metrics.costPerUnit,
-          sellingPrice: targetProduct.sellingPrice,
-          manufacturingDate: payload.processingDate || dayjs().format('YYYY-MM-DD'),
-          expiryDate: dayjs(payload.processingDate || undefined)
-            .add(9, 'month')
-            .format('YYYY-MM-DD'),
-          status: 'Active',
-        };
-
-        currentProductBatches = [fgBatch, ...currentProductBatches];
-        createdFinishedBatchIds.push(newFgBatchId);
-
-        // Update Finished Product stock & weighted production cost (without overwriting sellingPrice!)
-        currentProducts = currentProducts.map((p) => {
-          if (p.id !== targetProduct.id) return p;
-          const nextAvail = round2(safeNumber(p.availableQuantity, 0) + outQty);
-          const nextProdCost = metrics.costPerUnit > 0 ? metrics.costPerUnit : p.productionCost;
-          return {
-            ...p,
-            availableQuantity: nextAvail,
-            productionCost: nextProdCost,
-            profitMargin: calculateProfitMargin(p.sellingPrice, nextProdCost),
-            manufacturingDate: payload.processingDate || p.manufacturingDate,
-          };
-        });
-
-        return {
-          ...out,
-          productId: targetProduct.id,
-          productName: targetProduct.productName,
-          productCategory: targetProduct.category,
-          outputQuantity: outQty,
-          outputUnit: outUnit,
-          finishedBatchId: newFgBatchId,
-        };
-      });
-
-      writeStorage(STORAGE_KEYS.PRODUCTS, currentProducts);
-      setProducts(currentProducts);
-
-      writeStorage(STORAGE_KEYS.PRODUCT_BATCHES, currentProductBatches);
-      setProductBatches(currentProductBatches);
-
-      // Update Raw Material Inventory Batch
-      updateStateAndStorage(setInventory, STORAGE_KEYS.INVENTORY, (prevInv) =>
-        prevInv.map((item) =>
-          item.id === stockBatch.id
-            ? {
-                ...item,
-                processedQuantity: updatedProcessedQty,
-                availableQuantity: remainingStock,
-                status: nextStockStatus,
-                relatedProcessingIds: [...(item.relatedProcessingIds || []), procId],
-                relatedFinishedBatchIds: [
-                  ...(item.relatedFinishedBatchIds || []),
-                  ...createdFinishedBatchIds,
-                ],
-              }
-            : item
-        )
-      );
-
-      // Record Stock Movement
-      updateStateAndStorage(setStockMovements, STORAGE_KEYS.STOCK_MOVEMENTS, (prevMovs) => {
-        const movId = generateNextId('MOV-', prevMovs, 'id', 4);
-        return [
-          {
-            id: movId,
-            stockId: stockBatch.id,
-            batchNumber: stockBatch.batchNumber,
-            cropName: stockBatch.cropName,
-            type: 'Processing Issue',
-            referenceId: procId,
-            quantity: -metrics.totalInputQuantity,
-            unit: stockBatch.unit,
-            balanceAfter: remainingStock,
-            date: payload.processingDate || dayjs().format('YYYY-MM-DD'),
-            remarks: `Issued ${metrics.totalInputQuantity} ${stockBatch.unit} to Processing Batch ${procId} (${procBatchNum})`,
-          },
-          ...prevMovs,
-        ];
-      });
-
-      // Record Processing Expenses in Vendor Ledger
-      let newLedgerId = null;
-      if (metrics.totalProcessingExpenses > 0) {
-        updateStateAndStorage(setLedger, STORAGE_KEYS.LEDGER, (prevLedger) => {
-          newLedgerId = generateNextId('LDG-', prevLedger, 'id', 4);
-          return [
-            {
-              id: newLedgerId,
-              date: payload.processingDate || dayjs().format('YYYY-MM-DD'),
-              transactionId: procId,
-              category: 'Processing Expense',
-              description: `Processing expenses for ${stockBatch.cropName} Batch ${stockBatch.batchNumber} → ${finalizedOutputs.map((o) => o.productName).join(', ')}`,
-              partyId: 'VENDOR-INTERNAL',
-              partyName: payload.processingLocation || 'Kurnool Modern Processing Hub',
-              partyCategory: 'Processing Plant',
-              debit: metrics.totalProcessingExpenses,
-              credit: 0,
-              processingExpenses: metrics.totalProcessingExpenses,
-              expectedPaymentDate: payload.processingDate || dayjs().format('YYYY-MM-DD'),
-              status: 'Paid',
-            },
-            ...prevLedger,
-          ];
-        });
-      }
-
-      const completedRecord = {
-        id: procId,
-        processingDate: payload.processingDate || dayjs().format('YYYY-MM-DD'),
+      // COMPLETE PROCESSING WORKFLOW: persist atomically to MariaDB, then sync all tables
+      const apiPayload = {
+        ...payload,
+        stockId: stockBatch.rawId || stockBatch.id,
+        rawStockId: stockBatch.rawId || stockBatch.id,
         rawMaterial: stockBatch.cropName,
-        rawMaterialVariety: stockBatch.cropVariety,
-        stockId: stockBatch.id,
-        rawMaterialBatchNumber: stockBatch.batchNumber,
-        supplierReference: `${stockBatch.supplierName} (${stockBatch.supplierId})`,
-        originalPurchaseId: stockBatch.purchaseId,
         inputQuantity: metrics.totalInputQuantity,
         inputUnit: metrics.inputUnit,
-        batchUnitCost: stockBatch.averageCost,
-        outputs: finalizedOutputs,
+        outputs: (payload.outputs || []).map((out) => ({
+          ...out,
+          outputQuantity: safeNumber(out.outputQuantity, 0),
+          outputUnit: out.outputUnit || metrics.inputUnit,
+        })),
         actualOutputQuantity: metrics.actualOutputQuantity,
-        outputUnit: finalizedOutputs[0]?.outputUnit || metrics.inputUnit,
         wastageQuantity: metrics.wastageQuantity,
-        wastagePercentage: metrics.wastagePercentage,
         expenses: metrics.expenseBreakdown,
-        totalProcessingExpenses: metrics.totalProcessingExpenses,
-        allocatedRawMaterialCost: metrics.allocatedRawMaterialCost,
-        totalBatchCost: metrics.totalBatchCost,
-        costPerUnit: metrics.costPerUnit,
-        processingLocation:
-          payload.processingLocation || 'Kurnool Modern Processing Hub - Unit 1',
+        processingDate: payload.processingDate || dayjs().format('YYYY-MM-DD'),
+        processingLocation: payload.processingLocation || '',
         batchNumber: procBatchNum,
-        operatorName: payload.operatorName || 'M. Veerabhadraiah',
+        operatorName: payload.operatorName || '',
         notes: payload.notes || '',
-        status: 'Completed',
-        ledgerEntryId: newLedgerId,
       };
 
-      updateStateAndStorage(setProcessingRecords, STORAGE_KEYS.PROCESSING, (prev) => {
-        const exists = prev.some((r) => r.id === procId);
-        return exists
-          ? prev.map((r) => (r.id === procId ? completedRecord : r))
-          : [completedRecord, ...prev];
-      });
-      createVendorProcessingBatchApi(completedRecord).then((created) => {
-        if (created) {
+      try {
+        const created = await createVendorProcessingBatchApi(apiPayload);
+        if (!created) throw new Error('Backend did not return the completed processing batch.');
+
+        // Remove temporary local draft if we just completed it
+        if (existing && existing.status === 'Draft') {
           updateStateAndStorage(setProcessingRecords, STORAGE_KEYS.PROCESSING, (prev) =>
-            prev.map((r) => (r.id === procId ? { ...r, ...created, rawId: created.rawId ?? r.rawId } : r))
+            prev.filter((r) => r.id !== existing.id)
           );
         }
-      });
 
-      pushNotification({
-        category: 'Processing Completed',
-        title: `Processing Batch Completed – ${procId}`,
-        description: `Converted ${metrics.totalInputQuantity} ${metrics.inputUnit} ${stockBatch.cropName} (${stockBatch.batchNumber}) into ${metrics.actualOutputQuantity} ${completedRecord.outputUnit} finished stock.`,
-        transactionId: procId,
-        priority: 'Medium',
-        targetPath: '/vendor/finished-products',
-      });
+        await refreshVendorPortalData(false);
 
-      if (nextStockStatus === 'Low Stock' || nextStockStatus === 'Exhausted') {
-        pushNotification({
-          category: 'Low Stock',
-          title: `Raw Material ${nextStockStatus} Alert – ${stockBatch.id}`,
-          description: `Batch ${stockBatch.batchNumber} (${stockBatch.cropName}) now has ${remainingStock} ${stockBatch.unit} remaining.`,
-          transactionId: stockBatch.id,
-          priority: 'High',
-          targetPath: '/vendor/inventory',
+        toast.success(`Processing Batch ${created.id || procBatchNum} Completed!`, {
+          description: 'Raw material stock deducted and finished product batch persisted to database.',
         });
+
+        return { success: true, record: created };
+      } catch (err) {
+        const msg = err?.message || 'Failed to complete processing batch.';
+        toast.error(msg);
+        return { success: false, message: msg };
       }
-
-      toast.success(`Processing Batch ${procId} Completed!`, {
-        description: `Raw material deducted & finished product batch ${createdFinishedBatchIds.join(', ')} added to stock.`,
-      });
-
-      return { success: true, record: completedRecord };
     },
-    [processingRecords, inventory, products, productBatches, pushNotification]
+    [processingRecords, inventory, refreshVendorPortalData]
   );
 
   const cancelDraftProcessing = useCallback((procId) => {
@@ -2048,85 +1354,42 @@ export function VendorProvider({ children }) {
   // 7. FINISHED PRODUCTS MANAGEMENT & STOCK ADJUSTMENTS
   // =========================================================================
   const addFinishedProduct = useCallback(
-    (payload) => {
-      const newId = generateNextId('PROD-', products, 'id', 4);
-      const sellPrice = safeNumber(payload.sellingPrice, 0);
-      const prodCost = safeNumber(payload.productionCost, sellPrice * 0.78);
-      const newProd = {
-        ...payload,
-        id: newId,
-        productId: newId,
-        availableQuantity: safeNumber(payload.availableQuantity, 0),
-        reservedQuantity: 0,
-        soldQuantity: 0,
-        minimumStockLevel: safeNumber(payload.minimumStockLevel, 15),
-        productionCost: prodCost,
-        sellingPrice: sellPrice,
-        profitMargin: calculateProfitMargin(sellPrice, prodCost),
-        manufacturingDate: payload.manufacturingDate || dayjs().format('YYYY-MM-DD'),
-        expiryDate:
-          payload.expiryDate || dayjs().add(9, 'month').format('YYYY-MM-DD'),
-        status: payload.status || 'Active',
-      };
-
-      updateStateAndStorage(setProducts, STORAGE_KEYS.PRODUCTS, (prev) => [newProd, ...prev]);
-      createVendorFinishedProductApi(newProd).then((created) => {
-        if (created) {
-          updateStateAndStorage(setProducts, STORAGE_KEYS.PRODUCTS, (prev) =>
-            prev.map((p) =>
-              p.id === newId
-                ? {
-                    ...p,
-                    ...created,
-                    id: created.id || created.productId || newId,
-                    productId: created.productId || created.id || newId,
-                    rawId: created.rawId ?? p.rawId,
-                  }
-                : p
-            )
-          );
-        }
-      });
-      toast.success(`Finished Product ${newProd.productName} created.`);
-      return newProd;
+    async (payload) => {
+      try {
+        const created = await createVendorFinishedProductApi(payload);
+        if (!created) throw new Error('Backend did not return the created finished product.');
+        await refreshVendorPortalData(false);
+        toast.success(`Finished Product ${created.productName || payload.productName} created.`);
+        return created;
+      } catch (err) {
+        toast.error(err?.message || 'Failed to create finished product.');
+        throw err;
+      }
     },
-    [products]
+    [refreshVendorPortalData]
   );
 
-  const updateFinishedProduct = useCallback((id, payload) => {
-    const targetProd = products.find((p) => p.id === id);
+  const updateFinishedProduct = useCallback(async (id, payload) => {
+    const targetProd = products.find((p) => p.id === id || String(p.rawId) === String(id));
     const targetId = targetProd?.productId || targetProd?.rawId || payload?.rawId || id;
-    updateStateAndStorage(setProducts, STORAGE_KEYS.PRODUCTS, (prev) =>
-      prev.map((p) => {
-        if (p.id !== id) return p;
-        // Important rule: Selling price must NOT automatically overwrite production cost
-        const nextSellingPrice =
-          payload.sellingPrice !== undefined
-            ? safeNumber(payload.sellingPrice, p.sellingPrice)
-            : p.sellingPrice;
-        const nextProductionCost =
-          payload.productionCost !== undefined
-            ? safeNumber(payload.productionCost, p.productionCost)
-            : p.productionCost;
-        return {
-          ...p,
-          ...payload,
-          sellingPrice: nextSellingPrice,
-          productionCost: nextProductionCost,
-          profitMargin: calculateProfitMargin(nextSellingPrice, nextProductionCost),
-        };
-      })
-    );
-    updateVendorFinishedProductApi(targetId, { ...targetProd, ...payload, rawId: targetProd?.rawId });
-    if (payload.status) {
-      updateVendorFinishedProductStatusApi(targetId, payload.status);
+    try {
+      const updated = await updateVendorFinishedProductApi(targetId, {
+        ...targetProd,
+        ...payload,
+        rawId: targetProd?.rawId,
+      });
+      await refreshVendorPortalData(false);
+      toast.success(`Product ${updated?.productName || id} updated.`);
+      return updated;
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update finished product.');
+      throw err;
     }
-    toast.success(`Product ${id} updated.`);
-  }, [products]);
+  }, [products, refreshVendorPortalData]);
 
   const adjustFinishedProductStock = useCallback(
-    ({ productId, batchId, adjustmentType, quantity, reason, newSellingPrice }) => {
-      const prod = products.find((p) => p.id === productId);
+    async ({ productId, batchId, adjustmentType, quantity, reason, newSellingPrice }) => {
+      const prod = products.find((p) => p.id === productId || String(p.rawId) === String(productId));
       if (!prod) return { success: false, message: 'Product not found.' };
 
       const delta =
@@ -2145,53 +1408,39 @@ export function VendorProvider({ children }) {
           ? safeNumber(newSellingPrice, prod.sellingPrice)
           : prod.sellingPrice;
 
-      updateStateAndStorage(setProducts, STORAGE_KEYS.PRODUCTS, (prev) =>
-        prev.map((p) =>
-          p.id === productId
-            ? {
-                ...p,
-                availableQuantity: nextAvail,
-                sellingPrice: sellPrice,
-                profitMargin: calculateProfitMargin(sellPrice, p.productionCost),
-              }
-            : p
-        )
-      );
-
-      if (batchId) {
-        updateStateAndStorage(setProductBatches, STORAGE_KEYS.PRODUCT_BATCHES, (prev) =>
-          prev.map((b) =>
-            b.id === batchId
-              ? {
-                  ...b,
-                  availableQuantity: Math.max(0, round2(safeNumber(b.availableQuantity, 0) + delta)),
-                  sellingPrice: sellPrice,
-                }
-              : b
-          )
-        );
-      }
-
       const targetProdId = prod.productId || prod.rawId || productId;
-      adjustVendorFinishedProductStockApi(targetProdId, {
-        batchId,
-        adjustmentType,
-        quantity,
-        reason,
-        newSellingPrice: sellPrice,
-      });
-
-      toast.success(`Stock updated for ${prod.productName} (${reason || 'Manual adjustment'}).`);
-      return { success: true };
+      try {
+        await adjustVendorFinishedProductStockApi(targetProdId, {
+          batchId,
+          adjustmentType,
+          quantity,
+          reason,
+        });
+        // Persist selling price update to DB as well if changed
+        if (sellPrice !== prod.sellingPrice) {
+          await updateVendorFinishedProductApi(targetProdId, {
+            ...prod,
+            sellingPrice: sellPrice,
+            rawId: prod.rawId,
+          });
+        }
+        await refreshVendorPortalData(false);
+        toast.success(`Stock updated for ${prod.productName} (${reason || 'Manual adjustment'}).`);
+        return { success: true };
+      } catch (err) {
+        const msg = err?.message || 'Failed to adjust finished product stock.';
+        toast.error(msg);
+        return { success: false, message: msg };
+      }
     },
-    [products]
+    [products, refreshVendorPortalData]
   );
 
   // =========================================================================
   // 8. SELL PRODUCTS & CUSTOMER ORDERS WORKFLOW
   // =========================================================================
   const createSaleOrder = useCallback(
-    (payload, isDraft = false) => {
+    async (payload, isDraft = false) => {
       const calc = calculateSalesTotals(payload.items || [], {
         discount: payload.discount,
         tax: payload.tax,
@@ -2204,9 +1453,12 @@ export function VendorProvider({ children }) {
         return { success: false, message: 'No products selected.' };
       }
 
-      // Validate product status, expiry, and available stock
+      // Aggregate requested qty per product to prevent overselling via duplicate line items
+      const qtyByProduct = new Map();
       for (const item of calc.lineItems) {
-        const prod = products.find((p) => p.id === item.productId);
+        const prod = products.find(
+          (p) => p.id === item.productId || String(p.rawId) === String(item.productId)
+        );
         if (!prod) {
           toast.error(`Product ${item.productName} not found.`);
           return { success: false, message: 'Product not found.' };
@@ -2223,18 +1475,15 @@ export function VendorProvider({ children }) {
           toast.error(`Selling quantity for ${prod.productName} must be greater than zero.`);
           return { success: false, message: 'Quantity must be > 0.' };
         }
-        if (item.sellingQuantity > prod.availableQuantity) {
+        const totalRequested = round2((qtyByProduct.get(prod.id) || 0) + item.sellingQuantity);
+        qtyByProduct.set(prod.id, totalRequested);
+        if (totalRequested > prod.availableQuantity) {
           toast.error(
-            `Insufficient stock for ${prod.productName}. Available: ${prod.availableQuantity} ${prod.unit}, Requested: ${item.sellingQuantity} ${prod.unit}.`
+            `Insufficient stock for ${prod.productName}. Available: ${prod.availableQuantity} ${prod.unit}, Requested: ${totalRequested} ${prod.unit}.`
           );
           return { success: false, message: 'Insufficient finished stock.' };
         }
       }
-
-      const newSaleId = generateNextId('SALE-', sales, 'id', 4);
-      const newOrderId = generateNextId('ORD-', orders, 'id', 4);
-      const newOtpId = isDraft ? null : generateNextId('OTP-', confirmations, 'id', 4);
-      const demoOtpCode = isDraft ? null : confirmationService.generateDemoOtpCode();
 
       const primaryItem = calc.lineItems[0];
       const productSummary =
@@ -2242,55 +1491,7 @@ export function VendorProvider({ children }) {
           ? `${primaryItem.productName} (+${calc.lineItems.length - 1} more)`
           : primaryItem.productName;
 
-      // Reserve stock if not draft
-      if (!isDraft) {
-        let nextProds = [...products];
-        let nextBatches = [...productBatches];
-
-        calc.lineItems.forEach((item) => {
-          nextProds = nextProds.map((p) =>
-            p.id === item.productId
-              ? {
-                  ...p,
-                  availableQuantity: Math.max(
-                    0,
-                    round2(safeNumber(p.availableQuantity, 0) - item.sellingQuantity)
-                  ),
-                  reservedQuantity: round2(
-                    safeNumber(p.reservedQuantity, 0) + item.sellingQuantity
-                  ),
-                }
-              : p
-          );
-
-          if (item.batchId) {
-            nextBatches = nextBatches.map((b) =>
-              b.id === item.batchId
-                ? {
-                    ...b,
-                    availableQuantity: Math.max(
-                      0,
-                      round2(safeNumber(b.availableQuantity, 0) - item.sellingQuantity)
-                    ),
-                    reservedQuantity: round2(
-                      safeNumber(b.reservedQuantity, 0) + item.sellingQuantity
-                    ),
-                  }
-                : b
-            );
-          }
-        });
-
-        writeStorage(STORAGE_KEYS.PRODUCTS, nextProds);
-        setProducts(nextProds);
-
-        writeStorage(STORAGE_KEYS.PRODUCT_BATCHES, nextBatches);
-        setProductBatches(nextBatches);
-      }
-
-      const saleRecord = {
-        id: newSaleId,
-        orderId: newOrderId,
+      const salePayload = {
         customerId: payload.customerId,
         customerUserId: payload.customerUserId || payload.rawCustomerId || payload.rawId || payload.customerId,
         rawCustomerId: payload.rawCustomerId || payload.customerUserId || payload.customerId,
@@ -2300,7 +1501,7 @@ export function VendorProvider({ children }) {
         email: payload.email || '',
         deliveryAddress: payload.deliveryAddress || '',
         district: payload.district || '',
-        state: payload.state || 'Andhra Pradesh',
+        state: payload.state || '',
         product: productSummary,
         productId: primaryItem.productId,
         batchId: primaryItem.batchId || null,
@@ -2322,169 +1523,57 @@ export function VendorProvider({ children }) {
         expectedPaymentDate:
           payload.expectedPaymentDate || dayjs().add(15, 'day').format('YYYY-MM-DD'),
         paymentTerms: payload.paymentTerms || 'Net 15 Days',
-        otpId: newOtpId,
-        confirmationStatus: isDraft ? 'Not Sent' : 'Pending',
-        paymentStatus: 'Pending',
-        salesStatus: isDraft ? 'Draft' : 'New',
-        stockAllocationStage: isDraft ? 'None' : 'Reserved',
-        ledgerEntryId: null,
         notes: payload.notes || '',
       };
 
-      const orderRecord = {
-        id: newOrderId,
-        salesId: newSaleId,
-        customerId: payload.customerId,
-        customerName: payload.customerName,
-        businessName: payload.businessName || '',
-        mobileNumber: payload.mobileNumber || '',
-        deliveryAddress: payload.deliveryAddress || '',
-        product: productSummary,
-        productId: primaryItem.productId,
-        batchReferences: calc.lineItems.map(
-          (i) => `${i.batchNumber || 'Batch'} (${i.batchId || i.productId})`
-        ),
-        quantity: calc.totalQuantity,
-        unit: primaryItem.unit || 'Quintal',
-        price: primaryItem.pricePerUnit,
-        subtotal: calc.subtotal,
-        discount: calc.discount,
-        tax: calc.tax,
-        deliveryCharges: calc.deliveryCharges,
-        totalAmount: calc.finalAmount,
-        orderDate: payload.salesDate || dayjs().format('YYYY-MM-DD'),
-        expectedDeliveryDate:
-          payload.expectedDeliveryDate || dayjs().add(4, 'day').format('YYYY-MM-DD'),
-        otpId: newOtpId,
-        otpStatus: isDraft ? 'Not Sent' : 'Pending',
-        paymentStatus: 'Pending',
-        orderStatus: 'New',
-        stockAllocationStage: isDraft ? 'None' : 'Reserved',
-        timeline: [
-          {
-            status: 'New',
-            timestamp: dayjs().format('YYYY-MM-DD hh:mm A'),
-            note: isDraft
-              ? 'Draft sales order saved'
-              : `Sales order created; stock reserved & demo OTP (${demoOtpCode}) sent to customer`,
-          },
-        ],
-      };
+      try {
+        const created = await createVendorSaleApi(salePayload, isDraft);
+        if (!created) throw new Error('Backend did not return the created sale order.');
 
-      updateStateAndStorage(setSales, STORAGE_KEYS.SALES, (prev) => [saleRecord, ...prev]);
-      updateStateAndStorage(setOrders, STORAGE_KEYS.ORDERS, (prev) => [orderRecord, ...prev]);
-      createVendorSaleApi(saleRecord, isDraft).then((created) => {
-        if (created) {
-          updateStateAndStorage(setSales, STORAGE_KEYS.SALES, (prev) =>
-            prev.map((s) =>
-              s.id === newSaleId
-                ? {
-                    ...s,
-                    ...created,
-                    id: created.id || created.saleCode || newSaleId,
-                    orderId: created.orderId || created.orderCode || s.orderId,
-                    rawId: created.rawId ?? s.rawId,
-                  }
-                : s
-            )
-          );
-          updateStateAndStorage(setOrders, STORAGE_KEYS.ORDERS, (prev) =>
-            prev.map((o) =>
-              o.id === newOrderId
-                ? {
-                    ...o,
-                    id: created.orderId || created.orderCode || newOrderId,
-                    salesId: created.id || created.saleCode || newSaleId,
-                    rawId: created.rawId ?? o.rawId,
-                  }
-                : o
-            )
-          );
-          if (created.confirmationId || created.devOtp) {
-            updateStateAndStorage(setConfirmations, STORAGE_KEYS.CONFIRMATIONS, (prev) =>
-              prev.map((c) =>
-                c.id === newOtpId
-                  ? {
-                      ...c,
-                      rawId: created.confirmationId ?? c.rawId,
-                      backendOtp: created.devOtp || c.backendOtp,
-                    }
-                  : c
-              )
-            );
-          }
-          fetchVendorLedgerApi().then((freshLedger) => {
-            if (Array.isArray(freshLedger) && freshLedger.length > 0) {
-              updateStateAndStorage(setLedger, STORAGE_KEYS.LEDGER, freshLedger);
-            }
-          });
-        }
-      });
+        await refreshVendorPortalData(false);
 
-      if (!isDraft) {
-        const otpRecord = {
-          id: newOtpId,
-          transactionId: newSaleId,
-          partyId: payload.customerId,
-          partyName: payload.customerName,
-          partyCategory: 'Customer',
-          mobileNumber: payload.mobileNumber || '',
-          transactionType: 'Customer Sale',
-          product: productSummary,
-          quantity: `${calc.totalQuantity} ${primaryItem.unit || 'Units'}`,
-          amount: calc.finalAmount,
-          otpStatus: 'Sent',
-          demoOtpCode,
-          initiatedDate: dayjs().format('YYYY-MM-DD hh:mm A'),
-          confirmationDate: null,
-          expiryTime: dayjs().add(30, 'minute').format('YYYY-MM-DD hh:mm A'),
-          attempts: 0,
-          maxAttempts: 3,
-          attemptHistory: [
+        const saleId = created.id || created.saleCode;
+        const orderId = created.orderId || created.orderCode;
+        const devOtp = created.devOtp || null;
+
+        if (!isDraft) {
+          toast.success(
+            `Sales Order ${orderId || saleId} Created!${devOtp ? ` Dev OTP: ${devOtp}` : ''}`,
             {
-              timestamp: dayjs().format('YYYY-MM-DD hh:mm A'),
-              status: 'Sent',
-              note: `Simulated customer OTP generated (${demoOtpCode})`,
-            },
-          ],
+              description: 'Persisted to database. Verify customer OTP to confirm the order.',
+            }
+          );
+        } else {
+          toast.info(`Draft Sales Order ${saleId} saved to database.`);
+        }
+
+        return {
+          success: true,
+          sale: created,
+          order: created,
+          devOtp,
+          demoOtpCode: devOtp,
+          otpId: created.confirmationCode || created.confirmationId || null,
+          confirmationId: created.confirmationId || null,
         };
-
-        updateStateAndStorage(setConfirmations, STORAGE_KEYS.CONFIRMATIONS, (prev) => [
-          otpRecord,
-          ...prev,
-        ]);
-
-        pushNotification({
-          category: 'Customer Order Received',
-          title: `New Customer Order Created – ${newOrderId}`,
-          description: `Sales order ${newSaleId} for ${payload.customerName} (₹${calc.finalAmount.toLocaleString('en-IN')}). Stock reserved; awaiting customer OTP (${demoOtpCode}).`,
-          transactionId: newOrderId,
-          priority: 'High',
-          targetPath: '/vendor/confirmations',
-        });
-
-        toast.success(`Sales Order ${newOrderId} (${newSaleId}) Created! Demo OTP: ${demoOtpCode}`, {
-          description: 'Stock has been reserved. Verify customer OTP to confirm the order.',
-        });
-      } else {
-        toast.info(`Draft Sales Order ${newSaleId} saved.`);
+      } catch (err) {
+        const msg = err?.message || 'Failed to create sales order.';
+        toast.error(msg);
+        return { success: false, message: msg };
       }
-
-      return {
-        success: true,
-        sale: saleRecord,
-        order: orderRecord,
-        demoOtpCode,
-        otpId: newOtpId,
-      };
     },
-    [products, productBatches, sales, orders, confirmations, pushNotification]
+    [products, refreshVendorPortalData]
   );
 
   // Order Fulfilment Status Transition & Cancellation Stock Restoration
   const updateOrderStatus = useCallback(
-    (orderId, nextStatus, reason = '') => {
-      const order = orders.find((o) => o.id === orderId);
+    async (orderId, nextStatus, reason = '') => {
+      const order = orders.find(
+        (o) =>
+          o.id === orderId ||
+          String(o.rawId) === String(orderId) ||
+          o.orderCode === orderId
+      );
       if (!order) {
         toast.error('Order not found.');
         return { success: false, message: 'Order not found.' };
@@ -2499,9 +1588,8 @@ export function VendorProvider({ children }) {
       }
 
       if (nextStatus === 'Confirmed' && order.otpStatus !== 'Verified') {
-        // Confirming an order requires OTP verification first!
         toast.warning(
-          `Please verify the Customer OTP (${order.otpId}) before marking ${order.id} as Confirmed.`
+          `Please verify the Customer OTP (${order.otpId || 'Pending'}) before marking ${order.id} as Confirmed.`
         );
         return {
           success: false,
@@ -2515,208 +1603,31 @@ export function VendorProvider({ children }) {
         return { success: false, message: 'Cancellation reason required.' };
       }
 
-      const sale = sales.find((s) => s.id === order.salesId || s.orderId === order.id);
-      const nowStr = dayjs().format('YYYY-MM-DD hh:mm A');
-      const lineItems = sale?.items || [
-        {
-          productId: order.productId,
-          sellingQuantity: order.quantity,
-        },
-      ];
-
-      // Handle stock transitions
-      let nextProds = [...products];
-      let nextBatches = [...productBatches];
-      let nextAllocationStage = order.stockAllocationStage;
-
-      if (nextStatus === 'Cancelled') {
-        // Restore reserved or deducted stock back to availableQuantity!
-        lineItems.forEach((item) => {
-          const qty = safeNumber(item.sellingQuantity ?? item.quantity, 0);
-          nextProds = nextProds.map((p) => {
-            if (p.id !== item.productId) return p;
-            return {
-              ...p,
-              availableQuantity: round2(safeNumber(p.availableQuantity, 0) + qty),
-              reservedQuantity:
-                order.stockAllocationStage === 'Reserved'
-                  ? Math.max(0, round2(safeNumber(p.reservedQuantity, 0) - qty))
-                  : p.reservedQuantity,
-              soldQuantity:
-                order.stockAllocationStage === 'Deducted'
-                  ? Math.max(0, round2(safeNumber(p.soldQuantity, 0) - qty))
-                  : p.soldQuantity,
-            };
-          });
-
-          if (item.batchId) {
-            nextBatches = nextBatches.map((b) => {
-              if (b.id !== item.batchId) return b;
-              return {
-                ...b,
-                availableQuantity: round2(safeNumber(b.availableQuantity, 0) + qty),
-                reservedQuantity:
-                  order.stockAllocationStage === 'Reserved'
-                    ? Math.max(0, round2(safeNumber(b.reservedQuantity, 0) - qty))
-                    : b.reservedQuantity,
-                soldQuantity:
-                  order.stockAllocationStage === 'Deducted'
-                    ? Math.max(0, round2(safeNumber(b.soldQuantity, 0) - qty))
-                    : b.soldQuantity,
-              };
-            });
-          }
-        });
-
-        nextAllocationStage = 'Restored';
-        writeStorage(STORAGE_KEYS.PRODUCTS, nextProds);
-        setProducts(nextProds);
-        writeStorage(STORAGE_KEYS.PRODUCT_BATCHES, nextBatches);
-        setProductBatches(nextBatches);
-
-        // If OTP was pending, mark it Cancelled
-        if (order.otpId) {
-          updateStateAndStorage(setConfirmations, STORAGE_KEYS.CONFIRMATIONS, (prev) =>
-            prev.map((c) =>
-              c.id === order.otpId && c.otpStatus !== 'Verified'
-                ? { ...c, otpStatus: 'Cancelled' }
-                : c
-            )
-          );
-        }
-
-        // If sale was already in ledger, record a credit adjustment reversal
-        if (sale?.ledgerEntryId) {
-          updateStateAndStorage(setLedger, STORAGE_KEYS.LEDGER, (prevLedger) => {
-            const revId = generateNextId('LDG-', prevLedger, 'id', 4);
-            return [
-              {
-                id: revId,
-                date: dayjs().format('YYYY-MM-DD'),
-                transactionId: order.id,
-                category: 'Other Adjustments',
-                description: `Order ${order.id} (${sale.id}) Cancelled – Receivable reversed (${reason})`,
-                partyId: order.customerId,
-                partyName: order.customerName,
-                partyCategory: 'Customer',
-                debit: 0,
-                credit: order.totalAmount,
-                processingExpenses: 0,
-                expectedPaymentDate: dayjs().format('YYYY-MM-DD'),
-                status: 'Cancelled',
-              },
-              ...prevLedger,
-            ];
-          });
-        }
-      } else if (
-        ['Processing', 'Packed', 'Shipped', 'Delivered', 'Completed'].includes(nextStatus) &&
-        order.stockAllocationStage === 'Reserved'
-      ) {
-        // Convert Reserved stock -> Deducted (Sold) stock exactly once!
-        lineItems.forEach((item) => {
-          const qty = safeNumber(item.sellingQuantity ?? item.quantity, 0);
-          nextProds = nextProds.map((p) =>
-            p.id === item.productId
-              ? {
-                  ...p,
-                  reservedQuantity: Math.max(0, round2(safeNumber(p.reservedQuantity, 0) - qty)),
-                  soldQuantity: round2(safeNumber(p.soldQuantity, 0) + qty),
-                }
-              : p
-          );
-          if (item.batchId) {
-            nextBatches = nextBatches.map((b) =>
-              b.id === item.batchId
-                ? {
-                    ...b,
-                    reservedQuantity: Math.max(0, round2(safeNumber(b.reservedQuantity, 0) - qty)),
-                    soldQuantity: round2(safeNumber(b.soldQuantity, 0) + qty),
-                  }
-                : b
-            );
-          }
-        });
-        nextAllocationStage = 'Deducted';
-        writeStorage(STORAGE_KEYS.PRODUCTS, nextProds);
-        setProducts(nextProds);
-        writeStorage(STORAGE_KEYS.PRODUCT_BATCHES, nextBatches);
-        setProductBatches(nextBatches);
-      }
-
-      const timelineNote =
-        nextStatus === 'Cancelled'
-          ? `Order Cancelled. Reason: ${reason}. Stock restored to inventory.`
-          : reason || `Order status updated to ${nextStatus}`;
-
-      updateStateAndStorage(setOrders, STORAGE_KEYS.ORDERS, (prev) =>
-        prev.map((o) =>
-          o.id === orderId
-            ? {
-                ...o,
-                orderStatus: nextStatus,
-                stockAllocationStage: nextAllocationStage,
-                cancellationReason: nextStatus === 'Cancelled' ? reason : o.cancellationReason,
-                timeline: [
-                  ...(o.timeline || []),
-                  {
-                    status: nextStatus,
-                    timestamp: nowStr,
-                    note: timelineNote,
-                  },
-                ],
-              }
-            : o
-        )
-      );
-
-      if (nextStatus === 'Cancelled') {
-        cancelVendorOrderApi(orderId, reason);
-      } else {
-        updateVendorOrderStatusApi(orderId, nextStatus, reason);
-      }
-
-      if (sale) {
-        updateStateAndStorage(setSales, STORAGE_KEYS.SALES, (prev) =>
-          prev.map((s) =>
-            s.id === sale.id
-              ? {
-                  ...s,
-                  salesStatus: nextStatus,
-                  stockAllocationStage: nextAllocationStage,
-                }
-              : s
-          )
-        );
+      const targetId = order.rawId || order.id;
+      try {
         if (nextStatus === 'Cancelled') {
-          deleteVendorSaleApi(sale.id);
+          await cancelVendorOrderApi(targetId, reason);
         } else {
-          updateVendorSaleApi(sale.id, { salesStatus: nextStatus });
+          await updateVendorOrderStatusApi(targetId, nextStatus, reason);
         }
-      }
 
-      if (nextStatus === 'Completed') {
-        pushNotification({
-          category: 'Product Sold',
-          title: `Order Completed – ${order.id}`,
-          description: `Customer order ${order.id} for ${order.customerName} (₹${order.totalAmount.toLocaleString('en-IN')}) marked Completed.`,
-          transactionId: order.id,
-          priority: 'Low',
-          targetPath: '/vendor/orders',
-        });
+        await refreshVendorPortalData(false);
+        toast.success(`Order ${order.id} updated to "${nextStatus}".`);
+        return { success: true };
+      } catch (err) {
+        const msg = err?.message || `Failed to update order ${order.id}.`;
+        toast.error(msg);
+        return { success: false, message: msg };
       }
-
-      toast.success(`Order ${orderId} updated to "${nextStatus}".`);
-      return { success: true };
     },
-    [orders, sales, products, productBatches, pushNotification]
+    [orders, refreshVendorPortalData]
   );
 
   // =========================================================================
   // 9. FINANCIAL SETTLEMENTS (SUPPLIER PAYMENTS & CUSTOMER RECEIPTS)
   // =========================================================================
   const recordFinancialSettlement = useCallback(
-    ({
+    async ({
       settlementType, // 'Supplier Payment' | 'Customer Payment'
       partyId,
       partyName,
@@ -2731,62 +1642,31 @@ export function VendorProvider({ children }) {
       const numAmount = round2(safeNumber(amount, 0));
       if (numAmount <= 0) {
         toast.error('Payment amount must be greater than zero.');
-        return { success: false };
+        return { success: false, message: 'Payment amount must be greater than zero.' };
       }
 
       const isSupplier = settlementType === 'Supplier Payment';
-      const txnPrefix = isSupplier ? 'PAY-S-' : 'RCP-C-';
-      const settlementTxnId =
-        referenceTransactionId || generateNextId(txnPrefix, ledger, 'transactionId', 4);
+      const cleanedRef = String(referenceTransactionId || '').trim();
+      const isSyntheticRef = /^(PAY-S-|RCP-C-|PAY-|RCP-)/i.test(cleanedRef);
+      const effectiveRef = isSyntheticRef ? '' : cleanedRef;
 
-      updateStateAndStorage(setLedger, STORAGE_KEYS.LEDGER, (prevLedger) => {
-        const newLdgId = generateNextId('LDG-', prevLedger, 'id', 4);
-        const entry = {
-          id: newLdgId,
-          date,
-          transactionId: settlementTxnId,
-          category: isSupplier ? 'Supplier Payment' : 'Customer Payment',
-          description: `${paymentMode} ${isSupplier ? 'payment to' : 'receipt from'} ${partyName}${
-            referenceTransactionId ? ` against ${referenceTransactionId}` : ''
-          }${notes ? ` – ${notes}` : ''}`,
-          partyId,
-          partyName,
-          partyCategory,
-          debit: isSupplier ? numAmount : 0,
-          credit: isSupplier ? 0 : numAmount,
-          settledAmount: numAmount,
-          outstandingAmount: 0,
-          processingExpenses: 0,
-          expectedPaymentDate: date,
-          status: 'Paid',
-          paymentMode,
-          referenceNo: referenceTransactionId || settlementTxnId,
-        };
+      // Resolve linked parent ledger entry (never settle a payment/receipt voucher itself)
+      const isVoucherCat = (cat) =>
+        cat === 'Supplier Payment' || cat === 'Customer Payment';
 
-        // Also update the linked parent purchase or sale entry's settled and outstanding amounts
-        const updatedLedger = prevLedger.map((item) => {
-          if (
-            (referenceTransactionId &&
-              (item.transactionId === referenceTransactionId || item.id === referenceTransactionId)) ||
-            (ledgerEntryId && item.id === ledgerEntryId)
-          ) {
-            const total = item.debit > 0 ? item.debit : item.credit;
-            const newSettled = round2(safeNumber(item.settledAmount, 0) + numAmount);
-            const newOutstanding = Math.max(0, round2(total - newSettled));
-            const newStatus = newOutstanding <= 0 ? 'Paid' : 'Partially Paid';
-            return {
-              ...item,
-              settledAmount: newSettled,
-              outstandingAmount: newOutstanding,
-              status: newStatus,
-              paymentMode: paymentMode || item.paymentMode,
-              referenceNo: referenceTransactionId || item.referenceNo,
-            };
-          }
-          return item;
-        });
-
-        return [entry, ...updatedLedger];
+      const linkedLedger = ledger.find((l) => {
+        if (isVoucherCat(l.category)) return false;
+        if (ledgerEntryId && (l.id === ledgerEntryId || String(l.rawId) === String(ledgerEntryId))) {
+          return true;
+        }
+        if (
+          effectiveRef &&
+          (String(l.transactionId || '').toLowerCase() === effectiveRef.toLowerCase() ||
+            String(l.id || '').toLowerCase() === effectiveRef.toLowerCase())
+        ) {
+          return true;
+        }
+        return false;
       });
 
       const settlementPayload = {
@@ -2794,160 +1674,87 @@ export function VendorProvider({ children }) {
         partyId,
         partyName,
         partyCategory,
-        referenceTransactionId: settlementTxnId,
-        ledgerEntryId,
+        referenceTransactionId: effectiveRef,
+        ledgerEntryId: linkedLedger?.rawId || linkedLedger?.id || ledgerEntryId || '',
         amount: numAmount,
         paymentMode,
         notes,
         date,
       };
 
-      (async () => {
-        try {
-          const linkedLedger = ledger.find(
-            (l) =>
-              (ledgerEntryId && (l.id === ledgerEntryId || l.rawId === ledgerEntryId)) ||
-              (referenceTransactionId &&
-                (l.transactionId === referenceTransactionId || l.id === referenceTransactionId))
+      try {
+        let result = null;
+        if (linkedLedger && (linkedLedger.rawId || linkedLedger.id)) {
+          result = await settleVendorLedgerEntryApi(
+            linkedLedger.rawId || linkedLedger.id,
+            settlementPayload
           );
-          let settledOk = false;
-          if (linkedLedger && linkedLedger.id) {
-            const settleRes = await settleVendorLedgerEntryApi(linkedLedger.id, settlementPayload);
-            if (settleRes) settledOk = true;
-          }
-          if (!settledOk) {
-            if (isSupplier) {
-              await payVendorSupplierApi(settlementPayload);
-            } else {
-              await recordVendorCustomerReceiptApi(settlementPayload);
-            }
-          }
-          // Refresh all affected entities in parallel from MariaDB
-          const [freshLedger, freshSales, freshOrders, freshCustomers, freshPurchases, freshFarmers, freshMiddlemen] = await Promise.all([
-            fetchVendorLedgerApi().catch(() => null),
-            fetchVendorSalesApi().catch(() => null),
-            fetchVendorOrdersApi().catch(() => null),
-            fetchVendorCustomersApi().catch(() => null),
-            fetchVendorPurchasesApi().catch(() => null),
-            fetchVendorFarmersApi().catch(() => null),
-            fetchVendorMiddlemenApi().catch(() => null),
-          ]);
-          if (Array.isArray(freshLedger) && freshLedger.length > 0) {
-            updateStateAndStorage(setLedger, STORAGE_KEYS.LEDGER, freshLedger);
-          }
-          if (Array.isArray(freshSales) && freshSales.length > 0) {
-            updateStateAndStorage(setSales, STORAGE_KEYS.SALES, freshSales);
-          }
-          if (Array.isArray(freshOrders) && freshOrders.length > 0) {
-            updateStateAndStorage(setOrders, STORAGE_KEYS.ORDERS, freshOrders);
-          }
-          if (Array.isArray(freshCustomers) && freshCustomers.length > 0) {
-            updateStateAndStorage(setCustomers, STORAGE_KEYS.CUSTOMERS, freshCustomers);
-          }
-          if (Array.isArray(freshPurchases) && freshPurchases.length > 0) {
-            updateStateAndStorage(setPurchases, STORAGE_KEYS.PURCHASES, freshPurchases);
-          }
-          if (Array.isArray(freshFarmers) && freshFarmers.length > 0) {
-            updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, freshFarmers);
-          }
-          if (Array.isArray(freshMiddlemen) && freshMiddlemen.length > 0) {
-            updateStateAndStorage(setMiddlemen, STORAGE_KEYS.MIDDLEMEN, freshMiddlemen);
-          }
-        } catch (err) {
-          console.warn('Backend settlement synchronization error:', err);
+        } else if (isSupplier) {
+          result = await payVendorSupplierApi(settlementPayload);
+        } else {
+          result = await recordVendorCustomerReceiptApi(settlementPayload);
         }
-      })();
 
-      // Update linked purchase or sale paid/received amount optimistically
-      const refIdStr = String(referenceTransactionId || '').trim().toLowerCase();
-      if (isSupplier) {
-        updateStateAndStorage(setPurchases, STORAGE_KEYS.PURCHASES, (prev) =>
-          prev.map((p) => {
-            const isMatchPurch =
-              refIdStr &&
-              (String(p.id).toLowerCase() === refIdStr ||
-                String(p.purchaseCode || '').toLowerCase() === refIdStr ||
-                String(p.rawId || '').toLowerCase() === refIdStr);
-            if (!isMatchPurch) return p;
-            const nextPaid = Math.min(p.totalAmount, round2(safeNumber(p.paidAmount, 0) + numAmount));
-            const nextStatus = nextPaid >= p.totalAmount ? 'Paid' : 'Partially Paid';
-            return { ...p, paidAmount: nextPaid, paymentStatus: nextStatus };
-          })
+        await refreshVendorPortalData(false);
+
+        toast.success(
+          `${isSupplier ? 'Supplier payment' : 'Customer receipt'} of ₹${numAmount.toLocaleString('en-IN')} persisted to Ledger.`
         );
-      } else {
-        updateStateAndStorage(setSales, STORAGE_KEYS.SALES, (prev) =>
-          prev.map((s) => {
-            const isMatchSale =
-              refIdStr &&
-              (String(s.id).toLowerCase() === refIdStr ||
-                String(s.saleCode || '').toLowerCase() === refIdStr ||
-                String(s.orderCode || '').toLowerCase() === refIdStr ||
-                String(s.rawId || '').toLowerCase() === refIdStr);
-            if (!isMatchSale) return s;
-            const nextRec = Math.min(
-              s.totalAmount,
-              round2(safeNumber(s.receivedAmount, 0) + numAmount)
-            );
-            const nextStatus = nextRec >= s.totalAmount ? 'Paid' : 'Partially Paid';
-            return { ...s, receivedAmount: nextRec, paymentStatus: nextStatus };
-          })
-        );
-        updateStateAndStorage(setOrders, STORAGE_KEYS.ORDERS, (prev) =>
-          prev.map((o) => {
-            const isMatchOrd =
-              refIdStr &&
-              (String(o.salesId || '').toLowerCase() === refIdStr ||
-                String(o.orderCode || '').toLowerCase() === refIdStr ||
-                String(o.id || '').toLowerCase() === refIdStr ||
-                String(o.saleCode || '').toLowerCase() === refIdStr);
-            if (!isMatchOrd) return o;
-            const nextRec = Math.min(
-              o.totalAmount,
-              round2(safeNumber(o.receivedAmount || 0) + numAmount)
-            );
-            return {
-              ...o,
-              receivedAmount: nextRec,
-              dueAmount: Math.max(0, round2(o.totalAmount - nextRec)),
-              paymentStatus: nextRec >= o.totalAmount ? 'Paid' : 'Partially Paid',
-            };
-          })
-        );
+        return { success: true, result };
+      } catch (err) {
+        const msg = err?.message || 'Failed to record financial settlement.';
+        toast.error(msg);
+        return { success: false, message: msg };
       }
-
-      toast.success(
-        `${isSupplier ? 'Supplier payment' : 'Customer receipt'} of ₹${numAmount.toLocaleString('en-IN')} recorded in Ledger.`
-      );
-      return { success: true };
     },
-    [ledger, sales]
+    [ledger, refreshVendorPortalData]
   );
 
   // =========================================================================
   // 10. NOTIFICATIONS MANAGEMENT
   // =========================================================================
-  const markNotificationRead = useCallback((id) => {
-    updateStateAndStorage(setNotifications, STORAGE_KEYS.NOTIFICATIONS, (prev) =>
-      prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
-    );
-    markVendorNotificationReadApi(id);
+  const markNotificationRead = useCallback(
+    async (id) => {
+      const target = notifications.find((n) => n.id === id || String(n.rawId) === String(id));
+      try {
+        await markVendorNotificationReadApi(target?.rawId || id);
+        updateStateAndStorage(setNotifications, STORAGE_KEYS.NOTIFICATIONS, (prev) =>
+          prev.map((n) => (n.id === id || String(n.rawId) === String(id) ? { ...n, isRead: true } : n))
+        );
+      } catch (err) {
+        toast.error(err?.message || 'Failed to mark notification as read.');
+      }
+    },
+    [notifications]
+  );
+
+  const markAllNotificationsRead = useCallback(async () => {
+    try {
+      await markAllVendorNotificationsReadApi();
+      updateStateAndStorage(setNotifications, STORAGE_KEYS.NOTIFICATIONS, (prev) =>
+        prev.map((n) => ({ ...n, isRead: true }))
+      );
+      toast.success('All notifications marked as read.');
+    } catch (err) {
+      toast.error(err?.message || 'Failed to mark all notifications as read.');
+    }
   }, []);
 
-  const markAllNotificationsRead = useCallback(() => {
-    updateStateAndStorage(setNotifications, STORAGE_KEYS.NOTIFICATIONS, (prev) =>
-      prev.map((n) => ({ ...n, isRead: true }))
-    );
-    markAllVendorNotificationsReadApi();
-    toast.success('All notifications marked as read.');
-  }, []);
-
-  const deleteNotification = useCallback((id) => {
-    updateStateAndStorage(setNotifications, STORAGE_KEYS.NOTIFICATIONS, (prev) =>
-      prev.filter((n) => n.id !== id)
-    );
-    deleteVendorNotificationApi(id);
-    toast.info('Notification deleted.');
-  }, []);
+  const deleteNotification = useCallback(
+    async (id) => {
+      const target = notifications.find((n) => n.id === id || String(n.rawId) === String(id));
+      try {
+        await deleteVendorNotificationApi(target?.rawId || id);
+        updateStateAndStorage(setNotifications, STORAGE_KEYS.NOTIFICATIONS, (prev) =>
+          prev.filter((n) => n.id !== id && String(n.rawId) !== String(id))
+        );
+        toast.info('Notification deleted.');
+      } catch (err) {
+        toast.error(err?.message || 'Failed to delete notification.');
+      }
+    },
+    [notifications]
+  );
 
   // =========================================================================
   // 11. CONVERSION MAPPING CONFIGURATION
@@ -2999,73 +1806,80 @@ export function VendorProvider({ children }) {
   );
 
   const financialSummary = useMemo(() => {
-    const confirmedPurchases = purchases.filter((p) => p.status === 'Confirmed');
-    const confirmedSales = sales.filter(
-      (s) => s.confirmationStatus === 'Verified' && s.salesStatus !== 'Cancelled'
+    const activePurchases = purchases.filter(
+      (p) => p.status !== 'Draft' && p.status !== 'Cancelled'
+    );
+    const activeSales = sales.filter(
+      (s) => s.salesStatus !== 'Draft' && s.salesStatus !== 'Cancelled'
     );
     const completedProcessing = processingRecords.filter((r) => r.status === 'Completed');
+    const activeLedger = ledger.filter((l) => l.status !== 'Cancelled');
 
     const totalPurchasesAmount = round2(
-      confirmedPurchases.reduce((sum, p) => sum + safeNumber(p.totalAmount, 0), 0)
+      activePurchases.reduce((sum, p) => sum + safeNumber(p.totalAmount, 0), 0)
     );
     const totalSalesRevenue = round2(
-      confirmedSales.reduce((sum, s) => sum + safeNumber(s.totalAmount, 0), 0)
+      activeSales.reduce((sum, s) => sum + safeNumber(s.totalAmount, 0), 0)
     );
     const totalProcessingExpenses = round2(
       completedProcessing.reduce((sum, r) => sum + safeNumber(r.totalProcessingExpenses, 0), 0)
     );
 
-    // Allocated raw material cost of processed batches + COGS of sold items
     const allocatedRawMaterialCostInProcessing = round2(
       completedProcessing.reduce((sum, r) => sum + safeNumber(r.allocatedRawMaterialCost, 0), 0)
     );
 
-    // Supplier payables (Farmers + Middlemen opening balances + confirmed purchases - supplier payments)
+    // Supplier payments & payables
     const supplierPaymentsTotal = round2(
-      ledger
+      activeLedger
         .filter((l) => l.category === 'Supplier Payment')
         .reduce((sum, l) => sum + safeNumber(l.debit, 0), 0)
     );
-    const middlemenOpeningTotal = round2(
-      middlemen.reduce((sum, m) => sum + safeNumber(m.openingBalance, 0), 0)
-    );
-    const expectedPayables = Math.max(
-      0,
-      round2(middlemenOpeningTotal + totalPurchasesAmount - supplierPaymentsTotal)
+    const expectedPayables = round2(
+      enrichedFarmers.reduce((sum, f) => sum + safeNumber(f.pendingPayable, 0), 0) +
+        enrichedMiddlemen.reduce((sum, m) => sum + safeNumber(m.pendingPayable, 0), 0)
     );
 
-    // Customer receivables (Customer opening balances + confirmed sales - customer receipts)
+    // Customer receipts & receivables
     const customerReceiptsTotal = round2(
-      ledger
+      activeLedger
         .filter((l) => l.category === 'Customer Payment')
         .reduce((sum, l) => sum + safeNumber(l.credit, 0), 0)
     );
-    const customerOpeningTotal = round2(
-      customers.reduce((sum, c) => sum + safeNumber(c.openingBalance, 0), 0)
-    );
-    const expectedReceivables = Math.max(
-      0,
-      round2(customerOpeningTotal + totalSalesRevenue - customerReceiptsTotal)
+    const expectedReceivables = round2(
+      enrichedCustomers.reduce((sum, c) => sum + safeNumber(c.pendingReceivable, 0), 0)
     );
 
-    // Cost of goods sold based on actual sold items' production cost (which already includes raw material + processing)
-    // And also breakdown of Raw Material Cost vs Processing Expenses for sold/processed goods
-    let soldRawMaterialCost = 0;
-    let soldProcessingExpenseShare = 0;
-    confirmedSales.forEach((s) => {
-      (s.items || []).forEach((item) => {
-        const qty = safeNumber(item.sellingQuantity ?? item.quantity, 0);
-        const unitProdCost = safeNumber(item.productionCost, safeNumber(item.pricePerUnit, 0) * 0.76);
-        const totalItemCost = round2(qty * unitProdCost);
-        // Split item production cost proportionally (~88% raw material, ~12% processing)
-        soldRawMaterialCost = round2(soldRawMaterialCost + totalItemCost * 0.88);
-        soldProcessingExpenseShare = round2(soldProcessingExpenseShare + totalItemCost * 0.12);
-      });
+    // Actual COGS based on each sold line item's true productionCost / costPerUnit
+    // (productionCost already includes raw material + allocated processing cost, so never double-count)
+    let totalCogs = 0;
+    activeSales.forEach((s) => {
+      const items = Array.isArray(s.items) ? s.items : [];
+      if (items.length > 0) {
+        items.forEach((item) => {
+          const qty = safeNumber(item.sellingQuantity ?? item.quantity, 0);
+          const catalogMatch = products.find(
+            (p) =>
+              p.id === item.productId ||
+              String(p.rawId) === String(item.productId) ||
+              (p.productName && item.productName && p.productName.toLowerCase() === item.productName.toLowerCase())
+          );
+          const unitProdCost = safeNumber(
+            item.costPerUnit ?? item.productionCost,
+            safeNumber(catalogMatch?.productionCost, 0)
+          );
+          totalCogs = round2(totalCogs + round2(qty * unitProdCost));
+        });
+      } else {
+        const catalogMatch = products.find((p) => p.id === s.productId);
+        const qty = safeNumber(s.quantity, 0);
+        const unitProdCost = safeNumber(catalogMatch?.productionCost, 0);
+        totalCogs = round2(totalCogs + round2(qty * unitProdCost));
+      }
     });
 
-    const estimatedProfit = round2(
-      totalSalesRevenue - soldRawMaterialCost - totalProcessingExpenses
-    );
+    const soldRawMaterialCost = totalCogs;
+    const estimatedProfit = round2(totalSalesRevenue - totalCogs);
 
     return {
       totalPurchasesAmount,
@@ -3073,13 +1887,14 @@ export function VendorProvider({ children }) {
       totalProcessingExpenses,
       allocatedRawMaterialCostInProcessing,
       soldRawMaterialCost,
+      totalCogs,
       supplierPaymentsTotal,
       customerReceiptsTotal,
       expectedPayables,
       expectedReceivables,
       estimatedProfit,
     };
-  }, [purchases, sales, processingRecords, ledger, middlemen, customers]);
+  }, [purchases, sales, processingRecords, ledger, products, enrichedFarmers, enrichedMiddlemen, enrichedCustomers]);
 
   const value = useMemo(
     () => ({

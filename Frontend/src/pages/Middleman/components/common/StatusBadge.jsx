@@ -24,9 +24,9 @@ export const StatusBadge = ({ status = '', size = 'md', className = '' }) => {
   } else if (norm.includes('pend') || norm === 'due' || norm === 'partially paid') {
     styles = 'bg-amber-50 text-[#D97706] border-amber-200/80';
     Icon = Clock;
-  } else if (norm.includes('reject') || norm === 'overdue' || norm === 'cancelled') {
-    styles = 'bg-red-50 text-[#DC2626] border-red-200/80';
-    Icon = XCircle;
+  } else if (norm.includes('reject') || norm === 'overdue' || norm === 'cancelled' || norm === 'unpaid') {
+    styles = 'bg-rose-50 text-rose-700 border-rose-200/80';
+    Icon = AlertCircle;
   } else if (norm.includes('low') || norm.includes('expir')) {
     styles = 'bg-orange-50 text-orange-700 border-orange-200/80';
     Icon = AlertTriangle;

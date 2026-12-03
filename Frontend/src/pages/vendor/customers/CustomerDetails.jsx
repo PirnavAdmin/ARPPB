@@ -1,5 +1,6 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import {
   Phone,
   Mail,
@@ -46,12 +47,14 @@ export function CustomerDetails({
     fetchCustomerDetails,
   } = useVendor();
 
+  const fetchedIdRef = useRef(null);
   useEffect(() => {
     const id = customer?.id || customer?.customerCode || customer?.rawId;
-    if (id && (!customer.pan || !customer.gstNumber || !customer.creditLimit)) {
+    if (id && fetchedIdRef.current !== String(id)) {
+      fetchedIdRef.current = String(id);
       fetchCustomerDetails?.(id);
     }
-  }, [customer, fetchCustomerDetails]);
+  }, [customer?.id, customer?.customerCode, customer?.rawId, fetchCustomerDetails]);
 
   const [activeTab, setActiveTab] = useState(initialTab);
   const [selectedSale, setSelectedSale] = useState(null);
@@ -65,13 +68,13 @@ export function CustomerDetails({
     const idStr = String(customer.id || '').trim().toLowerCase();
     const rawIdStr = String(customer.rawId || '').trim().toLowerCase();
     const codeStr = String(customer.customerCode || customer.code || '').trim().toLowerCase();
-    const nameStr = String(customer.name || customer.customerName || customer.businessName || '').trim().toLowerCase();
+    const nameStr = String(customer.customerName || customer.name || customer.businessName || '').trim().toLowerCase();
     const rName = String(recordPartyName || '').trim().toLowerCase();
 
-    if (pStr && (pStr === idStr || pStr === rawIdStr || (codeStr && pStr === codeStr))) return true;
+    if (pStr && (pStr === idStr || (rawIdStr && pStr === rawIdStr) || (codeStr && pStr === codeStr))) return true;
     const numP = pStr.replace(/\D/g, '');
-    const numC = (idStr || rawIdStr).replace(/\D/g, '');
-    if (numP && numC && numP === numC) return true;
+    const numC = (rawIdStr || idStr).replace(/\D/g, '');
+    if (numP && numC && Number(numP) === Number(numC)) return true;
     if (rName && nameStr && rName === nameStr) return true;
     return false;
   }, [customer]);
@@ -93,7 +96,9 @@ export function CustomerDetails({
   const custLedger = useMemo(() => {
     if (!customer) return [];
     return ledger.filter(
-      (l) => isMatchCustomer(l.partyId, l.partyName) || l.partyId === customer.id
+      (l) =>
+        String(l.partyCategory || '').toLowerCase() === 'customer' &&
+        (isMatchCustomer(l.partyId, l.partyName) || l.partyId === customer.id)
     );
   }, [ledger, customer, isMatchCustomer]);
 
@@ -102,9 +107,9 @@ export function CustomerDetails({
     const saleIds = new Set(custSales.map((s) => s.id));
     return confirmations.filter(
       (c) =>
-        isMatchCustomer(c.partyId, c.partyName) ||
-        c.partyId === customer.id ||
-        saleIds.has(c.transactionId)
+        saleIds.has(c.transactionId) ||
+        (String(c.partyCategory || '').toLowerCase() === 'customer' &&
+          (isMatchCustomer(c.partyId, c.partyName) || c.partyId === customer.id))
     );
   }, [confirmations, customer, custSales, isMatchCustomer]);
 
@@ -283,20 +288,20 @@ export function CustomerDetails({
       render: (row) => formatDate(row.date),
     },
     {
-      key: 'transactionType',
+      key: 'category',
       header: 'Transaction Type',
       render: (row) => (
         <span className="px-2 py-0.5 rounded-md bg-[#CCFBF1]/70 text-[#0F766E] text-xs font-semibold">
-          {row.transactionType}
+          {row.category || row.transactionType || '—'}
         </span>
       ),
     },
     {
-      key: 'referenceId',
+      key: 'transactionId',
       header: 'Reference ID',
       render: (row) => (
         <span className="font-mono text-xs font-semibold text-[#172B29]">
-          {row.referenceId}
+          {row.transactionId || row.referenceNo || row.referenceId || '—'}
         </span>
       ),
     },
@@ -338,24 +343,36 @@ export function CustomerDetails({
     },
   ];
 
-  const handleRecordCustomerReceipt = (e) => {
+  const handleRecordCustomerReceipt = async (e) => {
     e.preventDefault();
     const targetSale = custSales.find(
-      (s) => Number(s.totalAmount || 0) > Number(s.receivedAmount || 0)
+      (s) =>
+        s.salesStatus !== 'Draft' &&
+        s.salesStatus !== 'Cancelled' &&
+        Number(s.totalAmount || 0) > Number(s.receivedAmount || 0)
     );
     const amt = Number(receiptAmount || outstandingReceivables);
-    if (amt <= 0) return;
-    recordFinancialSettlement({
+    if (amt <= 0) {
+      toast.error('Receipt amount must be greater than zero.');
+      return;
+    }
+    if (amt > outstandingReceivables) {
+      toast.error(`Amount cannot exceed outstanding receivable of ${formatCurrency(outstandingReceivables)}.`);
+      return;
+    }
+    const res = await recordFinancialSettlement({
       settlementType: 'Customer Payment',
       partyId: customer.id,
       partyName: customer.customerName,
       partyCategory: 'Customer',
-      referenceTransactionId: targetSale?.id || custSales[0]?.id || '',
-      amount: Math.min(amt, outstandingReceivables),
+      referenceTransactionId: targetSale?.id || '',
+      amount: amt,
       paymentMode,
       notes: `Receipt from Customer ${customer.customerName} (${customer.id})`,
     });
-    setReceiptAmount('');
+    if (res?.success) {
+      setReceiptAmount('');
+    }
   };
 
   return (
@@ -577,8 +594,8 @@ export function CustomerDetails({
                   Registered on {formatDate(customer.createdAt)}
                 </span>
                 <span>
-                  Active Orders:{' '}
-                  <strong className="text-[#172B29]">{custOrders.length}</strong>
+                  Pending Orders:{' '}
+                  <strong className="text-[#172B29]">{customer.pendingOrders ?? 0}</strong>
                 </span>
               </div>
             </div>
@@ -688,10 +705,7 @@ export function CustomerDetails({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {custConfirmations.map((otp) => {
                 const isVerified = otp.otpStatus === 'Verified';
-                const currentVal =
-                  otpInputs[otp.id] !== undefined
-                    ? otpInputs[otp.id]
-                    : otp.demoOtpCode || '';
+                const currentVal = otpInputs[otp.id] ?? '';
                 return (
                   <div
                     key={otp.id}
@@ -724,9 +738,11 @@ export function CustomerDetails({
                     <div className="pt-2 border-t border-[#E2E8F0] flex items-center justify-between text-[11px] text-[#64748B]">
                       <span>Initiated: {otp.initiatedDate}</span>
                       <span>
-                        {otp.verifiedAt
-                          ? `Verified: ${otp.verifiedAt}`
-                          : `Demo OTP: ${otp.demoOtpCode}`}
+                        {otp.confirmationDate || otp.verifiedAt
+                          ? `Verified: ${otp.confirmationDate || otp.verifiedAt}`
+                          : otp.demoOtpCode
+                          ? `Dev OTP: ${otp.demoOtpCode}`
+                          : 'Awaiting OTP'}
                       </span>
                     </div>
 

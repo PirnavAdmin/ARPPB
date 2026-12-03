@@ -168,7 +168,7 @@ export default function Notifications({
         const dateOnly = String(n.date || '').slice(0, 10);
         if (
           dateOnly &&
-          !isDateInRange(dateOnly, filters.datePreset, '', '', '2026-11-05')
+          !isDateInRange(dateOnly, filters.datePreset, '', '', new Date().toISOString().slice(0, 10))
         ) {
           return false;
         }

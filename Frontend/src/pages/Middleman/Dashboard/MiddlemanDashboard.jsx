@@ -50,7 +50,6 @@ export const MiddlemanDashboard = () => {
       value: formatIndianNumber(dashboardMetrics.totalFarmers),
       icon: Users,
       description: 'Registered suppliers',
-      trend: { value: '+2', isPositive: true },
       onClick: () => navigate('/middleman/farmers'),
     },
     {
@@ -59,7 +58,6 @@ export const MiddlemanDashboard = () => {
       value: formatIndianNumber(dashboardMetrics.totalVendors),
       icon: Building2,
       description: 'Wholesale buyers & mills',
-      trend: { value: '+1', isPositive: true },
       onClick: () => navigate('/middleman/vendors'),
     },
     {
@@ -68,7 +66,6 @@ export const MiddlemanDashboard = () => {
       value: formatIndianNumber(dashboardMetrics.totalCustomers),
       icon: ShoppingBag,
       description: 'Retail & local stores',
-      trend: { value: 'Active', isPositive: true },
       onClick: () => navigate('/middleman/customers'),
     },
     {
@@ -77,7 +74,6 @@ export const MiddlemanDashboard = () => {
       value: formatIndianNumber(dashboardMetrics.totalPurchasesCount),
       icon: ShoppingCart,
       description: 'Confirmed transactions',
-      trend: { value: '+15%', isPositive: true },
       onClick: () => navigate('/middleman/sales-history', { state: { activeTab: 'farmer' } }),
     },
     {
@@ -86,7 +82,6 @@ export const MiddlemanDashboard = () => {
       value: formatIndianNumber(dashboardMetrics.totalSalesCount),
       icon: BadgePercent,
       description: 'Completed orders',
-      trend: { value: '+18%', isPositive: true },
       onClick: () => navigate('/middleman/sales-history', { state: { activeTab: 'vendor' } }),
     },
   ];
@@ -98,8 +93,7 @@ export const MiddlemanDashboard = () => {
       title: 'Available Inventory',
       value: `${formatIndianNumber(dashboardMetrics.availableInventory)} Qtl`,
       icon: Boxes,
-      description: 'Across 6 active crops',
-      trend: { value: 'Healthy', isPositive: true },
+      description: 'Across recorded crop batches',
       onClick: () => navigate('/middleman/inventory'),
     },
     {
@@ -108,7 +102,6 @@ export const MiddlemanDashboard = () => {
       value: formatINR(dashboardMetrics.totalPurchaseValue),
       icon: TrendingDown,
       description: 'Farmer purchases',
-      trend: { value: 'Inflow', isPositive: true },
       onClick: () => navigate('/middleman/sales-history', { state: { activeTab: 'farmer' } }),
     },
     {
@@ -117,7 +110,6 @@ export const MiddlemanDashboard = () => {
       value: formatINR(dashboardMetrics.totalSalesValue),
       icon: TrendingUp,
       description: 'Revenue generated',
-      trend: { value: '+22%', isPositive: true },
       onClick: () => navigate('/middleman/sales-history', { state: { activeTab: 'vendor' } }),
     },
     {
@@ -126,7 +118,6 @@ export const MiddlemanDashboard = () => {
       value: formatINR(dashboardMetrics.expectedReceivables),
       icon: TrendingUp,
       description: 'Due from buyers',
-      trend: { value: 'Receivable', isPositive: true },
       onClick: () => navigate('/middleman/ledger'),
     },
     {
@@ -135,7 +126,6 @@ export const MiddlemanDashboard = () => {
       value: formatINR(dashboardMetrics.expectedPayables),
       icon: TrendingDown,
       description: 'Obligation to farmers',
-      trend: { value: 'Payable', isPositive: false },
       onClick: () => navigate('/middleman/ledger'),
     },
   ];

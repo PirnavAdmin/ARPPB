@@ -30,10 +30,10 @@ const EMPTY_ITEM = {
   id: 'item-1',
   cropName: 'Paddy',
   cropVariety: 'BPT 5204 (Sona Masoori)',
-  availableQuantity: 100,
-  purchasedQuantity: 50,
+  availableQuantity: 0,
+  purchasedQuantity: '',
   unit: 'Quintal',
-  pricePerUnit: 2350,
+  pricePerUnit: '',
   qualityGrade: 'Grade A (Export / Premium)',
 };
 
@@ -72,8 +72,10 @@ export function PurchaseForm({
   useEffect(() => {
     if (preselectedId) {
       setSelectedSupplierId(preselectedId);
+    } else if (!selectedSupplierId && suppliersList.length > 0) {
+      setSelectedSupplierId(suppliersList[0].id);
     }
-  }, [preselectedId]);
+  }, [preselectedId, selectedSupplierId, suppliersList]);
 
   const selectedSupplier = useMemo(
     () => suppliersList.find((s) => s.id === selectedSupplierId) || null,
@@ -99,18 +101,18 @@ export function PurchaseForm({
 
   // Additional Charges State
   const [charges, setCharges] = useState({
-    transportationCharges: 2500,
-    loadingCharges: 800,
-    unloadingCharges: 800,
-    hamali: isFarmer ? 500 : 0,
-    commission: isFarmer ? 0 : 3500,
+    transportationCharges: 0,
+    loadingCharges: 0,
+    unloadingCharges: 0,
+    hamali: 0,
+    commission: 0,
     otherCharges: 0,
   });
 
   // Transaction Details State
   const [purchaseDate, setPurchaseDate] = useState(getTodayISO());
   const [expectedPaymentDate, setExpectedPaymentDate] = useState(addDaysISO(getTodayISO(), 14));
-  const [deliveryLocation, setDeliveryLocation] = useState('Kurnool Main Godown - Bay A1');
+  const [deliveryLocation, setDeliveryLocation] = useState('');
   const [expectedDeliveryDate, setExpectedDeliveryDate] = useState(addDaysISO(getTodayISO(), 1));
   const [notes, setNotes] = useState('');
 
@@ -239,33 +241,37 @@ export function PurchaseForm({
 
   const directoryPath = isFarmer ? '/vendor/farmers' : '/vendor/middlemen';
 
-  const handleSaveDraft = () => {
+  const handleSaveDraft = async () => {
     const payload = validateAndBuildPayload();
     if (!payload) return;
-    const res = createPurchase(payload, true);
+    const res = await createPurchase(payload, true);
+    if (!res?.purchase) return;
     if (onSuccess) {
-      onSuccess(res?.purchase);
+      onSuccess(res.purchase);
     } else {
       navigate(directoryPath);
     }
   };
 
-  const handleSubmitPurchase = (e) => {
+  const handleSubmitPurchase = async (e) => {
     e.preventDefault();
     const payload = validateAndBuildPayload();
     if (!payload) return;
-    const res = createPurchase(payload, false);
+    const res = await createPurchase(payload, false);
     if (res && res.purchase) {
       setSubmittedResult(res);
-      setEnteredOtp(res.demoOtpCode || '');
+      setEnteredOtp('');
     }
   };
 
-  const handleConfirmOtpNow = (e) => {
+  const handleConfirmOtpNow = async (e) => {
     e.preventDefault();
     if (!submittedResult) return;
-    const res = verifyTransactionOtp(submittedResult.otpId, enteredOtp);
-    if (res.success) {
+    const res = await verifyTransactionOtp(
+      submittedResult.otpId || submittedResult.purchase?.id,
+      enteredOtp
+    );
+    if (res?.success) {
       const createdPurchase = submittedResult.purchase;
       setSubmittedResult(null);
       if (onSuccess) {
@@ -277,6 +283,7 @@ export function PurchaseForm({
   };
 
   return (
+    <>
     <form onSubmit={handleSubmitPurchase} className="grid grid-cols-1 xl:grid-cols-3 gap-6">
       <div className="xl:col-span-2 space-y-6">
         {/* SECTION A – SUPPLIER DETAILS */}
@@ -915,6 +922,7 @@ export function PurchaseForm({
           deliveryLocation={deliveryLocation}
         />
       </div>
+    </form>
 
       {/* POST-SUBMISSION OTP CONFIRMATION MODAL */}
       <VendorModal
@@ -929,7 +937,7 @@ export function PurchaseForm({
           }
         }}
         title={`OTP Confirmation – ${submittedResult?.purchase?.id || ''}`}
-        subtitle={`${supplierCategory} Purchase recorded. Verify OTP to confirm stock & ledger entry.`}
+        subtitle={`${supplierCategory} Purchase recorded. Verify OTP to confirm transaction.`}
         size="md"
       >
         {submittedResult && (
@@ -937,10 +945,10 @@ export function PurchaseForm({
             <div className="p-4 rounded-xl bg-brand-light/50 border border-brand-secondary/40 space-y-2 text-xs">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-brand-primary uppercase">
-                  OTP Delivery Status: SENT (Demo Sandbox)
+                  OTP Delivery Status: SENT
                 </span>
                 <span className="px-2 py-0.5 rounded bg-brand-primary text-white font-mono font-bold">
-                  {submittedResult.otpId}
+                  {submittedResult.otpId || submittedResult.purchase?.id}
                 </span>
               </div>
               <p className="text-brand-text">
@@ -948,14 +956,16 @@ export function PurchaseForm({
                 <strong>{submittedResult.purchase.supplierName}</strong> (
                 {maskMobileNumber(submittedResult.purchase.mobileNumber)}).
               </p>
-              <div className="pt-2 border-t border-brand-secondary/30 flex items-center justify-between">
-                <span className="font-semibold text-brand-primary">
-                  Simulated Demo OTP Code:
-                </span>
-                <code className="px-3 py-1 rounded-lg bg-white border border-brand-primary text-brand-primary font-mono text-base font-bold tracking-widest">
-                  {submittedResult.demoOtpCode}
-                </code>
-              </div>
+              {submittedResult.demoOtpCode ? (
+                <div className="pt-2 border-t border-brand-secondary/30 flex items-center justify-between">
+                  <span className="font-semibold text-brand-primary">
+                    Development OTP Code:
+                  </span>
+                  <code className="px-3 py-1 rounded-lg bg-white border border-brand-primary text-brand-primary font-mono text-base font-bold tracking-widest">
+                    {submittedResult.demoOtpCode}
+                  </code>
+                </div>
+              ) : null}
             </div>
 
             <form onSubmit={handleConfirmOtpNow} className="space-y-4">
@@ -973,6 +983,7 @@ export function PurchaseForm({
                   required
                   value={enteredOtp}
                   onChange={(e) => setEnteredOtp(e.target.value)}
+                  placeholder="Enter 6-digit OTP"
                   className="w-full px-4 py-2.5 text-center font-mono text-lg font-bold tracking-widest bg-brand-surface border border-brand-border rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary"
                 />
               </div>
@@ -980,16 +991,17 @@ export function PurchaseForm({
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    const newCode = resendTransactionOtp(submittedResult.otpId);
-                    if (newCode) {
+                  onClick={async () => {
+                    const newCode = await resendTransactionOtp(
+                      submittedResult.otpId || submittedResult.purchase?.id
+                    );
+                    if (typeof newCode === 'string' && newCode.trim()) {
                       setSubmittedResult((prev) => ({ ...prev, demoOtpCode: newCode }));
-                      setEnteredOtp(newCode);
                     }
                   }}
                   className="px-3 py-2 rounded-lg text-xs font-semibold bg-brand-light text-brand-primary hover:bg-brand-secondary hover:text-white transition-colors cursor-pointer"
                 >
-                  Resend Demo OTP
+                  Resend OTP
                 </button>
 
                 <div className="flex items-center gap-2">
@@ -1013,7 +1025,7 @@ export function PurchaseForm({
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-brand-primary text-white hover:bg-brand-secondary transition-colors cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    Confirm Purchase &amp; Update Stock
+                    Verify &amp; Confirm Purchase
                   </button>
                 </div>
               </div>
@@ -1021,7 +1033,7 @@ export function PurchaseForm({
           </div>
         )}
       </VendorModal>
-    </form>
+    </>
   );
 }
 

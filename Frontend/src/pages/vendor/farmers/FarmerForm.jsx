@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { farmerSchema } from '../../../utils/validators';
@@ -10,6 +11,7 @@ export function FarmerForm({ initialData = null, nextFarmerId = 'FARM-0012', onS
     handleSubmit,
     watch,
     setValue,
+    reset,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(farmerSchema),
@@ -32,6 +34,29 @@ export function FarmerForm({ initialData = null, nextFarmerId = 'FARM-0012', onS
       status: initialData?.status || 'Active',
     },
   });
+
+  useEffect(() => {
+    if (initialData) {
+      reset({
+        farmerName: initialData.farmerName || '',
+        fatherName: initialData.fatherName || '',
+        mobileNumber: initialData.mobileNumber || '',
+        email: initialData.email || '',
+        village: initialData.village || '',
+        mandal: initialData.mandal || '',
+        district: initialData.district || 'Kurnool',
+        state: initialData.state || 'Andhra Pradesh',
+        pinCode: initialData.pinCode || '',
+        availableCrops: initialData.availableCrops || ['Paddy'],
+        address: initialData.address || '',
+        aadhaarId: initialData.aadhaarId || '',
+        bankName: initialData.bankName || '',
+        accountNumber: initialData.accountNumber || '',
+        ifscCode: initialData.ifscCode || '',
+        status: initialData.status || 'Active',
+      });
+    }
+  }, [initialData, reset]);
 
   const selectedCrops = watch('availableCrops') || [];
 

@@ -97,7 +97,7 @@ export function ProcessingForm({
     initialDraft?.processingDate || getTodayISO()
   );
   const [inputQuantity, setInputQuantity] = useState(
-    initialDraft?.inputQuantity ?? Math.min(25, selectedBatch?.availableQuantity || 25)
+    initialDraft?.inputQuantity ?? ''
   );
   const [inputUnit, setInputUnit] = useState(
     initialDraft?.inputUnit || selectedBatch?.unit || 'Quintal'
@@ -119,29 +119,29 @@ export function ProcessingForm({
         id: 'out-1',
         productName: firstDefault.productName,
         productCategory: firstDefault.category,
-        outputQuantity: 18,
+        outputQuantity: '',
         outputUnit: firstDefault.defaultUnit,
       },
     ];
   });
 
   const [manualWastage, setManualWastage] = useState(
-    initialDraft?.wastageQuantity ?? 2
+    initialDraft?.wastageQuantity ?? 0
   );
 
   // Processing Expenses state
   const [expenses, setExpenses] = useState({
-    processingCharges: initialDraft?.expenses?.processingCharges ?? 4500,
-    labourCharges: initialDraft?.expenses?.labourCharges ?? 2200,
-    electricityCharges: initialDraft?.expenses?.electricityCharges ?? 1800,
-    packagingCharges: initialDraft?.expenses?.packagingCharges ?? 1600,
-    transportationCharges: initialDraft?.expenses?.transportationCharges ?? 800,
-    otherExpenses: initialDraft?.expenses?.otherExpenses ?? 300,
+    processingCharges: initialDraft?.expenses?.processingCharges ?? 0,
+    labourCharges: initialDraft?.expenses?.labourCharges ?? 0,
+    electricityCharges: initialDraft?.expenses?.electricityCharges ?? 0,
+    packagingCharges: initialDraft?.expenses?.packagingCharges ?? 0,
+    transportationCharges: initialDraft?.expenses?.transportationCharges ?? 0,
+    otherExpenses: initialDraft?.expenses?.otherExpenses ?? 0,
   });
 
   // Additional Information state
   const [processingLocation, setProcessingLocation] = useState(
-    initialDraft?.processingLocation || 'Kurnool Modern Processing Hub - Unit 1'
+    initialDraft?.processingLocation || ''
   );
   const [batchNumber, setBatchNumber] = useState(
     initialDraft?.batchNumber ||
@@ -152,7 +152,7 @@ export function ProcessingForm({
       )
   );
   const [operatorName, setOperatorName] = useState(
-    initialDraft?.operatorName || 'M. Veerabhadraiah'
+    initialDraft?.operatorName || ''
   );
   const [notes, setNotes] = useState(initialDraft?.notes || '');
   const [attachment, setAttachment] = useState(initialDraft?.attachment || '');
@@ -252,15 +252,15 @@ export function ProcessingForm({
     attachment,
   });
 
-  const handleSaveDraft = () => {
-    const res = saveProcessingBatch(buildPayload(), false);
-    if (res.success && onSuccess) onSuccess(res.record);
+  const handleSaveDraft = async () => {
+    const res = await saveProcessingBatch(buildPayload(), false);
+    if (res?.success && onSuccess) onSuccess(res.record);
   };
 
-  const handleCompleteProcessing = (e) => {
+  const handleCompleteProcessing = async (e) => {
     e.preventDefault();
-    const res = saveProcessingBatch(buildPayload(), true);
-    if (res.success && onSuccess) onSuccess(res.record);
+    const res = await saveProcessingBatch(buildPayload(), true);
+    if (res?.success && onSuccess) onSuccess(res.record);
   };
 
   const currentCropSuggestedProducts = useMemo(() => {

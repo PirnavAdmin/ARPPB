@@ -17,7 +17,7 @@ import { useAuth } from '../../../../hooks/useAuth';
 export const MiddlemanHeader = ({ onOpenMobileMenu }) => {
   const navigate = useNavigate();
   const { logout } = useAuth();
-  const { profile, notifications, markAllNotificationsAsRead, resetToDemoData } = useMiddleman();
+  const { profile, notifications, markAllNotificationsAsRead, refreshPortalData } = useMiddleman();
 
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -48,11 +48,9 @@ export const MiddlemanHeader = ({ onOpenMobileMenu }) => {
     navigate('/login');
   };
 
-  const handleReset = () => {
-    if (window.confirm('Reset all demonstration data (purchases, sales, inventory, ledger) to defaults?')) {
-      resetToDemoData();
-      setIsProfileOpen(false);
-    }
+  const handleRefresh = () => {
+    refreshPortalData();
+    setIsProfileOpen(false);
   };
 
   return (
@@ -204,11 +202,11 @@ export const MiddlemanHeader = ({ onOpenMobileMenu }) => {
 
                   <button
                     type="button"
-                    onClick={handleReset}
+                    onClick={handleRefresh}
                     className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#D97706] hover:bg-amber-50 transition-colors cursor-pointer"
                   >
                     <RotateCcw className="w-4 h-4" />
-                    <span>Reset Demo Data</span>
+                    <span>Refresh Database Data</span>
                   </button>
 
                   <button

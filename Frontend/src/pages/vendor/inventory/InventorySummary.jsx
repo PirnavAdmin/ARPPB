@@ -12,7 +12,7 @@ export function InventorySummary({ inventory = [], onFilterLowStock }) {
   );
   const lowStockCount = inventory.filter(
     (b) =>
-      Number(b.availableQuantity || 0) <= Number(b.minimumThreshold || 15) &&
+      Number(b.availableQuantity || 0) <= Number(b.minimumThreshold ?? 15) &&
       Number(b.availableQuantity || 0) > 0
   ).length;
 

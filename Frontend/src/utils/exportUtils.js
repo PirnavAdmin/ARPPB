@@ -42,7 +42,29 @@ export function exportToCSV(rows = [], columns = [], filename = 'export.csv') {
   return true;
 }
 
-export function printDocumentSummary(title, subtitle, sections = []) {
+export function printDocumentSummary(titleOrOptions, subtitleArg = '', sectionsArg = []) {
+  let title = titleOrOptions;
+  let subtitle = subtitleArg;
+  let sections = Array.isArray(sectionsArg) ? sectionsArg : [];
+
+  if (titleOrOptions && typeof titleOrOptions === 'object' && !Array.isArray(titleOrOptions)) {
+    title = titleOrOptions.title || 'ERP Document';
+    subtitle = titleOrOptions.subtitle || '';
+    sections = Array.isArray(titleOrOptions.sections) ? [...titleOrOptions.sections] : [];
+    if (Array.isArray(titleOrOptions.metadata) && titleOrOptions.metadata.length > 0) {
+      sections.push({
+        heading: 'Summary Details',
+        rows: titleOrOptions.metadata.map((m) => [m.label, m.value]),
+      });
+    }
+    if (Array.isArray(titleOrOptions.items) && titleOrOptions.items.length > 0) {
+      sections.push({
+        heading: 'Line Items / Records',
+        tableRows: titleOrOptions.items,
+      });
+    }
+  }
+
   const printWindow = window.open('', '_blank', 'width=900,height=700');
   if (!printWindow) {
     window.print();
@@ -50,8 +72,34 @@ export function printDocumentSummary(title, subtitle, sections = []) {
   }
 
   const sectionHtml = sections
-    .map(
-      (sec) => `
+    .map((sec) => {
+      if (Array.isArray(sec.tableRows) && sec.tableRows.length > 0) {
+        const cols = Object.keys(sec.tableRows[0]);
+        return `
+      <div style="margin-bottom: 20px; border: 1px solid #E2E8F0; border-radius: 8px; padding: 16px;">
+        <h3 style="margin: 0 0 12px 0; color: #0F766E; font-size: 14px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #CCFBF1; padding-bottom: 6px;">
+          ${sec.heading || 'Records'}
+        </h3>
+        <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+          <thead>
+            <tr>
+              ${cols.map((c) => `<th style="text-align: left; padding: 6px 8px; color: #475569; border-bottom: 2px solid #E2E8F0; text-transform: capitalize;">${c}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${sec.tableRows
+              .map(
+                (r) => `
+              <tr>
+                ${cols.map((c) => `<td style="padding: 6px 8px; color: #0F172A; border-bottom: 1px solid #F1F5F9;">${r[c] ?? '—'}</td>`).join('')}
+              </tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </div>`;
+      }
+      return `
       <div style="margin-bottom: 20px; border: 1px solid #E2E8F0; border-radius: 8px; padding: 16px;">
         <h3 style="margin: 0 0 12px 0; color: #0F766E; font-size: 14px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #CCFBF1; padding-bottom: 6px;">
           ${sec.heading}
@@ -69,15 +117,15 @@ export function printDocumentSummary(title, subtitle, sections = []) {
               .join('')}
           </tbody>
         </table>
-      </div>`
-    )
+      </div>`;
+    })
     .join('');
 
   printWindow.document.write(`
     <!doctype html>
     <html>
       <head>
-        <title>${title} - Sri Lakshmi Venkata Ratnam Agri Commodities ERP</title>
+        <title>${title} - ARPPB Vendor ERP</title>
         <style>
           body { font-family: 'Segoe UI', Roboto, sans-serif; color: #0F172A; margin: 32px; background: #FFFFFF; }
           .header { border-bottom: 3px solid #0F766E; padding-bottom: 16px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: flex-start; }
@@ -89,8 +137,8 @@ export function printDocumentSummary(title, subtitle, sections = []) {
       <body>
         <div class="header">
           <div>
-            <div class="brand">SriRayalaseema Agri Commodities & Processing Pvt. Ltd.</div>
-            <div class="sub">Kurnool Main Branch • GSTIN: 37AABCS1429B1Z5 • APMC License: AP-KNL-4491</div>
+            <div class="brand">ARPPB Agricultural Purchase & Billing ERP</div>
+            <div class="sub">Vendor Portal Official Record</div>
           </div>
           <div class="badge">OFFICIAL ERP VOUCHER</div>
         </div>

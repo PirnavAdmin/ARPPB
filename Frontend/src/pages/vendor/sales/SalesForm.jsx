@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import {
@@ -46,7 +46,7 @@ export default function SalesForm({ preselectedProductId = '', preselectedCustom
       products.filter(
         (p) =>
           p.status === 'Active' &&
-          (!p.expiryDate || !dayjs(p.expiryDate).isBefore(dayjs('2026-11-05'), 'day'))
+          (!p.expiryDate || !dayjs(p.expiryDate).isBefore(dayjs(), 'day'))
       ),
     [products]
   );
@@ -94,6 +94,14 @@ export default function SalesForm({ preselectedProductId = '', preselectedCustom
     preselectedCustomerId || activeCustomers[0]?.id || ''
   );
 
+  useEffect(() => {
+    if (preselectedCustomerId) {
+      setSelectedCustomerId(preselectedCustomerId);
+    } else if (!selectedCustomerId && activeCustomers.length > 0) {
+      setSelectedCustomerId(activeCustomers[0].id);
+    }
+  }, [preselectedCustomerId, selectedCustomerId, activeCustomers]);
+
   const selectedCustomer = useMemo(
     () => customers.find((c) => c.id === selectedCustomerId) || null,
     [customers, selectedCustomerId]
@@ -102,17 +110,28 @@ export default function SalesForm({ preselectedProductId = '', preselectedCustom
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [lineItems, setLineItems] = useState([initialProduct]);
 
-  const [additionalDetails, setAdditionalDetails] = useState({
-    salesDate: '2026-11-05',
+  // Hydrate first empty line item once sellableProducts load asynchronously
+  useEffect(() => {
+    if (
+      lineItems.length === 1 &&
+      !lineItems[0].productId &&
+      initialProduct.productId
+    ) {
+      setLineItems([initialProduct]);
+    }
+  }, [initialProduct, lineItems]);
+
+  const [additionalDetails, setAdditionalDetails] = useState(() => ({
+    salesDate: dayjs().format('YYYY-MM-DD'),
     discount: 0,
     tax: 0,
-    deliveryCharges: 1800,
+    deliveryCharges: 0,
     otherCharges: 0,
-    expectedDeliveryDate: '2026-11-09',
-    expectedPaymentDate: '2026-11-20',
+    expectedDeliveryDate: dayjs().add(4, 'day').format('YYYY-MM-DD'),
+    expectedPaymentDate: dayjs().add(15, 'day').format('YYYY-MM-DD'),
     paymentTerms: 'Net 15 Days',
-    notes: 'Quality certified finished batch. Dispatch via covered transport vehicle.',
-  });
+    notes: '',
+  }));
 
   // Post-submission OTP modal state
   const [createdOrderResult, setCreatedOrderResult] = useState(null);
@@ -251,21 +270,22 @@ export default function SalesForm({ preselectedProductId = '', preselectedCustom
     setLineItems([initialProduct]);
     setDeliveryAddress('');
     setAdditionalDetails({
-      salesDate: '2026-11-05',
+      salesDate: dayjs().format('YYYY-MM-DD'),
       discount: 0,
       tax: 0,
-      deliveryCharges: 1800,
+      deliveryCharges: 0,
       otherCharges: 0,
-      expectedDeliveryDate: '2026-11-09',
-      expectedPaymentDate: '2026-11-20',
+      expectedDeliveryDate: dayjs().add(4, 'day').format('YYYY-MM-DD'),
+      expectedPaymentDate: dayjs().add(15, 'day').format('YYYY-MM-DD'),
       paymentTerms: 'Net 15 Days',
       notes: '',
     });
   };
 
-  // Validate stock constraints
+  // Validate stock constraints (including combined quantity across duplicate lines)
   const stockErrors = useMemo(() => {
     const errs = [];
+    const totalsByProd = new Map();
     lineItems.forEach((item, idx) => {
       const prod = products.find((p) => p.id === item.productId);
       if (!prod) {
@@ -279,16 +299,24 @@ export default function SalesForm({ preselectedProductId = '', preselectedCustom
       if (qty <= 0) {
         errs.push(`${prod.productName}: Selling quantity must be greater than zero.`);
       }
-      if (qty > safeNumber(item.availableStock, prod.availableQuantity)) {
+      const batchLimit = safeNumber(item.availableStock, prod.availableQuantity);
+      if (qty > batchLimit) {
         errs.push(
-          `${prod.productName}: Selling quantity (${qty} ${item.unit}) exceeds available stock (${item.availableStock} ${item.unit}).`
+          `${prod.productName}: Selling quantity (${qty} ${item.unit}) exceeds available stock (${batchLimit} ${item.unit}).`
+        );
+      }
+      const combined = (totalsByProd.get(prod.id) || 0) + qty;
+      totalsByProd.set(prod.id, combined);
+      if (combined > safeNumber(prod.availableQuantity, 0) && qty <= batchLimit) {
+        errs.push(
+          `${prod.productName}: Combined quantity (${combined} ${item.unit}) across lines exceeds total available stock (${prod.availableQuantity} ${prod.unit}).`
         );
       }
     });
     return errs;
   }, [lineItems, products]);
 
-  const handleSubmitOrder = (isDraft = false) => {
+  const handleSubmitOrder = async (isDraft = false) => {
     if (!selectedCustomer) return;
     if (!isDraft && stockErrors.length > 0) return;
 
@@ -333,23 +361,23 @@ export default function SalesForm({ preselectedProductId = '', preselectedCustom
       ...additionalDetails,
     };
 
-    const res = createSaleOrder(payload, isDraft);
+    const res = await createSaleOrder(payload, isDraft);
     if (res?.success) {
       if (isDraft) {
         navigate('/vendor/sales/history');
       } else {
         setCreatedOrderResult(res);
-        setEnteredOtp(res.demoOtpCode || '');
+        setEnteredOtp('');
         setOtpVerifiedState(false);
       }
     }
   };
 
-  const handleImmediateOtpVerify = () => {
+  const handleImmediateOtpVerify = async () => {
     if (!createdOrderResult) return;
-    const verifyRes = verifyTransactionOtp({
-      otpId: createdOrderResult.otpId,
-      transactionId: createdOrderResult.sale.id,
+    const verifyRes = await verifyTransactionOtp({
+      otpId: createdOrderResult.otpId || createdOrderResult.confirmationId,
+      transactionId: createdOrderResult.sale?.id,
       enteredCode: enteredOtp,
     });
     if (verifyRes?.success) {
@@ -357,14 +385,13 @@ export default function SalesForm({ preselectedProductId = '', preselectedCustom
     }
   };
 
-  const handleResendOtp = () => {
+  const handleResendOtp = async () => {
     if (!createdOrderResult) return;
-    const newCode = resendTransactionOtp(
-      createdOrderResult.otpId || createdOrderResult.sale.id
+    const newCode = await resendTransactionOtp(
+      createdOrderResult.otpId || createdOrderResult.confirmationId || createdOrderResult.sale?.id
     );
-    if (newCode) {
+    if (typeof newCode === 'string' && newCode.trim()) {
       setCreatedOrderResult((prev) => ({ ...prev, demoOtpCode: newCode }));
-      setEnteredOtp(newCode);
     }
   };
 

@@ -49,12 +49,15 @@ export async function fetchLocationByPincode(pincode, options = {}) {
       const firstPO = entry.PostOffice[0];
       const district = String(firstPO.District || '').trim();
       const state = String(firstPO.State || '').trim();
+      const cleanMandal = String(firstPO.Block || '').trim();
 
       return {
         success: true,
         pincode: cleanPin,
         district,
         state,
+        locality: String(firstPO.Name || '').trim(),
+        mandal: /^(na|n\/a)$/i.test(cleanMandal) ? '' : cleanMandal,
         postOffices: entry.PostOffice.map((po) => po.Name).filter(Boolean),
       };
     }

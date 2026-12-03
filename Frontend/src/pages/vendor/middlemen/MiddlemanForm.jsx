@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { middlemanSchema } from '../../../utils/validators';
@@ -13,6 +14,7 @@ export function MiddlemanForm({
   const {
     register,
     handleSubmit,
+    reset,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(middlemanSchema),
@@ -35,6 +37,29 @@ export function MiddlemanForm({
       status: initialData?.status || 'Active',
     },
   });
+
+  useEffect(() => {
+    if (initialData) {
+      reset({
+        businessName: initialData.businessName || '',
+        ownerName: initialData.ownerName || '',
+        mobileNumber: initialData.mobileNumber || '',
+        email: initialData.email || '',
+        gstNumber: initialData.gstNumber || '',
+        pan: initialData.pan || '',
+        address: initialData.address || '',
+        village: initialData.village || '',
+        district: initialData.district || 'Kurnool',
+        state: initialData.state || 'Andhra Pradesh',
+        pinCode: initialData.pinCode || '',
+        bankName: initialData.bankName || '',
+        accountNumber: initialData.accountNumber || '',
+        ifscCode: initialData.ifscCode || '',
+        openingBalance: initialData.openingBalance ?? 0,
+        status: initialData.status || 'Active',
+      });
+    }
+  }, [initialData, reset]);
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">

@@ -23,10 +23,7 @@ import ProcessingHistory from './ProcessingHistory';
 import ProcessingDetails from './ProcessingDetails';
 import { CROP_OPTIONS } from '../../../utils/constants';
 import { formatCurrency, formatNumber } from '../../../utils/formatCurrency';
-import {
-  fetchVendorProcessingBatchByIdApi,
-  exportVendorProcessingApi,
-} from '../../../services/vendorApiService';
+import { fetchVendorProcessingBatchByIdApi } from '../../../services/vendorApiService';
 
 export function ProductProcessing() {
   const [searchParams] = useSearchParams();
@@ -52,11 +49,10 @@ export function ProductProcessing() {
   }, [preselectedStockId]);
 
   useEffect(() => {
-    if (viewingRecord?.id) {
-      fetchVendorProcessingBatchByIdApi(viewingRecord.id);
-      exportVendorProcessingApi({ processingId: viewingRecord.id });
+    if (viewingRecord?.id && viewingRecord?.status !== 'Draft') {
+      fetchVendorProcessingBatchByIdApi(viewingRecord.rawId || viewingRecord.id).catch(() => {});
     }
-  }, [viewingRecord]);
+  }, [viewingRecord?.id, viewingRecord?.rawId, viewingRecord?.status]);
 
   // 7 Required Processing Dashboard KPIs
   const stats = useMemo(() => {
@@ -97,11 +93,11 @@ export function ProductProcessing() {
       if (statusFilter !== 'All' && r.status !== statusFilter) return false;
       if (q) {
         const match =
-          r.id.toLowerCase().includes(q) ||
-          r.batchNumber.toLowerCase().includes(q) ||
-          r.rawMaterial.toLowerCase().includes(q) ||
-          r.rawMaterialBatchNumber.toLowerCase().includes(q) ||
-          (r.outputs || []).some((o) => o.productName.toLowerCase().includes(q));
+          String(r.id || '').toLowerCase().includes(q) ||
+          String(r.batchNumber || '').toLowerCase().includes(q) ||
+          String(r.rawMaterial || '').toLowerCase().includes(q) ||
+          String(r.rawMaterialBatchNumber || '').toLowerCase().includes(q) ||
+          (r.outputs || []).some((o) => String(o.productName || '').toLowerCase().includes(q));
         if (!match) return false;
       }
       return true;

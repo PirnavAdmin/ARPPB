@@ -40,17 +40,20 @@ export const LedgerPage = () => {
   const balancedLedger = useMemo(() => {
     return computeLedgerRunningBalances(ledger).map((item) => ({
       ...item,
-      id: item.ledgerId,
+      numericId: item.id,
+      raw: item,
+      id: item.ledgerId || String(item.id),
       category:
-        item.partyCategory === 'Farmer'
+        item.category ||
+        (item.partyCategory === 'Farmer'
           ? 'Farmer Purchase'
           : item.partyCategory === 'Vendor'
             ? 'Vendor Sale'
-            : 'Customer Sale',
+            : 'Customer Sale'),
       subLedgerGroup:
-        item.partyCategory === 'Farmer' ? 'Payables' : 'Receivables',
+        item.subLedgerGroup || (item.partyCategory === 'Farmer' ? 'Payables' : 'Receivables'),
       balanceLabel:
-        item.partyCategory === 'Farmer' ? 'Payable Due' : 'Receivable Due',
+        item.balanceLabel || (item.partyCategory === 'Farmer' ? 'Payable Due' : 'Receivable Due'),
     }));
   }, [ledger]);
 
@@ -60,6 +63,7 @@ export const LedgerPage = () => {
       totalPurchaseValue = 0,
       totalSalesValue = 0,
       totalCogs = 0,
+      cogsComplete = true,
       expectedPayables = 0,
       expectedReceivables = 0,
       amountReceived = 0,
@@ -82,8 +86,10 @@ export const LedgerPage = () => {
       },
       {
         title: '3. Cost of Goods Sold',
-        value: formatCurrency(totalCogs),
-        subtitle: 'FIFO allocated batch procurement cost',
+        value: cogsComplete ? formatCurrency(totalCogs) : 'Incomplete',
+        subtitle: cogsComplete
+          ? 'FIFO allocated batch procurement cost'
+          : 'Missing batch stock or cost for confirmed sales',
         icon: Factory,
       },
       {
@@ -112,17 +118,19 @@ export const LedgerPage = () => {
       },
       {
         title: '8. Gross Profit',
-        value: formatCurrency(grossProfit),
-        subtitle: 'Net trading profit margin',
+        value: cogsComplete ? formatCurrency(grossProfit) : 'Unavailable',
+        subtitle: cogsComplete
+          ? 'Net trading profit margin'
+          : 'Cannot calculate until all confirmed sales are costed',
         icon: Award,
       },
     ];
   }, [dashboardMetrics]);
 
-  const handleQuickSettle = (entry, amount, extra = {}) => {
-    const id = entry.id ?? entry.raw?.id ?? entry.ledgerId;
+  const handleQuickSettle = async (entry, amount, extra = {}) => {
+    const id = entry.numericId ?? entry.id ?? entry.raw?.id ?? entry.ledgerId;
     if (!id || !amount || amount <= 0) return;
-    settleLedgerEntry(id, amount, { ...extra, id: entry.id ?? entry.raw?.id });
+    return await settleLedgerEntry(id, amount, { ...extra, id: entry.numericId ?? entry.id ?? entry.raw?.id });
   };
 
   return (
@@ -135,9 +143,9 @@ export const LedgerPage = () => {
       subLedgerTabs={MIDDLEMAN_SUB_LEDGER_TABS}
       ledgerCategories={['Farmer Purchase', 'Vendor Sale', 'Customer Sale']}
       partyCategories={['Farmer', 'Vendor', 'Customer']}
-      statusOptions={['Paid', 'Pending', 'Partially Paid', 'Overdue']}
+      statusOptions={['Paid', 'Partially Paid', 'Unpaid', 'Pending', 'Overdue']}
       showProcessingExpenses={false}
-      canSettleRow={(row) => (row.outstandingAmount || 0) > 0}
+      canSettleRow={(row) => (Number(row.outstandingAmount) || 0) > 0 && row.status !== 'Paid' && row.status !== 'Cancelled'}
       onQuickSettleRow={handleQuickSettle}
       exportFilePrefix="Middleman_Ledger"
     />

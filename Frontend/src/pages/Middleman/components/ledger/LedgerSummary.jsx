@@ -10,6 +10,7 @@ export const LedgerSummary = ({ metrics }) => {
     amountReceived,
     netOutstanding,
     grossProfit,
+    cogsComplete = true,
   } = metrics;
 
   return (
@@ -76,9 +77,11 @@ export const LedgerSummary = ({ metrics }) => {
       <div className="p-3.5 bg-teal-50/60 rounded-2xl border border-teal-100 shadow-xs col-span-2 sm:col-span-1">
         <span className="text-[11px] font-bold text-[#0F766E] block truncate">7. Gross Profit</span>
         <span className="text-sm sm:text-base font-black text-[#0F766E] mt-1 block truncate">
-          {formatINR(grossProfit)}
+          {cogsComplete ? formatINR(grossProfit) : 'Unavailable'}
         </span>
-        <span className="text-[10px] text-[#0F766E]/80">Net trading profit</span>
+        <span className="text-[10px] text-[#0F766E]/80">
+          {cogsComplete ? 'Net trading profit' : 'COGS data incomplete'}
+        </span>
       </div>
     </div>
   );

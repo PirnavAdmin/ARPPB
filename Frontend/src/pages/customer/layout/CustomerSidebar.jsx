@@ -136,29 +136,29 @@ export function CustomerSidebar({
       <div className="flex flex-col justify-between h-full bg-[#0F766E] text-white select-none overflow-hidden">
         {/* Top Branding Section */}
         <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="p-4 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+          <div className="px-3.5 py-3 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
             <NavLink
               to="/customer/dashboard"
               onClick={mobileView ? onCloseMobile : undefined}
-              className="flex items-center gap-2.5 overflow-hidden select-none min-w-0"
+              className="flex items-center gap-2 overflow-hidden select-none min-w-0"
             >
-              <div className="w-10 h-10 rounded-xl bg-[#14B8A6] text-white flex items-center justify-center shrink-0 shadow-md shadow-black/10 overflow-hidden">
+              <div className="w-8 h-8 rounded-lg bg-[#14B8A6] text-white flex items-center justify-center shrink-0 shadow-sm shadow-black/10 overflow-hidden">
                 {profile?.profilePhoto ? (
                   <img
                     src={profile.profilePhoto}
                     alt={profile.fullName}
-                    className="w-full h-full object-cover rounded-xl"
+                    className="w-full h-full object-cover rounded-lg"
                   />
                 ) : (
-                  <Sprout className="w-6 h-6 text-white shrink-0" />
+                  <Sprout className="w-5 h-5 text-white shrink-0" />
                 )}
               </div>
               {!collapsed && (
                 <div className="flex flex-col min-w-0">
-                  <span className="text-base font-extrabold text-white tracking-tight leading-none truncate">
+                  <span className="text-sm font-extrabold text-white tracking-tight leading-none truncate">
                     AgriConnect
                   </span>
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-[#CCFBF1] mt-1 truncate">
+                  <span className="text-[9px] uppercase font-bold tracking-wider text-[#CCFBF1] mt-0.5 truncate">
                     Customer Portal
                   </span>
                 </div>
@@ -192,19 +192,19 @@ export function CustomerSidebar({
           </div>
 
           {/* Navigation Links */}
-          <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-2.5">
+          <nav className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-2">
             {SIDEBAR_GROUPS.map((group) => {
               const isExpanded =
                 group.type === 'standalone' || expandedGroups[group.id] !== false;
 
               return (
-                <div key={group.id} className="space-y-1 select-none">
+                <div key={group.id} className="space-y-0.5 select-none">
                   {group.type === 'group' && !collapsed && (
                     <button
                       type="button"
                       onClick={() => toggleGroup(group.id)}
                       aria-expanded={isExpanded}
-                      className="w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider text-[#CCFBF1]/80 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+                      className="w-full flex items-center justify-between px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider text-[#CCFBF1]/80 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
                     >
                       <span className="truncate text-left">{group.id}</span>
                       {isExpanded ? (
@@ -216,7 +216,7 @@ export function CustomerSidebar({
                   )}
 
                   {(collapsed || isExpanded) && (
-                    <div className="space-y-1">
+                    <div className="space-y-0.5">
                       {group.items.map((nav) => {
                         const IconComponent = nav.icon;
                         const badgeCount = nav.badgeKey ? getBadgeValue(nav.badgeKey) : 0;
@@ -232,7 +232,7 @@ export function CustomerSidebar({
                                 ? `${nav.label}${badgeCount ? ` (${badgeCount})` : ''}`
                                 : undefined
                             }
-                            className={`relative group flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-all duration-150 select-none ${
+                            className={`relative group flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs sm:text-[13px] font-medium transition-all duration-150 select-none ${
                               isActive
                                 ? 'bg-[#CCFBF1] text-[#0F766E] font-bold shadow-sm border-l-4 border-[#14B8A6]'
                                 : 'text-white bg-transparent hover:bg-[#14B8A6]/20 hover:text-white'
@@ -310,7 +310,7 @@ export function CustomerSidebar({
       {/* Fixed Desktop Sidebar */}
       <aside
         className={`hidden lg:flex flex-col fixed inset-y-0 left-0 z-30 bg-[#0F766E] border-r border-[#115E59] text-white transition-all duration-300 shadow-lg ${
-          isCollapsed ? 'w-20' : 'w-64'
+          isCollapsed ? 'w-16' : 'w-56'
         }`}
       >
         {renderSidebarContent(false)}
@@ -323,7 +323,7 @@ export function CustomerSidebar({
             className="fixed inset-0 bg-[#0F172A]/50 backdrop-blur-xs"
             onClick={onCloseMobile}
           />
-          <aside className="relative w-64 max-w-[85vw] h-full z-10 bg-[#0F766E] border-r border-[#115E59] shadow-2xl">
+          <aside className="relative w-56 max-w-[85vw] h-full z-10 bg-[#0F766E] border-r border-[#115E59] shadow-2xl">
             {renderSidebarContent(true)}
           </aside>
         </div>

@@ -19,14 +19,14 @@ export function PendingConfirmations() {
 
   const handleOpenVerify = (item) => {
     setVerifyingItem(item);
-    setOtpInput(item.demoOtpCode || '');
+    setOtpInput('');
   };
 
-  const handleVerifySubmit = (e) => {
+  const handleVerifySubmit = async (e) => {
     e.preventDefault();
     if (!verifyingItem) return;
-    const res = verifyTransactionOtp(verifyingItem.id, otpInput);
-    if (res.success) {
+    const res = await verifyTransactionOtp(verifyingItem.id, otpInput);
+    if (res?.success) {
       setVerifyingItem(null);
       setOtpInput('');
     }
@@ -105,12 +105,14 @@ export function PendingConfirmations() {
                   </div>
                 </div>
 
-                <div className="mt-2.5 px-2.5 py-1.5 rounded-lg bg-brand-light/50 border border-brand-secondary/30 flex items-center justify-between text-xs">
-                  <span className="text-brand-primary font-medium">Demo Sandbox OTP:</span>
-                  <code className="font-bold tracking-widest text-brand-primary bg-white px-2 py-0.5 rounded border border-brand-secondary/30">
-                    {item.demoOtpCode}
-                  </code>
-                </div>
+                {item.demoOtpCode ? (
+                  <div className="mt-2.5 px-2.5 py-1.5 rounded-lg bg-brand-light/50 border border-brand-secondary/30 flex items-center justify-between text-xs">
+                    <span className="text-brand-primary font-medium">Dev OTP Code:</span>
+                    <code className="font-bold tracking-widest text-brand-primary bg-white px-2 py-0.5 rounded border border-brand-secondary/30">
+                      {item.demoOtpCode}
+                    </code>
+                  </div>
+                ) : null}
               </div>
 
               <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-brand-border">
@@ -171,14 +173,16 @@ export function PendingConfirmations() {
                   {formatCurrency(verifyingItem.amount)}
                 </strong>
               </div>
-              <div className="pt-2 mt-2 border-t border-brand-secondary/30 flex items-center justify-between">
-                <span className="font-semibold text-brand-primary">
-                  Demo Environment OTP Code:
-                </span>
-                <span className="px-2 py-0.5 rounded bg-brand-primary text-white font-mono font-bold tracking-widest">
-                  {verifyingItem.demoOtpCode}
-                </span>
-              </div>
+              {verifyingItem.demoOtpCode ? (
+                <div className="pt-2 mt-2 border-t border-brand-secondary/30 flex items-center justify-between">
+                  <span className="font-semibold text-brand-primary">
+                    Development OTP Code:
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-brand-primary text-white font-mono font-bold tracking-widest">
+                    {verifyingItem.demoOtpCode}
+                  </span>
+                </div>
+              ) : null}
             </div>
 
             <div>
@@ -199,7 +203,7 @@ export function PendingConfirmations() {
                 className="w-full px-3.5 py-2.5 text-center font-mono text-lg font-bold tracking-widest bg-brand-surface border border-brand-border rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary"
               />
               <p className="text-[11px] text-brand-muted mt-1.5">
-                Note: Simulated OTP verification for frontend demo. Real SMS gateway requires backend integration.
+                Enter the 6-digit OTP sent to the party&apos;s registered mobile number to verify this transaction in the database.
               </p>
             </div>
 

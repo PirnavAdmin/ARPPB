@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { customerSchema } from '../../../utils/validators';
@@ -13,12 +14,14 @@ export function CustomerForm({
   const {
     register,
     handleSubmit,
+    reset,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(customerSchema),
     defaultValues: {
       customerName: initialData?.customerName || '',
       businessName: initialData?.businessName || '',
+      customerType: initialData?.customerType || 'Wholesale',
       mobileNumber: initialData?.mobileNumber || '',
       email: initialData?.email || '',
       gstNumber: initialData?.gstNumber || '',
@@ -32,6 +35,27 @@ export function CustomerForm({
       status: initialData?.status || 'Active',
     },
   });
+
+  useEffect(() => {
+    if (initialData) {
+      reset({
+        customerName: initialData.customerName || '',
+        businessName: initialData.businessName || '',
+        customerType: initialData.customerType || 'Wholesale',
+        mobileNumber: initialData.mobileNumber || '',
+        email: initialData.email || '',
+        gstNumber: initialData.gstNumber || '',
+        pan: initialData.pan || '',
+        address: initialData.address || '',
+        district: initialData.district || 'Kurnool',
+        state: initialData.state || 'Andhra Pradesh',
+        pinCode: initialData.pinCode || '',
+        creditLimit: initialData.creditLimit ?? 250000,
+        openingBalance: initialData.openingBalance ?? 0,
+        status: initialData.status || 'Active',
+      });
+    }
+  }, [initialData, reset]);
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
@@ -74,6 +98,20 @@ export function CustomerForm({
             {...register('businessName')}
             className={INPUT_CLASSES}
           />
+        </VendorFormField>
+
+        <VendorFormField
+          label="Customer Type"
+          id="customerType"
+          error={errors.customerType?.message}
+        >
+          <select id="customerType" {...register('customerType')} className={INPUT_CLASSES}>
+            <option value="Wholesale">Wholesale</option>
+            <option value="Retail">Retail</option>
+            <option value="Distributor">Distributor</option>
+            <option value="Institutional">Institutional</option>
+            <option value="Direct Buyer">Direct Buyer</option>
+          </select>
         </VendorFormField>
 
         <VendorFormField
