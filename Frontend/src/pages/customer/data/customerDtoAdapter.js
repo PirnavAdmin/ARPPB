@@ -178,6 +178,7 @@ export function mapBackendOrderToUiOrder(dto = {}) {
 
   return {
     id,
+    rawId: dto.id ?? null,
     orderId,
     transactionId,
     orderDate,
@@ -194,6 +195,7 @@ export function mapBackendOrderToUiOrder(dto = {}) {
     unitPrice,
     totalAmount,
     orderStatus,
+    cancellationReason: dto.cancellationReason || dto.cancelReason || '',
     expectedDeliveryDate,
     expectedPaymentDate,
     otpId: dto.otpId || `OTP-${id}`,

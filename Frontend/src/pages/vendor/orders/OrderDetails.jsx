@@ -277,7 +277,7 @@ export default function OrderDetails({ order, isOpen, onClose }) {
         <OrderStatusTimeline
           currentStatus={order.orderStatus}
           timeline={order.timeline || []}
-          cancellationReason={order.cancellationReason}
+          cancellationReason={order.cancellationReason || order.cancelReason || ''}
         />
 
         {/* Customer, Product & Financial Grid */}

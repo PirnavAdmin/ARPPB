@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import dayjs from 'dayjs';
 import {
   Truck,
@@ -25,6 +25,8 @@ import CustomerOrderTable from '../components/CustomerOrderTable';
 import CustomerPagination from '../components/CustomerPagination';
 import CustomerStatusBadge from '../components/CustomerStatusBadge';
 import CustomerOrderDetailsModal from '../components/CustomerOrderDetailsModal';
+import { fetchCustomerOrderById } from '../../../services/customer/customerOrderService';
+import { mapBackendOrderToUiOrder } from '../data/customerDtoAdapter';
 
 export function MyOrders() {
   const { orders, categories, ordersLoading, ordersError, loadOrders } = useCustomer();
@@ -36,11 +38,41 @@ export function MyOrders() {
   const [datePreset, setDatePreset] = useState('all');
 
   const [selectedOrderId, setSelectedOrderId] = useState(null);
+  const [selectedOrderDetail, setSelectedOrderDetail] = useState(null);
+  const detailReqRef = useRef(0);
 
-  const selectedOrder = useMemo(
+  // Always fetch latest backend order statuses when opening My Orders
+  useEffect(() => {
+    if (typeof loadOrders === 'function') {
+      loadOrders({ force: true });
+    }
+  }, [loadOrders]);
+
+  const selectedOrderFromList = useMemo(
     () => orders.find((o) => o.id === selectedOrderId) || null,
     [orders, selectedOrderId]
   );
+
+  // Fetch authoritative order details (status, timeline, cancellationReason) from GET /api/v1/customer/orders/{id}
+  useEffect(() => {
+    if (!selectedOrderId) {
+      setSelectedOrderDetail(null);
+      return;
+    }
+    const reqId = ++detailReqRef.current;
+    setSelectedOrderDetail(null);
+    fetchCustomerOrderById(selectedOrderId)
+      .then((dto) => {
+        if (detailReqRef.current === reqId && dto) {
+          setSelectedOrderDetail(mapBackendOrderToUiOrder(dto));
+        }
+      })
+      .catch(() => {
+        // Fall back to the list item if details endpoint fails
+      });
+  }, [selectedOrderId]);
+
+  const selectedOrder = selectedOrderDetail || selectedOrderFromList;
 
   const tabCounts = useMemo(() => {
     const counts = { 'All Orders': orders.length };
@@ -231,6 +263,17 @@ export function MyOrders() {
         subtitle="Track agricultural purchase orders from New OTP creation through Processing, Packing, Shipping, Delivery, and Completion."
         icon={Truck}
         badge={`${orders.length} Total Orders`}
+        actions={
+          <button
+            type="button"
+            onClick={() => loadOrders({ force: true })}
+            disabled={ordersLoading}
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-semibold bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white disabled:opacity-60 transition-colors cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${ordersLoading ? 'animate-spin' : ''}`} />
+            <span>{ordersLoading ? 'Refreshing...' : 'Refresh Status'}</span>
+          </button>
+        }
       />
 
       {ordersError && (
