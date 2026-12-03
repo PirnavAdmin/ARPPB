@@ -105,7 +105,15 @@ namespace AgriPurchaseBilling.Api.Controllers
             }
 
             var userId = GetUserId();
-            var sale = await _vendorService.CreateVendorSaleAsync(userId, request);
+            MiddlemanVendorSaleDto sale;
+            try
+            {
+                sale = await _vendorService.CreateVendorSaleAsync(userId, request);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
 
             var message = request.IsDraft
                 ? "Sale draft saved successfully."

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Linq;
 using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs;
@@ -7,6 +8,7 @@ using AgriPurchaseBilling.Application.Interfaces;
 using AgriPurchaseBilling.Domain.Entities;
 using AgriPurchaseBilling.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace AgriPurchaseBilling.Infrastructure.Services
 {
@@ -21,7 +23,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanInventorySummaryDto> GetSummaryAsync(long middlemanId)
         {
-
+            await SyncConfirmedPurchasesToInventoryAsync(middlemanId);
             var batches = await _context.MiddlemanInventories
                 .AsNoTracking()
                 .Where(x => x.MiddlemanId == middlemanId)
@@ -49,7 +51,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanInventoryPageDto> GetBatchesAsync(long middlemanId, MiddlemanInventoryQueryDto query)
         {
-
+            await SyncConfirmedPurchasesToInventoryAsync(middlemanId);
             var queryable = _context.MiddlemanInventories
                 .AsNoTracking()
                 .Where(x => x.MiddlemanId == middlemanId);
@@ -105,7 +107,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanInventoryBatchDto?> GetBatchByIdAsync(long middlemanId, string idOrCode)
         {
-
+            await SyncConfirmedPurchasesToInventoryAsync(middlemanId);
             var queryable = _context.MiddlemanInventories
                 .AsNoTracking()
                 .Where(x => x.MiddlemanId == middlemanId);
@@ -121,6 +123,54 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             }
 
             return batch != null ? MapToDto(batch) : null;
+        }
+
+        public async Task<decimal> GetAvailableStockForSaleAsync(long middlemanId, string cropName, string? variety, string? unit)
+        {
+            await SyncConfirmedPurchasesToInventoryAsync(middlemanId);
+
+            var connection = _context.Database.GetDbConnection();
+            var shouldCloseConnection = connection.State != ConnectionState.Open;
+            if (shouldCloseConnection)
+            {
+                await connection.OpenAsync();
+            }
+
+            try
+            {
+                await using var command = connection.CreateCommand();
+                command.CommandType = CommandType.StoredProcedure;
+                command.CommandText = "sp_MiddlemanGetAvailableStockForSale";
+
+                AddParameter(command, "p_middleman_id", middlemanId);
+                AddParameter(command, "p_crop_name", cropName);
+                AddParameter(command, "p_variety", variety ?? "Standard");
+                AddParameter(command, "p_unit", unit ?? "Quintal");
+
+                var result = await command.ExecuteScalarAsync();
+                return result == null || result == DBNull.Value ? 0m : Convert.ToDecimal(result);
+            }
+            finally
+            {
+                if (shouldCloseConnection)
+                {
+                    await connection.CloseAsync();
+                }
+            }
+        }
+
+        private async Task SyncConfirmedPurchasesToInventoryAsync(long middlemanId)
+        {
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"CALL sp_MiddlemanSyncConfirmedPurchasesToInventory({middlemanId})");
+        }
+
+        private static void AddParameter(System.Data.Common.DbCommand command, string name, object value)
+        {
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = name;
+            parameter.Value = value;
+            command.Parameters.Add(parameter);
         }
 
         public async Task<MiddlemanInventoryBatchDto> CreateBatchAsync(long middlemanId, CreateInventoryBatchRequest request)

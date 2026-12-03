@@ -740,14 +740,18 @@ export const MiddlemanProvider = ({ children }) => {
 
     try {
       const saved = await createMiddlemanVendorSaleApi({ ...data, isDraft });
-      if (saved && (saved.saleId || saved.saleCode || saved.id)) {
+      if (!saved) {
+        throw new Error('The server did not return the saved vendor sale.');
+      }
+      if (saved.saleId || saved.saleCode || saved.id) {
         saleRecord = { ...saleRecord, ...saved };
         setVendorSales((prev) =>
           prev.map((s) => (s.saleId === saleId ? saleRecord : s))
         );
       }
     } catch (err) {
-      console.warn('Syncing vendor sale to backend API had non-blocking issue:', err);
+      setVendorSales((prev) => prev.filter((sale) => sale.saleId !== saleId));
+      throw err;
     }
 
     if (!isDraft) {
@@ -782,12 +786,16 @@ export const MiddlemanProvider = ({ children }) => {
 
         try {
           const saved = await createMiddlemanCustomerSaleApi(data, isDraft);
-          if (saved && (saved.saleId || saved.id)) {
+          if (!saved) {
+            throw new Error('The server did not return the saved customer sale.');
+          }
+          if (saved.saleId || saved.id) {
             saleRecord = { ...saleRecord, ...saved };
             setCustomerSales((prev) => prev.map((s) => (s.saleId === tempSaleId ? saleRecord : s)));
           }
         } catch (err) {
-          console.warn('createMiddlemanCustomerSaleApi fallback:', err?.message || err);
+          setCustomerSales((prev) => prev.filter((sale) => sale.saleId !== tempSaleId));
+          throw err;
         }
 
         const resolvedSaleId = saleRecord.saleId || tempSaleId;

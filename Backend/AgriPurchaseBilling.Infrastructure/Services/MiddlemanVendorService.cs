@@ -16,10 +16,12 @@ namespace AgriPurchaseBilling.Infrastructure.Services
     public class MiddlemanVendorService : IMiddlemanVendorService
     {
         private readonly AppDbContext _context;
+        private readonly IMiddlemanInventoryService _inventoryService;
 
-        public MiddlemanVendorService(AppDbContext context)
+        public MiddlemanVendorService(AppDbContext context, IMiddlemanInventoryService inventoryService)
         {
             _context = context;
+            _inventoryService = inventoryService;
         }
 
         public async Task<MiddlemanVendorPageDto> GetVendorsAsync(long middlemanId, MiddlemanVendorQueryDto query)
@@ -940,6 +942,17 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanVendorSaleDto> CreateVendorSaleAsync(long middlemanId, CreateMiddlemanVendorSaleRequest request)
         {
+            if (!request.IsDraft)
+            {
+                var availableStock = await _inventoryService.GetAvailableStockForSaleAsync(
+                    middlemanId, request.CropName, request.Variety, request.Unit);
+                if (request.Quantity > availableStock)
+                {
+                    throw new InvalidOperationException(
+                        $"Insufficient available stock for {request.CropName}. Available quantity: {availableStock}.");
+                }
+            }
+
             // Lookup Vendor Info from both offline MiddlemanVendors and Portal Vendors
             var vendor = await _context.MiddlemanVendors
                 .FirstOrDefaultAsync(x => x.VendorId == request.VendorId || x.Id.ToString() == request.VendorId);

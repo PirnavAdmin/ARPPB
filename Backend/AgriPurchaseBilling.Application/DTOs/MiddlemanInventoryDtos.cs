@@ -25,6 +25,7 @@ namespace AgriPurchaseBilling.Application.DTOs
 
         public string CropName { get; set; } = string.Empty;
         public string Variety { get; set; } = string.Empty;
+        public string ProductName => string.IsNullOrWhiteSpace(Variety) ? CropName : $"{CropName} ({Variety})";
         public string? CropVariety => Variety;
 
         public string FarmerId { get; set; } = string.Empty;
@@ -36,6 +37,7 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string SupplierCategory { get; set; } = "Farmer";
 
         public string PurchaseId { get; set; } = string.Empty;
+        public string TransactionId => PurchaseId;
         public string BatchNumber { get; set; } = string.Empty;
 
         public DateTime PurchaseDate { get; set; }
@@ -49,6 +51,7 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string Unit { get; set; } = "Quintal";
 
         public decimal PurchaseRate { get; set; }
+        public decimal PurchasePrice => PurchaseRate;
         public decimal AllocatedCharges { get; set; }
         public decimal AverageCost { get; set; }
         public decimal TotalPurchaseCost { get; set; }

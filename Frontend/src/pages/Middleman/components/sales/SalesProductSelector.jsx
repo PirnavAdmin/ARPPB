@@ -1,33 +1,69 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Boxes } from 'lucide-react';
 import { FormField } from '../common/FormField';
-import { CROP_LIST, QUALITY_GRADES, STANDARD_UNITS } from '../../../../utils/middleman/transactionHelpers';
+import { QUALITY_GRADES } from '../../../../utils/middleman/transactionHelpers';
 import { formatINR, formatIndianNumber } from '../../../../utils/middleman/formatters';
 
 export const SalesProductSelector = ({
   formData,
   onChange,
+  onProductSelect,
+  inventory = [],
   availableStock = 0,
   subtotal = 0,
   errors = {},
 }) => {
   const isOverStock = Number(formData.quantity) > availableStock;
+  const products = useMemo(() => {
+    const grouped = new Map();
+
+    inventory
+      .filter((batch) => Number(batch.availableQuantity) > 0)
+      .forEach((batch) => {
+        const cropName = String(batch.cropName || '').trim();
+        const variety = String(batch.variety || batch.cropVariety || 'Standard').trim();
+        const unit = String(batch.unit || 'Quintal').trim();
+        if (!cropName) return;
+
+        const key = JSON.stringify([cropName, variety, unit]);
+        const product = grouped.get(key) || {
+          key,
+          cropName,
+          variety,
+          unit,
+          availableQuantity: 0,
+        };
+        product.availableQuantity += Number(batch.availableQuantity) || 0;
+        grouped.set(key, product);
+      });
+
+    return Array.from(grouped.values()).sort((a, b) =>
+      `${a.cropName} ${a.variety}`.localeCompare(`${b.cropName} ${b.variety}`)
+    );
+  }, [inventory]);
+  const selectedProductKey = formData.cropName
+    ? JSON.stringify([formData.cropName, formData.variety || 'Standard', formData.unit || 'Quintal'])
+    : '';
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-        {/* Select Crop */}
-        <FormField label="Select Crop" name="cropName" required error={errors.cropName}>
+        {/* Select products that have an available inventory balance */}
+        <FormField label="Select Product" name="cropName" required error={errors.cropName}>
           <select
-            name="cropName"
-            value={formData.cropName}
-            onChange={onChange}
+            value={selectedProductKey}
+            onChange={(event) => {
+              const product = products.find((item) => item.key === event.target.value);
+              if (product) onProductSelect(product);
+            }}
             className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none bg-white font-medium cursor-pointer"
           >
-            <option value="">-- Choose Crop --</option>
-            {CROP_LIST.map((crop) => (
-              <option key={crop} value={crop}>
-                {crop}
+            <option value="">
+              {products.length ? '-- Choose Available Product --' : 'No purchased stock available'}
+            </option>
+            {products.map((product) => (
+              <option key={product.key} value={product.key}>
+                {product.cropName} - {product.variety} ({formatIndianNumber(product.availableQuantity)} {product.unit})
               </option>
             ))}
           </select>
@@ -93,14 +129,11 @@ export const SalesProductSelector = ({
           <select
             name="unit"
             value={formData.unit}
+            disabled={!formData.cropName}
             onChange={onChange}
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none bg-white font-medium cursor-pointer"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none bg-white font-medium disabled:bg-slate-50 disabled:text-slate-500 cursor-pointer disabled:cursor-not-allowed"
           >
-            {STANDARD_UNITS.map((u) => (
-              <option key={u} value={u}>
-                {u}
-              </option>
-            ))}
+            <option value={formData.unit}>{formData.unit}</option>
           </select>
         </FormField>
 
