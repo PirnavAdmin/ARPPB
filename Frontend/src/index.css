@@ -26,15 +26,22 @@
 }
 
 html {
+  width: 100%;
+  min-height: 100%;
   font-family: Inter, 'Segoe UI', sans-serif;
-  background: linear-gradient(180deg, #F3FFFD 0%, #EEF9F6 100%);
+  background-color: #F5FAF8;
+  overflow-x: clip;
 }
 
 body {
+  width: 100%;
+  min-height: 100vh;
   margin: 0;
-  background: linear-gradient(180deg, #F3FFFD 0%, #EEF9F6 100%);
-  color: #0F766E;
+  padding: 0;
+  background-color: #F5FAF8;
+  color: #0F172A;
   font-family: var(--font-sans);
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -52,5 +59,18 @@ textarea {
 }
 
 #root {
+  width: 100%;
   min-height: 100vh;
+  background-color: #F5FAF8;
+}
+
+@layer base {
+  table {
+    border-collapse: collapse;
+  }
+
+  th,
+  td {
+    vertical-align: middle;
+  }
 }

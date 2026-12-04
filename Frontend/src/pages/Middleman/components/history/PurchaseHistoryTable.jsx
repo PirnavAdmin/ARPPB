@@ -15,21 +15,21 @@ export const PurchaseHistoryTable = ({
     <div className="w-full overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
       <table className="w-full text-left border-collapse min-w-[1050px]">
         <thead>
-          <tr className="bg-slate-50/80 border-b border-[#E2E8F0]">
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Purchase ID</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Farmer Name</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Crop &amp; Variety</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Quantity</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Rate</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Total Amount</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Paid</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Due Balance</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Purchase Date</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-center">Payment Status</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-center">Actions</th>
+          <tr className="bg-[#CCFBF1]/40 border-b border-[#E2E8F0]">
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Purchase ID</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Farmer Name</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Crop &amp; Variety</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Quantity</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Rate</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Total Amount</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Paid</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Due Balance</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Purchase Date</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center">Payment Status</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center">Actions</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#E2E8F0] text-xs text-[#1F2937]">
+        <tbody className="divide-y divide-[#E2E8F0] text-[13px] text-[#1F2937]">
           {purchases.map((p) => {
             const total = Number(p.totalAmount) || 0;
             const paid = Number(p.paidAmount) || 0;

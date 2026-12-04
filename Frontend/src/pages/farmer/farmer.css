@@ -22,7 +22,7 @@
   --farmer-shadow-lg: 0 16px 36px rgba(21, 93, 53, 0.12);
   --sidebar-width: 270px;
   --sidebar-collapsed-width: 80px;
-  --topbar-height: 72px;
+  --topbar-height: 56px;
 }
 
 /* App Base Variables & Components */
@@ -439,11 +439,9 @@
 
 /* Main Content Area */
 .farmer-page {
-  padding: 26px 32px 48px;
+  padding: 20px 24px 36px;
   flex: 1;
-  max-width: 1440px;
   width: 100%;
-  margin: 0 auto;
 }
 
 /* Page Headers & Controls */
@@ -554,7 +552,7 @@
 }
 
 .farmer-card-header {
-  padding: 18px 22px;
+  padding: 14px 18px;
   border-bottom: 1px solid var(--farmer-border);
   display: flex;
   align-items: center;
@@ -564,21 +562,21 @@
 
 .farmer-card-header h3 {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: 1rem;
   font-weight: 700;
   color: var(--farmer-text);
 }
 
 .farmer-card-body {
-  padding: 22px;
+  padding: 16px 18px;
 }
 
 /* Dashboard Summary Cards Grid */
 .farmer-stat-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 18px;
-  margin-bottom: 24px;
+  gap: 14px;
+  margin-bottom: 18px;
 }
 
 @media (max-width: 1380px) {
@@ -594,12 +592,12 @@
 }
 
 .farmer-stat-card {
-  padding: 18px 18px 16px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 180px;
-  border-radius: 18px;
+  min-height: 124px;
+  border-radius: 12px;
   background: var(--farmer-white);
   border: 1px solid var(--farmer-border);
   position: relative;
@@ -627,9 +625,9 @@
 }
 
 .farmer-stat-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
   background: var(--farmer-light);
   color: var(--farmer-primary);
   display: flex;
@@ -667,12 +665,13 @@
 }
 
 .farmer-stat-value {
-  font-size: clamp(1.85rem, 1.7vw, 2.2rem);
+  font-size: clamp(1.25rem, 1.4vw, 1.5rem);
   font-weight: 800;
-  line-height: 1.1;
+  line-height: 1.2;
   color: var(--farmer-text);
-  letter-spacing: -0.04em;
-  margin: 0 0 8px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  margin: 0 0 6px;
 }
 
 .farmer-stat-label {
@@ -747,18 +746,21 @@
 .farmer-table th {
   background-color: #F8FAFC;
   color: #475569;
-  font-size: 0.78rem;
+  font-size: 0.7rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  padding: 13px 16px;
+  padding: 10px 14px;
+  white-space: nowrap;
+  vertical-align: middle;
   border-bottom: 1px solid var(--farmer-border);
 }
 
 .farmer-table td {
-  padding: 14px 16px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--farmer-border);
-  font-size: 0.92rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
   color: var(--farmer-text);
   vertical-align: middle;
 }

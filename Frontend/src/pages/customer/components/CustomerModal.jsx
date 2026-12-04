@@ -39,11 +39,11 @@ export function CustomerModal({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/50 backdrop-blur-xs overflow-y-auto"
     >
       <div
-        className={`relative w-full ${sizeClass} bg-white rounded-2xl border border-[#E2E8F0] shadow-xl my-8 overflow-hidden flex flex-col max-h-[90vh]`}
+        className={`relative w-full ${sizeClass} bg-white rounded-xl border border-[#E2E8F0] shadow-xl my-4 overflow-hidden flex flex-col max-h-[88vh]`}
       >
-        <div className="flex items-start justify-between gap-4 px-6 py-4 bg-[#CCFBF1]/40 border-b border-[#E2E8F0] shrink-0">
+        <div className="flex items-start justify-between gap-4 px-5 py-3.5 bg-[#CCFBF1]/40 border-b border-[#E2E8F0] shrink-0">
           <div>
-            <h2 id="customer-modal-title" className="text-lg font-bold text-[#0F766E]">
+            <h2 id="customer-modal-title" className="text-base font-bold text-[#0F766E]">
               {title}
             </h2>
             {subtitle && <p className="text-xs text-[#64748B] mt-0.5">{subtitle}</p>}
@@ -54,14 +54,14 @@ export function CustomerModal({
             aria-label="Close modal"
             className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F766E] hover:bg-[#CCFBF1] transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-6 overflow-y-auto flex-1 text-[#0F172A]">{children}</div>
+        <div className="p-5 overflow-y-auto flex-1 text-[#0F172A]">{children}</div>
 
         {footer && (
-          <div className="px-6 py-3.5 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-end gap-2.5 shrink-0">
+          <div className="px-5 py-3 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-end gap-2.5 shrink-0">
             {footer}
           </div>
         )}

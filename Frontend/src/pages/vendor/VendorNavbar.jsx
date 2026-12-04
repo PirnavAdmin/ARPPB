@@ -193,7 +193,7 @@ export function VendorNavbar({ onOpenMobileSidebar, onToggleDesktopSidebar }) {
     .toUpperCase();
 
   return (
-    <header className="sticky top-0 z-20 h-16 bg-brand-surface border-b border-brand-border px-4 sm:px-6 flex items-center justify-between gap-4 shadow-2xs">
+    <header className="sticky top-0 z-20 h-14 bg-brand-surface border-b border-brand-border px-4 sm:px-6 flex items-center justify-between gap-3 shadow-2xs">
       {/* Left: Sidebar Toggles & Breadcrumb */}
       <div className="flex items-center gap-3 min-w-0">
         <button

@@ -12,18 +12,18 @@ export const CustomerTable = ({
     <div className="w-full overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
       <table className="w-full text-left border-collapse min-w-[700px]">
         <thead>
-          <tr className="bg-slate-50/80 border-b border-[#E2E8F0]">
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Customer ID</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Customer Name</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Mobile</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">District</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-center">Orders</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Total Purchases</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Receivables Due</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-center">Actions</th>
+          <tr className="bg-[#CCFBF1]/40 border-b border-[#E2E8F0]">
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Customer ID</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Customer Name</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Mobile</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">District</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center">Orders</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Total Purchases</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Receivables Due</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center">Actions</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#E2E8F0] text-xs text-[#1F2937]">
+        <tbody className="divide-y divide-[#E2E8F0] text-[13px] text-[#1F2937]">
           {customers.map((c) => (
             <tr key={c.customerId} className="hover:bg-slate-50/60 transition-colors">
               <td className="py-3 px-3.5 font-mono font-bold text-[#0F766E]">{c.customerId}</td>

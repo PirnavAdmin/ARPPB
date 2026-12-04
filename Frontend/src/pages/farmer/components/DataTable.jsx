@@ -42,6 +42,7 @@ function DataTable({
                   key={`${col.key}-${index}`}
                   style={{
                     textAlign: col.align || 'left',
+                    fontVariantNumeric: col.align === 'right' ? 'tabular-nums' : undefined,
                   }}
                 >
                   {col.render ? (

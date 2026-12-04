@@ -100,7 +100,7 @@ export function VendorDataTable({
                 <th
                   key={col.key}
                   onClick={() => handleSort(col)}
-                  className={`px-4 py-3 text-xs font-bold text-brand-primary uppercase tracking-wider whitespace-nowrap ${
+                  className={`px-3.5 py-2.5 text-[11px] font-bold text-brand-primary uppercase tracking-wider whitespace-nowrap align-middle ${
                     col.align === 'right'
                       ? 'text-right'
                       : col.align === 'center'
@@ -110,7 +110,11 @@ export function VendorDataTable({
                 >
                   <div
                     className={`inline-flex items-center gap-1 ${
-                      col.align === 'right' ? 'justify-end w-full' : ''
+                      col.align === 'right'
+                        ? 'justify-end w-full'
+                        : col.align === 'center'
+                        ? 'justify-center w-full'
+                        : ''
                     }`}
                   >
                     <span>{col.header || col.label}</span>
@@ -147,9 +151,9 @@ export function VendorDataTable({
                   {columns.map((col) => (
                     <td
                       key={col.key}
-                      className={`px-4 py-3 text-sm text-brand-text align-middle ${
+                      className={`px-3.5 py-2.5 text-[13px] leading-snug text-brand-text align-middle ${
                         col.align === 'right'
-                          ? 'text-right'
+                          ? 'text-right tabular-nums'
                           : col.align === 'center'
                           ? 'text-center'
                           : 'text-left'

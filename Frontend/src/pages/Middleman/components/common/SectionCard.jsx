@@ -8,21 +8,21 @@ export const SectionCard = ({
   badge = null,
   children,
   className = '',
-  bodyClassName = 'p-5 sm:p-6',
+  bodyClassName = 'p-4 sm:p-5',
 }) => {
   return (
-    <div className={`bg-white rounded-2xl border border-[#E2E8F0] shadow-xs overflow-hidden transition-all duration-200 ${className}`}>
+    <div className={`bg-white rounded-xl border border-[#E2E8F0] shadow-xs overflow-hidden transition-all duration-200 ${className}`}>
       {(title || subtitle || action || badge || Icon) && (
-        <div className="px-5 py-4 sm:px-6 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3 bg-white">
-          <div className="flex items-center gap-3">
+        <div className="px-4 py-3 sm:px-5 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3 bg-white">
+          <div className="flex items-center gap-2.5">
             {Icon && (
-              <div className="w-8 h-8 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center text-[#0F766E] flex-shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[#CCFBF1] border border-[#14B8A6]/25 flex items-center justify-center text-[#0F766E] flex-shrink-0">
                 <Icon className="w-4 h-4" />
               </div>
             )}
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-sm sm:text-base font-bold text-[#1F2937]">{title}</h3>
+                <h3 className="text-sm sm:text-[15px] font-bold text-[#1F2937]">{title}</h3>
                 {badge}
               </div>
               {subtitle && <p className="text-xs text-[#64748B] mt-0.5">{subtitle}</p>}

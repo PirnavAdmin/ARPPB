@@ -152,7 +152,7 @@ export function FarmerNavbar({ onOpenMobileSidebar, onToggleDesktopSidebar }) {
   const recentNotifications = (notifications || []).slice(0, 4);
 
   return (
-    <header className="sticky top-0 z-20 h-16 bg-white border-b border-[#E2E8F0] px-4 sm:px-6 flex items-center justify-between gap-4 shadow-2xs">
+    <header className="sticky top-0 z-20 h-14 bg-white border-b border-[#E2E8F0] px-4 sm:px-6 flex items-center justify-between gap-3 shadow-2xs">
       {/* Left: Mobile & Desktop Sidebar Toggles + Breadcrumb */}
       <div className="flex items-center gap-3 min-w-0">
         <button

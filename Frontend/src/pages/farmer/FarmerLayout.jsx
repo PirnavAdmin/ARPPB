@@ -56,7 +56,7 @@ function FarmerLayoutContent() {
   }, [activePage]);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex [&_svg]:!max-w-none [&_svg]:shrink-0 [&_.text-\[10px\]]:!text-[10px] [&_.text-\[11px\]]:!text-[11px] [&_.text-xs]:!text-xs [&_.text-sm]:!text-sm [&_.text-base]:!text-base [&_.text-lg]:!text-lg [&_.text-xl]:!text-xl [&_.sm\:text-sm]:sm:!text-sm [&_.font-normal]:!font-normal [&_.font-medium]:!font-medium [&_.font-semibold]:!font-semibold [&_.font-bold]:!font-bold [&_.font-extrabold]:!font-extrabold">
+    <div className="min-h-screen w-full bg-[#F5FAF8] text-[#0F172A] flex [&_svg]:!max-w-none [&_svg]:shrink-0 [&_.text-\[10px\]]:!text-[10px] [&_.text-\[11px\]]:!text-[11px] [&_.text-xs]:!text-xs [&_.text-sm]:!text-sm [&_.text-base]:!text-base [&_.text-lg]:!text-lg [&_.text-xl]:!text-xl [&_.sm\:text-sm]:sm:!text-sm [&_.font-normal]:!font-normal [&_.font-medium]:!font-medium [&_.font-semibold]:!font-semibold [&_.font-bold]:!font-bold [&_.font-extrabold]:!font-extrabold">
       <FarmerSidebar
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
@@ -74,11 +74,11 @@ function FarmerLayoutContent() {
           onToggleDesktopSidebar={() => setIsSidebarCollapsed((prev) => !prev)}
         />
 
-        <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">
+        <main className="flex-1 w-full min-w-0 px-4 py-4 sm:px-6 sm:py-5">
           {currentPage}
         </main>
 
-        <footer className="px-6 py-3 border-t border-[#E2E8F0] bg-white text-xs text-[#64748B] flex flex-col sm:flex-row items-center justify-between gap-2">
+        <footer className="px-4 sm:px-6 py-2.5 border-t border-[#E2E8F0] bg-white text-xs text-[#64748B] flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>
             Agri Raw Product Purchase &amp; Billing Management ERP • Farmer Portal v2.4
           </span>

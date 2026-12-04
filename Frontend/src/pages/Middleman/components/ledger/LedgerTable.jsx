@@ -11,21 +11,21 @@ export const LedgerTable = ({
     <div className="w-full overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
       <table className="w-full text-left border-collapse min-w-[950px]">
         <thead>
-          <tr className="bg-slate-50/80 border-b border-[#E2E8F0]">
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase">Date</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase">Txn ID</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase">Description</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase">Party Name</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase">Category</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase text-right">Debit (₹)</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase text-right">Credit (₹)</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase text-right">Running</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase">Due Date</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase">Status</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase text-center">Settlement</th>
+          <tr className="bg-[#CCFBF1]/40 border-b border-[#E2E8F0]">
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Date</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Txn ID</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Description</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Party Name</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Category</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Debit (₹)</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Credit (₹)</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Running</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Due Date</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Status</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center">Settlement</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#E2E8F0] text-xs text-[#1F2937]">
+        <tbody className="divide-y divide-[#E2E8F0] text-[13px] text-[#1F2937]">
           {entries.map((entry) => {
             const hasOutstanding = (entry.outstandingAmount || 0) > 0;
 

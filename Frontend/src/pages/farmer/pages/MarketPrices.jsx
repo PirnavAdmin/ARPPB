@@ -999,16 +999,16 @@ export default function MarketPrices() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B] uppercase tracking-wider font-bold">
-                  <th className="py-3.5 px-4">Commodity &amp; Variety</th>
-                  <th className="py-3.5 px-4">Mandi Yard / Location</th>
-                  <th className="py-3.5 px-4">Today&apos;s Rate</th>
-                  <th className="py-3.5 px-4">Daily Trend</th>
-                  <th className="py-3.5 px-4">Govt MSP</th>
-                  <th className="py-3.5 px-4">Min / Max Range</th>
-                  <th className="py-3.5 px-4">Arrivals</th>
-                  <th className="py-3.5 px-4">Quality / Moisture</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
+                <tr className="bg-[#CCFBF1]/40 border-b border-[#E2E8F0] text-[#0F766E] text-[11px] uppercase tracking-wider font-bold">
+                  <th className="py-2.5 px-3.5 whitespace-nowrap">Commodity &amp; Variety</th>
+                  <th className="py-2.5 px-3.5 whitespace-nowrap">Mandi Yard / Location</th>
+                  <th className="py-2.5 px-3.5 whitespace-nowrap">Today&apos;s Rate</th>
+                  <th className="py-2.5 px-3.5 whitespace-nowrap">Daily Trend</th>
+                  <th className="py-2.5 px-3.5 whitespace-nowrap">Govt MSP</th>
+                  <th className="py-2.5 px-3.5 whitespace-nowrap">Min / Max Range</th>
+                  <th className="py-2.5 px-3.5 whitespace-nowrap">Arrivals</th>
+                  <th className="py-2.5 px-3.5 whitespace-nowrap">Quality / Moisture</th>
+                  <th className="py-2.5 px-3.5 whitespace-nowrap text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">

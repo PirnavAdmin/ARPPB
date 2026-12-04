@@ -12,21 +12,21 @@ export const VendorTable = ({
     <div className="w-full overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
       <table className="w-full text-left border-collapse min-w-[850px]">
         <thead>
-          <tr className="bg-slate-50/80 border-b border-[#E2E8F0]">
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Vendor ID</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Business Name</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Owner / Contact</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Mobile</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Type</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">District</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">GSTIN</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-center">Orders</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Total Value</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Receivables Due</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-center">Actions</th>
+          <tr className="bg-[#CCFBF1]/40 border-b border-[#E2E8F0]">
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Vendor ID</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Business Name</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Owner / Contact</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Mobile</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Type</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">District</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">GSTIN</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center">Orders</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Total Value</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Receivables Due</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center">Actions</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#E2E8F0] text-xs text-[#1F2937]">
+        <tbody className="divide-y divide-[#E2E8F0] text-[13px] text-[#1F2937]">
           {vendors.map((vendor) => (
             <tr key={vendor.vendorId} className="hover:bg-slate-50/60 transition-colors">
               <td className="py-3 px-3.5 font-mono font-bold text-[#0F766E]">{vendor.vendorId}</td>

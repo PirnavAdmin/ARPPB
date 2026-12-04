@@ -208,29 +208,30 @@ export function OrderSummaryCarousel({
               type="button"
               onClick={() => handleToggleContainer(card.key)}
               aria-pressed={isSelected}
-              className={`flex-none w-[260px] sm:w-[270px] lg:w-[calc(25%-12px)] min-w-[235px] text-left rounded-2xl border p-5 transition-all duration-200 cursor-pointer flex flex-col justify-between shadow-xs ${
+              className={`flex-none w-[260px] sm:w-[270px] lg:w-[calc(25%-12px)] min-w-[235px] min-h-[116px] text-left rounded-xl border p-4 transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2 shadow-xs ${
                 isSelected
                   ? 'bg-[#CCFBF1]/45 border-[#0F766E] ring-2 ring-[#0F766E]/25 shadow-sm'
                   : 'bg-white border-[#E2E8F0] hover:border-[#14B8A6] hover:shadow-md'
               }`}
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[#64748B] truncate">
-                    {card.title}
-                  </p>
-                  <p className="mt-2 text-2xl font-extrabold text-[#172B29] tracking-tight">
-                    {card.value}
-                  </p>
-                </div>
+              <div className="flex items-center justify-between gap-2 w-full">
+                <span className="text-[11px] font-bold uppercase tracking-wide text-[#64748B] truncate">
+                  {card.title}
+                </span>
                 <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${iconStyles}`}
+                  className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${iconStyles}`}
                 >
-                  <Icon className="w-5 h-5 stroke-[2]" />
+                  <Icon className="w-4 h-4 stroke-[2]" />
                 </div>
               </div>
 
-              <div className="mt-3 pt-2.5 border-t border-[#E2E8F0]/70 flex items-center justify-between gap-2">
+              <div className="w-full">
+                <p className="text-lg xl:text-xl font-bold text-[#172B29] tracking-tight leading-snug tabular-nums">
+                  {card.value}
+                </p>
+              </div>
+
+              <div className="pt-2 border-t border-[#E2E8F0]/70 flex items-center justify-between gap-2 w-full">
                 <span className="text-[11px] text-[#64748B] truncate">
                   {card.description}
                 </span>

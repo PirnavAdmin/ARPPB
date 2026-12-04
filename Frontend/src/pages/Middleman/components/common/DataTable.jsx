@@ -15,14 +15,14 @@ export const DataTable = ({
   }
 
   return (
-    <div className={`w-full overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white ${className}`}>
-      <table className="w-full text-left border-collapse min-w-[640px]">
+    <div className={`w-full overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white shadow-2xs ${className}`}>
+      <table className="w-full text-left border-collapse">
         <thead>
-          <tr className="bg-slate-50/80 border-b border-[#E2E8F0]">
+          <tr className="bg-[#CCFBF1]/40 border-b border-[#E2E8F0]">
             {columns.map((col, idx) => (
               <th
                 key={idx}
-                className={`py-3 px-3.5 sm:px-4 text-[11px] sm:text-xs font-semibold text-[#64748B] uppercase tracking-wider ${
+                className={`py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap align-middle ${
                   col.align === 'right'
                     ? 'text-right'
                     : col.align === 'center'
@@ -35,7 +35,7 @@ export const DataTable = ({
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#E2E8F0] text-xs sm:text-sm text-[#1F2937]">
+        <tbody className="divide-y divide-[#E2E8F0] text-[13px] leading-snug text-[#1F2937]">
           {data.map((row, rowIdx) => {
             const key = row[keyField] || rowIdx;
             return (
@@ -43,7 +43,7 @@ export const DataTable = ({
                 key={key}
                 onClick={() => onRowClick && onRowClick(row)}
                 className={`transition-colors duration-150 ${
-                  onRowClick ? 'cursor-pointer hover:bg-teal-50/30' : 'hover:bg-slate-50/60'
+                  onRowClick ? 'cursor-pointer hover:bg-[#CCFBF1]/25' : 'hover:bg-[#CCFBF1]/20'
                 }`}
               >
                 {columns.map((col, colIdx) => {
@@ -57,9 +57,9 @@ export const DataTable = ({
                   return (
                     <td
                       key={colIdx}
-                      className={`py-3 px-3.5 sm:px-4 align-middle ${
+                      className={`py-2.5 px-3.5 align-middle ${
                         col.align === 'right'
-                          ? 'text-right'
+                          ? 'text-right tabular-nums'
                           : col.align === 'center'
                           ? 'text-center'
                           : 'text-left'

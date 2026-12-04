@@ -11,24 +11,24 @@ export const InventoryTable = ({
     <div className="w-full overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
       <table className="w-full text-left border-collapse min-w-[1180px]">
         <thead>
-          <tr className="bg-slate-50/80 border-b border-[#E2E8F0]">
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase">Stock ID</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase">Product Name</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase">Crop Name</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase">Farmer Details</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase">Transaction ID</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase">Purchase Date</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase text-right">Purchased</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase text-right">Sold</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase text-right">Available</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase text-right">Purchase Price / Unit</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase text-right">Average Cost</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase">Quality</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase">Status</th>
-            <th className="py-3 px-3 text-[11px] font-semibold text-[#64748B] uppercase text-center">Action</th>
+          <tr className="bg-[#CCFBF1]/40 border-b border-[#E2E8F0]">
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Stock ID</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Product Name</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Crop Name</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Farmer Details</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Transaction ID</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Purchase Date</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Purchased</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Sold</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Available</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Purchase Price / Unit</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Average Cost</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Quality</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Status</th>
+            <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center">Action</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#E2E8F0] text-xs text-[#1F2937]">
+        <tbody className="divide-y divide-[#E2E8F0] text-[13px] text-[#1F2937]">
           {batches.map((batch) => (
             <tr key={batch.stockId} className="hover:bg-slate-50/60 transition-colors">
               <td className="py-3 px-3 font-mono font-bold text-[#0F766E]">{batch.stockId}</td>

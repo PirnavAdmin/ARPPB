@@ -17,22 +17,22 @@ export const RecentTransactionsTable = ({
       <div className="w-full overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
         <table className="w-full text-left border-collapse min-w-[950px]">
           <thead>
-            <tr className="bg-slate-50/80 border-b border-[#E2E8F0]">
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Txn ID</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Date</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Type</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Party</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Crop</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Quantity</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Total Amount</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Paid / Received</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Due Balance</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">OTP Status</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-center">Payment Status</th>
-              <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-center">Action</th>
+            <tr className="bg-[#CCFBF1]/40 border-b border-[#E2E8F0]">
+              <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Txn ID</th>
+              <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Date</th>
+              <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Type</th>
+              <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Party</th>
+              <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Crop</th>
+              <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Quantity</th>
+              <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Total Amount</th>
+              <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Paid / Received</th>
+              <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Due Balance</th>
+              <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">OTP Status</th>
+              <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center">Payment Status</th>
+              <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center">Action</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E2E8F0] text-xs text-[#1F2937]">
+          <tbody className="divide-y divide-[#E2E8F0] text-[13px] text-[#1F2937]">
             {transactions.slice(0, 6).map((txn) => {
               const partyName = txn.farmerName || txn.businessName || txn.customerName;
               const type = txn.purchaseId

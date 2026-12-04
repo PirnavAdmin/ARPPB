@@ -9,7 +9,7 @@ export const MiddlemanLayout = () => {
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#F7FAF9] text-[#1F2937] flex selection:bg-[#CCFBF1] selection:text-[#0F766E]">
+    <div className="min-h-screen w-full bg-[#F5FAF8] text-[#1F2937] flex selection:bg-[#CCFBF1] selection:text-[#0F766E]">
       {/* Desktop Fixed Sidebar */}
       <MiddlemanSidebar
         isCollapsed={isSidebarCollapsed}
@@ -29,7 +29,7 @@ export const MiddlemanLayout = () => {
         <MiddlemanHeader onOpenMobileMenu={() => setIsMobileNavOpen(true)} />
 
         {/* Dynamic Page Content */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto animate-fadeIn">
+        <main className="flex-1 w-full min-w-0 px-4 py-4 sm:px-6 sm:py-5 animate-fadeIn">
           <Outlet />
         </main>
       </div>

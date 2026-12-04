@@ -14,20 +14,20 @@ export const FarmerTable = ({
     <div className="w-full overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
       <table className="w-full text-left border-collapse min-w-[850px]">
         <thead>
-          <tr className="bg-slate-50/80 border-b border-[#E2E8F0]">
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Farmer ID</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Farmer Name</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Mobile</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Village</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">District</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Available Crops</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-center">Purchases</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-right">Payables Due</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase">Status</th>
-            <th className="py-3 px-3.5 text-[11px] font-semibold text-[#64748B] uppercase text-center">Actions</th>
+          <tr className="bg-[#CCFBF1]/40 border-b border-[#E2E8F0]">
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Farmer ID</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Farmer Name</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Mobile</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Village</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">District</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Available Crops</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center">Purchases</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Payables Due</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Status</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center">Actions</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#E2E8F0] text-xs text-[#1F2937]">
+        <tbody className="divide-y divide-[#E2E8F0] text-[13px] text-[#1F2937]">
           {farmers.map((farmer) => (
             <tr key={farmer.farmerId} className="hover:bg-slate-50/60 transition-colors">
               <td className="py-3 px-3.5 font-mono font-bold text-[#0F766E]">{farmer.farmerId}</td>

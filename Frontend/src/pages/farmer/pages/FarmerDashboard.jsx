@@ -770,19 +770,19 @@ export default function FarmerDashboard() {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B] uppercase tracking-wider font-bold">
-                <th className="py-3 px-4">Txn ID</th>
-                <th className="py-3 px-4">Date</th>
-                <th className="py-3 px-4">Crop Name</th>
-                <th className="py-3 px-4">Buyer Name</th>
-                <th className="py-3 px-4">Channel</th>
-                <th className="py-3 px-4">Qty Sold</th>
-                <th className="py-3 px-4">Rate</th>
-                <th className="py-3 px-4">Total Amount</th>
-                <th className="py-3 px-4">Txn Status</th>
-                <th className="py-3 px-4">OTP Status</th>
-                <th className="py-3 px-4">Expected Payment</th>
-                <th className="py-3 px-4 text-right">Action</th>
+              <tr className="bg-[#CCFBF1]/40 border-b border-[#E2E8F0] text-[#0F766E] text-[11px] uppercase tracking-wider font-bold">
+                <th className="py-2.5 px-3.5 whitespace-nowrap">Txn ID</th>
+                <th className="py-2.5 px-3.5 whitespace-nowrap">Date</th>
+                <th className="py-2.5 px-3.5 whitespace-nowrap">Crop Name</th>
+                <th className="py-2.5 px-3.5 whitespace-nowrap">Buyer Name</th>
+                <th className="py-2.5 px-3.5 whitespace-nowrap">Channel</th>
+                <th className="py-2.5 px-3.5 whitespace-nowrap">Qty Sold</th>
+                <th className="py-2.5 px-3.5 whitespace-nowrap">Rate</th>
+                <th className="py-2.5 px-3.5 whitespace-nowrap">Total Amount</th>
+                <th className="py-2.5 px-3.5 whitespace-nowrap">Txn Status</th>
+                <th className="py-2.5 px-3.5 whitespace-nowrap">OTP Status</th>
+                <th className="py-2.5 px-3.5 whitespace-nowrap">Expected Payment</th>
+                <th className="py-2.5 px-3.5 whitespace-nowrap text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E2E8F0]">
