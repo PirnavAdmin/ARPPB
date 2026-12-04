@@ -8,7 +8,7 @@ export function CustomerLayout() {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex">
+    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex overflow-x-hidden">
       <CustomerSidebar
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
@@ -26,7 +26,7 @@ export function CustomerLayout() {
           onToggleDesktopSidebar={() => setIsSidebarCollapsed((prev) => !prev)}
         />
 
-        <main className="flex-1 p-3.5 sm:p-5 max-w-[1600px] w-full mx-auto">
+        <main className="flex-1 min-w-0 p-2.5 sm:p-5 w-full max-w-none overflow-x-hidden">
           <Outlet />
         </main>
 

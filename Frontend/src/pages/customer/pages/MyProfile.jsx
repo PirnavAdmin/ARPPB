@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, lazy, Suspense } from 'react';
+import PROFILE_TOKENS from '../../../styles/profileDesignTokens';
 
 import {
   UserCheck,

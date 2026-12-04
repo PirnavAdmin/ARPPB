@@ -36,13 +36,13 @@ export function CustomerModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="customer-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/50 backdrop-blur-xs overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-[#0F172A]/50 backdrop-blur-xs overflow-y-auto"
     >
       <div
-        className={`relative w-full ${sizeClass} bg-white rounded-2xl border border-[#E2E8F0] shadow-xl my-8 overflow-hidden flex flex-col max-h-[90vh]`}
+        className={`relative w-full ${sizeClass} bg-white rounded-2xl border border-[#E2E8F0] shadow-xl my-2 sm:my-8 overflow-hidden flex flex-col max-h-[94dvh] sm:max-h-[90vh]`}
       >
-        <div className="flex items-start justify-between gap-4 px-6 py-4 bg-[#CCFBF1]/40 border-b border-[#E2E8F0] shrink-0">
-          <div>
+        <div className="flex items-start justify-between gap-3 sm:gap-4 px-4 sm:px-6 py-3 sm:py-4 bg-[#CCFBF1]/40 border-b border-[#E2E8F0] shrink-0">
+          <div className="min-w-0">
             <h2 id="customer-modal-title" className="text-lg font-bold text-[#0F766E]">
               {title}
             </h2>

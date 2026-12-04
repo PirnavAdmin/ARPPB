@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import PROFILE_TOKENS from '../../../../styles/profileDesignTokens';
 import {
   Edit2,
   ShieldCheck,
