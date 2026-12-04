@@ -357,15 +357,24 @@ export function FarmerNavbar({ onOpenMobileSidebar, onToggleDesktopSidebar }) {
             aria-label="User profile options"
             className="flex items-center gap-2 p-1 pl-1.5 pr-2.5 rounded-xl border border-[#E2E8F0] hover:bg-[#F8FAFC] transition-colors cursor-pointer"
           >
-            <div className="w-8 h-8 rounded-lg bg-[#0F766E] text-white flex items-center justify-center font-bold text-xs shrink-0">
-              {initials}
+            <div className="w-8 h-8 rounded-full bg-[#0F766E] text-white flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden">
+              {profile?.profilePhoto ? (
+                <img
+                  src={profile.profilePhoto}
+                  alt={profile?.farmerName || 'Farmer'}
+                  style={{ objectFit: 'cover' }}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                initials
+              )}
             </div>
             <div className="hidden xl:flex flex-col text-left min-w-0">
               <span className="text-xs font-bold text-[#0F172A] truncate max-w-[120px]">
                 {profile?.farmerName || 'Farmer'}
               </span>
               <span className="text-[10px] text-[#0F766E] font-medium truncate max-w-[120px]">
-                {profile?.farmName || 'Kisan Enterprise'}
+                {profile?.farmName || 'Farmer Portal'}
               </span>
             </div>
             <ChevronDown className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
@@ -374,12 +383,28 @@ export function FarmerNavbar({ onOpenMobileSidebar, onToggleDesktopSidebar }) {
           {isProfileOpen && (
             <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] py-2 z-50">
               <div className="px-4 py-3 border-b border-[#E2E8F0]">
-                <p className="text-xs font-bold text-[#0F172A] truncate">
-                  {profile?.farmerName || 'Farmer'}
-                </p>
-                <p className="text-[11px] text-[#64748B] truncate mt-0.5">
-                  ID: {profile?.farmerId || 'AG-FARM-01'}
-                </p>
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-full bg-[#0F766E] text-white flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden">
+                    {profile?.profilePhoto ? (
+                      <img
+                        src={profile.profilePhoto}
+                        alt={profile?.farmerName || 'Farmer'}
+                        style={{ objectFit: 'cover' }}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      initials
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#0F172A] truncate">
+                      {profile?.farmerName || 'Farmer'}
+                    </p>
+                    <p className="text-[11px] text-[#64748B] truncate mt-0.5">
+                      {profile?.farmerId ? `ID: ${profile.farmerId}` : 'Farmer Account'}
+                    </p>
+                  </div>
+                </div>
                 <div className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#CCFBF1] text-[#0F766E] text-[10px] font-bold">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#0F766E]" />
                   Verified Agricultural Producer

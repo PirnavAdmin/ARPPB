@@ -43,7 +43,18 @@ const FARMER_NAV_GROUPS = [
           { key: 'Customer', label: 'Customer', category: 'Customer', icon: Users },
         ],
       },
-      { key: 'sales', label: 'My Sales', icon: Receipt },
+      {
+        key: 'sales-orders',
+        label: 'Sales & Orders',
+        icon: Receipt,
+        hasSubmenu: true,
+        subItems: [
+          { key: 'sales', label: 'My Sales', pageKey: 'sales', icon: Receipt },
+          { key: 'middleman-orders', label: 'Middleman Orders', pageKey: 'middleman-orders', icon: UserCheck },
+          { key: 'vendor-orders', label: 'Vendor Orders', pageKey: 'vendor-orders', icon: Building2 },
+          { key: 'customer-orders', label: 'Customer Orders', pageKey: 'customer-orders', icon: Users },
+        ],
+      },
     ],
   },
   {
@@ -85,11 +96,17 @@ export function FarmerSidebar({
   });
 
   const [isSellSubmenuOpen, setIsSellSubmenuOpen] = useState(true);
+  const [isSalesOrdersSubmenuOpen, setIsSalesOrdersSubmenuOpen] = useState(true);
 
-  // Automatically ensure Sell Products submenu is expanded when user is on Sell Products
+  const SALES_ORDER_PAGES = ['sales', 'middleman-orders', 'vendor-orders', 'customer-orders'];
+
+  // Automatically ensure Sell Products / Sales & Orders submenus are expanded when their routes are active
   useEffect(() => {
     if (activePage === 'sell') {
       setIsSellSubmenuOpen(true);
+    }
+    if (SALES_ORDER_PAGES.includes(activePage)) {
+      setIsSalesOrdersSubmenuOpen(true);
     }
   }, [activePage]);
 
@@ -209,14 +226,26 @@ export function FarmerSidebar({
                         const hasSubmenu = Boolean(item.hasSubmenu && item.subItems?.length);
 
                         if (hasSubmenu && !collapsed) {
-                          const isSellItemActive = activePage === 'sell';
-                          const isSubmenuVisible = isSellSubmenuOpen;
+                          const isSalesOrdersGroup = item.key === 'sales-orders';
+                          const isParentActive = isSalesOrdersGroup
+                            ? SALES_ORDER_PAGES.includes(activePage)
+                            : activePage === 'sell';
+                          const isSubmenuVisible = isSalesOrdersGroup
+                            ? isSalesOrdersSubmenuOpen
+                            : isSellSubmenuOpen;
+                          const toggleSubmenu = () => {
+                            if (isSalesOrdersGroup) {
+                              setIsSalesOrdersSubmenuOpen((prev) => !prev);
+                            } else {
+                              setIsSellSubmenuOpen((prev) => !prev);
+                            }
+                          };
 
                           return (
                             <div key={item.key} className="space-y-1">
                               <div
                                 className={`w-full relative group flex items-center justify-between px-3 py-2 rounded-xl !text-xs sm:!text-sm !font-medium transition-all duration-150 select-none ${
-                                  isSellItemActive
+                                  isParentActive
                                     ? 'bg-[#14B8A6]/25 text-white !font-bold'
                                     : 'text-white bg-transparent hover:bg-[#14B8A6]/20 hover:text-white'
                                 }`}
@@ -224,14 +253,19 @@ export function FarmerSidebar({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setIsSellSubmenuOpen(true);
-                                    handleNavClick('sell', mobileView, pageParam || 'Middleman');
+                                    if (isSalesOrdersGroup) {
+                                      setIsSalesOrdersSubmenuOpen(true);
+                                      handleNavClick('sales', mobileView);
+                                    } else {
+                                      setIsSellSubmenuOpen(true);
+                                      handleNavClick('sell', mobileView, pageParam || 'Middleman');
+                                    }
                                   }}
                                   className="flex-1 flex items-center gap-3 text-left cursor-pointer min-w-0"
                                 >
                                   <IconComponent
                                     className={`shrink-0 transition-colors w-4 h-4 ${
-                                      isSellItemActive ? 'text-white' : 'text-[#CCFBF1] group-hover:text-white'
+                                      isParentActive ? 'text-white' : 'text-[#CCFBF1] group-hover:text-white'
                                     }`}
                                   />
                                   <span className="truncate leading-snug">{item.label}</span>
@@ -241,7 +275,7 @@ export function FarmerSidebar({
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    setIsSellSubmenuOpen((prev) => !prev);
+                                    toggleSubmenu();
                                   }}
                                   title={isSubmenuVisible ? 'Collapse categories' : 'Expand categories'}
                                   aria-label={isSubmenuVisible ? 'Collapse categories' : 'Expand categories'}
@@ -255,31 +289,30 @@ export function FarmerSidebar({
                                 </button>
                               </div>
 
-                              {/* Sub components: Middleman, Vendor, Customer */}
                               {isSubmenuVisible && (
-                                <div className="space-y-1 pl-3 pr-1 py-0.5 border-l-2 border-[#14B8A6]/40 ml-4">
+                                <div className="pl-4 ml-3 border-l border-white/15 space-y-1">
                                   {item.subItems.map((sub) => {
                                     const SubIcon = sub.icon;
-                                    const isSubActive =
-                                      activePage === 'sell' &&
-                                      (pageParam || 'Middleman').toLowerCase() === sub.category.toLowerCase();
+                                    const isSubActive = isSalesOrdersGroup
+                                      ? activePage === sub.pageKey
+                                      : isParentActive && (pageParam === sub.category || (!pageParam && sub.category === 'Middleman'));
 
                                     return (
                                       <button
-                                        key={sub.category}
+                                        key={sub.key}
                                         type="button"
-                                        onClick={() => handleNavClick('sell', mobileView, sub.category)}
-                                        className={`w-full group flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs transition-all duration-150 select-none cursor-pointer text-left ${
+                                        onClick={() =>
+                                          isSalesOrdersGroup
+                                            ? handleNavClick(sub.pageKey, mobileView)
+                                            : handleNavClick('sell', mobileView, sub.category)
+                                        }
+                                        className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg !text-xs !font-medium transition-all duration-150 cursor-pointer ${
                                           isSubActive
-                                            ? 'bg-[#CCFBF1] text-[#0F766E] !font-bold shadow-xs border-l-3 border-[#0F766E]'
-                                            : 'text-[#CCFBF1] hover:text-white hover:bg-white/10 font-medium'
+                                            ? 'bg-[#14B8A6] text-white !font-bold shadow-sm'
+                                            : 'text-[#CCFBF1]/85 hover:bg-white/10 hover:text-white'
                                         }`}
                                       >
-                                        <SubIcon
-                                          className={`w-3.5 h-3.5 shrink-0 transition-colors ${
-                                            isSubActive ? 'text-[#0F766E]' : 'text-[#CCFBF1] group-hover:text-white'
-                                          }`}
-                                        />
+                                        <SubIcon className="w-3.5 h-3.5 shrink-0" />
                                         <span className="truncate">{sub.label}</span>
                                       </button>
                                     );

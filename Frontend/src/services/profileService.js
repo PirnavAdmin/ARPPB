@@ -990,64 +990,66 @@ export async function verifyCustomerMobileChangeOtp(newMobileNumber, otp) {
    ========================================================================== */
 
 export function mapFarmerDtoToProfile(dto = {}, existingProfile = {}) {
-  if (!dto || typeof dto !== 'object') return existingProfile;
+  if (!dto || typeof dto !== 'object') {
+    return existingProfile && typeof existingProfile === 'object' ? { ...existingProfile } : {};
+  }
 
-  const farmLoc = dto.farmLocation || {};
-  const bank = dto.bankDetails || {};
+  const farmLoc = dto.farmLocation && typeof dto.farmLocation === 'object' ? dto.farmLocation : {};
+  const bank = dto.bankDetails && typeof dto.bankDetails === 'object' ? dto.bankDetails : {};
+
+  const rawMobile = String(dto.mobile ?? '').trim();
+  const formattedMobile = rawMobile
+    ? (rawMobile.startsWith('+91') ? rawMobile : `+91 ${rawMobile}`)
+    : '';
+
+  const isSameUser =
+    existingProfile &&
+    typeof existingProfile === 'object' &&
+    existingProfile.userId != null &&
+    dto.userId != null &&
+    Number(existingProfile.userId) === Number(dto.userId);
 
   return {
-    ...existingProfile,
-    userId: dto.userId ?? existingProfile.userId ?? null,
-    numericFarmerId: dto.farmerId ?? existingProfile.numericFarmerId ?? null,
-    farmerCode: dto.farmerCode || existingProfile.farmerCode || '',
+    userId: dto.userId ?? null,
+    numericFarmerId: dto.farmerId ?? null,
+    farmerCode: dto.farmerCode ?? '',
     farmerId:
       dto.farmerCode ||
-      (dto.farmerId ? `AG-FARM-${dto.farmerId}` : existingProfile.farmerId || ''),
-    farmerName: dto.fullName ?? existingProfile.farmerName ?? '',
-    mobileNumber: dto.mobile
-      ? dto.mobile.startsWith('+91')
-        ? dto.mobile
-        : `+91 ${dto.mobile}`
-      : existingProfile.mobileNumber || '',
-    email: dto.email ?? existingProfile.email ?? '',
-    alternateMobile:
-      dto.alternateMobile ??
-      existingProfile.alternateMobile ??
-      '',
-    isActive: dto.isActive ?? existingProfile.isActive ?? true,
-    farmName: farmLoc.farmName ?? existingProfile.farmName ?? '',
-    totalLandArea: farmLoc.totalLandArea ?? existingProfile.totalLandArea ?? '',
-    soilType: farmLoc.soilType ?? dto.soilType ?? existingProfile.soilType ?? '',
-    primaryCrops: farmLoc.primaryCrops ?? dto.primaryCrops ?? existingProfile.primaryCrops ?? '',
-    village: farmLoc.village ?? existingProfile.village ?? '',
-    mandal: farmLoc.mandal ?? existingProfile.mandal ?? '',
-    district: farmLoc.district ?? existingProfile.district ?? '',
-    state: farmLoc.state ?? existingProfile.state ?? '',
-    pinCode: farmLoc.pinCode ?? existingProfile.pinCode ?? '',
-    completeAddress: farmLoc.address ?? existingProfile.completeAddress ?? '',
+      (dto.farmerId ? `AG-FARM-${dto.farmerId}` : ''),
+    farmerName: dto.fullName ?? '',
+    profilePhoto:
+      dto.profilePhoto ??
+      dto.photoUrl ??
+      (isSameUser ? existingProfile.profilePhoto || '' : ''),
+    mobileNumber: formattedMobile,
+    email: dto.email ?? '',
+    alternateMobile: dto.alternateMobile ?? '',
+    isActive: dto.isActive ?? true,
+    farmName: farmLoc.farmName ?? dto.farmName ?? '',
+    totalLandArea: farmLoc.totalLandArea ?? dto.totalLandArea ?? '',
+    soilType: farmLoc.soilType ?? dto.soilType ?? '',
+    primaryCrops: farmLoc.primaryCrops ?? dto.primaryCrops ?? '',
+    village: farmLoc.village ?? dto.village ?? '',
+    mandal: farmLoc.mandal ?? dto.mandal ?? '',
+    district: farmLoc.district ?? dto.district ?? '',
+    state: farmLoc.state ?? dto.state ?? '',
+    pinCode: farmLoc.pinCode ?? dto.pinCode ?? '',
+    completeAddress: farmLoc.address ?? dto.address ?? '',
     bankDetails: {
-      accountHolderName:
-        bank.accountHolderName ?? existingProfile.bankDetails?.accountHolderName ?? '',
-      bankName: bank.bankName ?? existingProfile.bankDetails?.bankName ?? '',
-      accountNumber:
-        bank.accountNumber ?? existingProfile.bankDetails?.accountNumber ?? '',
-      fullAccountNumber:
-        bank.accountNumber ?? existingProfile.bankDetails?.fullAccountNumber ?? '',
-      ifscCode: bank.ifscCode ?? existingProfile.bankDetails?.ifscCode ?? '',
-      branch:
-        bank.branchName ?? existingProfile.bankDetails?.branch ?? '',
-      branchName:
-        bank.branchName ?? existingProfile.bankDetails?.branchName ?? '',
-      accountType:
-        bank.accountType ?? existingProfile.bankDetails?.accountType ?? 'Savings',
-      upiId:
-        bank.upiId ?? existingProfile.bankDetails?.upiId ?? '',
-      upiVpa:
-        bank.upiId ?? existingProfile.bankDetails?.upiVpa ?? '',
+      accountHolderName: bank.accountHolderName ?? '',
+      bankName: bank.bankName ?? '',
+      accountNumber: bank.accountNumber ?? '',
+      fullAccountNumber: bank.accountNumber ?? '',
+      ifscCode: bank.ifscCode ?? '',
+      branch: bank.branchName ?? '',
+      branchName: bank.branchName ?? '',
+      accountType: bank.accountType ?? (bank.bankName || bank.accountNumber ? 'Savings' : ''),
+      upiId: bank.upiId ?? '',
+      upiVpa: bank.upiId ?? '',
       isComplete: Boolean(bank.isComplete),
     },
-    membership: existingProfile.membership || 'Verified Farmer',
-    rating: existingProfile.rating || '',
+    membership: dto.membership ?? '',
+    rating: dto.rating ?? '',
   };
 }
 
@@ -1133,16 +1135,16 @@ export async function updateFarmerProfileApi(profileData = {}, userId = null) {
     fullName: String(profileData.farmerName || profileData.fullName || '').trim(),
     mobile: cleanPhone || null,
     alternateMobile: /^[6-9]\d{9}$/.test(cleanAltPhone) ? cleanAltPhone : null,
-    farmName: String(profileData.farmName || '').trim() || null,
-    totalLandArea: profileData.totalLandArea ? String(profileData.totalLandArea) : null,
-    soilType: String(profileData.soilType || profileData.soilComposition || '').trim() || null,
-    primaryCrops: cleanPrimaryCrops || null,
-    village: String(profileData.village || '').trim() || null,
-    mandal: String(profileData.mandal || '').trim() || null,
-    district: String(profileData.district || '').trim() || null,
-    state: String(profileData.state || '').trim() || null,
+    farmName: String(profileData.farmName || '').trim(),
+    totalLandArea: profileData.totalLandArea != null ? String(profileData.totalLandArea).trim() : '',
+    soilType: String(profileData.soilType || profileData.soilComposition || '').trim(),
+    primaryCrops: cleanPrimaryCrops,
+    village: String(profileData.village || '').trim(),
+    mandal: String(profileData.mandal || '').trim(),
+    district: String(profileData.district || '').trim(),
+    state: String(profileData.state || '').trim(),
     pinCode: /^[1-9][0-9]{5}$/.test(cleanPin) ? cleanPin : null,
-    address: String(profileData.completeAddress || profileData.address || '').trim() || null,
+    address: String(profileData.completeAddress || profileData.address || '').trim(),
   };
 
   try {

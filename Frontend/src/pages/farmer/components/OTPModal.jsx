@@ -199,13 +199,57 @@ function OTPModal({ request, onClose }) {
 
           {!isRejecting ? (
             <>
-              <div style={{ textAlign: 'center', marginBottom: 12 }}>
-                <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--farmer-text)' }}>
-                  Enter the 6-digit confirmation code generated for this transaction.
-                </p>
-                <small style={{ color: 'var(--farmer-secondary)' }}>
-                  A verification SMS with OTP was sent to receiving party at <strong>{request.buyerMobile}</strong>
-                </small>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
+                <div style={{ textAlign: 'left', flex: 1, minWidth: 200 }}>
+                  <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--farmer-text)' }}>
+                    Enter the 6-digit confirmation code generated for this transaction.
+                  </p>
+                  <small style={{ color: 'var(--farmer-secondary)' }}>
+                    A verification SMS with OTP was sent to receiving party at <strong>{request.buyerMobile}</strong>
+                  </small>
+                </div>
+
+                {request?.otpCode && (
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '6px 10px',
+                      borderRadius: 10,
+                      backgroundColor: '#ECFDF5',
+                      border: '1px solid #A7F3D0',
+                      fontSize: '0.8rem',
+                      color: '#065F46',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <span>
+                      OTP: <strong style={{ fontFamily: 'monospace', letterSpacing: '0.08em' }}>{request.otpCode}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const digits = String(request.otpCode).replace(/\D/g, '').slice(0, 6).split('');
+                        const padded = Array.from({ length: 6 }, (_, i) => digits[i] || '');
+                        setOtpDigits(padded);
+                        setErrorMsg('');
+                      }}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: 8,
+                        border: 'none',
+                        backgroundColor: '#0F766E',
+                        color: '#FFFFFF',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Auto-Fill
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* 6-box OTP Input */}

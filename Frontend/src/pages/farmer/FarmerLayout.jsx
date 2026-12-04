@@ -44,6 +44,12 @@ function FarmerLayoutContent() {
         return <SellProducts />;
       case 'sales':
         return <MySales />;
+      case 'middleman-orders':
+        return <MySales initialCategory="Middleman" />;
+      case 'vendor-orders':
+        return <MySales initialCategory="Vendor" />;
+      case 'customer-orders':
+        return <MySales initialCategory="Customer" />;
       case 'otp':
         return <OTPConfirmations />;
       case 'notifications':

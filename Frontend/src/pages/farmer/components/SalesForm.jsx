@@ -306,7 +306,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
       (c) => c.name.toLowerCase() === (fullDetails.cropName || '').toLowerCase()
     ) || selectedCrop;
 
-    const chosenQty = fullDetails.sellingQuantity || formData.sellingQuantity || (matchingCrop?.availableQuantity ? Math.min(25, matchingCrop.availableQuantity) : '25');
+    const chosenQty = formData.sellingQuantity || '';
     const chosenRate = fullDetails.rate || matchingCrop?.expectedSellingPrice || formData.rate || '910';
     const chosenGrade = fullDetails.qualityGrade || matchingCrop?.qualityGrade || formData.qualityGrade || 'Grade A';
     const chosenLocation = fullDetails.pickupLocation || formData.pickupLocation || `${profile.farmName || 'Farmer Warehouse'}, ${profile.village || 'Farm'}${profile.district ? `, ${profile.district}` : ''}`;
@@ -500,11 +500,6 @@ function SalesForm({ initialCategory, onSaleCreated }) {
               <p style={{ margin: '4px 0 0', color: 'var(--farmer-secondary)', fontSize: '0.92rem' }}>
                 Transaction ID: <strong>{createdResult.transaction.id}</strong> • OTP Sent to{' '}
                 <strong>{createdResult.transaction.buyerMobile}</strong>
-                {createdResult.otpRequest?.otpCode && (
-                  <span style={{ marginLeft: 8, color: 'var(--farmer-primary)', fontWeight: 700 }}>
-                    [Demo Code: {createdResult.otpRequest.otpCode}]
-                  </span>
-                )}
               </p>
             </div>
           </div>
