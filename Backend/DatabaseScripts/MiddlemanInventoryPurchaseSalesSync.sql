@@ -53,14 +53,25 @@ CREATE PROCEDURE `sp_MiddlemanRecordPurchaseStock`(
     IN p_storage_location VARCHAR(255)
 )
 proc: BEGIN
-    DECLARE v_transaction_row_id BIGINT;
-    DECLARE v_inventory_id BIGINT;
+    DECLARE v_transaction_row_id BIGINT DEFAULT NULL;
+    DECLARE v_inventory_id BIGINT DEFAULT NULL;
+    DECLARE v_temp_stock_code VARCHAR(80);
 
     IF p_middleman_id IS NULL OR p_middleman_id <= 0
        OR p_transaction_id IS NULL OR TRIM(p_transaction_id) = ''
        OR p_crop_name IS NULL OR TRIM(p_crop_name) = ''
        OR p_quantity IS NULL OR p_quantity <= 0 THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Invalid confirmed purchase stock details.';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM `middleman_inventory_transactions`
+        WHERE `middleman_id` = p_middleman_id
+          AND `transaction_id` COLLATE utf8mb4_unicode_ci = TRIM(p_transaction_id) COLLATE utf8mb4_unicode_ci
+          AND `transaction_type` COLLATE utf8mb4_unicode_ci = 'PURCHASE' COLLATE utf8mb4_unicode_ci
+    ) THEN
+        LEAVE proc;
     END IF;
 
     INSERT IGNORE INTO `middleman_inventory_transactions` (
@@ -70,24 +81,32 @@ proc: BEGIN
         p_quantity, COALESCE(NULLIF(TRIM(p_unit), ''), 'Quintal')
     );
 
-    IF ROW_COUNT() = 0 THEN
+    SELECT `id` INTO v_transaction_row_id
+    FROM `middleman_inventory_transactions`
+    WHERE `middleman_id` = p_middleman_id
+      AND `transaction_id` COLLATE utf8mb4_unicode_ci = TRIM(p_transaction_id) COLLATE utf8mb4_unicode_ci
+      AND `transaction_type` COLLATE utf8mb4_unicode_ci = 'PURCHASE' COLLATE utf8mb4_unicode_ci
+    LIMIT 1;
+
+    IF v_transaction_row_id IS NULL OR v_transaction_row_id <= 0 THEN
         LEAVE proc;
     END IF;
 
-    SET v_transaction_row_id = LAST_INSERT_ID();
     SELECT MIN(`id`) INTO v_inventory_id
     FROM `middleman_inventory`
     WHERE `middleman_id` = p_middleman_id
       AND `purchase_id` COLLATE utf8mb4_unicode_ci = TRIM(p_transaction_id) COLLATE utf8mb4_unicode_ci;
 
     IF v_inventory_id IS NOT NULL THEN
-        INSERT INTO `middleman_inventory_movements` (
+        INSERT IGNORE INTO `middleman_inventory_movements` (
             `inventory_transaction_id`, `middleman_id`, `inventory_id`, `direction`, `quantity`
         ) VALUES (
             v_transaction_row_id, p_middleman_id, v_inventory_id, 'IN', p_quantity
         );
         LEAVE proc;
     END IF;
+
+    SET v_temp_stock_code = CONCAT('STK-AUTO-', UUID());
 
     INSERT INTO `middleman_inventory` (
         `middleman_id`, `stock_code`, `crop_name`, `crop_variety`,
@@ -97,7 +116,7 @@ proc: BEGIN
         `purchase_rate`, `allocated_charges`, `average_cost`, `total_purchase_cost`,
         `quality_grade`, `storage_location`, `status`, `created_at`, `updated_at`
     ) VALUES (
-        p_middleman_id, CONCAT('STK-AUTO-', UUID()), TRIM(p_crop_name),
+        p_middleman_id, v_temp_stock_code, TRIM(p_crop_name),
         COALESCE(NULLIF(TRIM(p_variety), ''), 'Standard'),
         COALESCE(NULLIF(TRIM(p_farmer_id), ''), 'Farmer'),
         COALESCE(NULLIF(TRIM(p_farmer_name), ''), 'Farmer'),
@@ -112,14 +131,19 @@ proc: BEGIN
         IF(p_quantity <= 10, 'Low Stock', 'In Stock'), NOW(), NOW()
     );
 
-    SET v_inventory_id = LAST_INSERT_ID();
+    SELECT `id` INTO v_inventory_id
+    FROM `middleman_inventory`
+    WHERE `middleman_id` = p_middleman_id
+      AND `stock_code` COLLATE utf8mb4_unicode_ci = v_temp_stock_code COLLATE utf8mb4_unicode_ci
+    ORDER BY `id` DESC
+    LIMIT 1;
 
     UPDATE `middleman_inventory`
     SET `stock_code` = CONCAT('STK-AUTO-', v_inventory_id),
         `updated_at` = NOW()
     WHERE `id` = v_inventory_id;
 
-    INSERT INTO `middleman_inventory_movements` (
+    INSERT IGNORE INTO `middleman_inventory_movements` (
         `inventory_transaction_id`, `middleman_id`, `inventory_id`, `direction`, `quantity`
     ) VALUES (
         v_transaction_row_id, p_middleman_id, v_inventory_id, 'IN', p_quantity
@@ -170,6 +194,16 @@ proc: BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Invalid sale stock details.';
     END IF;
 
+    IF EXISTS (
+        SELECT 1
+        FROM `middleman_inventory_transactions`
+        WHERE `middleman_id` = p_middleman_id
+          AND `transaction_id` COLLATE utf8mb4_unicode_ci = TRIM(p_transaction_id) COLLATE utf8mb4_unicode_ci
+          AND `transaction_type` COLLATE utf8mb4_unicode_ci = p_transaction_type COLLATE utf8mb4_unicode_ci
+    ) THEN
+        LEAVE proc;
+    END IF;
+
     INSERT IGNORE INTO `middleman_inventory_transactions` (
         `middleman_id`, `transaction_id`, `transaction_type`, `crop_name`, `quantity`, `unit`
     ) VALUES (
@@ -177,11 +211,19 @@ proc: BEGIN
         p_quantity, COALESCE(NULLIF(TRIM(p_unit), ''), 'Quintal')
     );
 
-    IF ROW_COUNT() = 0 THEN
+    SET v_no_stock = 0;
+    SET v_transaction_row_id = NULL;
+    SELECT `id` INTO v_transaction_row_id
+    FROM `middleman_inventory_transactions`
+    WHERE `middleman_id` = p_middleman_id
+      AND `transaction_id` COLLATE utf8mb4_unicode_ci = TRIM(p_transaction_id) COLLATE utf8mb4_unicode_ci
+      AND `transaction_type` COLLATE utf8mb4_unicode_ci = p_transaction_type COLLATE utf8mb4_unicode_ci
+    LIMIT 1;
+
+    IF v_transaction_row_id IS NULL OR v_transaction_row_id <= 0 THEN
         LEAVE proc;
     END IF;
 
-    SET v_transaction_row_id = LAST_INSERT_ID();
     SET v_remaining = p_quantity;
 
     consume_loop: WHILE v_remaining > 0 DO
@@ -223,7 +265,7 @@ proc: BEGIN
             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Stock changed while confirming the sale. Please retry.';
         END IF;
 
-        INSERT INTO `middleman_inventory_movements` (
+        INSERT IGNORE INTO `middleman_inventory_movements` (
             `inventory_transaction_id`, `middleman_id`, `inventory_id`, `direction`, `quantity`
         ) VALUES (
             v_transaction_row_id, p_middleman_id, v_inventory_id, 'OUT', v_take
