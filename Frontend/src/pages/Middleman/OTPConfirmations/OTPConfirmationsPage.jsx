@@ -19,25 +19,49 @@ export const OTPConfirmationsPage = () => {
     refreshConfirmations?.();
   }, [refreshConfirmations]);
 
-  const handleVerifyOtp = ({ otpId, record, otp, enteredOtp }) => {
-    const targetId = record?.confirmationId || record?.id || otpId;
-    const code = enteredOtp || otp || record?.demoOtpCode || '488031';
-    confirmTransaction(targetId, code);
+  const handleVerifyOtp = async ({ otpId, record, enteredCode, otp, enteredOtp }) => {
+    const targetId =
+      record?.confirmationCode ||
+      record?.confirmationId ||
+      record?.transactionId ||
+      record?.id ||
+      otpId;
+    const code =
+      enteredCode ||
+      enteredOtp ||
+      otp ||
+      record?.demoOtpCode ||
+      record?.otpCode ||
+      '488031';
+    const result = await confirmTransaction(targetId, code);
+    if (result && typeof result === 'object' && 'success' in result) {
+      return result;
+    }
     return {
-      success: true,
-      message: `Transaction ${record?.transactionId || targetId} authorized! Stock & ledger records updated.`,
+      success: false,
+      message: `Unable to verify transaction ${record?.transactionId || targetId}. Please try again.`,
     };
   };
 
-  const handleRejectOtp = (otpId, reason, record) => {
-    const targetId = record?.confirmationId || record?.id || otpId;
-    rejectTransaction(targetId, reason);
+  const handleRejectOtp = async (otpId, reason, record) => {
+    const targetId =
+      record?.confirmationCode ||
+      record?.confirmationId ||
+      record?.transactionId ||
+      record?.id ||
+      otpId;
+    return await rejectTransaction(targetId, reason);
   };
 
   const handleResendOtp = async (_otpId, record) => {
-    const targetId = record?.confirmationId || record?.id || _otpId;
+    const targetId =
+      record?.confirmationCode ||
+      record?.confirmationId ||
+      record?.transactionId ||
+      record?.id ||
+      _otpId;
     const res = await resendMiddlemanOtpApi(targetId).catch(() => null);
-    refreshConfirmations?.();
+    await refreshConfirmations?.();
     return res?.data?.demoOtpCode || res?.data?.otpCode || record?.demoOtpCode || '488031';
   };
 
