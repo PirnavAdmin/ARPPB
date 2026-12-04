@@ -27,6 +27,7 @@ export const MiddlemanDashboard = () => {
   const {
     profile,
     dashboardData,
+    isDashboardLoading,
     refreshDashboard,
     dashboardMetrics,
     purchases,
@@ -36,8 +37,14 @@ export const MiddlemanDashboard = () => {
   } = useMiddleman();
 
   useEffect(() => {
-    refreshDashboard?.();
-  }, [refreshDashboard]);
+    if (!isDashboardLoading && dashboardData) {
+      refreshDashboard?.();
+    }
+    // Refresh silently only when returning to Dashboard after initial load
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const showKpiSkeleton = isDashboardLoading;
 
   // 0 = First Group (Primary Metrics 1/2), 1 = Second Group (Additional Metrics 2/2)
   const [activeKpiGroup, setActiveKpiGroup] = useState(0);
@@ -185,7 +192,7 @@ export const MiddlemanDashboard = () => {
               >
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 items-stretch">
                   {primaryKpiCards.map((card) => (
-                    <DashboardSummaryCard key={card.id} {...card} />
+                    <DashboardSummaryCard key={card.id} {...card} loading={showKpiSkeleton} />
                   ))}
                 </div>
               </div>
@@ -197,7 +204,7 @@ export const MiddlemanDashboard = () => {
               >
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 items-stretch">
                   {secondaryKpiCards.map((card) => (
-                    <DashboardSummaryCard key={card.id} {...card} />
+                    <DashboardSummaryCard key={card.id} {...card} loading={showKpiSkeleton} />
                   ))}
                 </div>
               </div>
