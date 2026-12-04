@@ -424,7 +424,10 @@ export const VendorSales = {
 export const VendorOrders = {
   summary: endpoint("GET", "/api/v1/vendor/orders/summary"),
   getAll: endpoint("GET", "/api/v1/vendor/orders"),
+  history: endpoint("GET", "/api/v1/vendor/orders/history"),
   getById: endpoint("GET", "/api/v1/vendor/orders/{id}"),
+  accept: endpoint("PUT", "/api/v1/vendor/orders/{id}/accept"),
+  reject: endpoint("PUT", "/api/v1/vendor/orders/{id}/reject"),
   updateStatus: endpoint("PUT", "/api/v1/vendor/orders/{id}/status"),
   cancel: endpoint("POST", "/api/v1/vendor/orders/{id}/cancel"),
 };

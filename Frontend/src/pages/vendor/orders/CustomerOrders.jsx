@@ -1,5 +1,6 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import {
   Plus,
   Eye,
@@ -26,7 +27,12 @@ import VendorExportMenu from '../VendorExportMenu';
 import OrderSummaryCarousel from './OrderSummaryCarousel';
 import RejectOrderModal from './RejectOrderModal';
 import OrderDetails from './OrderDetails';
-import { fetchVendorOrderByIdApi } from '../../../services/vendorApiService';
+import {
+  fetchVendorOrderByIdApi,
+  fetchVendorOrderHistoryApi,
+  acceptVendorOrderApi,
+  rejectVendorOrderApi,
+} from '../../../services/vendorApiService';
 
 const TABS = ['All', ...ORDER_STATUSES];
 const NEW_ORDER_STATUSES = ['New', 'Confirmed'];
@@ -41,7 +47,11 @@ const REJECTED_ORDER_STATUSES = ['Cancelled'];
 
 export default function CustomerOrders() {
   const navigate = useNavigate();
-  const { orders, customers, updateOrderStatus, refreshVendorPortalData } = useVendor();
+  const { customers, updateOrderStatus, refreshVendorPortalData } = useVendor();
+
+  const [historyOrders, setHistoryOrders] = useState([]);
+  const [isLoadingOrders, setIsLoadingOrders] = useState(true);
+  const [ordersError, setOrdersError] = useState(null);
 
   const [activeTab, setActiveTab] = useState('All');
   const [activeContainerFilter, setActiveContainerFilter] = useState(null); // null | 'new_orders' | 'accepted_orders' | 'rejected_orders'
@@ -60,17 +70,51 @@ export default function CustomerOrders() {
   const [rejectingOrder, setRejectingOrder] = useState(null);
   const [processingOrderId, setProcessingOrderId] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const actionInFlightRef = useRef(false);
+
+  const loadOrderHistory = useCallback(async (silent = false) => {
+    if (!silent) {
+      setIsLoadingOrders(true);
+    }
+    setOrdersError(null);
+    try {
+      const [pendingRes, historyRes] = await Promise.all([
+        fetchVendorOrderHistoryApi({ status: 'Pending', pageSize: 200 }),
+        fetchVendorOrderHistoryApi({ status: 'All', pageSize: 200 }),
+      ]);
+      const combined = [...(pendingRes?.items || []), ...(historyRes?.items || [])];
+      const seen = new Set();
+      const merged = combined.filter((item) => {
+        const key = String(item?.rawId ?? item?.id ?? '').trim();
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      setHistoryOrders(merged);
+    } catch (err) {
+      const message = err?.message || 'Failed to load vendor order history.';
+      setOrdersError(message);
+    } finally {
+      if (!silent) {
+        setIsLoadingOrders(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    loadOrderHistory(false);
+  }, [loadOrderHistory]);
 
   // Deduplicate orders strictly by backend rawId / id so counts never double-count
   const uniqueOrders = useMemo(() => {
     const seen = new Set();
-    return (orders || []).filter((o) => {
+    return (historyOrders || []).filter((o) => {
       const key = String(o.rawId || o.id || '').trim();
       if (!key || seen.has(key)) return false;
       seen.add(key);
       return true;
     });
-  }, [orders]);
+  }, [historyOrders]);
 
   const selectedOrder = useMemo(() => {
     if (!selectedOrderId) return null;
@@ -240,62 +284,107 @@ export default function CustomerOrders() {
   };
 
   const handleRefreshOrders = async () => {
-    if (isRefreshing || typeof refreshVendorPortalData !== 'function') return;
+    if (isRefreshing) return;
     setIsRefreshing(true);
     try {
-      await refreshVendorPortalData(false);
+      await loadOrderHistory(true);
     } finally {
       setIsRefreshing(false);
     }
   };
 
-  const handleAcceptOrder = async (row) => {
-    if (!row || processingOrderId) return;
+  const applyUpdatedOrder = useCallback((updatedOrder) => {
+    if (!updatedOrder) return;
+    setHistoryOrders((prev) =>
+      prev.map((item) => {
+        const sameRawId =
+          item.rawId != null &&
+          updatedOrder.rawId != null &&
+          String(item.rawId) === String(updatedOrder.rawId);
+        const sameCode = item.id && updatedOrder.id && item.id === updatedOrder.id;
+        return sameRawId || sameCode ? { ...item, ...updatedOrder } : item;
+      })
+    );
+  }, []);
 
-    // Backend sp_vp_order_update_status requires OTP verification before a 'New' order can progress
-    if (row.orderStatus === 'New' && row.otpStatus !== 'Verified') {
-      setSelectedOrderId(row.id);
+  const handleAcceptOrder = async (row) => {
+    if (!row || actionInFlightRef.current || processingOrderId) return;
+    const targetOrderId = row.rawId ?? row.id;
+    if (!targetOrderId) {
+      toast.error('Unable to determine order ID for acceptance.');
       return;
     }
 
+    actionInFlightRef.current = true;
     setProcessingOrderId(row.id);
     try {
-      await updateOrderStatus(
-        row.id,
-        'Processing',
-        'Order accepted by vendor'
-      );
+      const result = await acceptVendorOrderApi(targetOrderId);
+      if (result?.order) {
+        applyUpdatedOrder(result.order);
+      }
+      toast.success(result?.message || 'Order accepted.');
+      await loadOrderHistory(true);
+      if (typeof refreshVendorPortalData === 'function') {
+        refreshVendorPortalData(false).catch(() => {});
+      }
+    } catch (err) {
+      toast.error(err?.message || 'Failed to accept order.');
     } finally {
+      actionInFlightRef.current = false;
       setProcessingOrderId(null);
     }
   };
 
   const handleConfirmRejectOrder = async (order, reason) => {
-    if (!order || processingOrderId) {
+    if (!order || actionInFlightRef.current || processingOrderId) {
       return { success: false, message: 'Another order action is already in progress.' };
     }
+    const targetOrderId = order.rawId ?? order.id;
+    if (!targetOrderId) {
+      const msg = 'Unable to determine order ID for rejection.';
+      toast.error(msg);
+      return { success: false, message: msg };
+    }
+
+    actionInFlightRef.current = true;
     setProcessingOrderId(order.id);
     try {
-      const res = await updateOrderStatus(order.id, 'Cancelled', reason);
-      if (res?.success) {
-        setRejectingOrder(null);
+      const result = await rejectVendorOrderApi(targetOrderId, reason);
+      if (result?.order) {
+        applyUpdatedOrder(result.order);
       }
-      return res;
+      setRejectingOrder(null);
+      toast.success(result?.message || 'Order rejected.');
+      await loadOrderHistory(true);
+      if (typeof refreshVendorPortalData === 'function') {
+        refreshVendorPortalData(false).catch(() => {});
+      }
+      return { success: true, order: result?.order || null };
+    } catch (err) {
+      const msg = err?.message || 'Failed to reject order.';
+      toast.error(msg);
+      return { success: false, message: msg };
     } finally {
+      actionInFlightRef.current = false;
       setProcessingOrderId(null);
     }
   };
 
   const handleAdvanceStatus = async (row, nextStep) => {
-    if (!row || !nextStep || processingOrderId) return;
+    if (!row || !nextStep || actionInFlightRef.current || processingOrderId) return;
+    actionInFlightRef.current = true;
     setProcessingOrderId(row.id);
     try {
-      await updateOrderStatus(
+      const res = await updateOrderStatus(
         row.id,
         nextStep,
         `Status advanced to ${nextStep}`
       );
+      if (res?.success) {
+        await loadOrderHistory(true);
+      }
     } finally {
+      actionInFlightRef.current = false;
       setProcessingOrderId(null);
     }
   };
@@ -732,6 +821,9 @@ export default function CustomerOrders() {
           columns={columns}
           data={pagination.paginatedData}
           rowKey="id"
+          isLoading={isLoadingOrders}
+          error={ordersError}
+          onRetry={() => loadOrderHistory(false)}
           enablePagination={false}
           emptyTitle={
             activeContainerFilter === 'new_orders'

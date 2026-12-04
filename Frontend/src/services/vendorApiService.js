@@ -2013,6 +2013,62 @@ export async function fetchVendorOrdersApi(params = {}) {
   }
 }
 
+export async function fetchVendorOrderHistoryApi(params = {}) {
+  try {
+    const res = await api.get(Endpoints.VendorOrders.history, { params });
+    const payload = res.data?.data ?? res.data ?? {};
+    const list = extractList(res, ['items', 'orders', 'data']) || [];
+    return {
+      items: list.map((item) => mapVendorOrderDto(item)),
+      total: Number(payload?.total ?? list.length),
+      page: Number(payload?.page ?? params?.page ?? 1),
+      pageSize: Number(payload?.pageSize ?? params?.pageSize ?? list.length),
+    };
+  } catch (err) {
+    throwApiError(err, 'Failed to fetch vendor order history.');
+  }
+}
+
+export async function acceptVendorOrderApi(id) {
+  if (id === null || id === undefined || String(id).trim() === '') {
+    throw new Error('Order ID is required.');
+  }
+  const cleanId = String(id).match(/(\d+)$/)?.[1] || String(id).trim();
+  try {
+    const res = await api.put(Endpoints.VendorOrders.accept(cleanId));
+    const dto = res.data?.data ?? res.data ?? null;
+    return {
+      order: dto ? mapVendorOrderDto(dto) : null,
+      message: res.data?.message || 'Order accepted.',
+    };
+  } catch (err) {
+    throwApiError(err, 'Failed to accept order.');
+  }
+}
+
+export async function rejectVendorOrderApi(id, reason) {
+  if (id === null || id === undefined || String(id).trim() === '') {
+    throw new Error('Order ID is required.');
+  }
+  const trimmedReason = String(reason ?? '').trim();
+  if (!trimmedReason) {
+    throw new Error('A rejection reason is required.');
+  }
+  const cleanId = String(id).match(/(\d+)$/)?.[1] || String(id).trim();
+  try {
+    const res = await api.put(Endpoints.VendorOrders.reject(cleanId), {
+      reason: trimmedReason,
+    });
+    const dto = res.data?.data ?? res.data ?? null;
+    return {
+      order: dto ? mapVendorOrderDto(dto) : null,
+      message: res.data?.message || 'Order rejected.',
+    };
+  } catch (err) {
+    throwApiError(err, 'Failed to reject order.');
+  }
+}
+
 export async function fetchVendorOrderByIdApi(id) {
   if (!id) return null;
   try {
