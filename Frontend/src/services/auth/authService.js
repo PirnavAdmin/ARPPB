@@ -4,7 +4,7 @@
  * via src/API/Config.js and src/API/Endpoints.js.
  */
 
-import api from '../../API/Config';
+import api, { saveAuthTokens, getStoredRefreshToken } from '../../API/Config';
 import Endpoints from '../../API/Endpoints';
 import {
   DUPLICATE_MOBILE_MESSAGE,
@@ -214,6 +214,10 @@ export const login = async ({ contactNumber, identifier, password, rememberMe })
       userData?.accessToken || body?.accessToken || body?.token || null;
     const tokenType = userData?.tokenType || body?.tokenType || 'Bearer';
     const expiresAt = userData?.expiresAt || body?.expiresAt || null;
+    const refreshToken =
+      userData?.refreshToken || body?.refreshToken || null;
+    const refreshTokenExpiresAt =
+      userData?.refreshTokenExpiresAt || body?.refreshTokenExpiresAt || null;
 
     const normalizedUser = {
       userId: userData.userId ?? userData.id ?? null,
@@ -227,7 +231,19 @@ export const login = async ({ contactNumber, identifier, password, rememberMe })
       accessToken,
       tokenType,
       expiresAt,
+      refreshToken,
+      refreshTokenExpiresAt,
     };
+
+    if (accessToken || refreshToken) {
+      saveAuthTokens({
+        accessToken,
+        refreshToken,
+        expiresAt,
+        refreshTokenExpiresAt,
+        role: normalizedUser.role,
+      });
+    }
 
     return {
       success: true,
@@ -236,6 +252,8 @@ export const login = async ({ contactNumber, identifier, password, rememberMe })
       accessToken,
       tokenType,
       expiresAt,
+      refreshToken,
+      refreshTokenExpiresAt,
       rememberMe: Boolean(rememberMe),
       user: normalizedUser,
       data: normalizedUser,
@@ -476,9 +494,90 @@ export const verifyBusinessAccess = async () => {
   }
 };
 
+/**
+ * Rotate a refresh token and issue a fresh JWT access token
+ * Endpoint: POST /api/v1/Auth/refresh
+ */
+export const refreshSession = async (explicitRefreshToken = null) => {
+  const tokenToUse = explicitRefreshToken || getStoredRefreshToken();
+  if (!tokenToUse) {
+    throw parseAuthApiError(new Error('No refresh token available.'), 'Session expired. Please sign in again.');
+  }
+
+  try {
+    const response = await api.post(Endpoints.Auth.refresh, {
+      refreshToken: tokenToUse,
+    });
+    const body = response.data;
+    const data = body?.data || body || {};
+
+    if (body && body.success === false) {
+      throw parseAuthApiError({ response, data: body }, body.message || 'Failed to refresh session.');
+    }
+
+    const accessToken = data.accessToken || data.token || null;
+    const refreshToken = data.refreshToken || tokenToUse;
+    const expiresAt = data.expiresAt || null;
+    const refreshTokenExpiresAt = data.refreshTokenExpiresAt || null;
+
+    if (accessToken) {
+      saveAuthTokens({
+        accessToken,
+        refreshToken,
+        expiresAt,
+        refreshTokenExpiresAt,
+        role: data.role || null,
+      });
+    }
+
+    return {
+      success: true,
+      accessToken,
+      token: accessToken,
+      tokenType: data.tokenType || 'Bearer',
+      expiresAt,
+      refreshToken,
+      refreshTokenExpiresAt,
+      user: {
+        userId: data.userId ?? null,
+        fullName: data.fullName || '',
+        email: data.email ?? null,
+        mobile: data.mobile || '',
+        role: data.role || null,
+      },
+      raw: body,
+    };
+  } catch (error) {
+    throw parseAuthApiError(error, 'Refresh token is invalid, expired, or revoked.');
+  }
+};
+
+/**
+ * Revoke the active refresh token on the backend
+ * Endpoint: POST /api/v1/Auth/logout
+ */
+export const logoutSession = async (explicitRefreshToken = null) => {
+  const tokenToRevoke = explicitRefreshToken || getStoredRefreshToken();
+  if (!tokenToRevoke) {
+    return { success: true };
+  }
+
+  try {
+    await api.post(Endpoints.Auth.logout, {
+      refreshToken: tokenToRevoke,
+    });
+    return { success: true };
+  } catch {
+    // Non-blocking: local logout should always succeed even if the token is already revoked or offline
+    return { success: false };
+  }
+};
+
 export default {
   register,
   login,
+  refreshSession,
+  logoutSession,
   sendForgotPasswordOTP,
   verifyForgotPasswordOTP,
   resetPassword,
