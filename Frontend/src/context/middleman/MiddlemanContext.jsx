@@ -3,7 +3,6 @@ import { MiddlemanContext } from './context';
 import { INITIAL_PROFILE } from '../../data/mock/middleman/profileData';
 import { generateId } from '../../utils/middleman/transactionHelpers';
 import {
-  allocateInventoryFIFO,
   calculateFifoCogs,
   calculateGrossProfit,
   calculateOutstandingPosition,
@@ -52,7 +51,6 @@ import {
   fetchMiddlemanConfirmationsApi,
   verifyMiddlemanOtpApi,
   rejectMiddlemanOtpApi,
-  resendMiddlemanOtpApi,
 } from '../../services/middlemanConfirmationsService';
 import {
   fetchMiddlemanCustomersApi,
@@ -685,58 +683,7 @@ export const MiddlemanProvider = ({ children }) => {
     }
 
     if (!isDraft) {
-      // Create pending confirmation record
-      const confId = generateId('CONF-F');
-      const confirmationItem = {
-        confirmationId: confId,
-        transactionId: purchaseRecord.purchaseId,
-        transactionType: 'Farmer Purchase',
-        partyType: 'Farmer',
-        partyId: data.farmerId,
-        partyName: data.farmerName,
-        partyMobile: data.farmerMobile,
-        crop: data.cropName,
-        variety: data.variety || 'Standard',
-        quantity: data.quantity,
-        unit: data.unit || 'Quintal',
-        pricePerUnit: data.rate,
-        additionalCharges: data.additionalCharges || 0,
-        transactionAmount: data.totalAmount,
-        otpStatus: 'Pending',
-        requestDate: new Date().toISOString().replace('T', ' ').slice(0, 16),
-        expiryDate: new Date(Date.now() + 48 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 16),
-        confirmationDate: null,
-        expectedPaymentDate: data.expectedPaymentDate,
-        notes: data.notes || '',
-      };
-      setConfirmations((prev) => [confirmationItem, ...prev]);
-
-      // Add corresponding ledger entry for non-draft purchase with 'Unpaid' status
-      const purchaseLedgerItem = {
-        ledgerId: generateId('LED'),
-        date: data.purchaseDate || new Date().toISOString().slice(0, 10),
-        transactionId: purchaseRecord.purchaseId || tempId,
-        category: 'Farmer Purchase',
-        description: `Procurement: ${data.quantity} ${data.unit || 'Quintal'} of ${data.cropName} from ${data.farmerName || 'Farmer'}`,
-        partyId: data.farmerId || 'FAR-0001',
-        partyName: data.farmerName || 'Farmer',
-        partyCategory: 'Farmer',
-        debit: 0,
-        credit: Number(data.totalAmount) || 0,
-        processingExpenses: Number(data.additionalCharges) || 0,
-        settledAmount: 0,
-        outstandingAmount: Number(data.totalAmount) || 0,
-        expectedPaymentDate: data.expectedPaymentDate || null,
-        status: 'Unpaid',
-      };
-      setLedger((prev) => {
-        if (prev.some((l) => l.transactionId === purchaseLedgerItem.transactionId)) return prev;
-        return [purchaseLedgerItem, ...prev];
-      });
-
-      if (typeof refreshLedger === 'function') {
-        refreshLedger().catch(() => {});
-      }
+      await Promise.allSettled([refreshLedger(), refreshConfirmations()]);
 
       addNotification({
         title: 'Farmer Purchase OTP Sent',
@@ -749,7 +696,7 @@ export const MiddlemanProvider = ({ children }) => {
     }
 
     return purchaseRecord;
-  }, [addNotification, refreshLedger]);
+  }, [addNotification, refreshConfirmations, refreshLedger]);
 
   // Vendor Sale Actions
   const createVendorSale = useCallback(async (data, isDraft = false) => {
@@ -843,367 +790,220 @@ export const MiddlemanProvider = ({ children }) => {
         return saleRecord;
       }, [addNotification, refreshConfirmations, refreshLedger]);
 
-      // Centralized OTP Confirmation Action (Simulated Verified Interaction)
-      const confirmTransaction = useCallback((confirmationId, otpCode) => {
-        const confItem = confirmations.find((c) => c.confirmationId === confirmationId || c.id === confirmationId);
-        if (!confItem || confItem.otpStatus === 'Confirmed') return;
+      // Centralized OTP Confirmation Action (Server-verified so DB triggers & inventory stay authoritative)
+      const confirmTransaction = useCallback(async (confirmationId, otpCode) => {
+        const confItem = confirmations.find(
+          (c) =>
+            c.confirmationCode === confirmationId ||
+            c.confirmationId === confirmationId ||
+            c.id === confirmationId ||
+            c.transactionId === confirmationId
+        );
+        if (confItem && String(confItem.otpStatus || '').toLowerCase() === 'confirmed') {
+          return {
+            success: true,
+            message: `Transaction ${confItem.transactionId || confirmationId} is already confirmed.`,
+          };
+        }
 
-        const targetId = confItem.confirmationId || confItem.id || confirmationId;
-        const codeToVerify = otpCode || confItem.demoOtpCode || '488031';
-        verifyMiddlemanOtpApi(targetId, codeToVerify).catch(() => null);
+        const targetId =
+          confItem?.confirmationCode ||
+          confItem?.confirmationId ||
+          confItem?.transactionId ||
+          confItem?.id ||
+          confirmationId;
+        const codeToVerify = otpCode || confItem?.demoOtpCode || confItem?.otpCode || '488031';
 
-        const now = new Date().toISOString().replace('T', ' ').slice(0, 16);
+        const verifyRes = await verifyMiddlemanOtpApi(targetId, codeToVerify);
+        if (!verifyRes?.success) {
+          void refreshConfirmations();
+          return {
+            success: false,
+            message:
+              verifyRes?.message ||
+              `Verification failed for ${confItem?.transactionId || targetId}. Please retry.`,
+          };
+        }
 
-        // 1. Update confirmation status
+        const verifiedDto = verifyRes.data || {};
+        const now =
+          verifiedDto.confirmationDate ||
+          new Date().toISOString().replace('T', ' ').slice(0, 16);
+        const resolvedTxnId = verifiedDto.transactionId || confItem?.transactionId;
+        const resolvedTxnType = verifiedDto.transactionType || confItem?.transactionType;
+
+        // 1. Update confirmation status in local state now that backend committed
         setConfirmations((prev) =>
-          prev.map((c) =>
-            (c.confirmationId === confItem.confirmationId || (confItem.id && c.id === confItem.id))
-              ? { ...c, otpStatus: 'Confirmed', confirmationDate: now }
-              : c
-          )
+          prev.map((c) => {
+            const isMatch =
+              (confItem &&
+                (c.confirmationCode === confItem.confirmationCode ||
+                  c.confirmationId === confItem.confirmationId ||
+                  c.id === confItem.id)) ||
+              c.confirmationCode === targetId ||
+              c.confirmationId === targetId ||
+              c.id === targetId ||
+              (resolvedTxnId && c.transactionId === resolvedTxnId);
+            return isMatch
+              ? { ...c, ...verifiedDto, otpStatus: 'Confirmed', confirmationDate: now }
+              : c;
+          })
         );
 
-        // 2. Handle Farmer Purchase Confirmation -> Adds stock to Inventory & records in Ledger
-        if (confItem.transactionType === 'Farmer Purchase') {
-          const purchase = purchases.find((p) => p.purchaseId === confItem.transactionId);
-          if (purchase) {
-            // Update purchase record
+        // 2. Reflect confirmed status on linked transaction lists immediately
+        if (resolvedTxnId) {
+          if (resolvedTxnType === 'Farmer Purchase') {
             setPurchases((prev) =>
               prev.map((p) =>
-                p.purchaseId === purchase.purchaseId
+                p.purchaseId === resolvedTxnId || p.purchaseCode === resolvedTxnId
                   ? { ...p, otpStatus: 'Confirmed', status: 'Completed', confirmationDate: now }
                   : p
               )
             );
-
-            // Create new Inventory Batch if not already created during purchase
-            const existingBatch = inventory.find((b) => b.purchaseId === purchase.purchaseId);
-            let resolvedStockId = existingBatch?.stockId || '';
-            if (!existingBatch) {
-              const stockId = generateId('STK');
-              resolvedStockId = stockId;
-              const newBatch = {
-                stockId,
-                purchaseId: purchase.purchaseId,
-                farmerId: purchase.farmerId,
-                farmerName: purchase.farmerName,
-                cropName: purchase.cropName,
-                variety: purchase.variety || 'Standard',
-                unit: purchase.unit || 'Quintal',
-                purchaseDate: purchase.purchaseDate || now.slice(0, 10),
-                purchasedQuantity: Number(purchase.quantity),
-                soldQuantity: 0,
-                availableQuantity: Number(purchase.quantity),
-                purchaseRate: Number(purchase.rate),
-                allocatedCharges: Number(purchase.additionalCharges || 0),
-                averageCost: Number(purchase.averageCostPerUnit || purchase.rate),
-                quality: purchase.quality || 'Grade A',
-                status: 'In Stock',
-                godownLocation: purchase.pickupLocation || 'Main AMC Warehouse',
-              };
-              setInventory((prev) => [newBatch, ...prev]);
-              createMiddlemanInventoryBatchApi(newBatch)
-                .then((savedBatch) => {
-                  if (savedBatch && (savedBatch.stockId || savedBatch.id)) {
-                    setInventory((prev) =>
-                      prev.map((b) => (b.stockId === stockId ? { ...b, ...savedBatch } : b))
-                    );
-                  }
-                })
-                .catch(() => { });
-            }
-
-            // Update Farmer stats
-            setFarmers((prev) =>
-              prev.map((f) =>
-                f.farmerId === purchase.farmerId
-                  ? {
-                    ...f,
-                    totalPurchases: (f.totalPurchases || 0) + 1,
-                    totalQuantityPurchased: (f.totalQuantityPurchased || 0) + Number(purchase.quantity),
-                    totalPurchaseValue: (f.totalPurchaseValue || 0) + Number(purchase.totalAmount),
-                    outstandingPayables: (f.outstandingPayables || 0) + Number(purchase.totalAmount),
-                  }
-                  : f
-              )
-            );
-
-            // Add or update Ledger entry (Payable to Farmer)
-            setLedger((prev) => {
-              const exists = prev.find((l) => l.transactionId === purchase.purchaseId);
-              if (exists) {
-                const total = exists.credit > 0 ? exists.credit : Number(purchase.totalAmount);
-                const settled = Number(exists.settledAmount) || 0;
-                const outstanding = exists.outstandingAmount !== undefined ? Number(exists.outstandingAmount) : Math.max(0, total - settled);
-                const status = calculatePaymentStatus(total, settled, outstanding, exists.status);
-                return prev.map((l) =>
-                  l.transactionId === purchase.purchaseId
-                    ? { ...l, status }
-                    : l
-                );
-              }
-              const newLedger = {
-                ledgerId: generateId('LED'),
-                date: purchase.purchaseDate || now.slice(0, 10),
-                transactionId: purchase.purchaseId,
-                description: `Purchase of ${purchase.quantity} ${purchase.unit || 'Qtl'} ${purchase.cropName} from ${purchase.farmerName}`,
-                partyId: purchase.farmerId,
-                partyName: purchase.farmerName,
-                partyCategory: 'Farmer',
-                debit: 0,
-                credit: Number(purchase.totalAmount),
-                runningBalance: 0,
-                expectedPaymentDate: purchase.expectedPaymentDate,
-                status: 'Unpaid',
-                settledAmount: 0,
-                outstandingAmount: Number(purchase.totalAmount),
-              };
-              createMiddlemanLedgerApi(newLedger)
-                .then((savedLedger) => {
-                  if (savedLedger && (savedLedger.ledgerId || savedLedger.id)) {
-                    setLedger((current) =>
-                      current.map((l) => (l.ledgerId === newLedger.ledgerId ? { ...l, ...savedLedger } : l))
-                    );
-                  }
-                })
-                .catch(() => { });
-              return [newLedger, ...prev];
-            });
-
-            addNotification({
-              title: 'Purchase Confirmed & Stock Added',
-              description: `Batch ${resolvedStockId || purchase.purchaseId} added to inventory: ${purchase.quantity} ${purchase.unit || 'Qtl'} ${purchase.cropName}.`,
-              category: 'Inventory Updated',
-              relatedId: resolvedStockId || purchase.purchaseId,
-              partyName: purchase.farmerName,
-              actionUrl: '/middleman/inventory',
-            });
-          }
-        }
-
-        // 3. Handle Vendor Sale Confirmation -> Deducts stock via FIFO & records in Ledger
-        if (confItem.transactionType === 'Vendor Sale') {
-          const sale = vendorSales.find((s) => s.saleId === confItem.transactionId);
-          if (sale) {
-            // Allocate stock from inventory batches via FIFO
-            const cropBatches = inventory.filter((b) => b.cropName === sale.cropName);
-            const { allocatedBatches, cogs } = allocateInventoryFIFO(cropBatches, sale.quantity);
-
-            // Deduct from batches
-            setInventory((prev) =>
-              prev.map((batch) => {
-                const allocation = allocatedBatches.find((a) => a.stockId === batch.stockId);
-                if (allocation) {
-                  const newSold = Number(batch.soldQuantity || 0) + allocation.allocatedQuantity;
-                  const newAvail = Math.max(0, Number(batch.availableQuantity || 0) - allocation.allocatedQuantity);
-                  const updatedStatus = newAvail <= 0 ? 'Exhausted' : newAvail <= 30 ? 'Low Stock' : 'In Stock';
-                  updateMiddlemanInventoryBatchApi(batch.id, {
-                    availableQuantity: newAvail,
-                    soldQuantity: newSold,
-                    status: updatedStatus,
-                    godownLocation: batch.godownLocation,
-                  })
-                    .then((savedBatch) => {
-                      if (savedBatch) {
-                        setInventory((current) =>
-                          current.map((item) => item.id === batch.id ? { ...item, ...savedBatch } : item)
-                        );
-                      } else {
-                        console.error(`Inventory update failed for batch ${batch.stockId}.`);
-                        refreshInventory();
-                      }
-                    })
-                    .catch((error) => {
-                      console.error(`Inventory update failed for batch ${batch.stockId}.`, error);
-                      refreshInventory();
-                    });
-                  return {
-                    ...batch,
-                    soldQuantity: newSold,
-                    availableQuantity: newAvail,
-                    status: updatedStatus,
-                  };
-                }
-                return batch;
-              })
-            );
-
-            // Update sale record with confirmed status & calculated COGS
+          } else if (resolvedTxnType === 'Vendor Sale') {
             setVendorSales((prev) =>
               prev.map((s) =>
-                s.saleId === sale.saleId
-                  ? {
-                    ...s,
-                    otpStatus: 'Confirmed',
-                    status: 'Completed',
-                    confirmationDate: now,
-                    cogs,
-                  }
+                s.saleId === resolvedTxnId || s.saleCode === resolvedTxnId
+                  ? { ...s, otpStatus: 'Confirmed', status: 'Completed', confirmationDate: now }
                   : s
               )
             );
-
-            // Update Vendor stats
-            setVendors((prev) =>
-              prev.map((v) =>
-                v.vendorId === sale.vendorId
-                  ? {
-                    ...v,
-                    totalPurchases: (v.totalPurchases || 0) + 1,
-                    totalPurchaseValue: (v.totalPurchaseValue || 0) + Number(sale.totalAmount),
-                    outstandingReceivables: (v.outstandingReceivables || 0) + Number(sale.totalAmount),
-                  }
-                  : v
-              )
-            );
-
-            addNotification({
-              title: 'Vendor Sale Confirmed',
-              description: `${sale.quantity} ${sale.unit || 'Qtl'} ${sale.cropName} confirmed by ${sale.businessName}. Stock updated.`,
-              category: 'Transaction Completed',
-              relatedId: sale.saleId,
-              partyName: sale.businessName,
-              actionUrl: '/middleman/sales-history',
-            });
-          }
-        }
-
-        // 4. Handle Customer Sale Confirmation -> Deducts stock & records in Ledger
-        if (confItem.transactionType === 'Customer Sale') {
-          const sale = customerSales.find((s) => s.saleId === confItem.transactionId);
-          if (sale) {
-            const cropBatches = inventory.filter((b) => b.cropName === sale.cropName);
-            const { allocatedBatches, cogs } = allocateInventoryFIFO(cropBatches, sale.quantity);
-
-            setInventory((prev) =>
-              prev.map((batch) => {
-                const allocation = allocatedBatches.find((a) => a.stockId === batch.stockId);
-                if (allocation) {
-                  const newSold = Number(batch.soldQuantity || 0) + allocation.allocatedQuantity;
-                  const newAvail = Math.max(0, Number(batch.availableQuantity || 0) - allocation.allocatedQuantity);
-                  const updatedStatus = newAvail <= 0 ? 'Exhausted' : newAvail <= 30 ? 'Low Stock' : 'In Stock';
-                  updateMiddlemanInventoryBatchApi(batch.id, {
-                    availableQuantity: newAvail,
-                    soldQuantity: newSold,
-                    status: updatedStatus,
-                    godownLocation: batch.godownLocation,
-                  })
-                    .then((savedBatch) => {
-                      if (savedBatch) {
-                        setInventory((current) =>
-                          current.map((item) => item.id === batch.id ? { ...item, ...savedBatch } : item)
-                        );
-                      } else {
-                        console.error(`Inventory update failed for batch ${batch.stockId}.`);
-                        refreshInventory();
-                      }
-                    })
-                    .catch((error) => {
-                      console.error(`Inventory update failed for batch ${batch.stockId}.`, error);
-                      refreshInventory();
-                    });
-                  return {
-                    ...batch,
-                    soldQuantity: newSold,
-                    availableQuantity: newAvail,
-                    status: updatedStatus,
-                  };
-                }
-                return batch;
-              })
-            );
-
+          } else if (resolvedTxnType === 'Customer Sale') {
             setCustomerSales((prev) =>
               prev.map((s) =>
-                s.saleId === sale.saleId
-                  ? {
-                    ...s,
-                    otpStatus: 'Confirmed',
-                    status: 'Completed',
-                    confirmationDate: now,
-                    cogs,
-                  }
+                s.saleId === resolvedTxnId || s.saleCode === resolvedTxnId
+                  ? { ...s, otpStatus: 'Confirmed', status: 'Completed', confirmationDate: now }
                   : s
               )
             );
-
-            setCustomers((prev) =>
-              prev.map((c) =>
-                c.customerId === sale.customerId
-                  ? {
-                    ...c,
-                    totalPurchases: (c.totalPurchases || 0) + 1,
-                    totalPurchaseValue: (c.totalPurchaseValue || 0) + Number(sale.finalAmount),
-                    outstandingReceivables: (c.outstandingReceivables || 0) + Number(sale.finalAmount),
-                  }
-                  : c
-              )
-            );
-
-            addNotification({
-              title: 'Customer Sale Confirmed',
-              description: `${sale.quantity} ${sale.unit || 'Qtl'} ${sale.cropName} delivery confirmed by ${sale.customerName}.`,
-              category: 'Customer Purchase Confirmation',
-              relatedId: sale.saleId,
-              partyName: sale.customerName,
-              actionUrl: '/middleman/sales-history',
-            });
           }
         }
-      }, [confirmations, purchases, vendorSales, customerSales, inventory, addNotification, refreshInventory]);
+
+        // 3. Re-sync authoritative DB state (inventory, ledger, notifications, dashboard) updated by backend & triggers
+        void Promise.allSettled([
+          refreshConfirmations(),
+          refreshPurchases(),
+          refreshVendorSales(),
+          refreshCustomerSales(),
+          refreshInventory(),
+          refreshLedger(),
+          refreshNotifications(),
+          refreshDashboard(),
+        ]);
+
+        return {
+          success: true,
+          message:
+            verifyRes.message ||
+            `Transaction ${resolvedTxnId || targetId} authorized! Stock & ledger records updated.`,
+        };
+      }, [
+        confirmations,
+        refreshConfirmations,
+        refreshPurchases,
+        refreshVendorSales,
+        refreshCustomerSales,
+        refreshInventory,
+        refreshLedger,
+        refreshNotifications,
+        refreshDashboard,
+      ]);
 
       // Reject Transaction Action
-      const rejectTransaction = useCallback((confirmationId, reason = 'Verification rejected by party.') => {
-        const confItem = confirmations.find((c) => c.confirmationId === confirmationId || c.id === confirmationId);
-        if (!confItem) return;
-
-        const targetId = confItem.confirmationId || confItem.id || confirmationId;
-        rejectMiddlemanOtpApi(targetId, reason).catch(() => null);
-
-        setConfirmations((prev) =>
-          prev.map((c) =>
-            (c.confirmationId === confItem.confirmationId || (confItem.id && c.id === confItem.id))
-              ? { ...c, otpStatus: 'Rejected', notes: `${c.notes} [Rejected: ${reason}]` }
-              : c
-          )
+      const rejectTransaction = useCallback(async (confirmationId, reason = 'Verification rejected by party.') => {
+        const confItem = confirmations.find(
+          (c) =>
+            c.confirmationCode === confirmationId ||
+            c.confirmationId === confirmationId ||
+            c.id === confirmationId ||
+            c.transactionId === confirmationId
         );
+        const targetId =
+          confItem?.confirmationCode ||
+          confItem?.confirmationId ||
+          confItem?.transactionId ||
+          confItem?.id ||
+          confirmationId;
 
-        if (confItem.transactionType === 'Farmer Purchase') {
-          setPurchases((prev) =>
-            prev.map((p) =>
-              p.purchaseId === confItem.transactionId
-                ? { ...p, otpStatus: 'Rejected', status: 'Cancelled' }
-                : p
-            )
-          );
-        } else if (confItem.transactionType === 'Vendor Sale') {
-          setVendorSales((prev) =>
-            prev.map((s) =>
-              s.saleId === confItem.transactionId
-                ? { ...s, otpStatus: 'Rejected', status: 'Cancelled' }
-                : s
-            )
-          );
-        } else if (confItem.transactionType === 'Customer Sale') {
-          setCustomerSales((prev) =>
-            prev.map((s) =>
-              s.saleId === confItem.transactionId
-                ? { ...s, otpStatus: 'Rejected', status: 'Cancelled' }
-                : s
-            )
-          );
+        const rejectRes = await rejectMiddlemanOtpApi(targetId, reason);
+        if (!rejectRes?.success) {
+          void refreshConfirmations();
+          return {
+            success: false,
+            message: rejectRes?.message || 'Failed to reject transaction verification.',
+          };
         }
 
-        addNotification({
-          title: 'Transaction Verification Rejected',
-          description: `${confItem.transactionType} ${confItem.transactionId} rejected: ${reason}`,
-          category: 'Transaction Completed',
-          relatedId: confItem.transactionId,
-          partyName: confItem.partyName,
-          priority: 'high',
-          actionUrl: '/middleman/confirmations',
-        });
-      }, [confirmations, addNotification]);
+        const resolvedTxnId = rejectRes.data?.transactionId || confItem?.transactionId;
+        const resolvedTxnType = rejectRes.data?.transactionType || confItem?.transactionType;
+
+        setConfirmations((prev) =>
+          prev.map((c) => {
+            const isMatch =
+              (confItem &&
+                (c.confirmationCode === confItem.confirmationCode ||
+                  c.confirmationId === confItem.confirmationId ||
+                  c.id === confItem.id)) ||
+              c.confirmationCode === targetId ||
+              c.confirmationId === targetId ||
+              c.id === targetId ||
+              (resolvedTxnId && c.transactionId === resolvedTxnId);
+            return isMatch
+              ? { ...c, otpStatus: 'Rejected', notes: `${c.notes || ''} [Rejected: ${reason}]`.trim() }
+              : c;
+          })
+        );
+
+        if (resolvedTxnId) {
+          if (resolvedTxnType === 'Farmer Purchase') {
+            setPurchases((prev) =>
+              prev.map((p) =>
+                p.purchaseId === resolvedTxnId || p.purchaseCode === resolvedTxnId
+                  ? { ...p, otpStatus: 'Rejected', status: 'Cancelled' }
+                  : p
+              )
+            );
+          } else if (resolvedTxnType === 'Vendor Sale') {
+            setVendorSales((prev) =>
+              prev.map((s) =>
+                s.saleId === resolvedTxnId || s.saleCode === resolvedTxnId
+                  ? { ...s, otpStatus: 'Rejected', status: 'Cancelled' }
+                  : s
+              )
+            );
+          } else if (resolvedTxnType === 'Customer Sale') {
+            setCustomerSales((prev) =>
+              prev.map((s) =>
+                s.saleId === resolvedTxnId || s.saleCode === resolvedTxnId
+                  ? { ...s, otpStatus: 'Rejected', status: 'Cancelled' }
+                  : s
+              )
+            );
+          }
+        }
+
+        void Promise.allSettled([
+          refreshConfirmations(),
+          refreshPurchases(),
+          refreshVendorSales(),
+          refreshCustomerSales(),
+          refreshNotifications(),
+          refreshDashboard(),
+        ]);
+
+        return {
+          success: true,
+          message: rejectRes.message || `Transaction ${resolvedTxnId || targetId} rejected.`,
+        };
+      }, [
+        confirmations,
+        refreshConfirmations,
+        refreshPurchases,
+        refreshVendorSales,
+        refreshCustomerSales,
+        refreshNotifications,
+        refreshDashboard,
+      ]);
 
       // Inventory Batch Actions
       const addInventoryBatch = useCallback(async (data) => {
