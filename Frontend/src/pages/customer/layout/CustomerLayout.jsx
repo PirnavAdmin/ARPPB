@@ -17,9 +17,8 @@ export function CustomerLayout() {
       />
 
       <div
-        className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ${
-          isSidebarCollapsed ? 'lg:pl-16' : 'lg:pl-56'
-        }`}
+        className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ${isSidebarCollapsed ? 'lg:pl-16' : 'lg:pl-56'
+          }`}
       >
         <CustomerNavbar
           onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}

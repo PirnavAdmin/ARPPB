@@ -26,17 +26,17 @@ export function CustomerModal({
     size === 'sm'
       ? 'max-w-md'
       : size === 'md'
-      ? 'max-w-xl'
-      : size === 'xl'
-      ? 'max-w-5xl'
-      : 'max-w-3xl';
+        ? 'max-w-xl'
+        : size === 'xl'
+          ? 'max-w-5xl'
+          : 'max-w-3xl';
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="customer-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/50 backdrop-blur-xs overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-[#0F172A]/50 backdrop-blur-xs overflow-y-auto"
     >
       <div
         className={`relative w-full ${sizeClass} bg-white rounded-xl border border-[#E2E8F0] shadow-xl my-4 overflow-hidden flex flex-col max-h-[88vh]`}
