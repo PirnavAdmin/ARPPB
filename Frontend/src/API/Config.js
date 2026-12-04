@@ -1,6 +1,7 @@
 import axios from "axios";
 
 export const AUTH_TOKEN_STORAGE_KEY = "arppb_auth_token_v1";
+export const AUTH_REFRESH_TOKEN_STORAGE_KEY = "arppb_refresh_token_v1";
 export const AUTH_SESSION_STORAGE_KEY = "arppb_auth_session_v1";
 export const ROLE_TOKENS_STORAGE_KEY = "arppb_role_tokens_v1";
 
@@ -35,6 +36,7 @@ const FALLBACK_PORTAL_CREDENTIALS = {
 };
 
 const pendingRoleTokenPromises = {};
+let pendingRefreshPromise = null;
 
 export function parseJwtClaims(token) {
     if (!token || typeof token !== "string") return null;
@@ -71,10 +73,10 @@ export function getRequiredRoleForUrl(url = "") {
     if (!url || typeof url !== "string") return null;
     const u = url.toLowerCase();
     if (u.startsWith("/api/v1/auth") || u.startsWith("/api/v1/registration")) return null;
-    if (u.startsWith("/api/v1/farmer/")) return "Farmer";
-    if (u.startsWith("/api/customer/")) return "Customer";
-    if (u.startsWith("/api/v1/middleman") || u.startsWith("/api/v1/notifications")) return "Middleman";
-    if (u.startsWith("/api/v1/vendor/") || u.startsWith("/api/vendor-profile")) return "Vendor";
+    if (u.startsWith("/api/v1/role-access/farmer") || u.startsWith("/api/v1/farmer/")) return "Farmer";
+    if (u.startsWith("/api/v1/role-access/customer") || u.startsWith("/api/customer/") || u.startsWith("/api/v1/customer/")) return "Customer";
+    if (u.startsWith("/api/v1/role-access/middleman") || u.startsWith("/api/v1/middleman") || u.startsWith("/api/v1/notifications")) return "Middleman";
+    if (u.startsWith("/api/v1/role-access/vendor") || u.startsWith("/api/v1/vendor/") || u.startsWith("/api/vendor-profile")) return "Vendor";
     return null;
 }
 
@@ -117,6 +119,119 @@ export function clearCachedRoleToken(role) {
     } catch {
         // Ignore
     }
+}
+
+export function getStoredRefreshToken() {
+    try {
+        if (typeof window === "undefined" || !window.localStorage) return null;
+        const direct = window.localStorage.getItem(AUTH_REFRESH_TOKEN_STORAGE_KEY);
+        if (direct) return direct;
+        const rawSession = window.localStorage.getItem(AUTH_SESSION_STORAGE_KEY);
+        if (rawSession) {
+            const parsed = JSON.parse(rawSession);
+            return parsed?.refreshToken || parsed?.user?.refreshToken || null;
+        }
+        return null;
+    } catch {
+        return null;
+    }
+}
+
+export function saveAuthTokens({ accessToken, refreshToken, expiresAt, refreshTokenExpiresAt, role } = {}) {
+    try {
+        if (typeof window === "undefined" || !window.localStorage) return;
+        if (accessToken) {
+            window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, accessToken);
+            cacheRoleToken(accessToken, role || null);
+        }
+        if (refreshToken) {
+            window.localStorage.setItem(AUTH_REFRESH_TOKEN_STORAGE_KEY, refreshToken);
+        }
+        const rawSession = window.localStorage.getItem(AUTH_SESSION_STORAGE_KEY);
+        if (rawSession) {
+            const parsed = JSON.parse(rawSession);
+            if (parsed && typeof parsed === "object") {
+                const updated = {
+                    ...parsed,
+                    token: accessToken || parsed.token,
+                    accessToken: accessToken || parsed.accessToken,
+                    refreshToken: refreshToken || parsed.refreshToken,
+                    expiresAt: expiresAt || parsed.expiresAt,
+                    refreshTokenExpiresAt: refreshTokenExpiresAt || parsed.refreshTokenExpiresAt,
+                    user: parsed.user
+                        ? {
+                              ...parsed.user,
+                              accessToken: accessToken || parsed.user.accessToken,
+                              refreshToken: refreshToken || parsed.user.refreshToken,
+                              expiresAt: expiresAt || parsed.user.expiresAt,
+                              refreshTokenExpiresAt:
+                                  refreshTokenExpiresAt || parsed.user.refreshTokenExpiresAt,
+                          }
+                        : parsed.user,
+                };
+                window.localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(updated));
+            }
+        }
+    } catch {
+        // Ignore storage errors
+    }
+}
+
+export function clearAllAuthTokens() {
+    try {
+        if (typeof window === "undefined" || !window.localStorage) return;
+        window.localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+        window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+        window.localStorage.removeItem(AUTH_REFRESH_TOKEN_STORAGE_KEY);
+        window.localStorage.removeItem(ROLE_TOKENS_STORAGE_KEY);
+    } catch {
+        // Ignore storage errors
+    }
+}
+
+export async function refreshAccessToken() {
+    const refreshToken = getStoredRefreshToken();
+    if (!refreshToken) return null;
+
+    if (pendingRefreshPromise) {
+        return pendingRefreshPromise;
+    }
+
+    const baseUrl = isBrowserLocalhost ? "" : COMMON_API_BASE_URL;
+    const defaultHeaders = {
+        "Content-Type": "application/json",
+        "ngrok-skip-browser-warning": "true",
+    };
+
+    pendingRefreshPromise = (async () => {
+        try {
+            const res = await axios.post(
+                `${baseUrl}/api/v1/Auth/refresh`,
+                { refreshToken },
+                { headers: defaultHeaders }
+            );
+            const data = res?.data?.data ?? res?.data ?? null;
+            const nextAccessToken = data?.accessToken || data?.token || null;
+            const nextRefreshToken = data?.refreshToken || refreshToken;
+            if (!nextAccessToken) return null;
+
+            saveAuthTokens({
+                accessToken: nextAccessToken,
+                refreshToken: nextRefreshToken,
+                expiresAt: data?.expiresAt || null,
+                refreshTokenExpiresAt: data?.refreshTokenExpiresAt || null,
+                role: data?.role || null,
+            });
+
+            return nextAccessToken;
+        } catch {
+            return null;
+        } finally {
+            pendingRefreshPromise = null;
+        }
+    })();
+
+    return pendingRefreshPromise;
 }
 
 export function getStoredAuthToken(requiredRole = null) {
@@ -395,10 +510,29 @@ api.interceptors.response.use(
             !originalConfig._retriedWithFreshToken &&
             (status === 401 || status === 403)
         ) {
-            const requiredRole = getRequiredRoleForUrl(originalConfig.url || "");
-            if (requiredRole) {
+            const urlLower = String(originalConfig.url || "").toLowerCase();
+            const isAuthRefreshOrLogout =
+                urlLower.includes("/api/v1/auth/refresh") ||
+                urlLower.includes("/api/v1/auth/logout") ||
+                urlLower.includes("/api/v1/auth/login");
+
+            if (!isAuthRefreshOrLogout) {
                 originalConfig._retriedWithFreshToken = true;
-                const freshToken = await ensurePortalRoleToken(requiredRole, true);
+
+                // 1. On 401, first try rotating the logged-in user's real refresh token via POST /api/v1/Auth/refresh
+                let freshToken = null;
+                if (status === 401 && getStoredRefreshToken()) {
+                    freshToken = await refreshAccessToken();
+                }
+
+                // 2. Fallback only when no real refresh session could be rotated
+                if (!freshToken) {
+                    const requiredRole = getRequiredRoleForUrl(originalConfig.url || "");
+                    if (requiredRole) {
+                        freshToken = await ensurePortalRoleToken(requiredRole, true);
+                    }
+                }
+
                 if (freshToken) {
                     originalConfig.headers = originalConfig.headers || {};
                     originalConfig.headers.Authorization = `Bearer ${freshToken}`;
