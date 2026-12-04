@@ -5,14 +5,24 @@ import { readStorage, writeStorage } from '../services/api';
 import {
   AUTH_SESSION_STORAGE_KEY,
   AUTH_TOKEN_STORAGE_KEY,
+  AUTH_REFRESH_TOKEN_STORAGE_KEY,
+  clearAllAuthTokens,
+  getStoredRefreshToken,
+  saveAuthTokens,
 } from '../API/Config';
-import { fetchAuthenticatedProfile } from '../services/auth/authService';
+import {
+  fetchAuthenticatedProfile,
+  logoutSession,
+  refreshSession,
+} from '../services/auth/authService';
 
 const EMPTY_AUTH_SESSION = {
   isAuthenticated: false,
   token: null,
+  refreshToken: null,
   tokenType: 'Bearer',
   expiresAt: null,
+  refreshTokenExpiresAt: null,
   user: null,
 };
 
@@ -75,11 +85,16 @@ function readStoredAuthSession() {
       return EMPTY_AUTH_SESSION;
     }
 
-    if (parsed.expiresAt) {
+    const refreshToken =
+      parsed.refreshToken ||
+      parsed.user?.refreshToken ||
+      window.localStorage.getItem(AUTH_REFRESH_TOKEN_STORAGE_KEY) ||
+      null;
+
+    if (parsed.expiresAt && !refreshToken) {
       const expiryMs = new Date(parsed.expiresAt).getTime();
       if (!Number.isNaN(expiryMs) && expiryMs <= Date.now()) {
-        window.localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
-        window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+        clearAllAuthTokens();
         return EMPTY_AUTH_SESSION;
       }
     }
@@ -94,8 +109,10 @@ function readStoredAuthSession() {
     return {
       isAuthenticated: true,
       token,
+      refreshToken,
       tokenType: parsed.tokenType || 'Bearer',
       expiresAt: parsed.expiresAt || null,
+      refreshTokenExpiresAt: parsed.refreshTokenExpiresAt || null,
       user: {
         ...parsed.user,
         role: resolvedRole,
@@ -137,14 +154,14 @@ export function AuthProvider({ children }) {
   const role = currentUser?.role || null;
 
   const logout = useCallback(() => {
-    setAuthSession(EMPTY_AUTH_SESSION);
-    try {
-      window.localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
-      window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
+    const activeRefreshToken =
+      authSession?.refreshToken || getStoredRefreshToken();
+    if (activeRefreshToken) {
+      logoutSession(activeRefreshToken).catch(() => {});
     }
-  }, []);
+    setAuthSession(EMPTY_AUTH_SESSION);
+    clearAllAuthTokens();
+  }, [authSession?.refreshToken]);
 
   const login = useCallback((userData = null) => {
     const resolvedRole = normalizeRole(userData?.role);
@@ -164,14 +181,19 @@ export function AuthProvider({ children }) {
 
     const accessToken =
       sanitizedUser.accessToken || sanitizedUser.token || null;
+    const refreshToken =
+      sanitizedUser.refreshToken || null;
     const tokenType = sanitizedUser.tokenType || 'Bearer';
     const expiresAt = sanitizedUser.expiresAt || null;
+    const refreshTokenExpiresAt = sanitizedUser.refreshTokenExpiresAt || null;
 
     const nextSession = {
       isAuthenticated: true,
       token: accessToken,
+      refreshToken,
       tokenType,
       expiresAt,
+      refreshTokenExpiresAt,
       user: {
         ...sanitizedUser,
         mobile: contactNum,
@@ -183,15 +205,13 @@ export function AuthProvider({ children }) {
 
     setAuthSession(nextSession);
     writeStorage(AUTH_SESSION_STORAGE_KEY, nextSession);
-    try {
-      if (accessToken) {
-        window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, accessToken);
-      } else {
-        window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
-      }
-    } catch {
-      // Ignore storage errors
-    }
+    saveAuthTokens({
+      accessToken,
+      refreshToken,
+      expiresAt,
+      refreshTokenExpiresAt,
+      role: resolvedRole,
+    });
 
     if (resolvedRole === 'vendor' && (sanitizedUser.fullName || contactNum)) {
       setVendorUser((prev) => {
@@ -246,8 +266,33 @@ export function AuthProvider({ children }) {
           return updatedSession;
         });
       })
-      .catch((err) => {
-        if (tracker.active && err?.status === 401) {
+      .catch(async (err) => {
+        if (!tracker.active) return;
+        if (err?.status === 401) {
+          const storedRefresh = getStoredRefreshToken();
+          if (storedRefresh) {
+            try {
+              const refreshed = await refreshSession(storedRefresh);
+              if (tracker.active && refreshed?.accessToken) {
+                setAuthSession((prev) => {
+                  if (!prev?.isAuthenticated) return prev;
+                  const updated = {
+                    ...prev,
+                    token: refreshed.accessToken,
+                    refreshToken: refreshed.refreshToken || prev.refreshToken,
+                    expiresAt: refreshed.expiresAt || prev.expiresAt,
+                    refreshTokenExpiresAt:
+                      refreshed.refreshTokenExpiresAt || prev.refreshTokenExpiresAt,
+                  };
+                  writeStorage(AUTH_SESSION_STORAGE_KEY, updated);
+                  return updated;
+                });
+                return;
+              }
+            } catch {
+              // Fall through to logout
+            }
+          }
           logout();
         }
       });
