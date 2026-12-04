@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { MiddlemanContext } from './context';
 import { INITIAL_PROFILE } from '../../data/mock/middleman/profileData';
 import { generateId } from '../../utils/middleman/transactionHelpers';
@@ -146,6 +146,9 @@ export const MiddlemanProvider = ({ children }) => {
   const [notifications, setNotifications] = useState([]);
 
   const [dashboardData, setDashboardData] = useState(null);
+  const [isDashboardLoading, setIsDashboardLoading] = useState(true);
+  const [hasLoadedLists, setHasLoadedLists] = useState(false);
+  const dashboardInFlightRef = useRef(null);
   const inventoryWithSales = useMemo(
     () => deriveInventoryFromSales(inventory, [...vendorSales, ...customerSales]),
     [inventory, vendorSales, customerSales]
@@ -176,6 +179,8 @@ export const MiddlemanProvider = ({ children }) => {
     setLedger([]);
     setNotifications([]);
     setDashboardData(null);
+    setIsDashboardLoading(true);
+    setHasLoadedLists(false);
   }
 
   useEffect(() => {
@@ -246,22 +251,18 @@ export const MiddlemanProvider = ({ children }) => {
     deleteMiddlemanNotificationApi(id).catch(() => { });
   }, []);
 
-  // Fetch Middleman profile from backend API (GET /api/v1/middleman-profile and GET /api/v1/middleman-profile/{id})
+  // Fetch Middleman profile from backend API (GET /api/v1/middleman/profile or /{id})
   const refreshProfile = useCallback(async (explicitId = null) => {
     try {
       const dto = explicitId
         ? await fetchMiddlemanProfileById(explicitId)
         : await fetchMiddlemanProfile();
       if (dto && typeof dto === 'object') {
-        const detailedDto =
-          !explicitId && dto.id
-            ? await fetchMiddlemanProfileById(dto.id).catch(() => dto)
-            : dto;
-        setProfile((prev) => mapMiddlemanDtoToProfile(detailedDto || dto, prev));
-        if ((detailedDto || dto).mobile) {
-          updateUserMobile((detailedDto || dto).mobile);
+        setProfile((prev) => mapMiddlemanDtoToProfile(dto, prev));
+        if (dto.mobile) {
+          updateUserMobile(dto.mobile);
         }
-        return detailedDto || dto;
+        return dto;
       }
       return null;
     } catch {
@@ -295,15 +296,25 @@ export const MiddlemanProvider = ({ children }) => {
 
   // Fetch unified Middleman Dashboard from backend API (GET /api/v1/middleman/dashboard)
   const refreshDashboard = useCallback(async () => {
-    try {
-      const data = await fetchMiddlemanDashboardApi();
-      if (data && typeof data === 'object') {
-        setDashboardData(data);
-      }
-      return data;
-    } catch {
-      return null;
+    if (dashboardInFlightRef.current) {
+      return dashboardInFlightRef.current;
     }
+    const req = (async () => {
+      try {
+        const data = await fetchMiddlemanDashboardApi();
+        if (data && typeof data === 'object') {
+          setDashboardData(data);
+        }
+        return data;
+      } catch {
+        return null;
+      } finally {
+        setIsDashboardLoading(false);
+        dashboardInFlightRef.current = null;
+      }
+    })();
+    dashboardInFlightRef.current = req;
+    return req;
   }, []);
 
   // Fetch Middleman Inventory from backend API (GET /api/v1/middleman/inventory)
@@ -403,20 +414,36 @@ export const MiddlemanProvider = ({ children }) => {
   }, []);
 
   useEffect(() => {
-    Promise.resolve().then(() => {
-      refreshDashboard();
-      refreshProfile();
-      refreshFarmers();
-      refreshPurchases();
-      refreshVendors();
-      refreshInventory();
-      refreshLedger();
-      refreshNotifications();
-      refreshVendorSales();
-      refreshConfirmations();
-      refreshCustomers();
-      refreshCustomerSales();
+    const tracker = { active: true };
+
+    // Stage 1: Load Dashboard, Profile, and Notifications first so KPIs & header appear immediately
+    Promise.allSettled([
+      refreshDashboard(),
+      refreshProfile(),
+      refreshNotifications(),
+    ]).then(() => {
+      if (!tracker.active) return;
+      // Stage 2: Load remaining Middleman modules in the background so all pages are ready
+      Promise.allSettled([
+        refreshFarmers(),
+        refreshPurchases(),
+        refreshVendors(),
+        refreshCustomers(),
+        refreshInventory(),
+        refreshLedger(),
+        refreshVendorSales(),
+        refreshCustomerSales(),
+        refreshConfirmations(),
+      ]).then(() => {
+        if (tracker.active) {
+          setHasLoadedLists(true);
+        }
+      });
     });
+
+    return () => {
+      tracker.active = false;
+    };
   }, [
     token,
     user?.role,
@@ -1538,7 +1565,7 @@ export const MiddlemanProvider = ({ children }) => {
         });
       }, [customers, enrichedCustomerSales, ledger]);
 
-      // Compute Live Dashboard Metrics
+      // Compute Live Dashboard Metrics from real loaded Middleman datasets
       const dashboardMetrics = useMemo(() => {
         const totalFarmers = enrichedFarmers.length;
         const totalVendors = enrichedVendors.length;
@@ -1646,6 +1673,7 @@ export const MiddlemanProvider = ({ children }) => {
         updateProfile,
         refreshProfile,
         dashboardData,
+        isDashboardLoading: isDashboardLoading || !hasLoadedLists,
         refreshDashboard,
         farmers: enrichedFarmers,
         rawFarmers: farmers,
