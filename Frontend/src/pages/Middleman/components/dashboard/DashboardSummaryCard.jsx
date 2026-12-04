@@ -9,6 +9,7 @@ export const DashboardSummaryCard = ({
   trend = null, // { value: '+12%', isPositive: true }
   trendLabel = 'vs last month',
   onClick = null,
+  loading = false,
   className = '',
 }) => {
   const Wrapper = onClick ? 'button' : 'div';
@@ -38,9 +39,13 @@ export const DashboardSummaryCard = ({
 
       {/* Middle Section: Full-Width Large KPI Value */}
       <div className="w-full">
-        <p className="text-lg xl:text-xl font-bold text-[#0F766E] tracking-tight leading-snug tabular-nums whitespace-nowrap truncate">
-          {value}
-        </p>
+        {loading ? (
+          <div className="h-7 w-24 rounded-md bg-teal-100/80 animate-pulse" aria-label="Loading metric" />
+        ) : (
+          <p className="text-lg xl:text-xl font-bold text-[#0F766E] tracking-tight leading-snug tabular-nums whitespace-nowrap truncate">
+            {value}
+          </p>
+        )}
       </div>
 
       {/* Bottom Section: Supporting Info, Trend Pill & Optional Directional Arrow */}
