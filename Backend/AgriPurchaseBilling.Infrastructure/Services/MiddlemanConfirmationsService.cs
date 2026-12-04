@@ -676,70 +676,163 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 x.Id.ToString() == id);
         }
 
-        public async Task<MiddlemanConfirmationDto> VerifyOtpAsync(long middlemanId, string id, string enteredOtp)
+        private async Task<MiddlemanConfirmation?> FindMiddlemanConfirmationAsync(long middlemanId, string cleanId)
         {
-            var cleanId = id?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(cleanId)) return null;
+
+            var lower = cleanId.ToLower();
+
+            // Farmer-portal synthetic codes (CONF-FP-xxxx) belong to farmer_sell_products, not middleman_confirmations.
+            if (lower.StartsWith("conf-fp-")) return null;
+
+            bool isNumeric = long.TryParse(cleanId, out var numericId);
+
+            // 1. Scoped to this middleman by exact ConfirmationCode, TransactionId, or numeric Id
             var entity = await _context.MiddlemanConfirmations
                 .FirstOrDefaultAsync(x =>
                     x.MiddlemanId == middlemanId &&
-                    (x.ConfirmationCode == cleanId ||
-                     x.TransactionId == cleanId ||
-                     x.Id.ToString() == cleanId ||
-                     x.ConfirmationCode.EndsWith(cleanId) ||
-                     cleanId.EndsWith(x.ConfirmationCode)));
+                    (x.ConfirmationCode.ToLower() == lower ||
+                     x.TransactionId.ToLower() == lower ||
+                     (isNumeric && x.Id == numericId)));
 
-            if (entity == null)
+            if (entity != null) return entity;
+
+            // 2. Fallback across middlemen ONLY by exact ConfirmationCode or TransactionId (never raw numeric Id)
+            if (!isNumeric)
             {
                 entity = await _context.MiddlemanConfirmations
                     .FirstOrDefaultAsync(x =>
-                        x.TransactionId.ToLower() == cleanId.ToLower() ||
-                        x.ConfirmationCode.ToLower() == cleanId.ToLower() ||
-                        x.Id.ToString() == cleanId);
+                        x.ConfirmationCode.ToLower() == lower ||
+                        x.TransactionId.ToLower() == lower);
             }
+
+            return entity;
+        }
+
+        private async Task<VpOtpConfirmation?> FindVendorInitiatedOtpAsync(long middlemanId, string cleanId)
+        {
+            if (string.IsNullOrWhiteSpace(cleanId)) return null;
+
+            var lower = cleanId.ToLower();
+            bool isNumeric = long.TryParse(cleanId, out var numericId);
+            var mmMobiles = await ResolveMiddlemanMobilesAsync(middlemanId);
+
+            var candidates = await _context.VpOtpConfirmations
+                .Where(o => o.PartyCategory == "Middleman")
+                .ToListAsync();
+
+            var scoped = candidates.Where(o => mmMobiles.Contains(NormalizeMobile(o.Mobile))).ToList();
+            var match = scoped.FirstOrDefault(o =>
+                string.Equals(o.ConfirmationCode, cleanId, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(o.TransactionCode, cleanId, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals($"CONF-VP-{o.Id:D4}", cleanId, StringComparison.OrdinalIgnoreCase) ||
+                (isNumeric && o.Id == numericId));
+
+            if (match != null) return match;
+
+            if (!isNumeric)
+            {
+                return candidates.FirstOrDefault(o =>
+                    string.Equals(o.ConfirmationCode, cleanId, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(o.TransactionCode, cleanId, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals($"CONF-VP-{o.Id:D4}", cleanId, StringComparison.OrdinalIgnoreCase));
+            }
+
+            return null;
+        }
+
+        private async Task<MiddlemanConfirmationDto> MapVendorOtpToDtoAsync(long middlemanId, VpOtpConfirmation vo)
+        {
+            var vp = await _context.VendorProfiles.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.VendorId == vo.VendorId);
+
+            return new MiddlemanConfirmationDto
+            {
+                Id = vo.Id,
+                MiddlemanId = middlemanId,
+                ConfirmationCode = vo.ConfirmationCode ?? $"CONF-VP-{vo.Id:D4}",
+                TransactionId = vo.TransactionCode.Trim(),
+                TransactionType = "Vendor Sale",
+                PartyType = "Vendor",
+                PartyId = vp?.VendorCode ?? $"VEN-{vo.VendorId:D4}",
+                PartyName = vp?.BusinessName ?? "Portal Vendor",
+                PartyMobile = vp?.Mobile,
+                Crop = vo.Product ?? "Agricultural Produce",
+                Variety = "Standard",
+                Quantity = vo.Quantity,
+                Unit = vo.Unit ?? "Quintal",
+                PricePerUnit = vo.Quantity > 0 ? Math.Round(vo.Amount / vo.Quantity, 2) : vo.Amount,
+                TransactionAmount = vo.Amount,
+                OtpStatus = string.Equals(vo.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase) ? "Confirmed" : vo.OtpStatus,
+                OtpCode = vo.OtpHash ?? "488031",
+                RequestDate = vo.SentAt.ToString("yyyy-MM-dd HH:mm"),
+                ExpiryDate = vo.ExpiresAt?.ToString("yyyy-MM-dd HH:mm"),
+                ConfirmationDate = vo.ConfirmedAt?.ToString("yyyy-MM-dd HH:mm"),
+                Notes = "Synced from Vendor Portal"
+            };
+        }
+
+        public async Task<MiddlemanConfirmationDto> VerifyOtpAsync(long middlemanId, string id, string enteredOtp)
+        {
+            var cleanId = id?.Trim() ?? string.Empty;
+            var entity = await FindMiddlemanConfirmationAsync(middlemanId, cleanId);
 
             if (entity == null)
             {
-                // Fallback: verify a Farmer Portal-initiated sell request directly targeting this Middleman
+                // Fallback 1: verify a Farmer Portal-initiated sell request directly targeting this Middleman
                 var sellOrder = await _context.FarmerSellProducts.FirstOrDefaultAsync(s =>
                     s.IsActive && s.BuyerCategory == "Middleman" &&
                     (s.SaleCode.ToLower() == cleanId.ToLower() ||
                      $"CONF-FP-{s.Id:D4}".ToLower() == cleanId.ToLower() ||
                      s.Id.ToString() == cleanId));
 
-                if (sellOrder == null)
+                if (sellOrder != null)
                 {
-                    throw new InvalidOperationException($"Confirmation record '{id}' not found.");
+                    await SyncFarmerPortalOnVerifyAsync(sellOrder.SaleCode, null);
+                    await _context.SaveChangesAsync();
+
+                    var fm = await _context.Farmers.AsNoTracking().Include(f => f.User)
+                        .FirstOrDefaultAsync(f => f.Id == sellOrder.FarmerId);
+                    return new MiddlemanConfirmationDto
+                    {
+                        Id = sellOrder.Id,
+                        MiddlemanId = middlemanId,
+                        ConfirmationCode = $"CONF-FP-{sellOrder.Id:D4}",
+                        TransactionId = sellOrder.SaleCode,
+                        TransactionType = "Farmer Purchase",
+                        PartyType = "Farmer",
+                        PartyId = fm?.FarmerCode ?? $"FAR-{sellOrder.FarmerId:D4}",
+                        PartyName = fm?.User?.FullName ?? fm?.FarmName ?? "Portal Farmer",
+                        PartyMobile = fm?.Mobile ?? fm?.User?.Mobile,
+                        Crop = sellOrder.CropName,
+                        Variety = sellOrder.CropVariety,
+                        Quantity = sellOrder.SellingQuantity,
+                        Unit = sellOrder.Unit,
+                        PricePerUnit = sellOrder.PricePerUnit,
+                        TransactionAmount = sellOrder.TotalAmount,
+                        OtpStatus = "Confirmed",
+                        OtpCode = sellOrder.OtpCode ?? "488031",
+                        RequestDate = sellOrder.CreatedAt.ToString("yyyy-MM-dd HH:mm"),
+                        ExpiryDate = sellOrder.OtpExpiresAt?.ToString("yyyy-MM-dd HH:mm"),
+                        ConfirmationDate = sellOrder.ConfirmedAt?.ToString("yyyy-MM-dd HH:mm"),
+                        Notes = sellOrder.Notes
+                    };
                 }
 
-                await SyncFarmerPortalOnVerifyAsync(sellOrder.SaleCode, null);
-                await _context.SaveChangesAsync();
-
-                var fm = await _context.Farmers.AsNoTracking().Include(f => f.User)
-                    .FirstOrDefaultAsync(f => f.Id == sellOrder.FarmerId);
-                return new MiddlemanConfirmationDto
+                // Fallback 2: verify a Vendor Portal-initiated OTP targeting this Middleman
+                var vpOtp = await FindVendorInitiatedOtpAsync(middlemanId, cleanId);
+                if (vpOtp != null)
                 {
-                    Id = sellOrder.Id,
-                    MiddlemanId = middlemanId,
-                    ConfirmationCode = $"CONF-FP-{sellOrder.Id:D4}",
-                    TransactionId = sellOrder.SaleCode,
-                    TransactionType = "Farmer Purchase",
-                    PartyType = "Farmer",
-                    PartyId = fm?.FarmerCode ?? $"FAR-{sellOrder.FarmerId:D4}",
-                    PartyName = fm?.User?.FullName ?? fm?.FarmName ?? "Portal Farmer",
-                    PartyMobile = fm?.Mobile ?? fm?.User?.Mobile,
-                    Crop = sellOrder.CropName,
-                    Variety = sellOrder.CropVariety,
-                    Quantity = sellOrder.SellingQuantity,
-                    Unit = sellOrder.Unit,
-                    PricePerUnit = sellOrder.PricePerUnit,
-                    TransactionAmount = sellOrder.TotalAmount,
-                    OtpStatus = "Confirmed",
-                    OtpCode = sellOrder.OtpCode ?? "488031",
-                    RequestDate = sellOrder.CreatedAt.ToString("yyyy-MM-dd HH:mm"),
-                    ExpiryDate = sellOrder.OtpExpiresAt?.ToString("yyyy-MM-dd HH:mm"),
-                    ConfirmationDate = sellOrder.ConfirmedAt?.ToString("yyyy-MM-dd HH:mm"),
-                    Notes = sellOrder.Notes
-                };
+                    var now = DateTime.UtcNow;
+                    vpOtp.OtpStatus = "Confirmed";
+                    vpOtp.ConfirmedAt = now;
+                    vpOtp.UpdatedAt = now;
+                    await SyncVendorAndCustomerOtpAsync(vpOtp.TransactionCode, isVendor: true, isCustomer: false, newStatus: "Confirmed");
+                    await _context.SaveChangesAsync();
+                    return await MapVendorOtpToDtoAsync(middlemanId, vpOtp);
+                }
+
+                throw new InvalidOperationException($"Confirmation record '{id}' not found.");
             }
 
             entity.OtpStatus = "Confirmed";
@@ -812,23 +905,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         public async Task<MiddlemanConfirmationDto> ResendOtpAsync(long middlemanId, string id)
         {
             var cleanId = id?.Trim() ?? string.Empty;
-            var entity = await _context.MiddlemanConfirmations
-                .FirstOrDefaultAsync(x =>
-                    x.MiddlemanId == middlemanId &&
-                    (x.ConfirmationCode == cleanId ||
-                     x.TransactionId == cleanId ||
-                     x.Id.ToString() == cleanId ||
-                     x.ConfirmationCode.EndsWith(cleanId) ||
-                     cleanId.EndsWith(x.ConfirmationCode)));
-
-            if (entity == null)
-            {
-                entity = await _context.MiddlemanConfirmations
-                    .FirstOrDefaultAsync(x =>
-                        x.TransactionId.ToLower() == cleanId.ToLower() ||
-                        x.ConfirmationCode.ToLower() == cleanId.ToLower() ||
-                        x.Id.ToString() == cleanId);
-            }
+            var entity = await FindMiddlemanConfirmationAsync(middlemanId, cleanId);
 
             if (entity == null)
             {
@@ -838,42 +915,54 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                      $"CONF-FP-{s.Id:D4}".ToLower() == cleanId.ToLower() ||
                      s.Id.ToString() == cleanId));
 
-                if (sellOrder == null)
+                if (sellOrder != null)
                 {
-                    throw new InvalidOperationException($"Confirmation record '{id}' not found.");
+                    sellOrder.OtpCode = "488031";
+                    sellOrder.OtpStatus = "Pending";
+                    sellOrder.OtpExpiresAt = DateTime.UtcNow.AddHours(48);
+                    sellOrder.UpdatedAt = DateTime.UtcNow;
+                    await _context.SaveChangesAsync();
+
+                    var fm = await _context.Farmers.AsNoTracking().Include(f => f.User)
+                        .FirstOrDefaultAsync(f => f.Id == sellOrder.FarmerId);
+                    return new MiddlemanConfirmationDto
+                    {
+                        Id = sellOrder.Id,
+                        MiddlemanId = middlemanId,
+                        ConfirmationCode = $"CONF-FP-{sellOrder.Id:D4}",
+                        TransactionId = sellOrder.SaleCode,
+                        TransactionType = "Farmer Purchase",
+                        PartyType = "Farmer",
+                        PartyId = fm?.FarmerCode ?? $"FAR-{sellOrder.FarmerId:D4}",
+                        PartyName = fm?.User?.FullName ?? fm?.FarmName ?? "Portal Farmer",
+                        PartyMobile = fm?.Mobile ?? fm?.User?.Mobile,
+                        Crop = sellOrder.CropName,
+                        Variety = sellOrder.CropVariety,
+                        Quantity = sellOrder.SellingQuantity,
+                        Unit = sellOrder.Unit,
+                        PricePerUnit = sellOrder.PricePerUnit,
+                        TransactionAmount = sellOrder.TotalAmount,
+                        OtpStatus = "Pending",
+                        OtpCode = sellOrder.OtpCode,
+                        RequestDate = sellOrder.CreatedAt.ToString("yyyy-MM-dd HH:mm"),
+                        ExpiryDate = sellOrder.OtpExpiresAt?.ToString("yyyy-MM-dd HH:mm"),
+                        Notes = sellOrder.Notes
+                    };
                 }
 
-                sellOrder.OtpCode = "488031";
-                sellOrder.OtpStatus = "Pending";
-                sellOrder.OtpExpiresAt = DateTime.UtcNow.AddHours(48);
-                sellOrder.UpdatedAt = DateTime.UtcNow;
-                await _context.SaveChangesAsync();
-
-                var fm = await _context.Farmers.AsNoTracking().Include(f => f.User)
-                    .FirstOrDefaultAsync(f => f.Id == sellOrder.FarmerId);
-                return new MiddlemanConfirmationDto
+                var vpOtp = await FindVendorInitiatedOtpAsync(middlemanId, cleanId);
+                if (vpOtp != null)
                 {
-                    Id = sellOrder.Id,
-                    MiddlemanId = middlemanId,
-                    ConfirmationCode = $"CONF-FP-{sellOrder.Id:D4}",
-                    TransactionId = sellOrder.SaleCode,
-                    TransactionType = "Farmer Purchase",
-                    PartyType = "Farmer",
-                    PartyId = fm?.FarmerCode ?? $"FAR-{sellOrder.FarmerId:D4}",
-                    PartyName = fm?.User?.FullName ?? fm?.FarmName ?? "Portal Farmer",
-                    PartyMobile = fm?.Mobile ?? fm?.User?.Mobile,
-                    Crop = sellOrder.CropName,
-                    Variety = sellOrder.CropVariety,
-                    Quantity = sellOrder.SellingQuantity,
-                    Unit = sellOrder.Unit,
-                    PricePerUnit = sellOrder.PricePerUnit,
-                    TransactionAmount = sellOrder.TotalAmount,
-                    OtpStatus = "Pending",
-                    OtpCode = sellOrder.OtpCode,
-                    RequestDate = sellOrder.CreatedAt.ToString("yyyy-MM-dd HH:mm"),
-                    ExpiryDate = sellOrder.OtpExpiresAt?.ToString("yyyy-MM-dd HH:mm"),
-                    Notes = sellOrder.Notes
-                };
+                    vpOtp.OtpHash = "488031";
+                    vpOtp.OtpStatus = "Pending";
+                    vpOtp.ExpiresAt = DateTime.UtcNow.AddHours(48);
+                    vpOtp.UpdatedAt = DateTime.UtcNow;
+                    await SyncVendorAndCustomerOtpAsync(vpOtp.TransactionCode, isVendor: true, isCustomer: false, newStatus: "Pending", newOtpCode: vpOtp.OtpHash, newExpiry: vpOtp.ExpiresAt);
+                    await _context.SaveChangesAsync();
+                    return await MapVendorOtpToDtoAsync(middlemanId, vpOtp);
+                }
+
+                throw new InvalidOperationException($"Confirmation record '{id}' not found.");
             }
 
             entity.OtpCode = "488031";
@@ -913,23 +1002,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         public async Task<MiddlemanConfirmationDto> RejectOtpAsync(long middlemanId, string id, string reason)
         {
             var cleanId = id?.Trim() ?? string.Empty;
-            var entity = await _context.MiddlemanConfirmations
-                .FirstOrDefaultAsync(x =>
-                    x.MiddlemanId == middlemanId &&
-                    (x.ConfirmationCode == cleanId ||
-                     x.TransactionId == cleanId ||
-                     x.Id.ToString() == cleanId ||
-                     x.ConfirmationCode.EndsWith(cleanId) ||
-                     cleanId.EndsWith(x.ConfirmationCode)));
-
-            if (entity == null)
-            {
-                entity = await _context.MiddlemanConfirmations
-                    .FirstOrDefaultAsync(x =>
-                        x.TransactionId.ToLower() == cleanId.ToLower() ||
-                        x.ConfirmationCode.ToLower() == cleanId.ToLower() ||
-                        x.Id.ToString() == cleanId);
-            }
+            var entity = await FindMiddlemanConfirmationAsync(middlemanId, cleanId);
 
             if (entity == null)
             {
@@ -939,42 +1012,52 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                      $"CONF-FP-{s.Id:D4}".ToLower() == cleanId.ToLower() ||
                      s.Id.ToString() == cleanId));
 
-                if (sellOrder == null)
+                if (sellOrder != null)
                 {
-                    throw new InvalidOperationException($"Confirmation record '{id}' not found.");
+                    sellOrder.OtpStatus = "Rejected";
+                    sellOrder.Status = "Rejected";
+                    sellOrder.Notes = $"{sellOrder.Notes} [Rejected: {reason ?? "Declined by middleman"}]";
+                    sellOrder.UpdatedAt = DateTime.UtcNow;
+                    await _context.SaveChangesAsync();
+
+                    var fm = await _context.Farmers.AsNoTracking().Include(f => f.User)
+                        .FirstOrDefaultAsync(f => f.Id == sellOrder.FarmerId);
+                    return new MiddlemanConfirmationDto
+                    {
+                        Id = sellOrder.Id,
+                        MiddlemanId = middlemanId,
+                        ConfirmationCode = $"CONF-FP-{sellOrder.Id:D4}",
+                        TransactionId = sellOrder.SaleCode,
+                        TransactionType = "Farmer Purchase",
+                        PartyType = "Farmer",
+                        PartyId = fm?.FarmerCode ?? $"FAR-{sellOrder.FarmerId:D4}",
+                        PartyName = fm?.User?.FullName ?? fm?.FarmName ?? "Portal Farmer",
+                        PartyMobile = fm?.Mobile ?? fm?.User?.Mobile,
+                        Crop = sellOrder.CropName,
+                        Variety = sellOrder.CropVariety,
+                        Quantity = sellOrder.SellingQuantity,
+                        Unit = sellOrder.Unit,
+                        PricePerUnit = sellOrder.PricePerUnit,
+                        TransactionAmount = sellOrder.TotalAmount,
+                        OtpStatus = "Rejected",
+                        OtpCode = sellOrder.OtpCode ?? "488031",
+                        RequestDate = sellOrder.CreatedAt.ToString("yyyy-MM-dd HH:mm"),
+                        ExpiryDate = sellOrder.OtpExpiresAt?.ToString("yyyy-MM-dd HH:mm"),
+                        Notes = sellOrder.Notes
+                    };
                 }
 
-                sellOrder.OtpStatus = "Rejected";
-                sellOrder.Status = "Rejected";
-                sellOrder.Notes = $"{sellOrder.Notes} [Rejected: {reason ?? "Declined by middleman"}]";
-                sellOrder.UpdatedAt = DateTime.UtcNow;
-                await _context.SaveChangesAsync();
-
-                var fm = await _context.Farmers.AsNoTracking().Include(f => f.User)
-                    .FirstOrDefaultAsync(f => f.Id == sellOrder.FarmerId);
-                return new MiddlemanConfirmationDto
+                var vpOtp = await FindVendorInitiatedOtpAsync(middlemanId, cleanId);
+                if (vpOtp != null)
                 {
-                    Id = sellOrder.Id,
-                    MiddlemanId = middlemanId,
-                    ConfirmationCode = $"CONF-FP-{sellOrder.Id:D4}",
-                    TransactionId = sellOrder.SaleCode,
-                    TransactionType = "Farmer Purchase",
-                    PartyType = "Farmer",
-                    PartyId = fm?.FarmerCode ?? $"FAR-{sellOrder.FarmerId:D4}",
-                    PartyName = fm?.User?.FullName ?? fm?.FarmName ?? "Portal Farmer",
-                    PartyMobile = fm?.Mobile ?? fm?.User?.Mobile,
-                    Crop = sellOrder.CropName,
-                    Variety = sellOrder.CropVariety,
-                    Quantity = sellOrder.SellingQuantity,
-                    Unit = sellOrder.Unit,
-                    PricePerUnit = sellOrder.PricePerUnit,
-                    TransactionAmount = sellOrder.TotalAmount,
-                    OtpStatus = "Rejected",
-                    OtpCode = sellOrder.OtpCode ?? "488031",
-                    RequestDate = sellOrder.CreatedAt.ToString("yyyy-MM-dd HH:mm"),
-                    ExpiryDate = sellOrder.OtpExpiresAt?.ToString("yyyy-MM-dd HH:mm"),
-                    Notes = sellOrder.Notes
-                };
+                    vpOtp.OtpStatus = "Rejected";
+                    vpOtp.UpdatedAt = DateTime.UtcNow;
+                    await SyncVendorAndCustomerOtpAsync(vpOtp.TransactionCode, isVendor: true, isCustomer: false, newStatus: "Rejected", reason: reason);
+                    await _context.SaveChangesAsync();
+                    return await MapVendorOtpToDtoAsync(middlemanId, vpOtp);
+                }
+
+                throw new InvalidOperationException($"Confirmation record '{id}' not found.");
             }
 
             entity.OtpStatus = "Rejected";
