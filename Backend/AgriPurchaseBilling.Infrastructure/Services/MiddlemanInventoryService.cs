@@ -161,8 +161,15 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         private async Task SyncConfirmedPurchasesToInventoryAsync(long middlemanId)
         {
-            await _context.Database.ExecuteSqlInterpolatedAsync(
-                $"CALL sp_MiddlemanSyncConfirmedPurchasesToInventory({middlemanId})");
+            try
+            {
+                await _context.Database.ExecuteSqlInterpolatedAsync(
+                    $"CALL sp_MiddlemanSyncConfirmedPurchasesToInventory({middlemanId})");
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[MiddlemanInventoryService] SyncConfirmedPurchasesToInventoryAsync failed for middleman {middlemanId}: {ex.Message}");
+            }
         }
 
         private static void AddParameter(System.Data.Common.DbCommand command, string name, object value)
