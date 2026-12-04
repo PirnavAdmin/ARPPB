@@ -11,7 +11,7 @@ BEGIN
         COALESCE(SUM(CASE WHEN `IsActive` = 1 THEN 1 ELSE 0 END), 0) AS ActiveMiddlemen,
         COUNT(*) - COALESCE(SUM(CASE WHEN `IsActive` = 1 THEN 1 ELSE 0 END), 0) AS InactiveMiddlemen
     FROM `Users`
-    WHERE `Role` = 'Middleman';
+    WHERE `Role` = 2 OR LOWER(CAST(`Role` AS CHAR) COLLATE utf8mb4_unicode_ci) = 'middleman';
 END$$
 
 DROP PROCEDURE IF EXISTS `sp_MiddlemanGetDashboardProfile`$$
@@ -24,11 +24,11 @@ BEGIN
         COALESCE(mp.`MiddlemanPortalId`, '') AS MiddlemenCode,
         COALESCE(mp.`RegisteredBusinessName`, '') AS BusinessName,
         COALESCE(mp.`RegisteredBusinessName`, '') AS RegisteredBusinessName,
-        COALESCE(mp.`OwnerName`, u.`FullName`, '') AS OwnerName,
-        COALESCE(mp.`OwnerName`, u.`FullName`, '') AS FullName,
-        COALESCE(mp.`Email`, u.`Email`, '') AS Email,
-        COALESCE(mp.`Mobile`, u.`Mobile`, '') AS Mobile,
-        COALESCE(u.`Role`, '') AS Role,
+        COALESCE(mp.`OwnerName` COLLATE utf8mb4_unicode_ci, u.`FullName` COLLATE utf8mb4_unicode_ci, '') AS OwnerName,
+        COALESCE(mp.`OwnerName` COLLATE utf8mb4_unicode_ci, u.`FullName` COLLATE utf8mb4_unicode_ci, '') AS FullName,
+        COALESCE(mp.`Email` COLLATE utf8mb4_unicode_ci, u.`Email` COLLATE utf8mb4_unicode_ci, '') AS Email,
+        COALESCE(mp.`Mobile` COLLATE utf8mb4_unicode_ci, u.`Mobile` COLLATE utf8mb4_unicode_ci, '') AS Mobile,
+        COALESCE(CAST(u.`Role` AS CHAR) COLLATE utf8mb4_unicode_ci, '') AS Role,
         COALESCE(u.`IsActive`, 0) AS IsActive,
         COALESCE(mp.`Gstin`, '') AS Gstin,
         COALESCE(mp.`District`, '') AS District,
