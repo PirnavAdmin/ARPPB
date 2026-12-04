@@ -3,6 +3,7 @@
 export const initialProfile = {
   farmerId: '',
   farmerName: '',
+  profilePhoto: '',
   password: '',
   mobileNumber: '',
   alternateMobile: '',

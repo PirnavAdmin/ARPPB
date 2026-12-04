@@ -12,6 +12,9 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
+  Upload,
+  Camera,
+  Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useFarmer } from '../context/FarmerContext';
@@ -29,8 +32,18 @@ import FarmerPageHeader from '../components/FarmerPageHeader';
 import { AP_DISTRICTS, INDIAN_STATES } from '../../../utils/constants';
 import { fetchLocationByPincode } from '../../../services/customer/pincodeService';
 
+const ALLOWED_PHOTO_MIME_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+const ALLOWED_PHOTO_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'];
+const MAX_PHOTO_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+function formatPhotoSize(bytes = 0) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export default function MyProfile() {
-  const { profile, updateProfile } = useFarmer();
+  const { profile, updateProfile, refreshProfile, isProfileLoading } = useFarmer();
   const { user, updateUserMobile } = useAuth();
 
   const [isLoadingProfile, setIsLoadingProfile] = useState(false);
@@ -58,6 +71,13 @@ export default function MyProfile() {
   const [phoneValidationError, setPhoneValidationError] = useState('');
   const [otpInput, setOtpInput] = useState('');
 
+  // Profile Photo Upload & Preview State
+  const photoInputRef = useRef(null);
+  const [pendingPhoto, setPendingPhoto] = useState('');
+  const [pendingPhotoMeta, setPendingPhotoMeta] = useState(null);
+  const [photoError, setPhotoError] = useState('');
+  const [isReadingPhoto, setIsReadingPhoto] = useState(false);
+
   const {
     isOtpSent,
     isSending: isSendingOtp,
@@ -75,34 +95,81 @@ export default function MyProfile() {
     setError: setOtpError,
   } = useOTPVerification(30, { portal: 'farmer' });
 
-  const resolvedUserId = user?.userId || profile?.userId || null;
+  const resolvedUserId = user?.userId ?? profile?.userId ?? null;
+  const loadRequestSeqRef = useRef(0);
+
+  // Reset edit state cleanly when authenticated user switches
+  const [trackedUserId, setTrackedUserId] = useState(resolvedUserId);
+  if (resolvedUserId !== trackedUserId) {
+    setTrackedUserId(resolvedUserId);
+    setIsEditing(false);
+    setIsEditingBank(false);
+    setPendingPhoto('');
+    setPendingPhotoMeta(null);
+    setPhotoError('');
+    setPinLookupStatus(null);
+    setFormData({ ...profile });
+    setBankFormData({ ...(profile.bankDetails || {}) });
+  }
+
+  // Keep form fields synchronized with fresh authoritative profile data when not editing
+  useEffect(() => {
+    if (!isEditing) {
+      setFormData({ ...profile });
+    }
+  }, [profile, isEditing]);
+
+  useEffect(() => {
+    if (!isEditingBank) {
+      setBankFormData({ ...(profile.bankDetails || {}) });
+    }
+  }, [profile.bankDetails, isEditingBank]);
 
   const loadProfileFromApi = useCallback(async () => {
+    if (!resolvedUserId) return;
+    const seq = ++loadRequestSeqRef.current;
     setIsLoadingProfile(true);
     try {
-      const data = await fetchFarmerProfileApi(resolvedUserId);
-      let bankData = data?.bankDetails;
-      const directBank = await fetchFarmerBankDetailsApi(resolvedUserId, true).catch(() => null);
-      if (directBank && typeof directBank === 'object') {
-        bankData = { ...(bankData || {}), ...directBank };
+      if (typeof refreshProfile === 'function') {
+        const mapped = await refreshProfile(resolvedUserId);
+        if (seq !== loadRequestSeqRef.current) return;
+        if (mapped && typeof mapped === 'object') {
+          setFormData({ ...mapped });
+          setBankFormData({ ...(mapped.bankDetails || {}) });
+        }
+        return;
       }
+
+      const [data, directBank] = await Promise.all([
+        fetchFarmerProfileApi(resolvedUserId),
+        fetchFarmerBankDetailsApi(resolvedUserId, true).catch(() => null),
+      ]);
+
+      if (seq !== loadRequestSeqRef.current) return;
 
       if (data && typeof data === 'object') {
         const merged = {
           ...data,
-          ...(bankData ? { bankDetails: bankData } : {}),
+          ...(directBank && typeof directBank === 'object'
+            ? { bankDetails: { ...(data.bankDetails || {}), ...directBank } }
+            : {}),
         };
-        const mapped = mapFarmerDtoToProfile(merged, profile);
-        updateProfile(mapped, { silent: true });
+        const mapped = mapFarmerDtoToProfile(merged, {
+          userId: profile?.userId,
+          profilePhoto: profile?.profilePhoto,
+        });
+        updateProfile(mapped, { silent: true, replace: true });
         setFormData({ ...mapped });
         setBankFormData({ ...(mapped.bankDetails || {}) });
       }
     } catch {
       // Gracefully retain existing state if network issue
     } finally {
-      setIsLoadingProfile(false);
+      if (seq === loadRequestSeqRef.current) {
+        setIsLoadingProfile(false);
+      }
     }
-  }, [resolvedUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [resolvedUserId, refreshProfile, updateProfile]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     loadProfileFromApi();
@@ -216,9 +283,8 @@ export default function MyProfile() {
     }
 
     if (name === 'mobileNumber') {
-      const sanitized = value.replace(/[^\d+ ]/g, '');
-      setFormData((prev) => ({ ...prev, [name]: sanitized }));
-      const digits = sanitized.replace(/\D/g, '').slice(-10);
+      const digits = value.replace(/^\+?91\s*/, '').replace(/\D/g, '').slice(0, 10);
+      setFormData((prev) => ({ ...prev, [name]: digits }));
       if (digits !== verifiedPhone) {
         resetVerification();
         setOtpInput('');
@@ -247,6 +313,7 @@ export default function MyProfile() {
   };
 
   const handleSendOtp = async () => {
+    if (isSendingOtp) return;
     setPhoneValidationError('');
     if (!formCleanPhone || formCleanPhone.length !== 10 || !/^[6-9]\d{9}$/.test(formCleanPhone)) {
       setPhoneValidationError('Please enter a valid 10-digit Indian mobile number.');
@@ -254,18 +321,23 @@ export default function MyProfile() {
     }
 
     try {
-      await requestOTP(formCleanPhone, {
+      const res = await requestOTP(formCleanPhone, {
         userId: resolvedUserId,
         customMessage: `Verification OTP sent to +91 ${formCleanPhone}.`,
         duplicateMessage: 'This mobile number is already registered. Please use a different mobile number.',
       });
+      const devCode = String(res?.rawDevOtp || res?.demoOtp || '').replace(/\D/g, '').slice(0, 6);
+      if (devCode.length === 6) {
+        setOtpInput(devCode);
+      }
       toast.info(`Verification OTP sent to +91 ${formCleanPhone}.`);
-    } catch {
-      // Error captured in otpError by useOTPVerification
+    } catch (err) {
+      toast.error(err?.message || 'Failed to send OTP.');
     }
   };
 
   const handleVerifyOtp = async () => {
+    if (isVerifyingOtp) return;
     setPhoneValidationError('');
     const cleanOtp = String(otpInput || '').trim();
     if (cleanOtp.length !== 6) {
@@ -278,20 +350,26 @@ export default function MyProfile() {
         userId: resolvedUserId,
         customVerifiedMessage: `Mobile number +91 ${formCleanPhone} verified successfully!`,
       });
-      toast.success(`Mobile number +91 ${formCleanPhone} verified successfully!`);
-    } catch {
-      // Error captured in otpError
+      updateProfile({ mobileNumber: `+91 ${formCleanPhone}` }, { silent: true });
+      updateUserMobile?.(formCleanPhone);
+      toast.success(`Mobile number +91 ${formCleanPhone} verified and updated successfully!`);
+    } catch (err) {
+      toast.error(err?.message || 'Invalid or expired OTP code.');
     }
   };
 
   const handleResendOtp = async () => {
     if (!canResend || isSendingOtp) return;
     try {
-      await resendOTP(formCleanPhone, {
+      const res = await resendOTP(formCleanPhone, {
         userId: resolvedUserId,
         customMessage: `Verification OTP sent to +91 ${formCleanPhone}.`,
         duplicateMessage: 'This mobile number is already registered. Please use a different mobile number.',
       });
+      const devCode = String(res?.rawDevOtp || res?.demoOtp || '').replace(/\D/g, '').slice(0, 6);
+      if (devCode.length === 6) {
+        setOtpInput(devCode);
+      }
       toast.info(`Verification OTP resent to +91 ${formCleanPhone}.`);
     } catch {
       // Error captured in otpError
@@ -328,23 +406,35 @@ export default function MyProfile() {
 
       let nextProfile;
       if (updatedDto && typeof updatedDto === 'object') {
-        nextProfile = mapFarmerDtoToProfile(updatedDto, {
-          ...profile,
-          ...formData,
-          alternateMobile: cleanAltMobile ? `+91 ${cleanAltMobile}` : (formData.alternateMobile || ''),
-          mobileNumber: `+91 ${finalMobile.replace(/\D/g, '').slice(-10)}`,
+        const mapped = mapFarmerDtoToProfile(updatedDto, {
+          userId: profile?.userId,
+          profilePhoto: profile?.profilePhoto,
         });
-      } else {
+        const hasUnmaskedBank =
+          profile?.bankDetails?.accountNumber &&
+          !String(profile.bankDetails.accountNumber).includes('X') &&
+          profile?.userId != null &&
+          mapped?.userId != null &&
+          Number(profile.userId) === Number(mapped.userId);
         nextProfile = {
+          ...mapped,
+          ...(hasUnmaskedBank ? { bankDetails: { ...profile.bankDetails } } : {}),
+        };
+      } else {
+        const refreshed = typeof refreshProfile === 'function'
+          ? await refreshProfile(resolvedUserId)
+          : null;
+        nextProfile = refreshed || {
           ...profile,
           ...formData,
-          alternateMobile: cleanAltMobile ? `+91 ${cleanAltMobile}` : (formData.alternateMobile || ''),
-          mobileNumber: `+91 ${finalMobile.replace(/\D/g, '').slice(-10)}`,
+          alternateMobile: cleanAltMobile || '',
+          mobileNumber: finalMobile ? `+91 ${finalMobile.replace(/\D/g, '').slice(-10)}` : '',
         };
       }
 
-      updateProfile(nextProfile, { silent: true });
+      updateProfile(nextProfile, { silent: true, replace: true });
       setFormData({ ...nextProfile });
+      setBankFormData({ ...(nextProfile.bankDetails || {}) });
 
       if (hasPhoneChanged) {
         updateUserMobile?.(finalMobile);
@@ -505,6 +595,105 @@ export default function MyProfile() {
     .slice(0, 2)
     .toUpperCase();
 
+  const savedPhoto = profile.profilePhoto || '';
+  const activeDisplayPhoto = pendingPhoto || savedPhoto;
+
+  const handleOpenPhotoPicker = () => {
+    setPhotoError('');
+    photoInputRef.current?.click();
+  };
+
+  const handlePhotoFileSelect = (e) => {
+    const file = e.target.files?.[0];
+    // Reset input value so the same file can be re-selected after cancel or error
+    e.target.value = '';
+    if (!file) return;
+
+    setPhotoError('');
+
+    const fileName = String(file.name || '').toLowerCase();
+    const hasValidExtension = ALLOWED_PHOTO_EXTENSIONS.some((ext) => fileName.endsWith(ext));
+    const hasValidMime = !file.type || ALLOWED_PHOTO_MIME_TYPES.includes(file.type.toLowerCase());
+
+    if (!hasValidExtension || !hasValidMime) {
+      const msg = 'Invalid file format. Please select a JPG, JPEG, PNG, or WEBP image.';
+      setPhotoError(msg);
+      toast.error(msg);
+      return;
+    }
+
+    if (file.size > MAX_PHOTO_SIZE_BYTES) {
+      const msg = `Image size (${formatPhotoSize(file.size)}) exceeds the 5 MB maximum limit.`;
+      setPhotoError(msg);
+      toast.error(msg);
+      return;
+    }
+
+    setIsReadingPhoto(true);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      if (!result.startsWith('data:image/')) {
+        const msg = 'Selected file could not be loaded as a valid image.';
+        setPhotoError(msg);
+        toast.error(msg);
+        setIsReadingPhoto(false);
+        return;
+      }
+      setPendingPhoto(result);
+      setPendingPhotoMeta({
+        name: file.name,
+        size: file.size,
+        type: file.type,
+      });
+      setIsReadingPhoto(false);
+    };
+    reader.onerror = () => {
+      const msg = 'Unable to read the selected image file. Please try another photo.';
+      setPhotoError(msg);
+      toast.error(msg);
+      setIsReadingPhoto(false);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSavePhoto = () => {
+    if (!pendingPhoto) return;
+    updateProfile({ profilePhoto: pendingPhoto }, { silent: true });
+    setFormData((prev) => ({ ...prev, profilePhoto: pendingPhoto }));
+    setPendingPhoto('');
+    setPendingPhotoMeta(null);
+    setPhotoError('');
+    toast.success('Profile photo updated for this session (no backend photo upload API is available for permanent storage).');
+  };
+
+  const handleCancelPhotoPreview = () => {
+    setPendingPhoto('');
+    setPendingPhotoMeta(null);
+    setPhotoError('');
+  };
+
+  const handleRemovePhoto = () => {
+    setPendingPhoto('');
+    setPendingPhotoMeta(null);
+    setPhotoError('');
+    updateProfile({ profilePhoto: '' }, { silent: true });
+    setFormData((prev) => ({ ...prev, profilePhoto: '' }));
+    toast.info('Profile photo removed.');
+  };
+
+  const handlePhotoRenderError = () => {
+    const msg = 'The selected file could not be rendered as an image.';
+    setPhotoError(msg);
+    if (pendingPhoto) {
+      setPendingPhoto('');
+      setPendingPhotoMeta(null);
+    } else if (savedPhoto) {
+      updateProfile({ profilePhoto: '' }, { silent: true });
+      setFormData((prev) => ({ ...prev, profilePhoto: '' }));
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Page Header (Matches VendorPageHeader & CustomerPageHeader) */}
@@ -573,70 +762,226 @@ export default function MyProfile() {
       />
 
       {/* Loading banner if refreshing from server */}
-      {isLoadingProfile && (
+      {(isLoadingProfile || isProfileLoading) && (
         <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2.5">
           <Loader2 className="w-4 h-4 animate-spin text-[#0F766E] shrink-0" />
           <span>Synchronizing verified agricultural producer records with backend ERP...</span>
         </div>
       )}
 
-      {/* Producer Identity Summary Card (Matches Vendor Enterprise Identity Card) */}
-      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="flex items-start sm:items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-[#0F766E] text-white flex items-center justify-center font-extrabold text-xl shrink-0 shadow-sm shadow-[#0F766E]/20">
-            {initials}
-          </div>
+      {/* Producer Identity & Profile Photo Card */}
+      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-xs space-y-5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
+            {/* Circular Profile Image / Initials Avatar */}
+            <div className="flex flex-col items-center gap-2 shrink-0">
+              <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#0F766E] text-white flex items-center justify-center font-extrabold text-2xl shrink-0 shadow-sm shadow-[#0F766E]/20 overflow-hidden border-2 border-[#14B8A6]/40">
+                {activeDisplayPhoto ? (
+                  <img
+                    src={activeDisplayPhoto}
+                    alt={profile.farmerName || 'Farmer Profile'}
+                    onError={handlePhotoRenderError}
+                    style={{ objectFit: 'cover' }}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span>{initials}</span>
+                )}
+              </div>
 
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-xl font-extrabold text-[#0F172A]">
-                {profile.farmerName || 'Farmer Producer'}
-              </h2>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                <CheckCircle2 className="w-3 h-3" />
-                Active Verified Producer
-              </span>
+              {pendingPhoto && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                  Unsaved Preview
+                </span>
+              )}
             </div>
 
-            <p className="text-xs text-[#64748B] flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex items-center gap-1 font-semibold text-[#0F172A]">
-                <Building2 className="w-3.5 h-3.5 text-[#0F766E]" />
-                {profile.farmName || 'Kisan Agro Enterprise'}
-              </span>
-              <span>•</span>
-              <span className="inline-flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 text-[#0F766E]" />
-                {[profile.village, profile.mandal, profile.district, profile.state].filter(Boolean).join(', ') || 'Location not added'}
-                {profile.pinCode ? ` - ${profile.pinCode}` : ''}
-              </span>
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2 className="text-xl font-extrabold text-[#0F172A]">
+                  {profile.farmerName || 'Farmer Producer'}
+                </h2>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <CheckCircle2 className="w-3 h-3" />
+                  Active Verified Producer
+                </span>
+              </div>
+
+              <p className="text-xs text-[#64748B] flex flex-wrap items-center gap-2.5">
+                <span className="inline-flex items-center gap-1 font-semibold text-[#0F172A]">
+                  <Building2 className="w-3.5 h-3.5 text-[#0F766E]" />
+                  {profile.farmName || 'Farm name not added'}
+                </span>
+                <span>•</span>
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5 text-[#0F766E]" />
+                  {[profile.village, profile.mandal, profile.district, profile.state].filter(Boolean).join(', ') || 'Location not added'}
+                  {profile.pinCode ? ` - ${profile.pinCode}` : ''}
+                </span>
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-0.5 text-xs">
+                <span className="px-2.5 py-0.5 rounded-lg bg-[#CCFBF1] text-[#0F766E] font-mono font-bold">
+                  Kisan ID: {profile.farmerId || '—'}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] font-semibold text-[#0F172A]">
+                  Total Land: <strong>{profile.totalLandArea || '—'}</strong>
+                </span>
+                {profile.rating && (
+                  <span className="px-2.5 py-0.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] font-semibold text-[#0F172A]">
+                    Rating: <strong>{profile.rating}</strong>
+                  </span>
+                )}
+              </div>
+
+              {/* Hidden File Picker */}
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                onChange={handlePhotoFileSelect}
+                className="hidden"
+                aria-label="Choose farmer profile photo"
+              />
+
+              {/* Profile Photo Action Controls */}
+              {!pendingPhoto && (
+                <div className="pt-2 flex flex-wrap items-center gap-2">
+                  {!savedPhoto ? (
+                    <button
+                      type="button"
+                      onClick={handleOpenPhotoPicker}
+                      disabled={isReadingPhoto}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {isReadingPhoto ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5" />
+                      )}
+                      <span>Upload Photo</span>
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleOpenPhotoPicker}
+                        disabled={isReadingPhoto}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {isReadingPhoto ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Camera className="w-3.5 h-3.5" />
+                        )}
+                        <span>Change Photo</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRemovePhoto}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-red-200 text-[#DC2626] hover:bg-red-50 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Remove Photo</span>
+                      </button>
+                    </>
+                  )}
+                  <span className="text-[11px] text-[#64748B]">
+                    JPG, JPEG, PNG or WEBP • Max 5 MB
+                  </span>
+                </div>
+              )}
+
+              {savedPhoto && !pendingPhoto && (
+                <p className="text-[11px] text-[#64748B]">
+                  Displayed for the current session (server photo upload API is not available for permanent storage).
+                </p>
+              )}
+
+              {photoError && (
+                <div className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{photoError}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl bg-[#CCFBF1]/40 border border-[#0F766E]/20 text-xs space-y-1 shrink-0">
+            <div className="flex items-center gap-1.5 font-bold text-[#0F766E]">
+              <ShieldCheck className="w-4 h-4 stroke-[2]" />
+              <span>Mandi Settlement Status</span>
+            </div>
+            <p className="text-[#0F172A] font-medium">
+              Direct Bank ECS &amp; Buyer OTP Verification Enabled
             </p>
+            <p className="text-[11px] text-[#64748B]">
+              {profile.district
+                ? `Primary Mandi: ${profile.district} Agricultural Market Committee`
+                : 'Primary Mandi: Not assigned'}
+            </p>
+          </div>
+        </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 pt-1 text-xs">
-              <span className="px-2.5 py-0.5 rounded-lg bg-[#CCFBF1] text-[#0F766E] font-mono font-bold">
-                Kisan ID: {profile.farmerId || 'AG-FARM-01'}
-              </span>
-              <span className="px-2.5 py-0.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] font-semibold text-[#0F172A]">
-                Total Land: <strong>{profile.totalLandArea || '—'}</strong>
-              </span>
-              <span className="px-2.5 py-0.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] font-semibold text-[#0F172A]">
-                Rating: <strong>{profile.rating || '4.9 ★'}</strong>
-              </span>
+        {/* Circular Image Preview Confirmation Panel before Saving */}
+        {pendingPhoto && (
+          <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#14B8A6]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-4 min-w-0">
+              <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-[#0F766E] bg-white shrink-0 shadow-xs">
+                <img
+                  src={pendingPhoto}
+                  alt="Selected profile preview"
+                  onError={handlePhotoRenderError}
+                  style={{ objectFit: 'cover' }}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-[#0F172A]">Photo Preview Ready</span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#CCFBF1] text-[#0F766E]">
+                    Circular Crop
+                  </span>
+                </div>
+                {pendingPhotoMeta && (
+                  <p className="text-xs text-[#64748B] truncate">
+                    {pendingPhotoMeta.name} ({formatPhotoSize(pendingPhotoMeta.size)})
+                  </p>
+                )}
+                <p className="text-[11px] text-[#64748B]">
+                  Review preview and click Save to apply for this session (server upload API not available).
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleOpenPhotoPicker}
+                className="inline-flex items-center gap-1.5 px-3 h-9 rounded-xl text-xs font-semibold bg-white border border-[#E2E8F0] text-[#0F172A] hover:bg-slate-50 hover:text-[#0F766E] transition-colors cursor-pointer"
+              >
+                <Camera className="w-3.5 h-3.5 text-[#0F766E]" />
+                <span>Change</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleCancelPhotoPreview}
+                className="inline-flex items-center gap-1 px-3 h-9 rounded-xl text-xs font-semibold bg-white border border-[#E2E8F0] text-[#64748B] hover:text-[#0F172A] hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Cancel</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleSavePhoto}
+                className="inline-flex items-center gap-1.5 px-4 h-9 rounded-xl text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer shadow-xs"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>Save</span>
+              </button>
             </div>
           </div>
-        </div>
-
-        <div className="p-4 rounded-xl bg-[#CCFBF1]/40 border border-[#0F766E]/20 text-xs space-y-1 shrink-0">
-          <div className="flex items-center gap-1.5 font-bold text-[#0F766E]">
-            <ShieldCheck className="w-4 h-4 stroke-[2]" />
-            <span>Mandi Settlement Status</span>
-          </div>
-          <p className="text-[#0F172A] font-medium">
-            Direct Bank ECS &amp; Buyer OTP Verification Enabled
-          </p>
-          <p className="text-[11px] text-[#64748B]">
-            Primary Mandi: Kurnool Agricultural Market Committee
-          </p>
-        </div>
+        )}
       </div>
 
       {/* Section 1: Personal & Contact Information */}
@@ -668,7 +1013,7 @@ export default function MyProfile() {
               value={formData.farmerName || ''}
               onChange={handleChange}
               disabled={!isEditing}
-              placeholder="Enter farmer full name"
+              placeholder=""
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
@@ -716,23 +1061,27 @@ export default function MyProfile() {
                 value={formData.mobileNumber || ''}
                 onChange={handleChange}
                 disabled={!isEditing}
-                placeholder="10-digit mobile number"
+                placeholder=""
                 className="flex-1 px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
               />
               {isEditing && hasPhoneChanged && !isPhoneCurrentlyVerified && (
                 <button
                   type="button"
                   onClick={handleSendOtp}
-                  disabled={formCleanPhone.length !== 10 || isSendingOtp || otpCooldown > 0}
+                  disabled={!/^[6-9]\d{9}$/.test(formCleanPhone) || isSendingOtp}
                   className="px-3.5 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-bold transition-colors cursor-pointer shrink-0 disabled:opacity-50"
                 >
-                  {isSendingOtp ? 'Sending...' : otpCooldown > 0 ? `Resend (${otpCooldown}s)` : 'Send OTP'}
+                  {isSendingOtp ? 'Sending...' : 'Send OTP'}
                 </button>
               )}
             </div>
 
             {phoneValidationError && (
               <p className="text-xs text-red-600 mt-1 font-medium">{phoneValidationError}</p>
+            )}
+
+            {otpError && !isOtpSent && (
+              <p className="text-xs text-red-600 mt-1 font-medium">{otpError}</p>
             )}
 
             {/* OTP Verification Dropdown Box when OTP is sent */}
@@ -750,9 +1099,15 @@ export default function MyProfile() {
                 <div className="flex gap-2">
                   <input
                     type="text"
+                    inputMode="numeric"
                     maxLength={6}
                     value={otpInput}
                     onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    onPaste={(e) => {
+                      e.preventDefault();
+                      const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+                      if (pasted) setOtpInput(pasted);
+                    }}
                     placeholder="Enter 6-digit OTP"
                     className="flex-1 px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-sm font-mono tracking-widest text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30"
                   />
@@ -795,7 +1150,7 @@ export default function MyProfile() {
               value={formData.alternateMobile || ''}
               onChange={handleChange}
               disabled={!isEditing}
-              placeholder="e.g. +91 94401 23456"
+              placeholder=""
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
@@ -810,7 +1165,7 @@ export default function MyProfile() {
               value={formData.email || ''}
               onChange={handleChange}
               disabled={!isEditing}
-              placeholder="farmer@kisanagri.org"
+              placeholder=""
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
@@ -839,7 +1194,7 @@ export default function MyProfile() {
               value={formData.farmName || ''}
               onChange={handleChange}
               disabled={!isEditing}
-              placeholder="e.g. Reddy Agro Farms & Greenfields"
+              placeholder=""
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
@@ -854,7 +1209,7 @@ export default function MyProfile() {
               value={formData.totalLandArea || ''}
               onChange={handleChange}
               disabled={!isEditing}
-              placeholder="e.g. 18.5 Acres"
+              placeholder=""
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
@@ -869,7 +1224,7 @@ export default function MyProfile() {
               value={formData.soilType || ''}
               onChange={handleChange}
               disabled={!isEditing}
-              placeholder="e.g. Black Cotton & Red Loamy"
+              placeholder=""
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
@@ -888,7 +1243,7 @@ export default function MyProfile() {
               }
               onChange={handleChange}
               disabled={!isEditing}
-              placeholder="e.g. Paddy (BPT 5204), Turmeric, Groundnut, Cotton"
+              placeholder=""
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
@@ -905,7 +1260,7 @@ export default function MyProfile() {
               value={formData.village || ''}
               onChange={handleChange}
               disabled={!isEditing}
-              placeholder="Auto-filled from PIN code"
+              placeholder=""
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
@@ -920,7 +1275,7 @@ export default function MyProfile() {
               value={formData.mandal || ''}
               onChange={handleChange}
               disabled={!isEditing}
-              placeholder="Mandal name"
+              placeholder=""
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
@@ -999,7 +1354,7 @@ export default function MyProfile() {
               value={formData.pinCode || ''}
               onChange={handleChange}
               disabled={!isEditing}
-              placeholder="Enter 6 digits to auto-detect location"
+              placeholder=""
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
             {pinLookupStatus && (
@@ -1068,7 +1423,7 @@ export default function MyProfile() {
               value={bankFormData.bankName || ''}
               onChange={handleBankChange}
               disabled={!isEditingBank}
-              placeholder="e.g. State Bank of India"
+              placeholder=""
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
@@ -1083,7 +1438,7 @@ export default function MyProfile() {
               value={bankFormData.accountHolderName || ''}
               onChange={handleBankChange}
               disabled={!isEditingBank}
-              placeholder="Full name as printed on passbook"
+              placeholder=""
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
@@ -1098,7 +1453,7 @@ export default function MyProfile() {
               value={bankFormData.accountNumber || ''}
               onChange={handleBankChange}
               disabled={!isEditingBank}
-              placeholder="e.g. 3084920194820"
+              placeholder=""
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm font-mono text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
@@ -1113,7 +1468,7 @@ export default function MyProfile() {
               value={bankFormData.ifscCode || ''}
               onChange={handleBankChange}
               disabled={!isEditingBank}
-              placeholder="e.g. SBIN0000842"
+              placeholder=""
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm font-mono uppercase text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
@@ -1128,7 +1483,7 @@ export default function MyProfile() {
               value={bankFormData.branchName || ''}
               onChange={handleBankChange}
               disabled={!isEditingBank}
-              placeholder="e.g. Kurnool Main Mandi Branch"
+              placeholder=""
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>
@@ -1143,7 +1498,7 @@ export default function MyProfile() {
               value={bankFormData.upiId || ''}
               onChange={handleBankChange}
               disabled={!isEditingBank}
-              placeholder="farmer@sbi"
+              placeholder=""
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
             />
           </div>

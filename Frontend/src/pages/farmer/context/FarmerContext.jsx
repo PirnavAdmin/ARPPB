@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, useCallback, useEffect } from 'react';
+import { createContext, useContext, useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import {
   initialProfile,
   initialCrops,
@@ -16,6 +16,11 @@ import {
   formatCurrency,
 } from '../utils/farmerHelpers';
 import { useAuth } from '../../../hooks/useAuth';
+import {
+  fetchFarmerProfileApi,
+  fetchFarmerBankDetailsApi,
+  mapFarmerDtoToProfile,
+} from '../../../services/profileService';
 import {
   fetchCropsApi,
   fetchCropOptionsApi,
@@ -53,7 +58,46 @@ import {
 } from '../../../services/farmerNotificationService';
 
 const FarmerContext = createContext(null);
-const STORAGE_KEY = 'agri-farmer-portal-state-v1';
+const STORAGE_KEY_PREFIX = 'agri-farmer-portal-state-v2:user:';
+
+const getAuthenticatedFarmerId = (authUser) => {
+  const rawId = authUser?.userId ?? authUser?.id ?? null;
+  if (rawId === null || rawId === undefined) return null;
+  const normalized = String(rawId).trim();
+  return normalized || null;
+};
+
+const getFarmerStorageKey = (authUser) => {
+  const uid = getAuthenticatedFarmerId(authUser);
+  return uid ? `${STORAGE_KEY_PREFIX}${uid}` : null;
+};
+
+const createEmptyFarmerProfile = (authUser = null) => {
+  const uid = getAuthenticatedFarmerId(authUser);
+  const authMobile = String(authUser?.mobile || authUser?.contactNumber || '').trim();
+  return {
+    ...initialProfile,
+    password: '',
+    membership: '',
+    rating: '',
+    bankDetails: {
+      ...(initialProfile.bankDetails || {}),
+      accountType: '',
+    },
+    userId: uid ? (Number.isNaN(Number(uid)) ? uid : Number(uid)) : null,
+    numericFarmerId: null,
+    farmerCode: authUser?.entityCode || '',
+    farmerId:
+      authUser?.entityCode ||
+      (uid ? `AG-FARM-${uid}` : ''),
+    farmerName: authUser?.fullName || '',
+    mobileNumber: authMobile
+      ? (authMobile.startsWith('+91') ? authMobile : `+91 ${authMobile}`)
+      : '',
+    email: authUser?.email || '',
+    profilePhoto: '',
+  };
+};
 
 const unwrapList = (value) => {
   if (Array.isArray(value)) return value;
@@ -77,12 +121,16 @@ const normalizeFarmerNotification = (item) => {
   };
 };
 
-const loadPersistedFarmerState = () => {
-  if (typeof window === 'undefined') return null;
+const loadPersistedFarmerState = (storageKey, expectedUserId) => {
+  if (typeof window === 'undefined' || !storageKey || !expectedUserId) return null;
 
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (String(parsed.userId ?? '') !== String(expectedUserId)) return null;
+    return parsed;
   } catch {
     return null;
   }
@@ -102,45 +150,29 @@ const matchesCropRecord = (record, cropId, cropName) => {
 };
 
 const getInitialFarmerProfile = (persistedState, authUser) => {
-  let base = persistedState?.profile ?? initialProfile;
-  if (base.farmerName === 'Venkata Reddy' || base.farmName === 'Reddy Agro Farms & Greenfields') {
-    base = { ...initialProfile };
-  }
-  if (authUser) {
-    const authMobile = authUser.mobile || authUser.contactNumber || '';
-    base = {
-      ...base,
-      farmerName: authUser.fullName || base.farmerName || '',
-      mobileNumber: authMobile
-        ? (authMobile.startsWith('+91') ? authMobile : `+91 ${authMobile}`)
-        : (base.mobileNumber || ''),
-      email: authUser.email || base.email || '',
-      farmerId:
-        authUser.entityCode ||
-        (authUser.userId ? `AG-FARM-${authUser.userId}` : base.farmerId || ''),
+  const emptyBase = createEmptyFarmerProfile(authUser);
+  const uid = getAuthenticatedFarmerId(authUser);
+  if (!uid) return emptyBase;
+
+  const cached = persistedState?.profile;
+  if (
+    cached &&
+    typeof cached === 'object' &&
+    String(cached.userId ?? '') === String(uid)
+  ) {
+    const cleanCached = { ...cached };
+    delete cleanCached.password;
+    return {
+      ...emptyBase,
+      ...cleanCached,
+      bankDetails: {
+        ...emptyBase.bankDetails,
+        ...(cleanCached.bankDetails || {}),
+      },
     };
   }
-  if (typeof window !== 'undefined') {
-    try {
-      const authRaw = window.localStorage.getItem('agri_farmer_auth_v1');
-      if (authRaw) {
-        const parsed = JSON.parse(authRaw);
-        if (parsed?.mobile) {
-          const clean = String(parsed.mobile).replace(/\D/g, '').slice(-10);
-          base = {
-            ...base,
-            mobileNumber: `+91 ${clean}`,
-            farmerName: parsed.fullName || base.farmerName,
-            farmerId: parsed.farmerId || base.farmerId,
-            password: parsed.password || base.password,
-          };
-        }
-      }
-    } catch {
-      // Ignore parse errors
-    }
-  }
-  return base;
+
+  return emptyBase;
 };
 
 export const farmerNavItems = [
@@ -156,7 +188,11 @@ export const farmerNavItems = [
 
 export function FarmerProvider({ children }) {
   const { user } = useAuth();
-  const authKey = String(user?.userId || user?.fullName || '');
+  const currentUserId = getAuthenticatedFarmerId(user);
+  const currentStorageKey = getFarmerStorageKey(user);
+  const authKey = String(currentUserId || '');
+  const activeUserIdRef = useRef(currentUserId);
+  const profileRequestSeqRef = useRef(0);
 
   const getInitialPage = () => {
     if (typeof window === 'undefined') return 'dashboard';
@@ -170,26 +206,13 @@ export function FarmerProvider({ children }) {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
 
-  const persistedState = loadPersistedFarmerState();
+  const persistedState = loadPersistedFarmerState(currentStorageKey, currentUserId);
 
-  // Core Data States
+  // Core Data States (strictly scoped to authenticated userId)
   const [profile, setProfile] = useState(() => getInitialFarmerProfile(persistedState, user));
-  const [trackedAuthKey, setTrackedAuthKey] = useState(authKey);
-  if (authKey && authKey !== trackedAuthKey) {
-    setTrackedAuthKey(authKey);
-    const authMobile = user?.mobile || user?.contactNumber || '';
-    setProfile((prev) => ({
-      ...prev,
-      farmerName: user?.fullName || prev.farmerName || '',
-      mobileNumber: authMobile
-        ? (authMobile.startsWith('+91') ? authMobile : `+91 ${authMobile}`)
-        : (prev.mobileNumber || ''),
-      email: user?.email || prev.email || '',
-      farmerId:
-        user?.entityCode ||
-        (user?.userId ? `AG-FARM-${user.userId}` : prev.farmerId || ''),
-    }));
-  }
+  const activeProfileRef = useRef(profile);
+  const [isProfileLoading, setIsProfileLoading] = useState(false);
+  const [trackedStorageKey, setTrackedStorageKey] = useState(currentStorageKey || '');
   const [crops, setCrops] = useState(() => persistedState?.crops ?? initialCrops);
   const [cropOptions, setCropOptions] = useState(DEFAULT_CROP_OPTIONS);
   const [isCropsLoading, setIsCropsLoading] = useState(false);
@@ -212,6 +235,36 @@ export function FarmerProvider({ children }) {
   const [notifications, setNotifications] = useState(() => persistedState?.notifications ?? initialNotifications);
   const [notificationStats, setNotificationStats] = useState(null);
 
+  // Reset all user-scoped state cleanly on logout or account switch
+  if ((currentStorageKey || '') !== trackedStorageKey) {
+    const nextStorageKey = currentStorageKey || '';
+    setTrackedStorageKey(nextStorageKey);
+
+    const nextPersisted = loadPersistedFarmerState(currentStorageKey, currentUserId);
+    setProfile(getInitialFarmerProfile(nextPersisted, user));
+    setCrops(nextPersisted?.crops ?? initialCrops);
+    setMarketPrices(nextPersisted?.marketPrices ?? initialMarketPrices);
+    setSales(nextPersisted?.sales ?? initialSales);
+    setPurchases(nextPersisted?.purchases ?? initialPurchases);
+    setStockRecords(nextPersisted?.stockRecords ?? initialStockRecords);
+    setOtpRequests(nextPersisted?.otpRequests ?? initialOTPRequests);
+    setNotifications(nextPersisted?.notifications ?? initialNotifications);
+    setSalesSummary(null);
+    setOtpSummary(null);
+    setNotificationStats(null);
+    setIsProfileLoading(false);
+  }
+
+  useEffect(() => {
+    activeUserIdRef.current = currentUserId;
+    activeProfileRef.current = profile;
+  }, [currentUserId, profile]);
+
+  // Ensure any stale in-flight profile request from a previous user is invalidated on user change
+  useEffect(() => {
+    profileRequestSeqRef.current += 1;
+  }, [currentStorageKey]);
+
   useEffect(() => {
     let active = true;
     Promise.allSettled([fetchFarmerNotifications(), fetchFarmerNotificationStats()]).then(([listResult, statsResult]) => {
@@ -228,21 +281,43 @@ export function FarmerProvider({ children }) {
   }, [authKey]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        profile,
-        crops,
-        marketPrices,
-        sales,
-        purchases,
-        stockRecords,
-        otpRequests,
-        notifications,
-      })
-    );
-  }, [profile, crops, marketPrices, sales, purchases, stockRecords, otpRequests, notifications]);
+    if (typeof window === 'undefined' || !currentStorageKey || !currentUserId) return;
+    if (profile?.userId != null && String(profile.userId) !== String(currentUserId)) return;
+
+    const sanitizedProfile = {
+      ...profile,
+      userId: currentUserId,
+    };
+    delete sanitizedProfile.password;
+
+    const payload = {
+      userId: currentUserId,
+      profile: sanitizedProfile,
+      crops,
+      marketPrices,
+      sales,
+      purchases,
+      stockRecords,
+      otpRequests,
+      notifications,
+    };
+    try {
+      window.localStorage.setItem(currentStorageKey, JSON.stringify(payload));
+    } catch {
+      // If a large preview photo exceeds localStorage quota, persist the rest of portal state cleanly
+      try {
+        window.localStorage.setItem(
+          currentStorageKey,
+          JSON.stringify({
+            ...payload,
+            profile: { ...sanitizedProfile, profilePhoto: '' },
+          })
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+  }, [currentStorageKey, currentUserId, profile, crops, marketPrices, sales, purchases, stockRecords, otpRequests, notifications]);
 
   // Global Modals
   const [selectedTransaction, setSelectedTransaction] = useState(null);
@@ -358,36 +433,63 @@ export function FarmerProvider({ children }) {
     }
   }, [notifications, showToast]);
 
-  // Profile Action
+  // Profile Actions
   const updateProfile = useCallback((updated, options = {}) => {
     setProfile((prev) => {
-      const next = { ...prev, ...updated };
-      if (typeof window !== 'undefined') {
-        try {
-          const raw = window.localStorage.getItem('agri_farmer_auth_v1');
-          const existing = raw ? JSON.parse(raw) : {};
-          const cleanMobile = next.mobileNumber
-            ? String(next.mobileNumber).replace(/\D/g, '').slice(-10)
-            : existing.mobile || '';
-          const syncedAuth = {
-            ...existing,
-            mobile: cleanMobile,
-            password: next.password || existing.password || '',
-            fullName: next.farmerName || existing.fullName || '',
-            farmerId: next.farmerId || existing.farmerId || '',
-            updatedAt: new Date().toISOString(),
-          };
-          window.localStorage.setItem('agri_farmer_auth_v1', JSON.stringify(syncedAuth));
-        } catch {
-          // Ignore parse errors
-        }
-      }
+      const next = options?.replace
+        ? { ...updated }
+        : { ...prev, ...updated };
+      delete next.password;
       return next;
     });
     if (!options?.silent) {
       showToast('Profile updated successfully!', 'success');
     }
   }, [showToast]);
+
+  const refreshProfile = useCallback(async (explicitUserId = null) => {
+    const targetUserId = explicitUserId ?? currentUserId;
+    if (!targetUserId) return null;
+
+    const seq = ++profileRequestSeqRef.current;
+    setIsProfileLoading(true);
+    try {
+      const [data, directBank] = await Promise.all([
+        fetchFarmerProfileApi(targetUserId),
+        fetchFarmerBankDetailsApi(targetUserId, true).catch(() => null),
+      ]);
+
+      if (
+        seq !== profileRequestSeqRef.current ||
+        String(activeUserIdRef.current ?? '') !== String(targetUserId)
+      ) {
+        return null;
+      }
+
+      if (data && typeof data === 'object') {
+        const merged = {
+          ...data,
+          ...(directBank && typeof directBank === 'object'
+            ? { bankDetails: { ...(data.bankDetails || {}), ...directBank } }
+            : {}),
+        };
+        const prevProfile = activeProfileRef.current;
+        const mappedProfile = mapFarmerDtoToProfile(merged, {
+          userId: prevProfile?.userId,
+          profilePhoto: prevProfile?.profilePhoto,
+        });
+        setProfile(mappedProfile);
+        return mappedProfile;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      if (seq === profileRequestSeqRef.current) {
+        setIsProfileLoading(false);
+      }
+    }
+  }, [currentUserId]);
 
   // Crops API Integration
   const loadCropsFromApi = useCallback(async (filters = {}) => {
@@ -503,12 +605,17 @@ export function FarmerProvider({ children }) {
   }, [user?.userId]);
 
   useEffect(() => {
+    if (currentUserId) {
+      refreshProfile(currentUserId);
+    }
     loadCropOptionsFromApi();
     loadCropsFromApi();
     loadSalesOptionsFromApi();
     loadSalesFromApi();
     loadOtpConfirmationsFromApi();
   }, [
+    currentUserId,
+    refreshProfile,
     loadCropOptionsFromApi,
     loadCropsFromApi,
     loadSalesOptionsFromApi,
@@ -1118,7 +1225,9 @@ export function FarmerProvider({ children }) {
 
       // Profile
       profile,
+      isProfileLoading,
       updateProfile,
+      refreshProfile,
 
       // Crops
       crops,
@@ -1188,7 +1297,9 @@ export function FarmerProvider({ children }) {
       isSidebarCollapsed,
       isMobileDrawerOpen,
       profile,
+      isProfileLoading,
       updateProfile,
+      refreshProfile,
       crops,
       cropOptions,
       isCropsLoading,
