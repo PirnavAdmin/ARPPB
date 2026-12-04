@@ -543,22 +543,31 @@ export async function fetchMiddlemanInventoryBatchByIdApi(id) {
     };
 
     try {
-      const res = await api.post(Endpoints.MiddlemanLedger.settlePost(cleanId), payload);
+      const res = await api.post(Endpoints.MiddlemanLedger.settle(cleanId), payload);
       const dto = res.data?.data ?? res.data;
       return dto ? mapMiddlemanLedgerDto(dto) : null;
-    } catch (firstErr) {
-      if (firstErr?.response?.status === 405) {
-        try {
-          const res = await api.put(Endpoints.MiddlemanLedger.settlePut(cleanId), payload);
-          const dto = res.data?.data ?? res.data;
-          return dto ? mapMiddlemanLedgerDto(dto) : null;
-        } catch (secondErr) {
-          console.warn('settleMiddlemanLedgerApi fallback:', secondErr?.message || secondErr);
-          throw new Error(getErrorMessage(secondErr));
-        }
+    } catch (err) {
+      console.warn('settleMiddlemanLedgerApi fallback:', err?.message || err);
+      throw new Error(getErrorMessage(err));
+    }
+  }
+
+  export async function fetchMiddlemanLedgerPaymentsApi(id) {
+    if (!id) return [];
+    let cleanId = id;
+    if (typeof id === 'string' && id.startsWith('LED')) {
+      const numPart = id.replace(/\D/g, '');
+      if (numPart && numPart.length < 10) {
+        cleanId = parseInt(numPart, 10);
       }
-      console.warn('settleMiddlemanLedgerApi fallback:', firstErr?.message || firstErr);
-      throw new Error(getErrorMessage(firstErr));
+    }
+    try {
+      const res = await api.get(Endpoints.MiddlemanLedger.payments(cleanId));
+      const data = res.data?.data ?? res.data;
+      return Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+    } catch (err) {
+      console.warn('fetchMiddlemanLedgerPaymentsApi fallback:', err?.message || err);
+      return [];
     }
   }
 
@@ -679,25 +688,9 @@ export async function fetchMiddlemanInventoryBatchByIdApi(id) {
       cleanId = num && num.length < 15 ? parseInt(num, 10) : id;
     }
     try {
-      const res = await api.patch(Endpoints.MiddlemanNotifications.markReadPatch(cleanId));
+      const res = await api.patch(Endpoints.MiddlemanNotifications.markRead(cleanId));
       return res.data || { success: true };
     } catch (err) {
-      if (err?.response?.status === 405) {
-        try {
-          const res = await api.put(Endpoints.MiddlemanNotifications.markReadPut(cleanId));
-          return res.data || { success: true };
-        } catch (err2) {
-          if (err2?.response?.status === 405) {
-            try {
-              const res = await api.post(Endpoints.MiddlemanNotifications.markReadPost(cleanId));
-              return res.data || { success: true };
-            } catch {
-              return null;
-            }
-          }
-          return null;
-        }
-      }
       console.warn('markMiddlemanNotificationReadApi fallback:', err?.message || err);
       return null;
     }
@@ -705,25 +698,9 @@ export async function fetchMiddlemanInventoryBatchByIdApi(id) {
 
   export async function markAllMiddlemanNotificationsReadApi() {
     try {
-      const res = await api.patch(Endpoints.MiddlemanNotifications.markAllReadPatch);
+      const res = await api.patch(Endpoints.MiddlemanNotifications.markAllRead);
       return res.data || { success: true };
     } catch (err) {
-      if (err?.response?.status === 405) {
-        try {
-          const res = await api.put(Endpoints.MiddlemanNotifications.markAllReadPut);
-          return res.data || { success: true };
-        } catch (err2) {
-          if (err2?.response?.status === 405) {
-            try {
-              const res = await api.post(Endpoints.MiddlemanNotifications.markAllReadPost);
-              return res.data || { success: true };
-            } catch {
-              return null;
-            }
-          }
-          return null;
-        }
-      }
       console.warn('markAllMiddlemanNotificationsReadApi fallback:', err?.message || err);
       return null;
     }
@@ -809,6 +786,7 @@ export async function fetchMiddlemanInventoryBatchByIdApi(id) {
     getById: fetchMiddlemanLedgerByIdApi,
     update: updateMiddlemanLedgerApi,
     settle: settleMiddlemanLedgerApi,
+    getPayments: fetchMiddlemanLedgerPaymentsApi,
   };
 
   export const notificationService = {
