@@ -126,6 +126,10 @@ export const LoginPage = () => {
         response?.tokenType || backendUser?.tokenType || 'Bearer';
       const expiresAt =
         response?.expiresAt || backendUser?.expiresAt || null;
+      const refreshToken =
+        response?.refreshToken || backendUser?.refreshToken || null;
+      const refreshTokenExpiresAt =
+        response?.refreshTokenExpiresAt || backendUser?.refreshTokenExpiresAt || null;
 
       const resolvedRole = normalizeRole(
         backendUser?.role || response?.role
@@ -144,8 +148,10 @@ export const LoginPage = () => {
         role: resolvedRole,
         accessToken,
         token: accessToken,
+        refreshToken,
         tokenType,
         expiresAt,
+        refreshTokenExpiresAt,
       });
 
       setSuccessMessage(
