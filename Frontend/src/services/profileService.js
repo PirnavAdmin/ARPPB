@@ -177,6 +177,24 @@ export async function fetchMiddlemanProfile() {
   }
 }
 
+export async function fetchAllMiddlemanProfiles(params = {}) {
+  try {
+    const response = await api.get(Endpoints.MiddlemanProfile.getAll, {
+      params,
+      baseURL: getProfileBaseURL('middleman'),
+      useProfileBaseURL: true,
+      profileRole: 'middleman',
+    });
+    const body = response.data;
+    if (body && body.success === false) {
+      throw new Error(body.message || 'Failed to load Middlemen list.');
+    }
+    return body?.data || body;
+  } catch (error) {
+    throw parseProfileApiError(error, 'Failed to load Middlemen list.');
+  }
+}
+
 export async function fetchMiddlemanProfileById(id) {
   try {
     const response = await api.get(Endpoints.MiddlemanProfile.getById(id), {
