@@ -132,6 +132,8 @@ export const CUSTOMER_CONFIRMATIONS = {
 // --------------------------------------------------
 export const Auth = {
   login: endpoint("POST", "/api/v1/Auth/login"),
+  refresh: endpoint("POST", "/api/v1/Auth/refresh"),
+  logout: endpoint("POST", "/api/v1/Auth/logout"),
   forgotPassword: endpoint("POST", "/api/v1/Auth/forgot-password"),
   verifyOtp: endpoint("POST", "/api/v1/Auth/verify-otp"),
   resetPassword: endpoint("POST", "/api/v1/Auth/reset-password"),
@@ -214,7 +216,7 @@ export const MiddlemanLedger = {
   update: endpoint("PUT", "/api/v1/middleman/ledger/{id}"),
   settle: endpoint("POST", "/api/v1/middleman/ledger/{id}/settle"),
   settlePost: endpoint("POST", "/api/v1/middleman/ledger/{id}/settle"),
-  settlePut: endpoint("PUT", "/api/v1/middleman/ledger/{id}/settle"),
+  payments: endpoint("GET", "/api/v1/middleman/ledger/{id}/payments"),
 };
 
 // --------------------------------------------------
@@ -225,12 +227,8 @@ export const MiddlemanNotifications = {
   create: endpoint("POST", "/api/v1/middleman/notifications"),
   markRead: endpoint("PATCH", "/api/v1/middleman/notifications/{id}/read"),
   markReadPatch: endpoint("PATCH", "/api/v1/middleman/notifications/{id}/read"),
-  markReadPut: endpoint("PUT", "/api/v1/middleman/notifications/{id}/read"),
-  markReadPost: endpoint("POST", "/api/v1/middleman/notifications/{id}/read"),
   markAllRead: endpoint("PATCH", "/api/v1/middleman/notifications/read-all"),
   markAllReadPatch: endpoint("PATCH", "/api/v1/middleman/notifications/read-all"),
-  markAllReadPut: endpoint("PUT", "/api/v1/middleman/notifications/read-all"),
-  markAllReadPost: endpoint("POST", "/api/v1/middleman/notifications/read-all"),
   delete: endpoint("DELETE", "/api/v1/middleman/notifications/{id}"),
 };
 
@@ -250,6 +248,7 @@ export const MiddlemanConfirmations = MiddlemanOtpConfirmations;
 // --------------------------------------------------
 export const MiddlemanProfile = {
   get: endpoint("GET", "/api/v1/middleman/profile"),
+  getAll: endpoint("GET", "/api/v1/middleman/profile/all"),
   getById: endpoint("GET", "/api/v1/middleman/profile/{id}"),
   update: endpoint("PUT", "/api/v1/middleman/profile/{id}"),
   sendMobileOtp: endpoint("POST", "/api/v1/middleman/profile/mobile/send-otp"),
