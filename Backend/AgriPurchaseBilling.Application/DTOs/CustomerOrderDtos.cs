@@ -58,6 +58,11 @@ namespace AgriPurchaseBilling.Application.DTOs
         public decimal Quantity { get; set; }
         public string Unit { get; set; } = string.Empty;
         public decimal TotalAmount { get; set; }
+        public decimal AmountPaid { get; set; }
+        public decimal RemainingBalance { get; set; }
+        public string PaymentStatus { get; set; } = string.Empty;
+        public string? PaymentMethod { get; set; }
+        public string? SellerName { get; set; }
         public string OrderStatus { get; set; } = string.Empty;
         public DateTime? ExpectedDeliveryDate { get; set; }
         public DateTime? ExpectedPaymentDate { get; set; }
@@ -77,6 +82,10 @@ namespace AgriPurchaseBilling.Application.DTOs
         public DateTime? ExpectedDeliveryDate { get; set; }
         public DateTime? ExpectedPaymentDate { get; set; }
         public decimal TotalAmount { get; set; }
+        public decimal AmountPaid { get; set; }
+        public decimal RemainingBalance { get; set; }
+        public string PaymentStatus { get; set; } = string.Empty;
+        public string? PaymentMethod { get; set; }
         public string? DeliveryAddress { get; set; }
         public string? CancellationReason { get; set; }
         public string? SellerName { get; set; }
@@ -87,6 +96,24 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string Unit { get; set; } = string.Empty;
         public decimal UnitPrice { get; set; }
         public List<CustomerOrderTimelineDto> Timeline { get; set; } = new();
+    }
+
+    public class CustomerOrderPaymentDetailsDto
+    {
+        public string OrderId { get; set; } = string.Empty;
+        public long VendorId { get; set; }
+        public string SellerName { get; set; } = string.Empty;
+        public decimal AmountPayable { get; set; }
+        public CustomerCartVendorBankDetailsDto? BankDetails { get; set; }
+    }
+
+    public class CustomerCartVendorBankDetailsDto
+    {
+        public string AccountHolderName { get; set; } = string.Empty;
+        public string BankName { get; set; } = string.Empty;
+        public string BranchName { get; set; } = string.Empty;
+        public string FullAccountNumber { get; set; } = string.Empty;
+        public string IfscCode { get; set; } = string.Empty;
     }
 
     /// <summary>
