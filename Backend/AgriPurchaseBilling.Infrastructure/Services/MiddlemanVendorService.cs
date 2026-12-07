@@ -165,7 +165,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             if (vendorIds.Count > 0)
             {
                 var dues = await _context.MiddlemanLedgers.AsNoTracking()
-                    .Where(l => l.PartyCategory == "Vendor" && vendorIds.Contains(l.PartyId ?? string.Empty))
+                    .Where(l => l.MiddlemanId == middlemanId && l.PartyCategory == "Vendor" && vendorIds.Contains(l.PartyId ?? string.Empty))
                     .GroupBy(l => l.PartyId!)
                     .Select(g => new
                     {
@@ -463,7 +463,10 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             return (vendorTableId, portalUser, portalUser.Vendor, profile);
         }
 
-        private async Task<List<MiddlemanVendorSaleDto>> ReadVendorPortalPurchasesForMiddlemanAsync(long middlemanId, HashSet<string> mmMobiles)
+        private async Task<List<MiddlemanVendorSaleDto>> ReadVendorPortalPurchasesForMiddlemanAsync(
+            long middlemanId,
+            HashSet<string> mmMobiles,
+            IReadOnlyDictionary<string, string>? preloadedOtpStatusByCode = null)
         {
             var results = new List<MiddlemanVendorSaleDto>();
             if (mmMobiles.Count == 0) return results;
@@ -541,12 +544,14 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         .ToDictionary(g => g.Key, g => g.First());
 
                     var purchaseCodeKeys = rawRows.Select(r => r.PurchaseCode.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                    var otpStatusByCode = (await _context.VpOtpConfirmations.AsNoTracking()
-                        .Where(o => o.PartyCategory == "Middleman" && purchaseCodeKeys.Contains(o.TransactionCode))
-                        .Select(o => new { o.TransactionCode, o.OtpStatus })
-                        .ToListAsync())
-                        .GroupBy(o => o.TransactionCode.Trim(), StringComparer.OrdinalIgnoreCase)
-                        .ToDictionary(g => g.Key, g => g.First().OtpStatus, StringComparer.OrdinalIgnoreCase);
+                    var otpStatusByCode = preloadedOtpStatusByCode != null
+                        ? new Dictionary<string, string>(preloadedOtpStatusByCode, StringComparer.OrdinalIgnoreCase)
+                        : (await _context.VpOtpConfirmations.AsNoTracking()
+                            .Where(o => o.PartyCategory == "Middleman" && purchaseCodeKeys.Contains(o.TransactionCode))
+                            .Select(o => new { o.TransactionCode, o.OtpStatus })
+                            .ToListAsync())
+                            .GroupBy(o => o.TransactionCode.Trim(), StringComparer.OrdinalIgnoreCase)
+                            .ToDictionary(g => g.Key, g => g.First().OtpStatus, StringComparer.OrdinalIgnoreCase);
 
                     foreach (var row in rawRows)
                     {
@@ -803,7 +808,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var saleIds = rawSales.Select(x => x.SaleId).ToList();
             var ledgers = saleIds.Count > 0
                 ? await _context.MiddlemanLedgers.AsNoTracking()
-                    .Where(l => saleIds.Contains(l.TransactionId ?? string.Empty))
+                    .Where(l => l.MiddlemanId == effectiveId && saleIds.Contains(l.TransactionId ?? string.Empty))
                     .Select(l => new { l.TransactionId, l.SettledAmount })
                     .ToListAsync()
                 : new();
@@ -814,7 +819,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             var payments = saleIds.Count > 0
                 ? await _context.MiddlemanPayments.AsNoTracking()
-                    .Where(p => saleIds.Contains(p.TransactionId))
+                    .Where(p => p.MiddlemanId == effectiveId && saleIds.Contains(p.TransactionId))
                     .OrderBy(p => p.PaymentDate)
                     .ToListAsync()
                 : new List<MiddlemanPayment>();
@@ -893,8 +898,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 allItems.Add(dto);
             }
 
-            // Include Vendor Portal-initiated purchases from this Middleman
-            var vendorPortalSales = await ReadVendorPortalPurchasesForMiddlemanAsync(effectiveId, mmMobiles);
+            // Include Vendor Portal-initiated purchases from this Middleman (reusing preloaded vpOtpMap)
+            var vendorPortalSales = await ReadVendorPortalPurchasesForMiddlemanAsync(effectiveId, mmMobiles, vpOtpMap);
             foreach (var vs in vendorPortalSales)
             {
                 if (seenCodes.Add(vs.SaleId.Trim()))

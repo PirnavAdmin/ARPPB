@@ -142,7 +142,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             if (customerIds.Count > 0)
             {
                 var dues = await _context.MiddlemanLedgers.AsNoTracking()
-                    .Where(l => l.PartyCategory == "Customer" && customerIds.Contains(l.PartyId ?? string.Empty))
+                    .Where(l => l.MiddlemanId == middlemanId && l.PartyCategory == "Customer" && customerIds.Contains(l.PartyId ?? string.Empty))
                     .GroupBy(l => l.PartyId!)
                     .Select(g => new
                     {
@@ -430,6 +430,17 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var page = query.Page <= 0 ? 1 : query.Page;
             var pageSize = query.PageSize <= 0 ? 1000 : query.PageSize;
 
+            if (totalItems == 0)
+            {
+                return new MiddlemanCustomerSalePageDto
+                {
+                    Items = new List<MiddlemanCustomerSaleDto>(),
+                    TotalItems = 0,
+                    Page = page,
+                    PageSize = pageSize
+                };
+            }
+
             var rawSales = await queryable
                 .OrderByDescending(x => x.Id)
                 .Skip((page - 1) * pageSize)
@@ -439,7 +450,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var saleCodes = rawSales.Select(x => x.SaleCode).ToList();
             var ledgers = saleCodes.Count > 0
                 ? await _context.MiddlemanLedgers.AsNoTracking()
-                    .Where(l => saleCodes.Contains(l.TransactionId ?? string.Empty))
+                    .Where(l => l.MiddlemanId == effectiveId && saleCodes.Contains(l.TransactionId ?? string.Empty))
                     .Select(l => new { l.TransactionId, l.SettledAmount })
                     .ToListAsync()
                 : new();
@@ -450,7 +461,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             var payments = saleCodes.Count > 0
                 ? await _context.MiddlemanPayments.AsNoTracking()
-                    .Where(p => saleCodes.Contains(p.TransactionId))
+                    .Where(p => p.MiddlemanId == effectiveId && saleCodes.Contains(p.TransactionId))
                     .OrderBy(p => p.PaymentDate)
                     .ToListAsync()
                 : new List<MiddlemanPayment>();
