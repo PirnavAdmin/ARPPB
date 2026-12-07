@@ -553,6 +553,19 @@ export const FarmerProfile = {
   changePassword: "/api/v1/farmer/profile/change-password",
 };
 
+export const FarmerOrders = {
+  summary: "/api/v1/farmer/orders/summary",
+  filters: "/api/v1/farmer/orders/filters",
+  list: "/api/v1/farmer/orders",
+  export: "/api/v1/farmer/orders/export",
+  print: "/api/v1/farmer/orders/print",
+  byId: (id) => `/api/v1/farmer/orders/${id}`,
+  updateStatus: (id) => `/api/v1/farmer/orders/${id}/status`,
+  accept: (id) => `/api/v1/farmer/orders/${id}/accept`,
+  reject: (id) => `/api/v1/farmer/orders/${id}/reject`,
+  cancel: (id) => `/api/v1/farmer/orders/${id}/cancel`,
+};
+
 // Aliases for backward compatibility
 export const MIDDLEMAN_FARMERS = {
   BASE: "/api/v1/middleman/farmers",
@@ -667,6 +680,7 @@ const API_ENDPOINTS = {
   FarmerNotifications,
   FARMER_SALES,
   FarmerProfile,
+  FarmerOrders,
   MiddlemanDashboard,
   MiddlemanFarmers,
   MiddlemanCustomers,

@@ -365,7 +365,7 @@ export default function MarketPrices() {
               display: flex;
               width: max-content;
               will-change: transform;
-              animation: mandiStockFlow 110s linear infinite;
+              animation: mandiStockFlow 45s linear infinite;
             }
             .mandi-ticker-track:hover {
               animation-play-state: paused;
@@ -382,7 +382,16 @@ export default function MarketPrices() {
 
             <div className="flex-1 overflow-hidden relative py-0.5">
               <div className="mandi-ticker-track items-center gap-7 text-xs font-medium">
-                {[...pricesData, ...pricesData].map((p, idx) => {
+                {(() => {
+                  const seen = new Set();
+                  const uniqueByCrop = pricesData.filter((item) => {
+                    const key = (item.crop || '').trim().toLowerCase();
+                    if (!key || seen.has(key)) return false;
+                    seen.add(key);
+                    return true;
+                  });
+                  const tickerList = uniqueByCrop.length >= 5 ? uniqueByCrop : pricesData.slice(0, 30);
+                  return [...tickerList, ...tickerList].map((p, idx) => {
                   const isUp = p.trend === 'up';
                   const hasChange = Boolean(p.change || p.changePercentageFormatted);
                   return (
@@ -407,7 +416,8 @@ export default function MarketPrices() {
                       )}
                     </button>
                   );
-                })}
+                });
+                })()}
               </div>
             </div>
 
