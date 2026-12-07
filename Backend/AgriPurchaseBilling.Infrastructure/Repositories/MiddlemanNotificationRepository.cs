@@ -39,37 +39,36 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
         public async Task<MiddlemanNotificationPageDto> GetPageAsync(long userId, MiddlemanNotificationQuery query, CancellationToken ct)
         {
             var filterArgs = BuildFilterArgs(userId, query);
-            var pageArgs = new (string Name, object? Value)[]
+            var batchArgs = new (string Name, object? Value)[]
             {
                 filterArgs[0], filterArgs[1], filterArgs[2], filterArgs[3], filterArgs[4], filterArgs[5],
                 ("p_offset", (query.Page - 1) * query.PageSize),
                 ("p_page_size", query.PageSize),
             };
 
-            var itemsTask = db.ProcAsync(
-                "sp_MiddlemanGetNotifications",
-                pageArgs,
+            var (items, total) = await db.QueryAsync(
+                @"CALL sp_MiddlemanGetNotifications(@p_user_id,@p_search,@p_category,@p_priority,@p_status,@p_time_range,@p_offset,@p_page_size);
+                  CALL sp_MiddlemanCountNotifications(@p_user_id,@p_search,@p_category,@p_priority,@p_status,@p_time_range);",
+                batchArgs,
                 async reader =>
                 {
                     var rows = new List<MiddlemanNotificationDto>();
                     while (await reader.ReadAsync(ct)) rows.Add(Map(reader));
-                    return rows;
+                    var count = 0;
+                    if (await reader.NextResultAsync(ct) && await reader.ReadAsync(ct) && !reader.IsDBNull(0))
+                    {
+                        count = Convert.ToInt32(reader.GetValue(0));
+                    }
+                    return (rows, count);
                 },
                 ct);
 
-            var countTask = db.ProcAsync(
-                "sp_MiddlemanCountNotifications",
-                filterArgs,
-                async reader => await reader.ReadAsync(ct) && !reader.IsDBNull(0) ? Convert.ToInt32(reader.GetValue(0)) : 0,
-                ct);
-
-            await Task.WhenAll(itemsTask, countTask);
-            return new MiddlemanNotificationPageDto { Items = await itemsTask, TotalRecords = await countTask, Page = query.Page, PageSize = query.PageSize };
+            return new MiddlemanNotificationPageDto { Items = items, TotalRecords = total, Page = query.Page, PageSize = query.PageSize };
         }
 
         public Task<MiddlemanNotificationStatsDto> GetStatsAsync(long userId, CancellationToken ct) =>
-            db.ProcAsync(
-                "sp_MiddlemanGetNotificationStatus",
+            db.QueryAsync(
+                "CALL sp_MiddlemanGetNotificationStatus(@p_user_id);",
                 [("p_user_id", userId)],
                 async reader =>
                 {
@@ -85,8 +84,8 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 ct);
 
         public Task<IReadOnlyList<MiddlemanNotificationDto>> GetLatestAsync(long userId, int take, CancellationToken ct) =>
-            db.ProcAsync(
-                "sp_MiddlemanGetLatestNotifications",
+            db.QueryAsync(
+                "CALL sp_MiddlemanGetLatestNotifications(@p_user_id,@p_take);",
                 [("p_user_id", userId), ("p_take", take)],
                 async reader =>
                 {

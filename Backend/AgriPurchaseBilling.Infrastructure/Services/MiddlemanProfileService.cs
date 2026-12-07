@@ -15,7 +15,6 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         public async Task<MiddlemanProfileDto?> GetByUserIdAsync(long userId, CancellationToken ct)
         {
             var profile = await _context.MiddlemanProfiles.AsNoTracking()
-                .Include(x => x.User)
                 .FirstOrDefaultAsync(x => x.UserId == userId, ct);
             return profile == null ? null : Map(profile);
         }
@@ -23,7 +22,6 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         public async Task<MiddlemanProfileDto?> GetByIdAsync(long profileId, CancellationToken ct)
         {
             var profile = await _context.MiddlemanProfiles.AsNoTracking()
-                .Include(x => x.User)
                 .FirstOrDefaultAsync(x => x.Id == profileId, ct);
             return profile == null ? null : Map(profile);
         }
