@@ -56,33 +56,154 @@ BEGIN
     DECLARE v_amount_paid DECIMAL(18,2) DEFAULT 0.00;
     DECLARE v_pending_confirmations INT DEFAULT 0;
     DECLARE v_unread_notifications INT DEFAULT 0;
+    DECLARE v_mm_mob_user VARCHAR(20) COLLATE utf8mb4_unicode_ci DEFAULT '';
+    DECLARE v_mm_mob_prof VARCHAR(20) COLLATE utf8mb4_unicode_ci DEFAULT '';
 
-    SELECT COUNT(*) INTO v_total_farmers
-    FROM `middleman_farmers`
-    WHERE `middleman_id` = p_middleman_id;
+    SELECT RIGHT(REGEXP_REPLACE(COALESCE(`Mobile`, ''), '[^0-9]', ''), 10)
+    INTO v_mm_mob_user
+    FROM `Users`
+    WHERE `Id` = p_middleman_id
+    LIMIT 1;
 
-    SELECT COUNT(*) INTO v_total_vendors
-    FROM `middleman_vendors`
-    WHERE `middleman_id` = p_middleman_id;
+    SELECT RIGHT(REGEXP_REPLACE(COALESCE(`Mobile`, ''), '[^0-9]', ''), 10)
+    INTO v_mm_mob_prof
+    FROM `MiddlemanProfiles`
+    WHERE `UserId` = p_middleman_id OR `Id` = p_middleman_id
+    LIMIT 1;
 
-    SELECT COUNT(*) INTO v_total_customers
-    FROM `middleman_customers`
-    WHERE `middleman_id` = p_middleman_id;
+    -- Total Farmers: Portal Farmers (Users.Role='Farmer') + non-duplicate offline middleman_farmers
+    SELECT
+        (SELECT COUNT(*) FROM `Users` WHERE `Role` = 'Farmer')
+        +
+        (SELECT COUNT(*) FROM (
+            SELECT DISTINCT LOWER(TRIM(mf.`mobile`)) COLLATE utf8mb4_unicode_ci AS mob_key
+            FROM `middleman_farmers` mf
+            WHERE mf.`middleman_id` = p_middleman_id
+              AND mf.`mobile` IS NOT NULL AND TRIM(mf.`mobile`) <> ''
+              AND NOT EXISTS (
+                  SELECT 1 FROM `Users` u
+                  WHERE u.`Role` = 'Farmer'
+                    AND LOWER(TRIM(COALESCE(u.`Mobile`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(mf.`mobile`)) COLLATE utf8mb4_unicode_ci
+              )
+        ) dedup_mob)
+        +
+        (SELECT COUNT(*) FROM `middleman_farmers` mf
+         WHERE mf.`middleman_id` = p_middleman_id
+           AND (mf.`mobile` IS NULL OR TRIM(mf.`mobile`) = ''))
+    INTO v_total_farmers;
 
-    SELECT COUNT(*), COALESCE(SUM(`total_amount`), 0.00)
+    -- Total Vendors: Portal Vendors (Users.Role='Vendor') + non-duplicate offline middleman_vendors
+    SELECT
+        (SELECT COUNT(*) FROM `Users` WHERE `Role` = 'Vendor')
+        +
+        (SELECT COUNT(*) FROM (
+            SELECT DISTINCT LOWER(TRIM(mv.`mobile`)) COLLATE utf8mb4_unicode_ci AS mob_key
+            FROM `middleman_vendors` mv
+            WHERE mv.`middleman_id` = p_middleman_id
+              AND mv.`mobile` IS NOT NULL AND TRIM(mv.`mobile`) <> ''
+              AND NOT EXISTS (
+                  SELECT 1 FROM `Users` u
+                  WHERE u.`Role` = 'Vendor'
+                    AND LOWER(TRIM(COALESCE(u.`Mobile`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(mv.`mobile`)) COLLATE utf8mb4_unicode_ci
+              )
+        ) dedup_mob)
+        +
+        (SELECT COUNT(*) FROM `middleman_vendors` mv
+         WHERE mv.`middleman_id` = p_middleman_id
+           AND (mv.`mobile` IS NULL OR TRIM(mv.`mobile`) = ''))
+    INTO v_total_vendors;
+
+    -- Total Customers: Portal Customers (Users.Role='Customer') + non-duplicate offline middleman_customers
+    SELECT
+        (SELECT COUNT(*) FROM `Users` WHERE `Role` = 'Customer')
+        +
+        (SELECT COUNT(*) FROM (
+            SELECT DISTINCT LOWER(TRIM(mc.`mobile`)) COLLATE utf8mb4_unicode_ci AS mob_key
+            FROM `middleman_customers` mc
+            WHERE mc.`middleman_id` = p_middleman_id
+              AND mc.`mobile` IS NOT NULL AND TRIM(mc.`mobile`) <> ''
+              AND NOT EXISTS (
+                  SELECT 1 FROM `Users` u
+                  WHERE u.`Role` = 'Customer'
+                    AND LOWER(TRIM(COALESCE(u.`Mobile`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(mc.`mobile`)) COLLATE utf8mb4_unicode_ci
+              )
+        ) dedup_mob)
+        +
+        (SELECT COUNT(*) FROM `middleman_customers` mc
+         WHERE mc.`middleman_id` = p_middleman_id
+           AND (mc.`mobile` IS NULL OR TRIM(mc.`mobile`) = ''))
+    INTO v_total_customers;
+
+    -- Confirmed Purchases: middleman_purchases + synced Farmer Portal confirmed sales (deduplicated by sale_code)
+    SELECT COUNT(*), COALESCE(SUM(mp.`total_amount`), 0.00)
     INTO v_total_purchases_count, v_total_purchase_value
-    FROM `middleman_purchases`
-    WHERE `middleman_id` = p_middleman_id
-      AND (LOWER(`otp_status`) IN ('verified', 'confirmed')
-           OR LOWER(`status`) IN ('completed', 'confirmed'));
+    FROM `middleman_purchases` mp
+    WHERE mp.`middleman_id` = p_middleman_id
+      AND (
+          LOWER(COALESCE(mp.`otp_status`, '')) IN ('verified', 'confirmed')
+          OR LOWER(COALESCE(mp.`status`, '')) IN ('completed', 'confirmed')
+          OR EXISTS (
+              SELECT 1 FROM `farmer_my_sales` fms
+              WHERE fms.`is_active` = 1
+                AND fms.`buyer_category` = 'Middleman'
+                AND LOWER(TRIM(fms.`sale_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(mp.`purchase_code`)) COLLATE utf8mb4_unicode_ci
+          )
+      );
 
-    SELECT COUNT(*), COALESCE(SUM(`total_amount`), 0.00), COALESCE(SUM(`cogs`), 0.00)
+    IF v_mm_mob_user <> '' OR v_mm_mob_prof <> '' THEN
+        SELECT
+            v_total_purchases_count + COUNT(*),
+            v_total_purchase_value + COALESCE(SUM(fms.`total_revenue`), 0.00)
+        INTO v_total_purchases_count, v_total_purchase_value
+        FROM `farmer_my_sales` fms
+        WHERE fms.`is_active` = 1
+          AND fms.`buyer_category` = 'Middleman'
+          AND RIGHT(REGEXP_REPLACE(COALESCE(fms.`buyer_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci IN (v_mm_mob_user, v_mm_mob_prof)
+          AND RIGHT(REGEXP_REPLACE(COALESCE(fms.`buyer_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci <> ''
+          AND NOT EXISTS (
+              SELECT 1 FROM `middleman_purchases` mp
+              WHERE mp.`middleman_id` = p_middleman_id
+                AND LOWER(TRIM(mp.`purchase_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(fms.`sale_code`)) COLLATE utf8mb4_unicode_ci
+          );
+    END IF;
+
+    -- Confirmed Vendor Sales: middleman_vendor_sales + confirmed vendor_middleman_purchases
+    SELECT COUNT(*), COALESCE(SUM(mvs.`total_amount`), 0.00), COALESCE(SUM(mvs.`cogs`), 0.00)
     INTO v_total_sales_count, v_total_sales_value, v_total_cogs
-    FROM `middleman_vendor_sales`
-    WHERE `middleman_id` = p_middleman_id
-      AND (LOWER(`otp_status`) IN ('verified', 'confirmed')
-           OR LOWER(`status`) IN ('completed', 'confirmed'));
+    FROM `middleman_vendor_sales` mvs
+    WHERE mvs.`middleman_id` = p_middleman_id
+      AND (
+          LOWER(COALESCE(mvs.`otp_status`, '')) IN ('verified', 'confirmed')
+          OR LOWER(COALESCE(mvs.`status`, '')) IN ('completed', 'confirmed')
+          OR EXISTS (
+              SELECT 1 FROM `vp_otp_confirmations` vo
+              WHERE vo.`party_category` = 'Middleman'
+                AND LOWER(TRIM(vo.`transaction_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(mvs.`sale_id`)) COLLATE utf8mb4_unicode_ci
+                AND LOWER(COALESCE(vo.`otp_status`, '')) IN ('verified', 'confirmed')
+          )
+      );
 
+    IF v_mm_mob_user <> '' OR v_mm_mob_prof <> '' THEN
+        SELECT
+            v_total_sales_count + COUNT(*),
+            v_total_sales_value + COALESCE(SUM(vp.`TotalAmount`), 0.00)
+        INTO v_total_sales_count, v_total_sales_value
+        FROM `vendor_middleman_purchases` vp
+        INNER JOIN `vendor_middlemen` vm ON vm.`Id` = vp.`MiddlemanId`
+        INNER JOIN `vp_otp_confirmations` vo
+            ON vo.`party_category` = 'Middleman'
+           AND LOWER(TRIM(vo.`transaction_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(vp.`PurchaseCode`)) COLLATE utf8mb4_unicode_ci
+           AND LOWER(COALESCE(vo.`otp_status`, '')) IN ('verified', 'confirmed')
+        WHERE RIGHT(REGEXP_REPLACE(COALESCE(vm.`MobileNumber`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci IN (v_mm_mob_user, v_mm_mob_prof)
+          AND RIGHT(REGEXP_REPLACE(COALESCE(vm.`MobileNumber`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci <> ''
+          AND NOT EXISTS (
+              SELECT 1 FROM `middleman_vendor_sales` mvs
+              WHERE mvs.`middleman_id` = p_middleman_id
+                AND LOWER(TRIM(mvs.`sale_id`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(vp.`PurchaseCode`)) COLLATE utf8mb4_unicode_ci
+          );
+    END IF;
+
+    -- Confirmed Customer Sales
     SELECT
         v_total_sales_count + COUNT(*),
         v_total_sales_value + COALESCE(SUM(`total_amount`), 0.00),
@@ -90,8 +211,8 @@ BEGIN
     INTO v_total_sales_count, v_total_sales_value, v_total_cogs
     FROM `middleman_sales`
     WHERE `middleman_id` = p_middleman_id
-      AND (LOWER(`otp_status`) IN ('verified', 'confirmed')
-           OR LOWER(`status`) IN ('completed', 'confirmed'));
+      AND (LOWER(COALESCE(`otp_status`, '')) IN ('verified', 'confirmed')
+           OR LOWER(COALESCE(`status`, '')) IN ('completed', 'confirmed'));
 
     SELECT COALESCE(SUM(`available_quantity`), 0.00)
     INTO v_available_inventory
@@ -99,9 +220,9 @@ BEGIN
     WHERE `middleman_id` = p_middleman_id;
 
     SELECT
-        COALESCE(SUM(CASE WHEN LOWER(`party_category`) IN ('vendor', 'customer')
+        COALESCE(SUM(CASE WHEN LOWER(`party_category`) IN ('vendor', 'customer') AND LOWER(COALESCE(`status`, '')) <> 'paid'
             THEN `outstanding_amount` ELSE 0.00 END), 0.00),
-        COALESCE(SUM(CASE WHEN LOWER(`party_category`) = 'farmer'
+        COALESCE(SUM(CASE WHEN LOWER(`party_category`) = 'farmer' AND LOWER(COALESCE(`status`, '')) <> 'paid'
             THEN `outstanding_amount` ELSE 0.00 END), 0.00),
         COALESCE(SUM(CASE WHEN LOWER(`party_category`) IN ('vendor', 'customer')
             THEN `settled_amount` ELSE 0.00 END), 0.00),
@@ -386,7 +507,7 @@ BEGIN
         WHERE c.`middleman_id` = p_middleman_id
     ) t
     LEFT JOIN `middleman_ledger` l ON l.`middleman_id` = p_middleman_id
-        AND l.`transaction_id` = t.TxnId
+        AND l.`transaction_id` COLLATE utf8mb4_unicode_ci = t.TxnId COLLATE utf8mb4_unicode_ci
     ORDER BY t.TransactionDate DESC, t.Id DESC
     LIMIT v_limit;
 END$$
