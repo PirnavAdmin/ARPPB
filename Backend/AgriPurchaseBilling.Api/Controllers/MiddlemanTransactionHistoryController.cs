@@ -1,12 +1,15 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
+using AgriPurchaseBilling.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace AgriPurchaseBilling.Api.Controllers
 {
@@ -21,15 +24,18 @@ namespace AgriPurchaseBilling.Api.Controllers
         private readonly IMiddlemanPurchaseService _purchaseService;
         private readonly IMiddlemanVendorService _vendorService;
         private readonly IMiddlemanCustomerService _customerService;
+        private readonly VendorPortalDb _db;
 
         public MiddlemanTransactionHistoryController(
             IMiddlemanPurchaseService purchaseService,
             IMiddlemanVendorService vendorService,
-            IMiddlemanCustomerService customerService)
+            IMiddlemanCustomerService customerService,
+            VendorPortalDb db)
         {
             _purchaseService = purchaseService;
             _vendorService = vendorService;
             _customerService = customerService;
+            _db = db;
         }
 
         private long GetUserId()
@@ -70,32 +76,67 @@ namespace AgriPurchaseBilling.Api.Controllers
             var activeTab = (tab ?? "farmer").Trim().ToLower();
             var effectiveSearch = !string.IsNullOrWhiteSpace(search) ? search : partyFilter;
 
-            var purchasesPage = await _purchaseService.GetPurchasesAsync(userId, new MiddlemanPurchaseQueryDto
-            {
-                Search = activeTab == "farmer" ? effectiveSearch : null,
-                CropName = activeTab == "farmer" ? crop : null,
-                Status = activeTab == "farmer" ? status : "ALL",
-                Page = activeTab == "farmer" ? page : 1,
-                PageSize = activeTab == "farmer" ? pageSize : 1,
-            });
+            // Fetch tab badge counts in a single pooled SQL round-trip concurrently with the active tab's full query
+            var countsTask = _db.QueryAsync(
+                @"SELECT COUNT(*) FROM middleman_purchases WHERE middleman_id = @mid;
+                  SELECT COUNT(*) FROM middleman_vendor_sales WHERE middleman_id = @mid;
+                  SELECT COUNT(*) FROM middleman_sales WHERE middleman_id = @mid AND buyer_type = 'Customer';",
+                new (string, object?)[] { ("mid", userId) },
+                async reader =>
+                {
+                    int pCnt = await reader.ReadAsync() && !reader.IsDBNull(0) ? Convert.ToInt32(reader.GetValue(0)) : 0;
+                    int vCnt = await reader.NextResultAsync() && await reader.ReadAsync() && !reader.IsDBNull(0) ? Convert.ToInt32(reader.GetValue(0)) : 0;
+                    int cCnt = await reader.NextResultAsync() && await reader.ReadAsync() && !reader.IsDBNull(0) ? Convert.ToInt32(reader.GetValue(0)) : 0;
+                    return (pCnt, vCnt, cCnt);
+                },
+                HttpContext.RequestAborted);
 
-            var vendorSalesPage = await _vendorService.GetVendorSalesAsync(userId, new MiddlemanVendorSaleQueryDto
-            {
-                Search = activeTab == "vendor" ? effectiveSearch : null,
-                CropName = activeTab == "vendor" ? crop : null,
-                Status = activeTab == "vendor" ? status : "ALL",
-                Page = activeTab == "vendor" ? page : 1,
-                PageSize = activeTab == "vendor" ? pageSize : 1,
-            });
+            MiddlemanPurchasePageDto purchasesPage;
+            MiddlemanVendorSalePageDto vendorSalesPage;
+            MiddlemanCustomerSalePageDto customerSalesPage;
 
-            var customerSalesPage = await _customerService.GetCustomerSalesAsync(userId, new MiddlemanCustomerSaleQueryDto
+            if (activeTab == "vendor")
             {
-                Search = activeTab == "customer" ? effectiveSearch : null,
-                CropName = activeTab == "customer" ? crop : null,
-                Status = activeTab == "customer" ? status : "ALL",
-                Page = activeTab == "customer" ? page : 1,
-                PageSize = activeTab == "customer" ? pageSize : 1,
-            });
+                vendorSalesPage = await _vendorService.GetVendorSalesAsync(userId, new MiddlemanVendorSaleQueryDto
+                {
+                    Search = effectiveSearch,
+                    CropName = crop,
+                    Status = status,
+                    Page = page,
+                    PageSize = pageSize,
+                });
+                var (pCnt, _, cCnt) = await countsTask;
+                purchasesPage = new MiddlemanPurchasePageDto { Items = new List<MiddlemanPurchaseDto>(), TotalItems = pCnt, Page = 1, PageSize = 1 };
+                customerSalesPage = new MiddlemanCustomerSalePageDto { Items = new List<MiddlemanCustomerSaleDto>(), TotalItems = cCnt, Page = 1, PageSize = 1 };
+            }
+            else if (activeTab == "customer")
+            {
+                customerSalesPage = await _customerService.GetCustomerSalesAsync(userId, new MiddlemanCustomerSaleQueryDto
+                {
+                    Search = effectiveSearch,
+                    CropName = crop,
+                    Status = status,
+                    Page = page,
+                    PageSize = pageSize,
+                });
+                var (pCnt, vCnt, _) = await countsTask;
+                purchasesPage = new MiddlemanPurchasePageDto { Items = new List<MiddlemanPurchaseDto>(), TotalItems = pCnt, Page = 1, PageSize = 1 };
+                vendorSalesPage = new MiddlemanVendorSalePageDto { Items = new List<MiddlemanVendorSaleDto>(), TotalItems = vCnt, Page = 1, PageSize = 1 };
+            }
+            else
+            {
+                purchasesPage = await _purchaseService.GetPurchasesAsync(userId, new MiddlemanPurchaseQueryDto
+                {
+                    Search = effectiveSearch,
+                    CropName = crop,
+                    Status = status,
+                    Page = page,
+                    PageSize = pageSize,
+                });
+                var (_, vCnt, cCnt) = await countsTask;
+                vendorSalesPage = new MiddlemanVendorSalePageDto { Items = new List<MiddlemanVendorSaleDto>(), TotalItems = vCnt, Page = 1, PageSize = 1 };
+                customerSalesPage = new MiddlemanCustomerSalePageDto { Items = new List<MiddlemanCustomerSaleDto>(), TotalItems = cCnt, Page = 1, PageSize = 1 };
+            }
 
             object activeData = activeTab switch
             {
