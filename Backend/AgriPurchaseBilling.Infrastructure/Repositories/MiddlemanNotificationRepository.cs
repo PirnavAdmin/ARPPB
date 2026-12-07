@@ -1,4 +1,4 @@
-﻿using AgriPurchaseBilling.Application.DTOs;
+using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using AgriPurchaseBilling.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -7,7 +7,7 @@ using System.Data.Common;
 
 namespace AgriPurchaseBilling.Infrastructure.Repositories
 {
-    public class MiddlemanNotificationRepository(AppDbContext context) : IMiddlemanNotificationRepository
+    public class MiddlemanNotificationRepository(AppDbContext context, VendorPortalDb db) : IMiddlemanNotificationRepository
     {
         private async Task<DbConnection> OpenAsync(CancellationToken ct)
         {
@@ -26,70 +26,75 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             cmd.Parameters.Add(p);
         }
 
-        private static void AddFilters(DbCommand cmd, long userId, MiddlemanNotificationQuery q)
-        {
-            Add(cmd, "@p_user_id", userId, DbType.Int64);
-            Add(cmd, "@p_search", string.IsNullOrWhiteSpace(q.Search) ? null : q.Search.Trim());
-            Add(cmd, "@p_category", q.Category is null or "" or "All Categories" ? null : q.Category);
-            Add(cmd, "@p_priority", q.Priority is null or "" or "All Priorities" ? null : q.Priority);
-            Add(cmd, "@p_status", q.Status == "All" ? null : q.Status);
-            Add(cmd, "@p_time_range", q.TimeRange == "All" ? null : q.TimeRange);
-        }
+        private static (string Name, object? Value)[] BuildFilterArgs(long userId, MiddlemanNotificationQuery q) =>
+        [
+            ("p_user_id", userId),
+            ("p_search", string.IsNullOrWhiteSpace(q.Search) ? null : q.Search.Trim()),
+            ("p_category", q.Category is null or "" or "All Categories" ? null : q.Category),
+            ("p_priority", q.Priority is null or "" or "All Priorities" ? null : q.Priority),
+            ("p_status", q.Status == "All" ? null : q.Status),
+            ("p_time_range", q.TimeRange == "All" ? null : q.TimeRange),
+        ];
 
         public async Task<MiddlemanNotificationPageDto> GetPageAsync(long userId, MiddlemanNotificationQuery query, CancellationToken ct)
         {
-            var items = new List<MiddlemanNotificationDto>();
-            var connection = await OpenAsync(ct);
-            await using (var cmd = connection.CreateCommand())
+            var filterArgs = BuildFilterArgs(userId, query);
+            var pageArgs = new (string Name, object? Value)[]
             {
-                cmd.CommandText = "CALL sp_MiddlemanGetNotifications(@p_user_id,@p_search,@p_category,@p_priority,@p_status,@p_time_range,@p_offset,@p_page_size);";
-                AddFilters(cmd, userId, query);
-                Add(cmd, "@p_offset", (query.Page - 1) * query.PageSize, DbType.Int32);
-                Add(cmd, "@p_page_size", query.PageSize, DbType.Int32);
-                await using var reader = await cmd.ExecuteReaderAsync(ct);
-                while (await reader.ReadAsync(ct)) items.Add(Map(reader));
-            }
-
-            int total;
-            await using (var cmd = connection.CreateCommand())
-            {
-                cmd.CommandText = "CALL sp_MiddlemanCountNotifications(@p_user_id,@p_search,@p_category,@p_priority,@p_status,@p_time_range);";
-                AddFilters(cmd, userId, query);
-                var value = await cmd.ExecuteScalarAsync(ct);
-                total = Convert.ToInt32(value);
-            }
-            return new MiddlemanNotificationPageDto { Items = items, TotalRecords = total, Page = query.Page, PageSize = query.PageSize };
-        }
-
-        public async Task<MiddlemanNotificationStatsDto> GetStatsAsync(long userId, CancellationToken ct)
-        {
-            var connection = await OpenAsync(ct);
-            await using var cmd = connection.CreateCommand();
-            cmd.CommandText = "CALL sp_MiddlemanGetNotificationStatus(@p_user_id);";
-            Add(cmd, "@p_user_id", userId, DbType.Int64);
-            await using var reader = await cmd.ExecuteReaderAsync(ct);
-            if (!await reader.ReadAsync(ct)) return new MiddlemanNotificationStatsDto();
-            return new MiddlemanNotificationStatsDto
-            {
-                Total = Convert.ToInt32(reader["total"]),
-                Unread = Convert.ToInt32(reader["unread"]),
-                HighPriorityUnread = Convert.ToInt32(reader["high_priority_unread"]),
-                Read = Convert.ToInt32(reader["read_count"])
+                filterArgs[0], filterArgs[1], filterArgs[2], filterArgs[3], filterArgs[4], filterArgs[5],
+                ("p_offset", (query.Page - 1) * query.PageSize),
+                ("p_page_size", query.PageSize),
             };
+
+            var itemsTask = db.ProcAsync(
+                "sp_MiddlemanGetNotifications",
+                pageArgs,
+                async reader =>
+                {
+                    var rows = new List<MiddlemanNotificationDto>();
+                    while (await reader.ReadAsync(ct)) rows.Add(Map(reader));
+                    return rows;
+                },
+                ct);
+
+            var countTask = db.ProcAsync(
+                "sp_MiddlemanCountNotifications",
+                filterArgs,
+                async reader => await reader.ReadAsync(ct) && !reader.IsDBNull(0) ? Convert.ToInt32(reader.GetValue(0)) : 0,
+                ct);
+
+            await Task.WhenAll(itemsTask, countTask);
+            return new MiddlemanNotificationPageDto { Items = await itemsTask, TotalRecords = await countTask, Page = query.Page, PageSize = query.PageSize };
         }
 
-        public async Task<IReadOnlyList<MiddlemanNotificationDto>> GetLatestAsync(long userId, int take, CancellationToken ct)
-        {
-            var result = new List<MiddlemanNotificationDto>();
-            var connection = await OpenAsync(ct);
-            await using var cmd = connection.CreateCommand();
-            cmd.CommandText = "CALL sp_MiddlemanGetLatestNotifications(@p_user_id,@p_take);";
-            Add(cmd, "@p_user_id", userId, DbType.Int64);
-            Add(cmd, "@p_take", take, DbType.Int32);
-            await using var reader = await cmd.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct)) result.Add(Map(reader));
-            return result;
-        }
+        public Task<MiddlemanNotificationStatsDto> GetStatsAsync(long userId, CancellationToken ct) =>
+            db.ProcAsync(
+                "sp_MiddlemanGetNotificationStatus",
+                [("p_user_id", userId)],
+                async reader =>
+                {
+                    if (!await reader.ReadAsync(ct)) return new MiddlemanNotificationStatsDto();
+                    return new MiddlemanNotificationStatsDto
+                    {
+                        Total = Convert.ToInt32(reader["total"]),
+                        Unread = Convert.ToInt32(reader["unread"]),
+                        HighPriorityUnread = Convert.ToInt32(reader["high_priority_unread"]),
+                        Read = Convert.ToInt32(reader["read_count"])
+                    };
+                },
+                ct);
+
+        public Task<IReadOnlyList<MiddlemanNotificationDto>> GetLatestAsync(long userId, int take, CancellationToken ct) =>
+            db.ProcAsync(
+                "sp_MiddlemanGetLatestNotifications",
+                [("p_user_id", userId), ("p_take", take)],
+                async reader =>
+                {
+                    var result = new List<MiddlemanNotificationDto>();
+                    while (await reader.ReadAsync(ct)) result.Add(Map(reader));
+                    return (IReadOnlyList<MiddlemanNotificationDto>)result;
+                },
+                ct);
 
         public async Task<bool> MarkReadAsync(long userId, long notificationId, CancellationToken ct)
         {

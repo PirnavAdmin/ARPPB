@@ -22,6 +22,7 @@ export const InventoryPage = () => {
     addInventoryBatch,
     updateInventoryBatch,
     refreshInventory,
+    loadingStates,
   } = useMiddleman();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -59,7 +60,7 @@ export const InventoryPage = () => {
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      if (refreshInventory) await refreshInventory();
+      if (refreshInventory) await refreshInventory({ force: true });
       toast.success('Inventory refreshed from server');
     } catch {
       toast.error('Failed to refresh inventory');
@@ -193,7 +194,10 @@ export const InventoryPage = () => {
       />
 
       {/* 13.2 Summary Cards */}
-      <InventorySummary batches={inventory} />
+      <InventorySummary
+        batches={inventory}
+        loading={Boolean(loadingStates?.inventory) && inventory.length === 0}
+      />
 
       {/* 13.6 Filters & Search */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-[#E2E8F0]">
@@ -244,6 +248,7 @@ export const InventoryPage = () => {
       <SectionCard bodyClassName="p-0">
         <InventoryTable
           batches={paginatedBatches}
+          loading={Boolean(loadingStates?.inventory) && inventory.length === 0}
           onViewBatch={async (batch) => {
             setViewingBatch(batch);
             const id = batch?.id || batch?.stockId;

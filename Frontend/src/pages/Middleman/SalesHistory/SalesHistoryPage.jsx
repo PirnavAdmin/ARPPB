@@ -13,7 +13,6 @@ import { SectionCard } from '../components/common/SectionCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { CROP_LIST } from '../../../utils/middleman/transactionHelpers';
 import { formatINR, formatDate, formatQuantity } from '../../../utils/middleman/formatters';
-import { fetchMiddlemanTransactionHistoryApi } from '../../../services/middleman';
 import { fetchMiddlemanPurchaseByIdApi } from '../../../services/middlemanPurchaseService';
 import { fetchMiddlemanVendorSaleByIdApi } from '../../../services/middlemanVendorService';
 import { fetchMiddlemanCustomerSaleByIdApi } from '../../../services/middlemanCustomerService';
@@ -26,6 +25,7 @@ export const SalesHistoryPage = () => {
     purchases,
     vendorSales,
     customerSales,
+    loadingStates,
     refreshPurchases,
     refreshVendorSales,
     refreshCustomerSales,
@@ -48,7 +48,6 @@ export const SalesHistoryPage = () => {
   const [selectedSale, setSelectedSale] = useState(null);
 
   useEffect(() => {
-    fetchMiddlemanTransactionHistoryApi({ tab: activeTab, page: 1, pageSize: 100 }).catch(() => null);
     if (activeTab === 'farmer') refreshPurchases?.();
     else if (activeTab === 'vendor') refreshVendorSales?.();
     else refreshCustomerSales?.();
@@ -292,16 +291,19 @@ export const SalesHistoryPage = () => {
         {activeTab === 'farmer' ? (
           <PurchaseHistoryTable
             purchases={paginatedData}
+            loading={Boolean(loadingStates?.purchases) && purchases.length === 0}
             onViewDetails={handleViewPurchaseDetails}
           />
         ) : activeTab === 'vendor' ? (
           <VendorSalesTable
             sales={paginatedData}
+            loading={Boolean(loadingStates?.vendorSales) && vendorSales.length === 0}
             onViewDetails={handleViewVendorSaleDetails}
           />
         ) : (
           <CustomerSalesTable
             sales={paginatedData}
+            loading={Boolean(loadingStates?.customerSales) && customerSales.length === 0}
             onViewDetails={handleViewCustomerSaleDetails}
           />
         )}

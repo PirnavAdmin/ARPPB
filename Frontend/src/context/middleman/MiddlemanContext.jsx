@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { MiddlemanContext } from './context';
 import { INITIAL_PROFILE } from '../../data/mock/middleman/profileData';
 import { generateId } from '../../utils/middleman/transactionHelpers';
@@ -30,7 +31,7 @@ import {
   fetchMiddlemanInventoryApi,
   createMiddlemanInventoryBatchApi,
   updateMiddlemanInventoryBatchApi,
-  fetchMiddlemanLedgerApi,
+  fetchMiddlemanLedgerSummaryApi,
   createMiddlemanLedgerApi,
   updateMiddlemanLedgerApi,
   settleMiddlemanLedgerApi,
@@ -85,9 +86,95 @@ const isConfirmedTransaction = (transaction) => {
   );
 };
 
+const ALL_LOADING_STATES = {
+  dashboard: true,
+  profile: true,
+  farmers: true,
+  purchases: true,
+  vendors: true,
+  vendorSales: true,
+  customers: true,
+  customerSales: true,
+  inventory: true,
+  ledger: true,
+  confirmations: true,
+  notifications: true,
+};
+
+const ALL_IDLE_STATES = Object.freeze(
+  Object.fromEntries(Object.keys(ALL_LOADING_STATES).map((k) => [k, false]))
+);
+
+const DEFAULT_FETCH_TTL_MS = 15000;
+
+const getPriorityKeysForPath = (pathname = '') => {
+  const path = String(pathname || '').toLowerCase();
+  if (path.includes('/farmers')) return ['farmers', 'purchases', 'ledger'];
+  if (path.includes('/purchases')) return ['farmers', 'purchases'];
+  if (path.includes('/sales/vendors') || path.includes('/sales-to-vendors')) {
+    return ['vendors', 'inventory', 'vendorSales'];
+  }
+  if (path.includes('/vendors')) return ['vendors', 'vendorSales', 'ledger'];
+  if (
+    path.includes('/sales/customers') ||
+    path.includes('/sales-to-customers') ||
+    path.includes('/order-draft-save')
+  ) {
+    return ['customers', 'inventory', 'customerSales'];
+  }
+  if (path.includes('/customers')) return ['customers', 'customerSales', 'ledger'];
+  if (path.includes('/inventory')) return ['inventory', 'vendorSales', 'customerSales'];
+  if (
+    path.includes('/sales-history') ||
+    path.includes('/transaction-history') ||
+    path.includes('/sales-order-history')
+  ) {
+    return ['purchases', 'vendorSales', 'customerSales', 'farmers', 'vendors', 'customers'];
+  }
+  if (path.includes('/confirmations') || path.includes('/otp')) return ['confirmations'];
+  if (path.includes('/ledger')) return ['ledger', 'farmers', 'vendors', 'customers'];
+  if (path.includes('/notifications')) return ['notifications'];
+  if (path.includes('/profile')) return ['profile'];
+  return ['dashboard', 'confirmations'];
+};
+
+const addToKeyedMap = (map, key, item) => {
+  if (key === undefined || key === null || key === '') return;
+  const k = String(key);
+  let bucket = map.get(k);
+  if (!bucket) {
+    bucket = [];
+    map.set(k, bucket);
+  }
+  bucket.push(item);
+};
+
+const collectUniqueByKeys = (map, keys) => {
+  const seen = new Set();
+  const out = [];
+  for (const rawKey of keys) {
+    if (rawKey === undefined || rawKey === null || rawKey === '') continue;
+    const bucket = map.get(String(rawKey));
+    if (!bucket) continue;
+    for (const item of bucket) {
+      if (!seen.has(item)) {
+        seen.add(item);
+        out.push(item);
+      }
+    }
+  }
+  return out;
+};
+
 export const MiddlemanProvider = ({ children }) => {
   const { user, token, updateUserMobile } = useAuth();
+  const location = useLocation();
+  const pathnameRef = useRef(location.pathname);
   const authKey = String(user?.userId || user?.fullName || '');
+
+  useEffect(() => {
+    pathnameRef.current = location.pathname;
+  }, [location.pathname]);
 
   // Profile details may be cached; transactional lists are loaded from the backend.
   const [profile, setProfile] = useState(() => {
@@ -141,12 +228,18 @@ export const MiddlemanProvider = ({ children }) => {
   const [customerSales, setCustomerSales] = useState([]);
   const [confirmations, setConfirmations] = useState([]);
   const [ledger, setLedger] = useState([]);
+  const [ledgerSummary, setLedgerSummary] = useState(null);
   const [notifications, setNotifications] = useState([]);
 
   const [dashboardData, setDashboardData] = useState(null);
-  const [isDashboardLoading, setIsDashboardLoading] = useState(true);
+  const [loadingStates, setLoadingStates] = useState(() =>
+    token ? { ...ALL_LOADING_STATES } : { ...ALL_IDLE_STATES }
+  );
   const [hasLoadedLists, setHasLoadedLists] = useState(false);
-  const dashboardInFlightRef = useRef(null);
+  const prevAuthKeyRef = useRef(authKey);
+  const inFlightRef = useRef({});
+  const loadedRef = useRef({});
+  const lastFetchedAtRef = useRef({});
   const inventoryWithSales = useMemo(
     () => deriveInventoryFromSales(inventory, [...vendorSales, ...customerSales]),
     [inventory, vendorSales, customerSales]
@@ -175,9 +268,10 @@ export const MiddlemanProvider = ({ children }) => {
     setCustomerSales([]);
     setConfirmations([]);
     setLedger([]);
+    setLedgerSummary(null);
     setNotifications([]);
     setDashboardData(null);
-    setIsDashboardLoading(true);
+    setLoadingStates(token ? { ...ALL_LOADING_STATES } : { ...ALL_IDLE_STATES });
     setHasLoadedLists(false);
   }
 
@@ -249,190 +343,330 @@ export const MiddlemanProvider = ({ children }) => {
     deleteMiddlemanNotificationApi(id).catch(() => { });
   }, []);
 
-  // Fetch Middleman profile from backend API (GET /api/v1/middleman/profile or /{id})
-  const refreshProfile = useCallback(async (explicitId = null) => {
-    try {
-      const dto = explicitId
-        ? await fetchMiddlemanProfileById(explicitId)
-        : await fetchMiddlemanProfile();
-      if (dto && typeof dto === 'object') {
-        setProfile((prev) => mapMiddlemanDtoToProfile(dto, prev));
-        if (dto.mobile) {
-          updateUserMobile(dto.mobile);
-        }
-        return dto;
+  const setResourceLoading = useCallback((key, isLoading) => {
+    setLoadingStates((prev) => (prev[key] === isLoading ? prev : { ...prev, [key]: isLoading }));
+  }, []);
+
+  const runResourceFetch = useCallback(
+    (key, fetcher, { force = false, ttlMs = DEFAULT_FETCH_TTL_MS } = {}) => {
+      if (!token) {
+        setResourceLoading(key, false);
+        return Promise.resolve(null);
       }
-      return null;
-    } catch {
-      return null;
-    }
-  }, [updateUserMobile]);
+
+      if (!force) {
+        if (inFlightRef.current[key]) {
+          return inFlightRef.current[key];
+        }
+        const lastFetchedAt = lastFetchedAtRef.current[key] || 0;
+        if (loadedRef.current[key] && Date.now() - lastFetchedAt < ttlMs) {
+          setResourceLoading(key, false);
+          return Promise.resolve(null);
+        }
+      } else if (inFlightRef.current[key]) {
+        // Wait for an active request before issuing a forced refresh when needed?
+        // Actually allow forced fetch to supersede after updating state cleanly.
+      }
+
+      if (!loadedRef.current[key]) {
+        setResourceLoading(key, true);
+      }
+
+      const req = (async () => {
+        try {
+          const result = await fetcher();
+          loadedRef.current[key] = true;
+          lastFetchedAtRef.current[key] = Date.now();
+          return result;
+        } catch {
+          return null;
+        } finally {
+          setResourceLoading(key, false);
+          if (inFlightRef.current[key] === req) {
+            delete inFlightRef.current[key];
+          }
+        }
+      })();
+
+      inFlightRef.current[key] = req;
+      return req;
+    },
+    [token, setResourceLoading]
+  );
+
+  // Fetch Middleman profile from backend API (GET /api/v1/middleman/profile or /{id})
+  const refreshProfile = useCallback(
+    async (explicitId = null, options = {}) => {
+      const resolvedId = explicitId && typeof explicitId === 'object' ? null : explicitId;
+      const resolvedOpts = explicitId && typeof explicitId === 'object' ? explicitId : options;
+      return runResourceFetch(
+        'profile',
+        async () => {
+          const dto = resolvedId
+            ? await fetchMiddlemanProfileById(resolvedId)
+            : await fetchMiddlemanProfile();
+          if (dto && typeof dto === 'object') {
+            setProfile((prev) => mapMiddlemanDtoToProfile(dto, prev));
+            if (dto.mobile) {
+              updateUserMobile(dto.mobile);
+            }
+            return dto;
+          }
+          return null;
+        },
+        resolvedId ? { ...resolvedOpts, force: true } : resolvedOpts
+      );
+    },
+    [runResourceFetch, updateUserMobile]
+  );
 
   // Fetch Middleman Farmers from backend API (GET /api/v1/middleman/farmers)
-  const refreshFarmers = useCallback(async () => {
-    try {
-      const apiFarmers = await fetchMiddlemanFarmersApi();
-      if (Array.isArray(apiFarmers)) {
-        setFarmers(apiFarmers);
-      }
-    } catch {
-      // fallback smoothly to existing state
-    }
-  }, []);
+  const refreshFarmers = useCallback(
+    async (options = {}) =>
+      runResourceFetch(
+        'farmers',
+        async () => {
+          const apiFarmers = await fetchMiddlemanFarmersApi();
+          if (Array.isArray(apiFarmers)) {
+            setFarmers(apiFarmers);
+          }
+          return apiFarmers;
+        },
+        options
+      ),
+    [runResourceFetch]
+  );
 
   // Fetch Middleman Purchases from backend API (GET /api/v1/middleman/purchases)
-  const refreshPurchases = useCallback(async () => {
-    try {
-      const apiPurchases = await fetchMiddlemanPurchasesApi();
-      if (Array.isArray(apiPurchases)) {
-        setPurchases(apiPurchases);
-      }
-    } catch {
-      // fallback smoothly to existing state
-    }
-  }, []);
+  const refreshPurchases = useCallback(
+    async (options = {}) =>
+      runResourceFetch(
+        'purchases',
+        async () => {
+          const apiPurchases = await fetchMiddlemanPurchasesApi();
+          if (Array.isArray(apiPurchases)) {
+            setPurchases(apiPurchases);
+          }
+          return apiPurchases;
+        },
+        options
+      ),
+    [runResourceFetch]
+  );
 
   // Fetch unified Middleman Dashboard from backend API (GET /api/v1/middleman/dashboard)
-  const refreshDashboard = useCallback(async () => {
-    if (dashboardInFlightRef.current) {
-      return dashboardInFlightRef.current;
-    }
-    const req = (async () => {
-      try {
-        const data = await fetchMiddlemanDashboardApi();
-        if (data && typeof data === 'object') {
-          setDashboardData(data);
-        }
-        return data;
-      } catch {
-        return null;
-      } finally {
-        setIsDashboardLoading(false);
-        dashboardInFlightRef.current = null;
-      }
-    })();
-    dashboardInFlightRef.current = req;
-    return req;
-  }, []);
+  const refreshDashboard = useCallback(
+    async (options = {}) =>
+      runResourceFetch(
+        'dashboard',
+        async () => {
+          const data = await fetchMiddlemanDashboardApi();
+          if (data && typeof data === 'object') {
+            setDashboardData(data);
+          }
+          return data;
+        },
+        options
+      ),
+    [runResourceFetch]
+  );
 
   // Fetch Middleman Inventory from backend API (GET /api/v1/middleman/inventory)
-  const refreshInventory = useCallback(async () => {
-    try {
-      const apiBatches = await fetchMiddlemanInventoryApi();
-      if (Array.isArray(apiBatches)) {
-        setInventory(apiBatches);
-      }
-    } catch {
-      // fallback smoothly to existing state
-    }
-  }, []);
+  const refreshInventory = useCallback(
+    async (options = {}) =>
+      runResourceFetch(
+        'inventory',
+        async () => {
+          const apiBatches = await fetchMiddlemanInventoryApi();
+          if (Array.isArray(apiBatches)) {
+            setInventory(apiBatches);
+          }
+          return apiBatches;
+        },
+        options
+      ),
+    [runResourceFetch]
+  );
 
-  // Fetch Middleman Ledger from backend API (GET /api/v1/middleman/ledger)
-  const refreshLedger = useCallback(async () => {
-    try {
-      const apiLedger = await fetchMiddlemanLedgerApi();
-      if (Array.isArray(apiLedger)) {
-        setLedger(apiLedger);
-      }
-    } catch {
-      // fallback smoothly to existing state
-    }
-  }, []);
+  // Fetch Middleman Ledger & Summary from backend API (GET /api/v1/middleman/ledger)
+  const refreshLedger = useCallback(
+    async (options = {}) =>
+      runResourceFetch(
+        'ledger',
+        async () => {
+          const result = await fetchMiddlemanLedgerSummaryApi();
+          if (result && Array.isArray(result.entries)) {
+            setLedger(result.entries);
+            if (result.summary) {
+              setLedgerSummary(result.summary);
+            }
+          }
+          return result;
+        },
+        options
+      ),
+    [runResourceFetch]
+  );
 
   // Fetch Middleman Notifications from backend API (GET /api/v1/middleman/notifications)
-  const refreshNotifications = useCallback(async () => {
-    try {
-      const apiNotifs = await fetchMiddlemanNotificationsApi({ status: 'All', timeRange: 'All' });
-      if (Array.isArray(apiNotifs)) {
-        setNotifications(apiNotifs);
-      }
-    } catch {
-      // fallback smoothly to existing state
-    }
-  }, []);
+  const refreshNotifications = useCallback(
+    async (options = {}) =>
+      runResourceFetch(
+        'notifications',
+        async () => {
+          const apiNotifs = await fetchMiddlemanNotificationsApi({ status: 'All', timeRange: 'All' });
+          if (Array.isArray(apiNotifs)) {
+            setNotifications(apiNotifs);
+          }
+          return apiNotifs;
+        },
+        options
+      ),
+    [runResourceFetch]
+  );
 
   // Fetch Middleman Vendors from backend API (GET /api/v1/middleman/vendors)
-  const refreshVendors = useCallback(async () => {
-    try {
-      const apiVendors = await fetchMiddlemanVendorsApi();
-      if (Array.isArray(apiVendors)) {
-        setVendors(apiVendors);
-      }
-    } catch {
-      // fallback smoothly to existing state
-    }
-  }, []);
+  const refreshVendors = useCallback(
+    async (options = {}) =>
+      runResourceFetch(
+        'vendors',
+        async () => {
+          const apiVendors = await fetchMiddlemanVendorsApi();
+          if (Array.isArray(apiVendors)) {
+            setVendors(apiVendors);
+          }
+          return apiVendors;
+        },
+        options
+      ),
+    [runResourceFetch]
+  );
 
   // Fetch Middleman Vendor Sales from backend API (GET /api/v1/middleman/vendor-sales)
-  const refreshVendorSales = useCallback(async () => {
-    try {
-      const apiSales = await fetchMiddlemanVendorSalesApi();
-      if (Array.isArray(apiSales)) {
-        setVendorSales(apiSales);
-      }
-    } catch {
-      // fallback smoothly to existing state
-    }
-  }, []);
+  const refreshVendorSales = useCallback(
+    async (options = {}) =>
+      runResourceFetch(
+        'vendorSales',
+        async () => {
+          const apiSales = await fetchMiddlemanVendorSalesApi();
+          if (Array.isArray(apiSales)) {
+            setVendorSales(apiSales);
+          }
+          return apiSales;
+        },
+        options
+      ),
+    [runResourceFetch]
+  );
 
   // Fetch Middleman Customers from backend API (GET /api/v1/middleman/customers)
-  const refreshCustomers = useCallback(async () => {
-    try {
-      const apiCusts = await fetchMiddlemanCustomersApi();
-      if (Array.isArray(apiCusts)) {
-        setCustomers(apiCusts);
-      }
-    } catch {
-      // fallback smoothly
-    }
-  }, []);
+  const refreshCustomers = useCallback(
+    async (options = {}) =>
+      runResourceFetch(
+        'customers',
+        async () => {
+          const apiCusts = await fetchMiddlemanCustomersApi();
+          if (Array.isArray(apiCusts)) {
+            setCustomers(apiCusts);
+          }
+          return apiCusts;
+        },
+        options
+      ),
+    [runResourceFetch]
+  );
 
   // Fetch Middleman Customer Sales from backend API (GET /api/v1/middleman/customer-sales)
-  const refreshCustomerSales = useCallback(async () => {
-    try {
-      const apiCustSales = await fetchMiddlemanCustomerSalesApi();
-      if (Array.isArray(apiCustSales)) {
-        setCustomerSales(apiCustSales);
-      }
-    } catch {
-      // fallback smoothly
-    }
-  }, []);
+  const refreshCustomerSales = useCallback(
+    async (options = {}) =>
+      runResourceFetch(
+        'customerSales',
+        async () => {
+          const apiCustSales = await fetchMiddlemanCustomerSalesApi();
+          if (Array.isArray(apiCustSales)) {
+            setCustomerSales(apiCustSales);
+          }
+          return apiCustSales;
+        },
+        options
+      ),
+    [runResourceFetch]
+  );
 
   // Fetch Middleman Confirmations from backend API (GET /api/v1/middleman/confirmations)
-  const refreshConfirmations = useCallback(async () => {
-    try {
-      const apiConfirmations = await fetchMiddlemanConfirmationsApi();
-      if (Array.isArray(apiConfirmations)) {
-        setConfirmations(apiConfirmations);
-      }
-    } catch {
-      // fallback smoothly to existing state
-    }
-  }, []);
+  const refreshConfirmations = useCallback(
+    async (options = {}) =>
+      runResourceFetch(
+        'confirmations',
+        async () => {
+          const apiConfirmations = await fetchMiddlemanConfirmationsApi();
+          if (Array.isArray(apiConfirmations)) {
+            setConfirmations(apiConfirmations);
+          }
+          return apiConfirmations;
+        },
+        options
+      ),
+    [runResourceFetch]
+  );
+
+  const resourceRefreshers = useMemo(
+    () => ({
+      dashboard: refreshDashboard,
+      profile: refreshProfile,
+      notifications: refreshNotifications,
+      farmers: refreshFarmers,
+      purchases: refreshPurchases,
+      vendors: refreshVendors,
+      customers: refreshCustomers,
+      inventory: refreshInventory,
+      ledger: refreshLedger,
+      vendorSales: refreshVendorSales,
+      customerSales: refreshCustomerSales,
+      confirmations: refreshConfirmations,
+    }),
+    [
+      refreshDashboard,
+      refreshProfile,
+      refreshNotifications,
+      refreshFarmers,
+      refreshPurchases,
+      refreshVendors,
+      refreshCustomers,
+      refreshInventory,
+      refreshLedger,
+      refreshVendorSales,
+      refreshCustomerSales,
+      refreshConfirmations,
+    ]
+  );
 
   useEffect(() => {
-    const tracker = { active: true };
+    if (prevAuthKeyRef.current !== authKey) {
+      prevAuthKeyRef.current = authKey;
+      inFlightRef.current = {};
+      loadedRef.current = {};
+      lastFetchedAtRef.current = {};
+    }
 
-    // Stage 1: Load Dashboard, Profile, and Notifications first so KPIs & header appear immediately
-    Promise.allSettled([
-      refreshDashboard(),
-      refreshProfile(),
-      refreshNotifications(),
-    ]).then(() => {
+    if (!token) {
+      return undefined;
+    }
+
+    const tracker = { active: true };
+    const prioritySet = new Set([
+      ...getPriorityKeysForPath(pathnameRef.current),
+      'profile',
+      'notifications',
+    ]);
+    const priorityKeys = Array.from(prioritySet).filter((k) => resourceRefreshers[k]);
+    const backgroundKeys = Object.keys(resourceRefreshers).filter((k) => !prioritySet.has(k));
+
+    // Stage 1: Load the active screen's priority endpoints + header chrome concurrently first
+    Promise.allSettled(priorityKeys.map((k) => resourceRefreshers[k]())).then(() => {
       if (!tracker.active) return;
-      // Stage 2: Load remaining Middleman modules in the background so all pages are ready
-      Promise.allSettled([
-        refreshFarmers(),
-        refreshPurchases(),
-        refreshVendors(),
-        refreshCustomers(),
-        refreshInventory(),
-        refreshLedger(),
-        refreshVendorSales(),
-        refreshCustomerSales(),
-        refreshConfirmations(),
-      ]).then(() => {
+      // Stage 2: Warm remaining modules in background so cross-route navigation & analytics fill in cleanly
+      Promise.allSettled(backgroundKeys.map((k) => resourceRefreshers[k]())).then(() => {
         if (tracker.active) {
           setHasLoadedLists(true);
         }
@@ -442,23 +676,19 @@ export const MiddlemanProvider = ({ children }) => {
     return () => {
       tracker.active = false;
     };
-  }, [
-    token,
-    user?.role,
-    authKey,
-    refreshDashboard,
-    refreshProfile,
-    refreshFarmers,
-    refreshPurchases,
-    refreshVendors,
-    refreshInventory,
-    refreshLedger,
-    refreshNotifications,
-    refreshVendorSales,
-    refreshConfirmations,
-    refreshCustomers,
-    refreshCustomerSales,
-  ]);
+  }, [token, user?.role, authKey, resourceRefreshers]);
+
+  // Prioritize data needed for newly visited routes if not yet fetched/cached
+  useEffect(() => {
+    if (!token) return;
+    const keys = getPriorityKeysForPath(location.pathname);
+    keys.forEach((k) => {
+      const fn = resourceRefreshers[k];
+      if (fn) {
+        void fn();
+      }
+    });
+  }, [location.pathname, token, resourceRefreshers]);
 
   // Profile actions (PUT /api/v1/middleman-profile/{id})
   const updateProfile = useCallback(async (data) => {
@@ -683,7 +913,7 @@ export const MiddlemanProvider = ({ children }) => {
     }
 
     if (!isDraft) {
-      await Promise.allSettled([refreshLedger(), refreshConfirmations()]);
+      await Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
 
       addNotification({
         title: 'Farmer Purchase OTP Sent',
@@ -729,7 +959,7 @@ export const MiddlemanProvider = ({ children }) => {
     }
 
     if (!isDraft) {
-      await Promise.all([refreshLedger(), refreshConfirmations()]);
+      await Promise.all([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
 
       addNotification({
         title: 'Vendor Sale OTP Sent',
@@ -775,7 +1005,7 @@ export const MiddlemanProvider = ({ children }) => {
         const resolvedSaleId = saleRecord.saleId || tempSaleId;
 
         if (!isDraft) {
-          await Promise.all([refreshLedger(), refreshConfirmations()]);
+          await Promise.all([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
 
           addNotification({
             title: 'Customer Sale OTP Sent',
@@ -816,7 +1046,7 @@ export const MiddlemanProvider = ({ children }) => {
 
         const verifyRes = await verifyMiddlemanOtpApi(targetId, codeToVerify);
         if (!verifyRes?.success) {
-          void refreshConfirmations();
+          void refreshConfirmations({ force: true });
           return {
             success: false,
             message:
@@ -881,14 +1111,14 @@ export const MiddlemanProvider = ({ children }) => {
 
         // 3. Re-sync authoritative DB state (inventory, ledger, notifications, dashboard) updated by backend & triggers
         void Promise.allSettled([
-          refreshConfirmations(),
-          refreshPurchases(),
-          refreshVendorSales(),
-          refreshCustomerSales(),
-          refreshInventory(),
-          refreshLedger(),
-          refreshNotifications(),
-          refreshDashboard(),
+          refreshConfirmations({ force: true }),
+          refreshPurchases({ force: true }),
+          refreshVendorSales({ force: true }),
+          refreshCustomerSales({ force: true }),
+          refreshInventory({ force: true }),
+          refreshLedger({ force: true }),
+          refreshNotifications({ force: true }),
+          refreshDashboard({ force: true }),
         ]);
 
         return {
@@ -927,7 +1157,7 @@ export const MiddlemanProvider = ({ children }) => {
 
         const rejectRes = await rejectMiddlemanOtpApi(targetId, reason);
         if (!rejectRes?.success) {
-          void refreshConfirmations();
+          void refreshConfirmations({ force: true });
           return {
             success: false,
             message: rejectRes?.message || 'Failed to reject transaction verification.',
@@ -983,12 +1213,12 @@ export const MiddlemanProvider = ({ children }) => {
         }
 
         void Promise.allSettled([
-          refreshConfirmations(),
-          refreshPurchases(),
-          refreshVendorSales(),
-          refreshCustomerSales(),
-          refreshNotifications(),
-          refreshDashboard(),
+          refreshConfirmations({ force: true }),
+          refreshPurchases({ force: true }),
+          refreshVendorSales({ force: true }),
+          refreshCustomerSales({ force: true }),
+          refreshNotifications({ force: true }),
+          refreshDashboard({ force: true }),
         ]);
 
         return {
@@ -1164,7 +1394,7 @@ export const MiddlemanProvider = ({ children }) => {
           } else if (targetEntry?.partyCategory === 'Customer') {
             refreshes.push(refreshCustomerSales, refreshCustomers);
           }
-          void Promise.allSettled(refreshes.map((refresh) => refresh()));
+          void Promise.allSettled(refreshes.map((refresh) => refresh({ force: true })));
 
           return { success: true, saved };
         } catch (err) {
@@ -1182,98 +1412,89 @@ export const MiddlemanProvider = ({ children }) => {
         refreshDashboard,
       ]);
 
+      // Pre-indexed Map lookups to eliminate O(N*M) nested filtering across enrichment memos
+      const ledgerIndexes = useMemo(() => {
+        const byTxn = new Map();
+        const farmerByParty = new Map();
+        const vendorByParty = new Map();
+        const customerByParty = new Map();
+
+        for (const l of ledger) {
+          addToKeyedMap(byTxn, l.transactionId, l);
+          const targetMap =
+            l.partyCategory === 'Farmer'
+              ? farmerByParty
+              : l.partyCategory === 'Vendor'
+              ? vendorByParty
+              : l.partyCategory === 'Customer'
+              ? customerByParty
+              : null;
+          if (targetMap) {
+            addToKeyedMap(targetMap, l.partyId, l);
+            addToKeyedMap(targetMap, l.partyName, l);
+          }
+        }
+
+        return { byTxn, farmerByParty, vendorByParty, customerByParty };
+      }, [ledger]);
+
+      const buildEnrichedTransaction = useCallback((record, amountField, idKeys) => {
+        const total = Number(record[amountField] ?? record.totalAmount ?? record.finalAmount ?? 0);
+        const matchingLedgers = collectUniqueByKeys(ledgerIndexes.byTxn, idKeys);
+        const paidFromLedger = matchingLedgers.reduce((sum, l) => sum + (Number(l.settledAmount) || 0), 0);
+        const paid = Math.max(Number(record.paidAmount) || 0, paidFromLedger);
+        const outstanding = matchingLedgers.length > 0 && matchingLedgers[0].outstandingAmount !== undefined
+          ? Number(matchingLedgers[0].outstandingAmount)
+          : Math.max(0, total - paid);
+        const status = calculatePaymentStatus(total, paid, outstanding, record.status);
+        const paymentHistory = (matchingLedgers[0]?.paymentHistory && matchingLedgers[0].paymentHistory.length > 0)
+          ? matchingLedgers[0].paymentHistory
+          : (record.paymentHistory || []);
+
+        return {
+          ...record,
+          paidAmount: paid,
+          outstandingAmount: outstanding,
+          paymentStatus: status,
+          paymentHistory,
+        };
+      }, [ledgerIndexes]);
+
       // Live Reconciled Datasets with Payment Status, Outstandings, and History
-      const enrichedPurchases = useMemo(() => {
-        return purchases.map((p) => {
-          const total = Number(p.totalAmount) || 0;
-          const matchingLedgers = ledger.filter(
-            (l) => l.transactionId === p.purchaseId || l.transactionId === p.id || (p.purchaseCode && l.transactionId === p.purchaseCode)
-          );
-          const paidFromLedger = matchingLedgers.reduce((sum, l) => sum + (Number(l.settledAmount) || 0), 0);
-          const paid = Math.max(Number(p.paidAmount) || 0, paidFromLedger);
-          const outstanding = matchingLedgers.length > 0 && matchingLedgers[0].outstandingAmount !== undefined
-            ? Number(matchingLedgers[0].outstandingAmount)
-            : Math.max(0, total - paid);
-          const status = calculatePaymentStatus(total, paid, outstanding, p.status);
-          const paymentHistory = (matchingLedgers[0]?.paymentHistory && matchingLedgers[0].paymentHistory.length > 0)
-            ? matchingLedgers[0].paymentHistory
-            : (p.paymentHistory || []);
+      const enrichedPurchases = useMemo(
+        () => purchases.map((p) => buildEnrichedTransaction(p, 'totalAmount', [p.purchaseId, p.id, p.purchaseCode])),
+        [purchases, buildEnrichedTransaction]
+      );
 
-          return {
-            ...p,
-            paidAmount: paid,
-            outstandingAmount: outstanding,
-            paymentStatus: status,
-            paymentHistory,
-          };
-        });
-      }, [purchases, ledger]);
+      const enrichedVendorSales = useMemo(
+        () => vendorSales.map((s) => buildEnrichedTransaction(s, 'totalAmount', [s.saleId, s.id])),
+        [vendorSales, buildEnrichedTransaction]
+      );
 
-      const enrichedVendorSales = useMemo(() => {
-        return vendorSales.map((s) => {
-          const total = Number(s.totalAmount ?? s.finalAmount ?? 0);
-          const matchingLedgers = ledger.filter(
-            (l) => l.transactionId === s.saleId || l.transactionId === s.id
-          );
-          const paidFromLedger = matchingLedgers.reduce((sum, l) => sum + (Number(l.settledAmount) || 0), 0);
-          const paid = Math.max(Number(s.paidAmount) || 0, paidFromLedger);
-          const outstanding = matchingLedgers.length > 0 && matchingLedgers[0].outstandingAmount !== undefined
-            ? Number(matchingLedgers[0].outstandingAmount)
-            : Math.max(0, total - paid);
-          const status = calculatePaymentStatus(total, paid, outstanding, s.status);
-          const paymentHistory = (matchingLedgers[0]?.paymentHistory && matchingLedgers[0].paymentHistory.length > 0)
-            ? matchingLedgers[0].paymentHistory
-            : (s.paymentHistory || []);
+      const enrichedCustomerSales = useMemo(
+        () => customerSales.map((s) => buildEnrichedTransaction(s, 'finalAmount', [s.saleId, s.id])),
+        [customerSales, buildEnrichedTransaction]
+      );
 
-          return {
-            ...s,
-            paidAmount: paid,
-            outstandingAmount: outstanding,
-            paymentStatus: status,
-            paymentHistory,
-          };
-        });
-      }, [vendorSales, ledger]);
-
-      const enrichedCustomerSales = useMemo(() => {
-        return customerSales.map((s) => {
-          const total = Number(s.finalAmount ?? s.totalAmount ?? 0);
-          const matchingLedgers = ledger.filter(
-            (l) => l.transactionId === s.saleId || l.transactionId === s.id
-          );
-          const paidFromLedger = matchingLedgers.reduce((sum, l) => sum + (Number(l.settledAmount) || 0), 0);
-          const paid = Math.max(Number(s.paidAmount) || 0, paidFromLedger);
-          const outstanding = matchingLedgers.length > 0 && matchingLedgers[0].outstandingAmount !== undefined
-            ? Number(matchingLedgers[0].outstandingAmount)
-            : Math.max(0, total - paid);
-          const status = calculatePaymentStatus(total, paid, outstanding, s.status);
-          const paymentHistory = (matchingLedgers[0]?.paymentHistory && matchingLedgers[0].paymentHistory.length > 0)
-            ? matchingLedgers[0].paymentHistory
-            : (s.paymentHistory || []);
-
-          return {
-            ...s,
-            paidAmount: paid,
-            outstandingAmount: outstanding,
-            paymentStatus: status,
-            paymentHistory,
-          };
-        });
-      }, [customerSales, ledger]);
+      const purchasesByFarmerKey = useMemo(() => {
+        const map = new Map();
+        for (const p of enrichedPurchases) {
+          addToKeyedMap(map, p.farmerId, p);
+          addToKeyedMap(map, p.farmerName, p);
+        }
+        return map;
+      }, [enrichedPurchases]);
 
       const enrichedFarmers = useMemo(() => {
         return farmers.map((f) => {
-          const farmerPurchases = enrichedPurchases.filter(
-            (p) => p.farmerId === f.farmerId || (f.id && p.farmerId === String(f.id)) || p.farmerName === f.name
-          );
+          const keys = [f.farmerId, f.id ? String(f.id) : null, f.name];
+          const farmerPurchases = collectUniqueByKeys(purchasesByFarmerKey, keys);
           const totalCount = farmerPurchases.length || Number(f.totalPurchases || 0);
           const totalQty = farmerPurchases.reduce((sum, p) => sum + (Number(p.quantity) || 0), 0) || Number(f.totalQuantityPurchased || 0);
           const totalVal = farmerPurchases.reduce((sum, p) => sum + (Number(p.totalAmount) || 0), 0) || Number(f.totalPurchaseValue || 0);
           const totalPaid = farmerPurchases.reduce((sum, p) => sum + (Number(p.paidAmount) || 0), 0);
 
-          const farmerLedgers = ledger.filter(
-            (l) => (l.partyCategory === 'Farmer') && (l.partyId === f.farmerId || (f.id && l.partyId === String(f.id)) || l.partyName === f.name)
-          );
+          const farmerLedgers = collectUniqueByKeys(ledgerIndexes.farmerByParty, keys);
           const dueFromLedger = farmerLedgers.reduce((sum, l) => sum + (Number(l.outstandingAmount) || 0), 0);
           const dueFromPurchases = farmerPurchases.reduce((sum, p) => sum + (Number(p.outstandingAmount) || 0), 0);
           const outstanding = farmerLedgers.length > 0 ? dueFromLedger : (farmerPurchases.length > 0 ? dueFromPurchases : Number(f.outstandingPayables || 0));
@@ -1295,20 +1516,26 @@ export const MiddlemanProvider = ({ children }) => {
             purchases: farmerPurchases,
           };
         });
-      }, [farmers, enrichedPurchases, ledger]);
+      }, [farmers, purchasesByFarmerKey, ledgerIndexes]);
+
+      const vendorSalesByVendorKey = useMemo(() => {
+        const map = new Map();
+        for (const s of enrichedVendorSales) {
+          addToKeyedMap(map, s.vendorId, s);
+          addToKeyedMap(map, s.businessName, s);
+        }
+        return map;
+      }, [enrichedVendorSales]);
 
       const enrichedVendors = useMemo(() => {
         return vendors.map((v) => {
-          const vSales = enrichedVendorSales.filter(
-            (s) => s.vendorId === v.vendorId || (v.id && s.vendorId === String(v.id)) || s.businessName === v.businessName
-          );
+          const keys = [v.vendorId, v.id ? String(v.id) : null, v.businessName];
+          const vSales = collectUniqueByKeys(vendorSalesByVendorKey, keys);
           const totalCount = vSales.length || Number(v.totalPurchases || 0);
           const totalVal = vSales.reduce((sum, s) => sum + (Number(s.totalAmount ?? s.finalAmount) || 0), 0) || Number(v.totalPurchaseValue || 0);
           const totalRec = vSales.reduce((sum, s) => sum + (Number(s.paidAmount) || 0), 0);
 
-          const vLedgers = ledger.filter(
-            (l) => (l.partyCategory === 'Vendor') && (l.partyId === v.vendorId || (v.id && l.partyId === String(v.id)) || l.partyName === v.businessName)
-          );
+          const vLedgers = collectUniqueByKeys(ledgerIndexes.vendorByParty, keys);
           const dueFromLedger = vLedgers.reduce((sum, l) => sum + (Number(l.outstandingAmount) || 0), 0);
           const dueFromSales = vSales.reduce((sum, s) => sum + (Number(s.outstandingAmount) || 0), 0);
           const outstanding = vLedgers.length > 0 ? dueFromLedger : (vSales.length > 0 ? dueFromSales : Number(v.outstandingReceivables || 0));
@@ -1329,20 +1556,26 @@ export const MiddlemanProvider = ({ children }) => {
             sales: vSales,
           };
         });
-      }, [vendors, enrichedVendorSales, ledger]);
+      }, [vendors, vendorSalesByVendorKey, ledgerIndexes]);
+
+      const customerSalesByCustomerKey = useMemo(() => {
+        const map = new Map();
+        for (const s of enrichedCustomerSales) {
+          addToKeyedMap(map, s.customerId, s);
+          addToKeyedMap(map, s.customerName, s);
+        }
+        return map;
+      }, [enrichedCustomerSales]);
 
       const enrichedCustomers = useMemo(() => {
         return customers.map((c) => {
-          const cSales = enrichedCustomerSales.filter(
-            (s) => s.customerId === c.customerId || (c.id && s.customerId === String(c.id)) || s.customerName === c.name
-          );
+          const keys = [c.customerId, c.id ? String(c.id) : null, c.name];
+          const cSales = collectUniqueByKeys(customerSalesByCustomerKey, keys);
           const totalCount = cSales.length || Number(c.totalPurchases || 0);
           const totalVal = cSales.reduce((sum, s) => sum + (Number(s.finalAmount ?? s.totalAmount) || 0), 0) || Number(c.totalPurchaseValue || 0);
           const totalRec = cSales.reduce((sum, s) => sum + (Number(s.paidAmount) || 0), 0);
 
-          const cLedgers = ledger.filter(
-            (l) => (l.partyCategory === 'Customer') && (l.partyId === c.customerId || (c.id && l.partyId === String(c.id)) || l.partyName === c.name)
-          );
+          const cLedgers = collectUniqueByKeys(ledgerIndexes.customerByParty, keys);
           const dueFromLedger = cLedgers.reduce((sum, l) => sum + (Number(l.outstandingAmount) || 0), 0);
           const dueFromSales = cSales.reduce((sum, s) => sum + (Number(s.outstandingAmount) || 0), 0);
           const outstanding = cLedgers.length > 0 ? dueFromLedger : (cSales.length > 0 ? dueFromSales : Number(c.outstandingReceivables || 0));
@@ -1363,7 +1596,7 @@ export const MiddlemanProvider = ({ children }) => {
             sales: cSales,
           };
         });
-      }, [customers, enrichedCustomerSales, ledger]);
+      }, [customers, customerSalesByCustomerKey, ledgerIndexes]);
 
       // Compute Live Dashboard Metrics from real loaded Middleman datasets
       const dashboardMetrics = useMemo(() => {
@@ -1439,19 +1672,20 @@ export const MiddlemanProvider = ({ children }) => {
       }, [enrichedFarmers, enrichedVendors, enrichedCustomers, enrichedPurchases, enrichedVendorSales, enrichedCustomerSales, inventory, inventoryWithSales, ledger]);
 
       const refreshPortalData = useCallback(async () => {
+        const opts = { force: true };
         await Promise.allSettled([
-          refreshProfile(),
-          refreshDashboard(),
-          refreshFarmers(),
-          refreshPurchases(),
-          refreshVendors(),
-          refreshInventory(),
-          refreshLedger(),
-          refreshNotifications(),
-          refreshVendorSales(),
-          refreshConfirmations(),
-          refreshCustomers(),
-          refreshCustomerSales(),
+          refreshProfile(null, opts),
+          refreshDashboard(opts),
+          refreshFarmers(opts),
+          refreshPurchases(opts),
+          refreshVendors(opts),
+          refreshInventory(opts),
+          refreshLedger(opts),
+          refreshNotifications(opts),
+          refreshVendorSales(opts),
+          refreshConfirmations(opts),
+          refreshCustomers(opts),
+          refreshCustomerSales(opts),
         ]);
       }, [
         refreshProfile,
@@ -1468,12 +1702,16 @@ export const MiddlemanProvider = ({ children }) => {
         refreshCustomerSales,
       ]);
 
-      const value = {
+      const effectiveLoadingStates = token ? loadingStates : ALL_IDLE_STATES;
+
+      const value = useMemo(() => ({
         profile,
         updateProfile,
         refreshProfile,
         dashboardData,
-        isDashboardLoading: isDashboardLoading || !hasLoadedLists,
+        isDashboardLoading: effectiveLoadingStates.dashboard,
+        loadingStates: effectiveLoadingStates,
+        hasLoadedLists,
         refreshDashboard,
         farmers: enrichedFarmers,
         rawFarmers: farmers,
@@ -1511,6 +1749,7 @@ export const MiddlemanProvider = ({ children }) => {
         rejectTransaction,
         refreshConfirmations,
         ledger,
+        ledgerSummary,
         addLedgerEntry,
         updateLedgerEntry,
         settleLedgerEntry,
@@ -1523,9 +1762,66 @@ export const MiddlemanProvider = ({ children }) => {
         refreshNotifications,
         dashboardMetrics,
         refreshPortalData,
-      };
+      }), [
+        profile,
+        updateProfile,
+        refreshProfile,
+        dashboardData,
+        effectiveLoadingStates,
+        hasLoadedLists,
+        refreshDashboard,
+        enrichedFarmers,
+        farmers,
+        refreshFarmers,
+        addFarmer,
+        updateFarmer,
+        enrichedVendors,
+        vendors,
+        refreshVendors,
+        addVendor,
+        updateVendor,
+        enrichedCustomers,
+        customers,
+        refreshCustomers,
+        addCustomer,
+        updateCustomer,
+        enrichedPurchases,
+        purchases,
+        refreshPurchases,
+        createPurchase,
+        enrichedVendorSales,
+        vendorSales,
+        refreshVendorSales,
+        createVendorSale,
+        enrichedCustomerSales,
+        customerSales,
+        refreshCustomerSales,
+        createCustomerSale,
+        inventoryWithSales,
+        addInventoryBatch,
+        updateInventoryBatch,
+        refreshInventory,
+        confirmations,
+        confirmTransaction,
+        rejectTransaction,
+        refreshConfirmations,
+        ledger,
+        ledgerSummary,
+        addLedgerEntry,
+        updateLedgerEntry,
+        settleLedgerEntry,
+        refreshLedger,
+        notifications,
+        addNotification,
+        markNotificationAsRead,
+        markAllNotificationsAsRead,
+        deleteNotification,
+        refreshNotifications,
+        dashboardMetrics,
+        refreshPortalData,
+      ]);
 
-      return<MiddlemanContext.Provider value={ value } > { children }</MiddlemanContext.Provider >;
+      return <MiddlemanContext.Provider value={value}>{children}</MiddlemanContext.Provider>;
     };
 
     export default MiddlemanProvider;

@@ -1,15 +1,26 @@
 import React from 'react';
 import { Eye, Edit2, ShoppingCart, BookOpen } from 'lucide-react';
 import { StatusBadge } from '../common/StatusBadge';
+import { TableSkeletonBody } from '../common/LoadingState';
+import { EmptyState } from '../common/EmptyState';
 import { formatIndianNumber, formatINR } from '../../../../utils/middleman/formatters';
 
 export const FarmerTable = ({
   farmers = [],
+  loading = false,
   onView,
   onEdit,
   onViewPurchases,
   onViewLedger,
 }) => {
+  if (!loading && farmers.length === 0) {
+    return (
+      <EmptyState
+        title="No farmers found"
+        description="Try adjusting your filters or register a new farmer to start recording purchases."
+      />
+    );
+  }
   return (
     <div className="w-full overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
       <table className="w-full text-left border-collapse min-w-[850px]">
@@ -27,6 +38,9 @@ export const FarmerTable = ({
             <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center">Actions</th>
           </tr>
         </thead>
+        {loading && farmers.length === 0 ? (
+          <TableSkeletonBody columns={10} rows={6} />
+        ) : (
         <tbody className="divide-y divide-[#E2E8F0] text-[13px] text-[#1F2937]">
           {farmers.map((farmer) => (
             <tr key={farmer.farmerId} className="hover:bg-slate-50/60 transition-colors">
@@ -95,6 +109,7 @@ export const FarmerTable = ({
             </tr>
           ))}
         </tbody>
+        )}
       </table>
     </div>
   );

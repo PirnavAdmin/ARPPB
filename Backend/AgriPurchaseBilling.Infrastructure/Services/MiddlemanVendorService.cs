@@ -27,18 +27,43 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         public async Task<MiddlemanVendorPageDto> GetVendorsAsync(long middlemanId, MiddlemanVendorQueryDto query)
         {
 
-            // Fetch portal registered vendors
+            // Fetch portal registered vendors (projected to required columns)
             var portalVendors = await _context.Users
                 .AsNoTracking()
-                .Include(u => u.Vendor)
                 .Where(u => u.Role == AgriPurchaseBilling.Domain.Enums.UserRole.Vendor)
+                .Select(u => new
+                {
+                    u.Id,
+                    u.FullName,
+                    u.Mobile,
+                    u.Email,
+                    u.IsActive,
+                    u.CreatedAt,
+                    u.UpdatedAt,
+                    VendorCode = u.Vendor != null ? u.Vendor.VendorCode : null
+                })
                 .ToListAsync();
 
             var vendorProfiles = await _context.VendorProfiles
                 .AsNoTracking()
+                .Select(p => new
+                {
+                    p.Mobile,
+                    p.VendorCode,
+                    p.BusinessName,
+                    p.OwnerName,
+                    p.BusinessType,
+                    p.Gstin,
+                    p.BusinessAddress,
+                    p.District,
+                    p.State,
+                    p.PinCode
+                })
                 .ToListAsync();
 
-            var profilesByMobile = vendorProfiles.ToDictionary(p => p.Mobile, StringComparer.OrdinalIgnoreCase);
+            var profilesByMobile = vendorProfiles
+                .GroupBy(p => p.Mobile, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
             // Fetch offline Middleman vendors
             var offlineVendors = await _context.MiddlemanVendors
@@ -46,7 +71,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 .Where(x => x.MiddlemanId == middlemanId)
                 .ToListAsync();
 
-            var list = new List<MiddlemanVendorDto>();
+            var list = new List<MiddlemanVendorDto>(portalVendors.Count + offlineVendors.Count);
             var seenMobiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var u in portalVendors)
@@ -60,7 +85,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 {
                     Id = u.Id,
                     MiddlemanId = middlemanId,
-                    VendorId = u.Vendor?.VendorCode ?? profile?.VendorCode ?? $"VEN-{u.Id:D4}",
+                    VendorId = u.VendorCode ?? profile?.VendorCode ?? $"VEN-{u.Id:D4}",
                     BusinessName = profile?.BusinessName ?? u.FullName,
                     OwnerName = profile?.OwnerName ?? u.FullName,
                     Mobile = mob,
@@ -137,33 +162,36 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 .ToList();
 
             var vendorIds = items.Select(x => x.VendorId).ToList();
-            var dues = await _context.MiddlemanLedgers.AsNoTracking()
-                .Where(l => l.PartyCategory == "Vendor" && vendorIds.Contains(l.PartyId ?? string.Empty))
-                .GroupBy(l => l.PartyId!)
-                .Select(g => new
-                {
-                    PartyId = g.Key,
-                    TotalCount = g.Count(),
-                    TotalValue = g.Sum(x => x.Debit),
-                    TotalReceived = g.Sum(x => x.SettledAmount),
-                    TotalDue = g.Sum(x => x.OutstandingAmount),
-                    Unpaid = g.Count(x => x.OutstandingAmount > 0 && x.SettledAmount == 0),
-                    Partial = g.Count(x => x.OutstandingAmount > 0 && x.SettledAmount > 0),
-                    Paid = g.Count(x => x.OutstandingAmount <= 0.001m && (x.Debit > 0 || x.Credit > 0))
-                })
-                .ToDictionaryAsync(x => x.PartyId, x => x, StringComparer.OrdinalIgnoreCase);
-
-            foreach (var dto in items)
+            if (vendorIds.Count > 0)
             {
-                if (dues.TryGetValue(dto.VendorId, out var dueStat))
+                var dues = await _context.MiddlemanLedgers.AsNoTracking()
+                    .Where(l => l.PartyCategory == "Vendor" && vendorIds.Contains(l.PartyId ?? string.Empty))
+                    .GroupBy(l => l.PartyId!)
+                    .Select(g => new
+                    {
+                        PartyId = g.Key,
+                        TotalCount = g.Count(),
+                        TotalValue = g.Sum(x => x.Debit),
+                        TotalReceived = g.Sum(x => x.SettledAmount),
+                        TotalDue = g.Sum(x => x.OutstandingAmount),
+                        Unpaid = g.Count(x => x.OutstandingAmount > 0 && x.SettledAmount == 0),
+                        Partial = g.Count(x => x.OutstandingAmount > 0 && x.SettledAmount > 0),
+                        Paid = g.Count(x => x.OutstandingAmount <= 0.001m && (x.Debit > 0 || x.Credit > 0))
+                    })
+                    .ToDictionaryAsync(x => x.PartyId, x => x, StringComparer.OrdinalIgnoreCase);
+
+                foreach (var dto in items)
                 {
-                    if (dueStat.TotalCount > 0) dto.TotalPurchases = dueStat.TotalCount;
-                    if (dueStat.TotalValue > 0) dto.TotalPurchaseValue = dueStat.TotalValue;
-                    dto.TotalReceived = dueStat.TotalReceived;
-                    dto.OutstandingReceivables = dueStat.TotalDue;
-                    dto.UnpaidCount = dueStat.Unpaid;
-                    dto.PartiallyPaidCount = dueStat.Partial;
-                    dto.PaidCount = dueStat.Paid;
+                    if (dues.TryGetValue(dto.VendorId, out var dueStat))
+                    {
+                        if (dueStat.TotalCount > 0) dto.TotalPurchases = dueStat.TotalCount;
+                        if (dueStat.TotalValue > 0) dto.TotalPurchaseValue = dueStat.TotalValue;
+                        dto.TotalReceived = dueStat.TotalReceived;
+                        dto.OutstandingReceivables = dueStat.TotalDue;
+                        dto.UnpaidCount = dueStat.Unpaid;
+                        dto.PartiallyPaidCount = dueStat.Partial;
+                        dto.PaidCount = dueStat.Paid;
+                    }
                 }
             }
 
@@ -488,17 +516,34 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
                     if (rawRows.Count == 0) return results;
 
-                    var vendorsById = await _context.Vendors.AsNoTracking().Include(v => v.User)
+                    var vendorsById = await _context.Vendors.AsNoTracking()
                         .Where(v => vendorIds.Contains(v.Id))
+                        .Select(v => new
+                        {
+                            v.Id,
+                            v.VendorCode,
+                            UserFullName = v.User != null ? v.User.FullName : null,
+                            UserMobile = v.User != null ? v.User.Mobile : null
+                        })
                         .ToDictionaryAsync(v => v.Id);
                     var profilesByVendorId = (await _context.VendorProfiles.AsNoTracking()
                         .Where(p => p.VendorId.HasValue && vendorIds.Contains(p.VendorId.Value))
+                        .Select(p => new
+                        {
+                            VendorId = p.VendorId!.Value,
+                            p.VendorCode,
+                            p.BusinessName,
+                            p.OwnerName,
+                            p.Mobile
+                        })
                         .ToListAsync())
-                        .GroupBy(p => p.VendorId!.Value)
+                        .GroupBy(p => p.VendorId)
                         .ToDictionary(g => g.Key, g => g.First());
 
+                    var purchaseCodeKeys = rawRows.Select(r => r.PurchaseCode.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                     var otpStatusByCode = (await _context.VpOtpConfirmations.AsNoTracking()
-                        .Where(o => o.PartyCategory == "Middleman")
+                        .Where(o => o.PartyCategory == "Middleman" && purchaseCodeKeys.Contains(o.TransactionCode))
+                        .Select(o => new { o.TransactionCode, o.OtpStatus })
                         .ToListAsync())
                         .GroupBy(o => o.TransactionCode.Trim(), StringComparer.OrdinalIgnoreCase)
                         .ToDictionary(g => g.Key, g => g.First().OtpStatus, StringComparer.OrdinalIgnoreCase);
@@ -521,10 +566,10 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                             MiddlemanId = middlemanId,
                             SaleId = row.PurchaseCode,
                             VendorId = v?.VendorCode ?? vp?.VendorCode ?? $"VEN-{row.VendorTableId:D4}",
-                            VendorName = vp?.BusinessName ?? v?.User?.FullName ?? "Portal Vendor",
-                            OwnerName = vp?.OwnerName ?? v?.User?.FullName,
-                            Mobile = vp?.Mobile ?? v?.User?.Mobile,
-                            BusinessName = vp?.BusinessName ?? v?.User?.FullName ?? "Portal Vendor",
+                            VendorName = vp?.BusinessName ?? v?.UserFullName ?? "Portal Vendor",
+                            OwnerName = vp?.OwnerName ?? v?.UserFullName,
+                            Mobile = vp?.Mobile ?? v?.UserMobile,
+                            BusinessName = vp?.BusinessName ?? v?.UserFullName ?? "Portal Vendor",
                             CropName = row.CropName,
                             Variety = row.Variety,
                             QualityGrade = "Grade A",
@@ -756,18 +801,23 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 .ToListAsync();
 
             var saleIds = rawSales.Select(x => x.SaleId).ToList();
-            var ledgers = await _context.MiddlemanLedgers.AsNoTracking()
-                .Where(l => saleIds.Contains(l.TransactionId ?? string.Empty))
-                .ToListAsync();
+            var ledgers = saleIds.Count > 0
+                ? await _context.MiddlemanLedgers.AsNoTracking()
+                    .Where(l => saleIds.Contains(l.TransactionId ?? string.Empty))
+                    .Select(l => new { l.TransactionId, l.SettledAmount })
+                    .ToListAsync()
+                : new();
             var ledgerMap = ledgers
                 .Where(l => !string.IsNullOrWhiteSpace(l.TransactionId))
                 .GroupBy(l => l.TransactionId!.Trim(), StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
-            var payments = await _context.MiddlemanPayments.AsNoTracking()
-                .Where(p => saleIds.Contains(p.TransactionId))
-                .OrderBy(p => p.PaymentDate)
-                .ToListAsync();
+            var payments = saleIds.Count > 0
+                ? await _context.MiddlemanPayments.AsNoTracking()
+                    .Where(p => saleIds.Contains(p.TransactionId))
+                    .OrderBy(p => p.PaymentDate)
+                    .ToListAsync()
+                : new List<MiddlemanPayment>();
             var paymentMap = payments
                 .Where(p => !string.IsNullOrWhiteSpace(p.TransactionId))
                 .GroupBy(p => p.TransactionId.Trim(), StringComparer.OrdinalIgnoreCase)
@@ -778,15 +828,19 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var vpOtpMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             try
             {
-                var saleIdSet = new HashSet<string>(saleIds, StringComparer.OrdinalIgnoreCase);
-                var vpOtps = await _context.VpOtpConfirmations.AsNoTracking()
-                    .Where(o => o.PartyCategory == "Middleman")
-                    .ToListAsync();
-                foreach (var o in vpOtps)
+                if (saleIds.Count > 0 || mmMobiles.Count > 0)
                 {
-                    if (saleIdSet.Contains(o.TransactionCode.Trim()) || mmMobiles.Contains(NormalizeMobile(o.Mobile)))
+                    var saleIdSet = new HashSet<string>(saleIds, StringComparer.OrdinalIgnoreCase);
+                    var vpOtps = await _context.VpOtpConfirmations.AsNoTracking()
+                        .Where(o => o.PartyCategory == "Middleman")
+                        .Select(o => new { o.TransactionCode, o.Mobile, o.OtpStatus })
+                        .ToListAsync();
+                    foreach (var o in vpOtps)
                     {
-                        vpOtpMap[o.TransactionCode.Trim()] = o.OtpStatus;
+                        if (saleIdSet.Contains(o.TransactionCode.Trim()) || mmMobiles.Contains(NormalizeMobile(o.Mobile)))
+                        {
+                            vpOtpMap[o.TransactionCode.Trim()] = o.OtpStatus;
+                        }
                     }
                 }
             }

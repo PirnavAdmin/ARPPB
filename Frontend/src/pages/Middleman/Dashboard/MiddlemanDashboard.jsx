@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Users,
   Building2,
@@ -28,6 +28,7 @@ export const MiddlemanDashboard = () => {
     profile,
     dashboardData,
     isDashboardLoading,
+    hasLoadedLists,
     refreshDashboard,
     dashboardMetrics,
     purchases,
@@ -40,21 +41,32 @@ export const MiddlemanDashboard = () => {
     if (!isDashboardLoading && dashboardData) {
       refreshDashboard?.();
     }
-    // Refresh silently only when returning to Dashboard after initial load
+    // Refresh silently only when returning to Dashboard after TTL expires
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const showKpiSkeleton = isDashboardLoading;
+  const showKpiSkeleton = isDashboardLoading && !dashboardData && !hasLoadedLists;
+
+  const activeMetrics = useMemo(() => {
+    if (hasLoadedLists) return dashboardMetrics;
+    const apiMetrics = dashboardData?.dashboardMetrics || dashboardData?.metrics;
+    if (!apiMetrics || typeof apiMetrics !== 'object') return dashboardMetrics;
+    const merged = { ...dashboardMetrics };
+    for (const [k, v] of Object.entries(apiMetrics)) {
+      if (v !== undefined && v !== null) merged[k] = v;
+    }
+    return merged;
+  }, [hasLoadedLists, dashboardMetrics, dashboardData]);
 
   // 0 = First Group (Primary Metrics 1/2), 1 = Second Group (Additional Metrics 2/2)
   const [activeKpiGroup, setActiveKpiGroup] = useState(0);
 
   // First Group – 5 Primary KPI Cards
-  const primaryKpiCards = [
+  const primaryKpiCards = useMemo(() => [
     {
       id: 'total-farmers',
       title: 'Total Farmers',
-      value: formatIndianNumber(dashboardMetrics.totalFarmers),
+      value: formatIndianNumber(activeMetrics.totalFarmers),
       icon: Users,
       description: 'Registered suppliers',
       onClick: () => navigate('/middleman/farmers'),
@@ -62,7 +74,7 @@ export const MiddlemanDashboard = () => {
     {
       id: 'total-vendors',
       title: 'Total Vendors',
-      value: formatIndianNumber(dashboardMetrics.totalVendors),
+      value: formatIndianNumber(activeMetrics.totalVendors),
       icon: Building2,
       description: 'Wholesale buyers & mills',
       onClick: () => navigate('/middleman/vendors'),
@@ -70,7 +82,7 @@ export const MiddlemanDashboard = () => {
     {
       id: 'total-customers',
       title: 'Total Customers',
-      value: formatIndianNumber(dashboardMetrics.totalCustomers),
+      value: formatIndianNumber(activeMetrics.totalCustomers),
       icon: ShoppingBag,
       description: 'Retail & local stores',
       onClick: () => navigate('/middleman/customers'),
@@ -78,7 +90,7 @@ export const MiddlemanDashboard = () => {
     {
       id: 'total-purchases',
       title: 'Total Purchases',
-      value: formatIndianNumber(dashboardMetrics.totalPurchasesCount),
+      value: formatIndianNumber(activeMetrics.totalPurchasesCount),
       icon: ShoppingCart,
       description: 'Confirmed transactions',
       onClick: () => navigate('/middleman/sales-history', { state: { activeTab: 'farmer' } }),
@@ -86,19 +98,19 @@ export const MiddlemanDashboard = () => {
     {
       id: 'total-sales',
       title: 'Total Sales',
-      value: formatIndianNumber(dashboardMetrics.totalSalesCount),
+      value: formatIndianNumber(activeMetrics.totalSalesCount),
       icon: BadgePercent,
       description: 'Completed orders',
       onClick: () => navigate('/middleman/sales-history', { state: { activeTab: 'vendor' } }),
     },
-  ];
+  ], [activeMetrics, navigate]);
 
   // Second Group – 5 Additional KPI Cards
-  const secondaryKpiCards = [
+  const secondaryKpiCards = useMemo(() => [
     {
       id: 'available-inventory',
       title: 'Available Inventory',
-      value: `${formatIndianNumber(dashboardMetrics.availableInventory)} Qtl`,
+      value: `${formatIndianNumber(activeMetrics.availableInventory)} Qtl`,
       icon: Boxes,
       description: 'Across recorded crop batches',
       onClick: () => navigate('/middleman/inventory'),
@@ -106,7 +118,7 @@ export const MiddlemanDashboard = () => {
     {
       id: 'total-purchase-value',
       title: 'Total Purchase Value',
-      value: formatINR(dashboardMetrics.totalPurchaseValue),
+      value: formatINR(activeMetrics.totalPurchaseValue),
       icon: TrendingDown,
       description: 'Farmer purchases',
       onClick: () => navigate('/middleman/sales-history', { state: { activeTab: 'farmer' } }),
@@ -114,7 +126,7 @@ export const MiddlemanDashboard = () => {
     {
       id: 'total-sales-value',
       title: 'Total Sales Value',
-      value: formatINR(dashboardMetrics.totalSalesValue),
+      value: formatINR(activeMetrics.totalSalesValue),
       icon: TrendingUp,
       description: 'Revenue generated',
       onClick: () => navigate('/middleman/sales-history', { state: { activeTab: 'vendor' } }),
@@ -122,7 +134,7 @@ export const MiddlemanDashboard = () => {
     {
       id: 'expected-receivables',
       title: 'Expected Receivables',
-      value: formatINR(dashboardMetrics.expectedReceivables),
+      value: formatINR(activeMetrics.expectedReceivables),
       icon: TrendingUp,
       description: 'Due from buyers',
       onClick: () => navigate('/middleman/ledger'),
@@ -130,21 +142,29 @@ export const MiddlemanDashboard = () => {
     {
       id: 'expected-payables',
       title: 'Expected Payables',
-      value: formatINR(dashboardMetrics.expectedPayables),
+      value: formatINR(activeMetrics.expectedPayables),
       icon: TrendingDown,
       description: 'Obligation to farmers',
       onClick: () => navigate('/middleman/ledger'),
     },
-  ];
+  ], [activeMetrics, navigate]);
 
-  // Combine recent purchases and sales for recent transactions
-  const allRecentTransactions = [
-    ...purchases.map((p) => ({ ...p, type: 'Farmer Purchase' })),
-    ...vendorSales.map((s) => ({ ...s, type: 'Vendor Sale' })),
-    ...customerSales.map((c) => ({ ...c, type: 'Customer Sale' })),
-  ].sort((a, b) => new Date(b.purchaseDate || b.salesDate) - new Date(a.purchaseDate || a.salesDate));
+  // Combine recent purchases and sales for recent transactions (with backend dashboard fallback before lists warm)
+  const allRecentTransactions = useMemo(() => {
+    if (purchases.length > 0 || vendorSales.length > 0 || customerSales.length > 0 || hasLoadedLists) {
+      return [
+        ...purchases.map((p) => ({ ...p, type: 'Farmer Purchase' })),
+        ...vendorSales.map((s) => ({ ...s, type: 'Vendor Sale' })),
+        ...customerSales.map((c) => ({ ...c, type: 'Customer Sale' })),
+      ].sort((a, b) => new Date(b.purchaseDate || b.salesDate) - new Date(a.purchaseDate || a.salesDate));
+    }
+    return Array.isArray(dashboardData?.recentTransactions) ? dashboardData.recentTransactions : [];
+  }, [purchases, vendorSales, customerSales, hasLoadedLists, dashboardData]);
 
-  const pendingConfirmationsCount = confirmations.filter((c) => c.otpStatus === 'Pending').length;
+  const pendingConfirmationsCount = useMemo(
+    () => confirmations.filter((c) => c.otpStatus === 'Pending').length,
+    [confirmations]
+  );
 
   return (
     <div className="space-y-6">
@@ -288,7 +308,7 @@ export const MiddlemanDashboard = () => {
             className="w-full h-[420px] flex flex-col"
             bodyClassName="p-5 sm:p-6 flex-1 min-h-0 flex flex-col"
           >
-            <PurchaseSalesChart apiSeries={dashboardData?.purchaseVsSalesComparison} />
+            <PurchaseSalesChart apiSeries={dashboardData?.purchaseVsSalesComparison} loading={isDashboardLoading} />
           </SectionCard>
         </div>
       </div>
@@ -342,7 +362,10 @@ export const MiddlemanDashboard = () => {
           </div>
         }
       >
-        <RecentTransactionsTable transactions={allRecentTransactions} />
+        <RecentTransactionsTable
+          transactions={allRecentTransactions}
+          loading={isDashboardLoading && allRecentTransactions.length === 0}
+        />
       </SectionCard>
     </div>
   );

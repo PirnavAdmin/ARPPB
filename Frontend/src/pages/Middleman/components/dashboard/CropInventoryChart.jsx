@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useMiddleman } from '../../../../context/middleman';
 import { aggregateInventoryByCrop } from '../../../../utils/middleman/inventoryHelpers';
 import { formatIndianNumber } from '../../../../utils/middleman/formatters';
+import { SectionSkeleton } from '../common/LoadingState';
 
 const CROP_COLORS = {
   Paddy: '#0F766E',
@@ -14,10 +15,26 @@ const CROP_COLORS = {
 };
 
 export const CropInventoryChart = ({ className = '' }) => {
-  const { inventory } = useMiddleman();
+  const { inventory, dashboardData, loadingStates, hasLoadedLists } = useMiddleman();
 
-  const aggregated = aggregateInventoryByCrop(inventory);
+  const aggregated = useMemo(() => {
+    if (inventory && inventory.length > 0) {
+      return aggregateInventoryByCrop(inventory);
+    }
+    if (!hasLoadedLists && Array.isArray(dashboardData?.cropwiseInventory) && dashboardData.cropwiseInventory.length > 0) {
+      return dashboardData.cropwiseInventory.map((c) => ({
+        cropName: c.cropName || c.crop || 'Crop',
+        availableQuantity: Number(c.availableQuantity ?? c.availableStock ?? 0),
+        totalPurchased: Number(c.totalPurchased ?? c.purchasedQuantity ?? 0),
+        totalSold: Number(c.totalSold ?? c.soldQuantity ?? 0),
+        unit: c.unit || 'Quintal',
+      }));
+    }
+    return [];
+  }, [inventory, dashboardData, hasLoadedLists]);
+
   const maxQty = Math.max(...aggregated.map((c) => c.availableQuantity), 100);
+  const isLoading = Boolean(loadingStates?.inventory && loadingStates?.dashboard) && aggregated.length === 0;
 
   return (
     <div className={`flex flex-col flex-1 min-h-0 h-full overflow-hidden ${className}`}>
@@ -28,6 +45,15 @@ export const CropInventoryChart = ({ className = '' }) => {
       </div>
 
       {/* Vertically Scrollable Inventory Records List */}
+      {isLoading ? (
+        <div className="flex-1 min-h-0 overflow-hidden pr-1">
+          <SectionSkeleton rows={4} />
+        </div>
+      ) : aggregated.length === 0 ? (
+        <div className="flex flex-1 items-center justify-center text-center text-sm text-[#64748B]">
+          No active crop inventory batches yet.
+        </div>
+      ) : (
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-1.5 space-y-3">
         {aggregated.map((item) => {
           const pct = Math.min(100, Math.round((item.availableQuantity / maxQty) * 100));
@@ -73,6 +99,7 @@ export const CropInventoryChart = ({ className = '' }) => {
           );
         })}
       </div>
+      )}
     </div>
   );
 };

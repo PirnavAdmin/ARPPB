@@ -65,8 +65,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                 query.Search = partyFilter;
             }
 
-            var summary = await _confirmationsService.GetSummaryAsync(userId);
-            var page = await _confirmationsService.GetConfirmationsAsync(userId, query);
+            var (summary, page) = await _confirmationsService.GetConfirmationsWithSummaryAsync(userId, query);
 
             return Ok(new
             {

@@ -3,9 +3,10 @@ import { CheckCircle2, AlertCircle } from 'lucide-react';
 import { useMiddleman } from '../../../context/middleman';
 import { MiddlemanPageHeader } from '../components/layout/MiddlemanPageHeader';
 import { ProfileForm } from '../components/profile/ProfileForm';
+import { SectionSkeleton } from '../components/common/LoadingState';
 
 export const MiddlemanProfilePage = () => {
-  const { profile, updateProfile, refreshProfile } = useMiddleman();
+  const { profile, updateProfile, refreshProfile, loadingStates } = useMiddleman();
   const [successToast, setSuccessToast] = useState('');
   const [errorToast, setErrorToast] = useState('');
 
@@ -51,10 +52,16 @@ export const MiddlemanProfilePage = () => {
         </div>
       )}
 
-      <ProfileForm
-        initialProfile={profile}
-        onSave={handleSave}
-      />
+      {loadingStates?.profile && !profile?.id && !profile?.businessName ? (
+        <div className="p-6 rounded-2xl border border-[#E2E8F0] bg-white shadow-xs">
+          <SectionSkeleton rows={5} />
+        </div>
+      ) : (
+        <ProfileForm
+          initialProfile={profile}
+          onSave={handleSave}
+        />
+      )}
     </div>
   );
 };

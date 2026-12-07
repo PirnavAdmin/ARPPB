@@ -1,12 +1,23 @@
 import React from 'react';
 import { Eye } from 'lucide-react';
 import { StatusBadge } from '../common/StatusBadge';
+import { TableSkeletonBody } from '../common/LoadingState';
+import { EmptyState } from '../common/EmptyState';
 import { formatINR, formatDate, formatQuantity } from '../../../../utils/middleman/formatters';
 
 export const InventoryTable = ({
   batches = [],
+  loading = false,
   onViewBatch,
 }) => {
+  if (!loading && (!batches || batches.length === 0)) {
+    return (
+      <EmptyState
+        title="No inventory batches found"
+        description="Procure crops from farmers or record a direct stock intake to see active batches."
+      />
+    );
+  }
   return (
     <div className="w-full overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
       <table className="w-full text-left border-collapse min-w-[1180px]">
@@ -28,6 +39,9 @@ export const InventoryTable = ({
             <th className="py-2.5 px-3 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center">Action</th>
           </tr>
         </thead>
+        {loading && (!batches || batches.length === 0) ? (
+          <TableSkeletonBody columns={14} rows={6} />
+        ) : (
         <tbody className="divide-y divide-[#E2E8F0] text-[13px] text-[#1F2937]">
           {batches.map((batch) => (
             <tr key={batch.stockId} className="hover:bg-slate-50/60 transition-colors">
@@ -70,6 +84,7 @@ export const InventoryTable = ({
             </tr>
           ))}
         </tbody>
+        )}
       </table>
     </div>
   );

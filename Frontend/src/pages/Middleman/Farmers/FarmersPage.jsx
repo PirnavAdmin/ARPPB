@@ -21,7 +21,7 @@ import { mapMiddlemanPurchaseDto } from '../../../services/middlemanPurchaseServ
 export const FarmersPage = ({ initialOpenRegister = false }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { farmers, addFarmer, updateFarmer, purchases } = useMiddleman();
+  const { farmers, addFarmer, updateFarmer, purchases, loadingStates } = useMiddleman();
 
   // Search & Filters state
   const [searchTerm, setSearchTerm] = useState('');
@@ -201,6 +201,7 @@ export const FarmersPage = ({ initialOpenRegister = false }) => {
       <SectionCard bodyClassName="p-0">
         <FarmerTable
           farmers={paginatedFarmers}
+          loading={Boolean(loadingStates?.farmers) && farmers.length === 0}
           onView={handleViewFarmer}
           onEdit={(f) => {
             setEditingFarmer(f);

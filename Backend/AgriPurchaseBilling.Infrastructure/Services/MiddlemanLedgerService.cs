@@ -25,6 +25,16 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanLedgerSummaryDto> GetSummaryAsync(long userId)
         {
+            // Run stored procedure for COGS concurrently on pooled VendorPortalDb connection
+            // while EF Core reads ledger entries & payment rows sequentially on _context.
+            var dashboardMetricsTask = _db.ProcAsync(
+                "sp_MiddlemanGetDashboardMetrics",
+                new (string, object?)[]
+                {
+                    ("p_middleman_id", userId)
+                },
+                reader => RowMapper.ReadFirstAsync<MiddlemanDashboardMetricsDto>(reader),
+                System.Threading.CancellationToken.None);
 
             var entries = await _context.MiddlemanLedgers
                 .AsNoTracking()
@@ -33,13 +43,15 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 .ThenBy(x => x.Id)
                 .ToListAsync();
 
-            // Load payments history for this middleman
-            var payments = await _context.MiddlemanPayments
-                .AsNoTracking()
-                .Where(x => x.MiddlemanId == userId)
-                .OrderBy(x => x.PaymentDate)
-                .ThenBy(x => x.Id)
-                .ToListAsync();
+            // Load payments history for this middleman only if ledger entries exist
+            var payments = entries.Count > 0
+                ? await _context.MiddlemanPayments
+                    .AsNoTracking()
+                    .Where(x => x.MiddlemanId == userId)
+                    .OrderBy(x => x.PaymentDate)
+                    .ThenBy(x => x.Id)
+                    .ToListAsync()
+                : new List<MiddlemanPayment>();
 
             var paymentsByLedgerId = payments
                 .Where(p => p.LedgerId.HasValue && p.LedgerId.Value > 0)
@@ -78,14 +90,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             // Calculate exact financial metrics matching the Ledger stat cards
             var totalPurchases = entries.Where(x => string.Equals(x.PartyCategory, "Farmer", StringComparison.OrdinalIgnoreCase)).Sum(x => x.Credit);
             var totalSales = entries.Where(x => !string.Equals(x.PartyCategory, "Farmer", StringComparison.OrdinalIgnoreCase)).Sum(x => x.Debit);
-            var dashboardMetrics = await _db.ProcAsync(
-                "sp_MiddlemanGetDashboardMetrics",
-                new (string, object?)[]
-                {
-                    ("p_middleman_id", userId)
-                },
-                reader => RowMapper.ReadFirstAsync<MiddlemanDashboardMetricsDto>(reader),
-                System.Threading.CancellationToken.None);
+            var dashboardMetrics = await dashboardMetricsTask;
             var cogs = dashboardMetrics?.TotalCogs ?? 0m;
             var payables = dtos.Where(x => x.PartyCategory == "Farmer").Sum(x => x.OutstandingAmount);
             var receivables = dtos.Where(x => x.PartyCategory != "Farmer").Sum(x => x.OutstandingAmount);

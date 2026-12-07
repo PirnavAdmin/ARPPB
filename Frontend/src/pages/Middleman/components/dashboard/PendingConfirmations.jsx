@@ -1,14 +1,22 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Clock, ShieldCheck, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { useMiddleman } from '../../../../context/middleman';
 import { formatINR } from '../../../../utils/middleman/formatters';
+import { SectionSkeleton } from '../common/LoadingState';
 
 export const PendingConfirmations = ({ className = '' }) => {
   const navigate = useNavigate();
-  const { confirmations } = useMiddleman();
+  const { confirmations, loadingStates } = useMiddleman();
 
-  const pendingList = confirmations.filter((c) => c.otpStatus === 'Pending');
+  const pendingList = useMemo(
+    () => confirmations.filter((c) => c.otpStatus === 'Pending'),
+    [confirmations]
+  );
+
+  if (loadingStates?.confirmations && confirmations.length === 0) {
+    return <SectionSkeleton rows={3} className={className} />;
+  }
 
   if (pendingList.length === 0) {
     return (

@@ -257,21 +257,20 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         private async Task<HashSet<string>> ResolveMiddlemanMobilesAsync(long middlemanId)
         {
             var mobiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var profile = await _context.MiddlemanProfiles.AsNoTracking()
-                .FirstOrDefaultAsync(p => p.UserId == middlemanId || p.Id == middlemanId);
-            if (profile != null)
-            {
-                var m = NormalizeMobile(profile.Mobile);
-                if (!string.IsNullOrEmpty(m)) mobiles.Add(m);
-            }
+            var profileMobile = await _context.MiddlemanProfiles.AsNoTracking()
+                .Where(p => p.UserId == middlemanId || p.Id == middlemanId)
+                .Select(p => p.Mobile)
+                .FirstOrDefaultAsync();
+            var normProfile = NormalizeMobile(profileMobile);
+            if (!string.IsNullOrEmpty(normProfile)) mobiles.Add(normProfile);
 
-            var user = await _context.Users.AsNoTracking()
-                .FirstOrDefaultAsync(u => u.Id == middlemanId);
-            if (user != null)
-            {
-                var m = NormalizeMobile(user.Mobile);
-                if (!string.IsNullOrEmpty(m)) mobiles.Add(m);
-            }
+            var userMobile = await _context.Users.AsNoTracking()
+                .Where(u => u.Id == middlemanId)
+                .Select(u => u.Mobile)
+                .FirstOrDefaultAsync();
+            var normUser = NormalizeMobile(userMobile);
+            if (!string.IsNullOrEmpty(normUser)) mobiles.Add(normUser);
+
             return mobiles;
         }
 
@@ -288,51 +287,108 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 .Select(x => x.TransactionId.Trim())
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+            var mmMobiles = await ResolveMiddlemanMobilesAsync(middlemanId);
+
             var farmerConfirmedCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var farmerSellByCode = new Dictionary<string, FarmerSellProduct>(StringComparer.OrdinalIgnoreCase);
-            var farmerMap = new Dictionary<long, Farmer>();
+            var farmerSellByCode = new Dictionary<string, (long Id, long FarmerId, string SaleCode, string CropName, string CropVariety, decimal SellingQuantity, string Unit, decimal PricePerUnit, decimal TotalAmount, string? OtpStatus, string? OtpCode, DateTime CreatedAt, DateTime? OtpExpiresAt, DateTime? ConfirmedAt, string? Notes)>(StringComparer.OrdinalIgnoreCase);
+            var farmerMap = new Dictionary<long, (string? FarmerCode, string? FarmName, string? Mobile, string? FullName, string? UserMobile)>();
 
             try
             {
-                var mmMobiles = await ResolveMiddlemanMobilesAsync(middlemanId);
-
-                var portalSales = await _context.FarmerMySales
-                    .AsNoTracking()
-                    .Where(s => s.IsActive && s.BuyerCategory == "Middleman")
-                    .ToListAsync();
-                foreach (var s in portalSales)
+                if (mmTxnCodes.Count > 0 || mmMobiles.Count > 0)
                 {
-                    if (mmTxnCodes.Contains(s.SaleCode.Trim()) || mmMobiles.Contains(NormalizeMobile(s.BuyerMobile)))
-                    {
-                        farmerConfirmedCodes.Add(s.SaleCode.Trim());
-                    }
-                }
-
-                var portalOrders = await _context.FarmerSellProducts
-                    .AsNoTracking()
-                    .Where(s => s.IsActive && s.BuyerCategory == "Middleman")
-                    .ToListAsync();
-                foreach (var s in portalOrders)
-                {
-                    if (mmTxnCodes.Contains(s.SaleCode.Trim()) || mmMobiles.Contains(NormalizeMobile(s.BuyerMobile)))
-                    {
-                        farmerSellByCode[s.SaleCode.Trim()] = s;
-                    }
-                }
-
-                var neededFarmerIds = farmerSellByCode.Values.Select(x => x.FarmerId).Distinct().ToList();
-                if (neededFarmerIds.Count > 0)
-                {
-                    farmerMap = await _context.Farmers
+                    var portalSales = await _context.FarmerMySales
                         .AsNoTracking()
-                        .Include(f => f.User)
-                        .Where(f => neededFarmerIds.Contains(f.Id))
-                        .ToDictionaryAsync(f => f.Id);
+                        .Where(s => s.IsActive && s.BuyerCategory == "Middleman")
+                        .Select(s => new { s.SaleCode, s.BuyerMobile })
+                        .ToListAsync();
+                    foreach (var s in portalSales)
+                    {
+                        var trimmedCode = s.SaleCode.Trim();
+                        if (mmTxnCodes.Contains(trimmedCode) || mmMobiles.Contains(NormalizeMobile(s.BuyerMobile)))
+                        {
+                            farmerConfirmedCodes.Add(trimmedCode);
+                        }
+                    }
+
+                    var portalOrders = await _context.FarmerSellProducts
+                        .AsNoTracking()
+                        .Where(s => s.IsActive && s.BuyerCategory == "Middleman")
+                        .Select(s => new
+                        {
+                            s.Id,
+                            s.FarmerId,
+                            s.SaleCode,
+                            s.BuyerMobile,
+                            s.CropName,
+                            s.CropVariety,
+                            s.SellingQuantity,
+                            s.Unit,
+                            s.PricePerUnit,
+                            s.TotalAmount,
+                            s.OtpStatus,
+                            s.OtpCode,
+                            s.CreatedAt,
+                            s.OtpExpiresAt,
+                            s.ConfirmedAt,
+                            s.Notes,
+                        })
+                        .ToListAsync();
+                    foreach (var s in portalOrders)
+                    {
+                        var trimmedCode = s.SaleCode.Trim();
+                        if (mmTxnCodes.Contains(trimmedCode) || mmMobiles.Contains(NormalizeMobile(s.BuyerMobile)))
+                        {
+                            farmerSellByCode[trimmedCode] = (
+                                s.Id,
+                                s.FarmerId,
+                                s.SaleCode,
+                                s.CropName,
+                                s.CropVariety,
+                                s.SellingQuantity,
+                                s.Unit,
+                                s.PricePerUnit,
+                                s.TotalAmount,
+                                s.OtpStatus,
+                                s.OtpCode,
+                                s.CreatedAt,
+                                s.OtpExpiresAt,
+                                s.ConfirmedAt,
+                                s.Notes
+                            );
+                        }
+                    }
+
+                    var neededFarmerIds = farmerSellByCode.Values
+                        .Where(v => !mmTxnCodes.Contains(v.SaleCode.Trim()))
+                        .Select(x => x.FarmerId)
+                        .Distinct()
+                        .ToList();
+                    if (neededFarmerIds.Count > 0)
+                    {
+                        var fRows = await _context.Farmers
+                            .AsNoTracking()
+                            .Where(f => neededFarmerIds.Contains(f.Id))
+                            .Select(f => new
+                            {
+                                f.Id,
+                                f.FarmerCode,
+                                f.FarmName,
+                                f.Mobile,
+                                FullName = f.User != null ? f.User.FullName : null,
+                                UserMobile = f.User != null ? f.User.Mobile : null,
+                            })
+                            .ToListAsync();
+                        foreach (var f in fRows)
+                        {
+                            farmerMap[f.Id] = (f.FarmerCode, f.FarmName, f.Mobile, f.FullName, f.UserMobile);
+                        }
+                    }
                 }
             }
             catch { }
 
-            var merged = new List<MiddlemanConfirmationDto>();
+            var merged = new List<MiddlemanConfirmationDto>(mmConfirmations.Count + farmerSellByCode.Count);
             var seenTxns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var x in mmConfirmations)
@@ -358,77 +414,98 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             // Sync live Vendor/Customer OTP status updates and Vendor-initiated Middleman OTP confirmations from vp_otp_confirmations
             try
             {
-                var mmMobiles = await ResolveMiddlemanMobilesAsync(middlemanId);
-                var vpOtps = await _context.VpOtpConfirmations
-                    .AsNoTracking()
-                    .Where(o => mmTxnCodes.Contains(o.TransactionCode) || o.PartyCategory == "Middleman")
-                    .ToListAsync();
-
-                var vpOtpByCode = vpOtps
-                    .GroupBy(o => o.TransactionCode.Trim(), StringComparer.OrdinalIgnoreCase)
-                    .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-
-                foreach (var dto in merged)
+                if (mmTxnCodes.Count > 0 || mmMobiles.Count > 0)
                 {
-                    var codeKey = (dto.TransactionId ?? string.Empty).Trim();
-                    if (!string.IsNullOrEmpty(codeKey) && vpOtpByCode.TryGetValue(codeKey, out var vo))
+                    var vpOtps = await _context.VpOtpConfirmations
+                        .AsNoTracking()
+                        .Where(o => mmTxnCodes.Contains(o.TransactionCode) || o.PartyCategory == "Middleman")
+                        .Select(o => new
+                        {
+                            o.Id,
+                            o.VendorId,
+                            o.ConfirmationCode,
+                            o.TransactionCode,
+                            o.PartyCategory,
+                            o.Mobile,
+                            o.Product,
+                            o.Quantity,
+                            o.Unit,
+                            o.Amount,
+                            o.OtpStatus,
+                            o.OtpHash,
+                            o.SentAt,
+                            o.ExpiresAt,
+                            o.ConfirmedAt,
+                        })
+                        .ToListAsync();
+
+                    var vpOtpByCode = vpOtps
+                        .GroupBy(o => o.TransactionCode.Trim(), StringComparer.OrdinalIgnoreCase)
+                        .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+                    foreach (var dto in merged)
                     {
-                        if (string.Equals(vo.OtpStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
-                            string.Equals(vo.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase))
+                        var codeKey = (dto.TransactionId ?? string.Empty).Trim();
+                        if (!string.IsNullOrEmpty(codeKey) && vpOtpByCode.TryGetValue(codeKey, out var vo))
                         {
-                            dto.OtpStatus = "Confirmed";
-                        }
-                        else if (string.Equals(vo.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase))
-                        {
-                            dto.OtpStatus = "Rejected";
+                            if (string.Equals(vo.OtpStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(vo.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase))
+                            {
+                                dto.OtpStatus = "Confirmed";
+                            }
+                            else if (string.Equals(vo.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase))
+                            {
+                                dto.OtpStatus = "Rejected";
+                            }
                         }
                     }
-                }
 
-                // Include Vendor-initiated purchase OTPs targeting this Middleman
-                var vendorInitiated = vpOtps.Where(o =>
-                    string.Equals(o.PartyCategory, "Middleman", StringComparison.OrdinalIgnoreCase) &&
-                    mmMobiles.Contains(NormalizeMobile(o.Mobile)) &&
-                    !seenTxns.Contains(o.TransactionCode.Trim())).ToList();
+                    // Include Vendor-initiated purchase OTPs targeting this Middleman
+                    var vendorInitiated = vpOtps.Where(o =>
+                        string.Equals(o.PartyCategory, "Middleman", StringComparison.OrdinalIgnoreCase) &&
+                        mmMobiles.Contains(NormalizeMobile(o.Mobile)) &&
+                        !seenTxns.Contains(o.TransactionCode.Trim())).ToList();
 
-                if (vendorInitiated.Count > 0)
-                {
-                    var vIds = vendorInitiated.Select(o => o.VendorId).Distinct().ToList();
-                    var vProfiles = (await _context.VendorProfiles.AsNoTracking()
-                        .Where(p => p.VendorId.HasValue && vIds.Contains(p.VendorId.Value))
-                        .ToListAsync())
-                        .GroupBy(p => p.VendorId!.Value)
-                        .ToDictionary(g => g.Key, g => g.First());
-
-                    foreach (var vo in vendorInitiated)
+                    if (vendorInitiated.Count > 0)
                     {
-                        var code = vo.TransactionCode.Trim();
-                        if (!seenTxns.Add(code)) continue;
-                        vProfiles.TryGetValue(vo.VendorId, out var vp);
-                        merged.Add(new MiddlemanConfirmationDto
+                        var vIds = vendorInitiated.Select(o => o.VendorId).Distinct().ToList();
+                        var vProfiles = (await _context.VendorProfiles.AsNoTracking()
+                            .Where(p => p.VendorId.HasValue && vIds.Contains(p.VendorId.Value))
+                            .Select(p => new { p.VendorId, p.VendorCode, p.BusinessName, p.Mobile })
+                            .ToListAsync())
+                            .GroupBy(p => p.VendorId!.Value)
+                            .ToDictionary(g => g.Key, g => g.First());
+
+                        foreach (var vo in vendorInitiated)
                         {
-                            Id = vo.Id,
-                            MiddlemanId = middlemanId,
-                            ConfirmationCode = vo.ConfirmationCode ?? $"CONF-VP-{vo.Id:D4}",
-                            TransactionId = code,
-                            TransactionType = "Vendor Sale",
-                            PartyType = "Vendor",
-                            PartyId = vp?.VendorCode ?? $"VEN-{vo.VendorId:D4}",
-                            PartyName = vp?.BusinessName ?? "Portal Vendor",
-                            PartyMobile = vp?.Mobile,
-                            Crop = vo.Product ?? "Agricultural Produce",
-                            Variety = "Standard",
-                            Quantity = vo.Quantity,
-                            Unit = vo.Unit ?? "Quintal",
-                            PricePerUnit = vo.Quantity > 0 ? Math.Round(vo.Amount / vo.Quantity, 2) : vo.Amount,
-                            TransactionAmount = vo.Amount,
-                            OtpStatus = string.Equals(vo.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase) ? "Confirmed" : vo.OtpStatus,
-                            OtpCode = vo.OtpHash ?? "488031",
-                            RequestDate = vo.SentAt.ToString("yyyy-MM-dd HH:mm"),
-                            ExpiryDate = vo.ExpiresAt?.ToString("yyyy-MM-dd HH:mm"),
-                            ConfirmationDate = vo.ConfirmedAt?.ToString("yyyy-MM-dd HH:mm"),
-                            Notes = "Synced from Vendor Portal"
-                        });
+                            var code = vo.TransactionCode.Trim();
+                            if (!seenTxns.Add(code)) continue;
+                            vProfiles.TryGetValue(vo.VendorId, out var vp);
+                            merged.Add(new MiddlemanConfirmationDto
+                            {
+                                Id = vo.Id,
+                                MiddlemanId = middlemanId,
+                                ConfirmationCode = vo.ConfirmationCode ?? $"CONF-VP-{vo.Id:D4}",
+                                TransactionId = code,
+                                TransactionType = "Vendor Sale",
+                                PartyType = "Vendor",
+                                PartyId = vp?.VendorCode ?? $"VEN-{vo.VendorId:D4}",
+                                PartyName = vp?.BusinessName ?? "Portal Vendor",
+                                PartyMobile = vp?.Mobile,
+                                Crop = vo.Product ?? "Agricultural Produce",
+                                Variety = "Standard",
+                                Quantity = vo.Quantity,
+                                Unit = vo.Unit ?? "Quintal",
+                                PricePerUnit = vo.Quantity > 0 ? Math.Round(vo.Amount / vo.Quantity, 2) : vo.Amount,
+                                TransactionAmount = vo.Amount,
+                                OtpStatus = string.Equals(vo.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase) ? "Confirmed" : vo.OtpStatus,
+                                OtpCode = vo.OtpHash ?? "488031",
+                                RequestDate = vo.SentAt.ToString("yyyy-MM-dd HH:mm"),
+                                ExpiryDate = vo.ExpiresAt?.ToString("yyyy-MM-dd HH:mm"),
+                                ConfirmationDate = vo.ConfirmedAt?.ToString("yyyy-MM-dd HH:mm"),
+                                Notes = "Synced from Vendor Portal"
+                            });
+                        }
                     }
                 }
             }
@@ -450,9 +527,9 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     TransactionId = s.SaleCode,
                     TransactionType = "Farmer Purchase",
                     PartyType = "Farmer",
-                    PartyId = fm?.FarmerCode ?? $"FAR-{s.FarmerId:D4}",
-                    PartyName = fm?.User?.FullName ?? fm?.FarmName ?? "Portal Farmer",
-                    PartyMobile = fm?.Mobile ?? fm?.User?.Mobile,
+                    PartyId = fm.FarmerCode ?? $"FAR-{s.FarmerId:D4}",
+                    PartyName = fm.FullName ?? fm.FarmName ?? "Portal Farmer",
+                    PartyMobile = fm.Mobile ?? fm.UserMobile,
                     Crop = s.CropName,
                     Variety = s.CropVariety,
                     Quantity = s.SellingQuantity,
@@ -600,26 +677,21 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             }
         }
 
-        public async Task<MiddlemanOtpSummaryDto> GetSummaryAsync(long middlemanId)
+        private static MiddlemanOtpSummaryDto BuildSummaryFromList(List<MiddlemanConfirmationDto> list) => new()
         {
-            var list = await BuildMergedConfirmationsAsync(middlemanId);
+            TotalRequests = list.Count,
+            PendingCount = list.Count(x => string.Equals(x.OtpStatus, "Pending", StringComparison.OrdinalIgnoreCase)),
+            VerifiedCount = list.Count(x => string.Equals(x.OtpStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) || string.Equals(x.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase)),
+            FailedOrExpiredCount = list.Count(x => string.Equals(x.OtpStatus, "Failed", StringComparison.OrdinalIgnoreCase) || string.Equals(x.OtpStatus, "Expired", StringComparison.OrdinalIgnoreCase) || string.Equals(x.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase)),
+            FarmerCount = list.Count(x => string.Equals(x.PartyType, "Farmer", StringComparison.OrdinalIgnoreCase)),
+            VendorCount = list.Count(x => string.Equals(x.PartyType, "Vendor", StringComparison.OrdinalIgnoreCase)),
+            CustomerCount = list.Count(x => string.Equals(x.PartyType, "Customer", StringComparison.OrdinalIgnoreCase)),
+            AllCount = list.Count
+        };
 
-            return new MiddlemanOtpSummaryDto
-            {
-                TotalRequests = list.Count,
-                PendingCount = list.Count(x => string.Equals(x.OtpStatus, "Pending", StringComparison.OrdinalIgnoreCase)),
-                VerifiedCount = list.Count(x => string.Equals(x.OtpStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) || string.Equals(x.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase)),
-                FailedOrExpiredCount = list.Count(x => string.Equals(x.OtpStatus, "Failed", StringComparison.OrdinalIgnoreCase) || string.Equals(x.OtpStatus, "Expired", StringComparison.OrdinalIgnoreCase) || string.Equals(x.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase)),
-                FarmerCount = list.Count(x => string.Equals(x.PartyType, "Farmer", StringComparison.OrdinalIgnoreCase)),
-                VendorCount = list.Count(x => string.Equals(x.PartyType, "Vendor", StringComparison.OrdinalIgnoreCase)),
-                CustomerCount = list.Count(x => string.Equals(x.PartyType, "Customer", StringComparison.OrdinalIgnoreCase)),
-                AllCount = list.Count
-            };
-        }
-
-        public async Task<MiddlemanOtpPageDto> GetConfirmationsAsync(long middlemanId, MiddlemanOtpQueryDto query)
+        private static MiddlemanOtpPageDto BuildPageFromList(List<MiddlemanConfirmationDto> list, MiddlemanOtpQueryDto query)
         {
-            IEnumerable<MiddlemanConfirmationDto> queryable = await BuildMergedConfirmationsAsync(middlemanId);
+            IEnumerable<MiddlemanConfirmationDto> queryable = list;
 
             // Filter: Category / PartyType
             if (!string.IsNullOrWhiteSpace(query.Category) && !string.Equals(query.Category, "All", StringComparison.OrdinalIgnoreCase))
@@ -665,6 +737,24 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 Page = page,
                 PageSize = pageSize
             };
+        }
+
+        public async Task<MiddlemanOtpSummaryDto> GetSummaryAsync(long middlemanId)
+        {
+            var list = await BuildMergedConfirmationsAsync(middlemanId);
+            return BuildSummaryFromList(list);
+        }
+
+        public async Task<MiddlemanOtpPageDto> GetConfirmationsAsync(long middlemanId, MiddlemanOtpQueryDto query)
+        {
+            var list = await BuildMergedConfirmationsAsync(middlemanId);
+            return BuildPageFromList(list, query);
+        }
+
+        public async Task<(MiddlemanOtpSummaryDto Summary, MiddlemanOtpPageDto Page)> GetConfirmationsWithSummaryAsync(long middlemanId, MiddlemanOtpQueryDto query)
+        {
+            var list = await BuildMergedConfirmationsAsync(middlemanId);
+            return (BuildSummaryFromList(list), BuildPageFromList(list, query));
         }
 
         public async Task<MiddlemanConfirmationDto?> GetConfirmationByIdAsync(long middlemanId, string id)

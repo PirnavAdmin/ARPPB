@@ -1,13 +1,24 @@
 import React from 'react';
 import { Eye, Edit2, ShoppingBag } from 'lucide-react';
+import { TableSkeletonBody } from '../common/LoadingState';
+import { EmptyState } from '../common/EmptyState';
 import { formatINR, formatIndianNumber } from '../../../../utils/middleman/formatters';
 
 export const VendorTable = ({
   vendors = [],
+  loading = false,
   onView,
   onEdit,
   onViewSales,
 }) => {
+  if (!loading && vendors.length === 0) {
+    return (
+      <EmptyState
+        title="No vendors found"
+        description="Try adjusting your search criteria or register a new wholesale vendor."
+      />
+    );
+  }
   return (
     <div className="w-full overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
       <table className="w-full text-left border-collapse min-w-[850px]">
@@ -26,6 +37,9 @@ export const VendorTable = ({
             <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center">Actions</th>
           </tr>
         </thead>
+        {loading && vendors.length === 0 ? (
+          <TableSkeletonBody columns={11} rows={6} />
+        ) : (
         <tbody className="divide-y divide-[#E2E8F0] text-[13px] text-[#1F2937]">
           {vendors.map((vendor) => (
             <tr key={vendor.vendorId} className="hover:bg-slate-50/60 transition-colors">
@@ -84,6 +98,7 @@ export const VendorTable = ({
             </tr>
           ))}
         </tbody>
+        )}
       </table>
     </div>
   );

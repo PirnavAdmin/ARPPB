@@ -186,8 +186,14 @@ export const MiddlemanSidebar = ({
     }
   }
 
-  const pendingConfirmationsCount = confirmations.filter((c) => c.otpStatus === 'Pending').length;
-  const unreadNotificationsCount = notifications.filter((n) => !n.isRead).length;
+  const pendingConfirmationsCount = React.useMemo(
+    () => confirmations.filter((c) => c.otpStatus === 'Pending').length,
+    [confirmations]
+  );
+  const unreadNotificationsCount = React.useMemo(
+    () => notifications.filter((n) => !n.isRead).length,
+    [notifications]
+  );
 
   const getBadgeCount = (badgeType) => {
     if (badgeType === 'confirmations' && pendingConfirmationsCount > 0) {

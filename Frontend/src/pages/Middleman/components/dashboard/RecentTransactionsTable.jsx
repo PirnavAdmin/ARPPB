@@ -2,15 +2,28 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, ShieldCheck } from 'lucide-react';
 import { StatusBadge } from '../common/StatusBadge';
+import { TableSkeletonBody } from '../common/LoadingState';
+import { EmptyState } from '../common/EmptyState';
 import { formatINR, formatDate, formatQuantity } from '../../../../utils/middleman/formatters';
 import { getPaymentStatusBadgeClasses, calculatePaymentStatus } from '../../../../utils/middleman/paymentStatusHelpers';
 
 export const RecentTransactionsTable = ({
   transactions = [],
+  loading = false,
   className = '',
 }) => {
   const navigate = useNavigate();
   const [selectedTxn, setSelectedTxn] = useState(null);
+
+  if (!loading && (!transactions || transactions.length === 0)) {
+    return (
+      <EmptyState
+        title="No recent transactions"
+        description="Farmer purchases and vendor or customer sales will appear here once recorded."
+        className={className}
+      />
+    );
+  }
 
   return (
     <div className={`space-y-3 ${className}`}>
@@ -32,6 +45,9 @@ export const RecentTransactionsTable = ({
               <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center">Action</th>
             </tr>
           </thead>
+          {loading && (!transactions || transactions.length === 0) ? (
+            <TableSkeletonBody columns={12} rows={5} />
+          ) : (
           <tbody className="divide-y divide-[#E2E8F0] text-[13px] text-[#1F2937]">
             {transactions.slice(0, 6).map((txn) => {
               const partyName = txn.farmerName || txn.businessName || txn.customerName;
@@ -105,6 +121,7 @@ export const RecentTransactionsTable = ({
               );
             })}
           </tbody>
+          )}
         </table>
       </div>
 

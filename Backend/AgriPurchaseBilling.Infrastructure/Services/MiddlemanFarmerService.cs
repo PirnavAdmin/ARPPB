@@ -22,11 +22,31 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         public async Task<MiddlemanFarmerPageDto> GetFarmersAsync(long middlemanId, MiddlemanFarmerQueryDto query)
         {
 
-            // Fetch portal registered farmers
+            // Fetch portal registered farmers (projected to required columns only)
             var portalFarmers = await _context.Users
                 .AsNoTracking()
-                .Include(u => u.Farmer)
                 .Where(u => u.Role == AgriPurchaseBilling.Domain.Enums.UserRole.Farmer)
+                .Select(u => new
+                {
+                    u.Id,
+                    u.FullName,
+                    u.Mobile,
+                    u.Email,
+                    u.IsActive,
+                    u.CreatedAt,
+                    u.UpdatedAt,
+                    FarmerEntityId = u.Farmer != null ? (long?)u.Farmer.Id : null,
+                    FarmerCode = u.Farmer != null ? u.Farmer.FarmerCode : null,
+                    PrimaryCrops = u.Farmer != null ? u.Farmer.PrimaryCrops : null,
+                    Village = u.Farmer != null ? u.Farmer.Village : null,
+                    Mandal = u.Farmer != null ? u.Farmer.Mandal : null,
+                    District = u.Farmer != null ? u.Farmer.District : null,
+                    State = u.Farmer != null ? u.Farmer.State : null,
+                    PinCode = u.Farmer != null ? u.Farmer.PinCode : null,
+                    Address = u.Farmer != null ? u.Farmer.Address : null,
+                    FarmName = u.Farmer != null ? u.Farmer.FarmName : null,
+                    TotalLandArea = u.Farmer != null ? u.Farmer.TotalLandArea : (string?)null
+                })
                 .ToListAsync();
 
             // Fetch offline Middleman farmers
@@ -35,34 +55,39 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 .Where(x => x.MiddlemanId == middlemanId)
                 .ToListAsync();
 
-            var list = new List<MiddlemanFarmerDto>();
+            var list = new List<MiddlemanFarmerDto>(portalFarmers.Count + offlineFarmers.Count);
             var seenMobiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var portalFarmerIdByUser = new Dictionary<long, long>(portalFarmers.Count);
 
             foreach (var u in portalFarmers)
             {
                 var mob = u.Mobile ?? string.Empty;
                 seenMobiles.Add(mob);
+                if (u.FarmerEntityId.HasValue)
+                {
+                    portalFarmerIdByUser[u.Id] = u.FarmerEntityId.Value;
+                }
 
-                var cropsList = !string.IsNullOrWhiteSpace(u.Farmer?.PrimaryCrops)
-                    ? u.Farmer.PrimaryCrops.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(c => c.Trim()).ToList()
+                var cropsList = !string.IsNullOrWhiteSpace(u.PrimaryCrops)
+                    ? u.PrimaryCrops.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(c => c.Trim()).ToList()
                     : new List<string> { "Paddy", "Chilli" };
 
                 list.Add(new MiddlemanFarmerDto
                 {
                     Id = u.Id,
                     MiddlemanId = middlemanId,
-                    FarmerId = u.Farmer?.FarmerCode ?? $"FAR-{u.Id:D4}",
+                    FarmerId = u.FarmerCode ?? $"FAR-{u.Id:D4}",
                     Name = u.FullName,
                     Mobile = mob,
                     Email = u.Email,
-                    Village = u.Farmer?.Village ?? string.Empty,
-                    Mandal = u.Farmer?.Mandal,
-                    District = u.Farmer?.District ?? string.Empty,
-                    State = u.Farmer?.State ?? "Andhra Pradesh",
-                    PinCode = u.Farmer?.PinCode,
-                    CompleteAddress = u.Farmer?.Address ?? $"{u.Farmer?.Village}, {u.Farmer?.Mandal}, {u.Farmer?.District}",
+                    Village = u.Village ?? string.Empty,
+                    Mandal = u.Mandal,
+                    District = u.District ?? string.Empty,
+                    State = u.State ?? "Andhra Pradesh",
+                    PinCode = u.PinCode,
+                    CompleteAddress = u.Address ?? $"{u.Village}, {u.Mandal}, {u.District}",
                     Crops = cropsList,
-                    Notes = u.Farmer != null && !string.IsNullOrWhiteSpace(u.Farmer.FarmName) ? $"Farm: {u.Farmer.FarmName}, Land: {u.Farmer.TotalLandArea}" : null,
+                    Notes = u.FarmerEntityId.HasValue && !string.IsNullOrWhiteSpace(u.FarmName) ? $"Farm: {u.FarmName}, Land: {u.TotalLandArea}" : null,
                     TotalPurchases = 0,
                     TotalQuantityPurchased = 0m,
                     TotalPurchaseValue = 0m,
@@ -138,6 +163,18 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 .Take(pageSize)
                 .ToList();
 
+            if (items.Count == 0)
+            {
+                return new MiddlemanFarmerPageDto
+                {
+                    Items = items,
+                    TotalItems = totalItems,
+                    ActiveSupplying = activeSupplying,
+                    Page = page,
+                    PageSize = pageSize
+                };
+            }
+
             // Dynamically calculate real-time OutstandingPayables and transaction metrics from MiddlemanLedgers & MiddlemanPurchases (+ synced Farmer Portal sales)
             var farmerIds = items.Select(x => x.FarmerCode).Concat(items.Select(x => x.Id.ToString())).Distinct().ToList();
             var farmerNames = items.Select(x => x.Name).Distinct().ToList();
@@ -164,32 +201,57 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var mmPurchasesAll = await _context.MiddlemanPurchases
                 .AsNoTracking()
                 .Where(x => x.MiddlemanId == middlemanId)
+                .Select(p => new
+                {
+                    p.PurchaseCode,
+                    p.FarmerId,
+                    p.FarmerName,
+                    p.FarmerMobile,
+                    p.Quantity,
+                    p.TotalAmount,
+                    p.OtpStatus,
+                    p.Status
+                })
                 .ToListAsync();
 
-            var portalSalesForMm = new List<FarmerMySale>();
-            var portalPendingForMm = new List<FarmerSellProduct>();
-            var portalFarmerIdByUser = new Dictionary<long, long>();
+            var portalSalesByFarmer = new Dictionary<long, List<(string SaleCode, decimal QuantityDispatched, decimal TotalRevenue)>>();
+            var portalPendingByFarmer = new Dictionary<long, List<(string SaleCode, decimal SellingQuantity, decimal TotalAmount)>>();
             try
             {
                 var mmMobiles = await ResolveMiddlemanMobilesAsync(middlemanId);
                 if (mmMobiles.Count > 0)
                 {
-                    portalSalesForMm = (await _context.FarmerMySales
+                    var portalSalesRaw = await _context.FarmerMySales
                         .AsNoTracking()
                         .Where(s => s.IsActive && s.BuyerCategory == "Middleman")
-                        .ToListAsync())
-                        .Where(s => mmMobiles.Contains(NormalizeMobile(s.BuyerMobile)))
-                        .ToList();
+                        .Select(s => new { s.FarmerId, s.SaleCode, s.BuyerMobile, s.QuantityDispatched, s.TotalRevenue })
+                        .ToListAsync();
+                    foreach (var s in portalSalesRaw)
+                    {
+                        if (!mmMobiles.Contains(NormalizeMobile(s.BuyerMobile))) continue;
+                        if (!portalSalesByFarmer.TryGetValue(s.FarmerId, out var lst))
+                        {
+                            lst = new List<(string, decimal, decimal)>();
+                            portalSalesByFarmer[s.FarmerId] = lst;
+                        }
+                        lst.Add((s.SaleCode, s.QuantityDispatched, s.TotalRevenue));
+                    }
 
-                    portalPendingForMm = (await _context.FarmerSellProducts
+                    var portalPendingRaw = await _context.FarmerSellProducts
                         .AsNoTracking()
                         .Where(s => s.IsActive && s.BuyerCategory == "Middleman" && s.OtpStatus == "Pending")
-                        .ToListAsync())
-                        .Where(s => mmMobiles.Contains(NormalizeMobile(s.BuyerMobile)))
-                        .ToList();
-
-                    var fRows = await _context.Farmers.AsNoTracking().Select(f => new { f.Id, f.UserId }).ToListAsync();
-                    foreach (var f in fRows) portalFarmerIdByUser[f.UserId] = f.Id;
+                        .Select(s => new { s.FarmerId, s.SaleCode, s.BuyerMobile, s.SellingQuantity, s.TotalAmount })
+                        .ToListAsync();
+                    foreach (var s in portalPendingRaw)
+                    {
+                        if (!mmMobiles.Contains(NormalizeMobile(s.BuyerMobile))) continue;
+                        if (!portalPendingByFarmer.TryGetValue(s.FarmerId, out var lst))
+                        {
+                            lst = new List<(string, decimal, decimal)>();
+                            portalPendingByFarmer[s.FarmerId] = lst;
+                        }
+                        lst.Add((s.SaleCode, s.SellingQuantity, s.TotalAmount));
+                    }
                 }
             }
             catch { }
@@ -224,23 +286,29 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
                 if (portalFarmerIdByUser.TryGetValue(dto.Id, out var pfId))
                 {
-                    foreach (var ps in portalSalesForMm.Where(s => s.FarmerId == pfId))
+                    if (portalSalesByFarmer.TryGetValue(pfId, out var pfSales))
                     {
-                        if (seenCodes.Add(ps.SaleCode.Trim()))
+                        foreach (var ps in pfSales)
                         {
-                            purchaseCount++;
-                            qtySum += ps.QuantityDispatched;
-                            valSum += ps.TotalRevenue;
+                            if (seenCodes.Add(ps.SaleCode.Trim()))
+                            {
+                                purchaseCount++;
+                                qtySum += ps.QuantityDispatched;
+                                valSum += ps.TotalRevenue;
+                            }
                         }
                     }
-                    foreach (var pp in portalPendingForMm.Where(s => s.FarmerId == pfId))
+                    if (portalPendingByFarmer.TryGetValue(pfId, out var pfPending))
                     {
-                        if (seenCodes.Add(pp.SaleCode.Trim()))
+                        foreach (var pp in pfPending)
                         {
-                            purchaseCount++;
-                            qtySum += pp.SellingQuantity;
-                            valSum += pp.TotalAmount;
-                            pendingCount++;
+                            if (seenCodes.Add(pp.SaleCode.Trim()))
+                            {
+                                purchaseCount++;
+                                qtySum += pp.SellingQuantity;
+                                valSum += pp.TotalAmount;
+                                pendingCount++;
+                            }
                         }
                     }
                 }
@@ -441,19 +509,23 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         private async Task<HashSet<string>> ResolveMiddlemanMobilesAsync(long middlemanId)
         {
             var mobiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var profile = await _context.MiddlemanProfiles.AsNoTracking()
-                .FirstOrDefaultAsync(p => p.UserId == middlemanId || p.Id == middlemanId);
-            if (profile != null)
+            var profileMobile = await _context.MiddlemanProfiles.AsNoTracking()
+                .Where(p => p.UserId == middlemanId || p.Id == middlemanId)
+                .Select(p => p.Mobile)
+                .FirstOrDefaultAsync();
+            if (!string.IsNullOrWhiteSpace(profileMobile))
             {
-                var m = NormalizeMobile(profile.Mobile);
+                var m = NormalizeMobile(profileMobile);
                 if (!string.IsNullOrEmpty(m)) mobiles.Add(m);
             }
 
-            var user = await _context.Users.AsNoTracking()
-                .FirstOrDefaultAsync(u => u.Id == middlemanId);
-            if (user != null)
+            var userMobile = await _context.Users.AsNoTracking()
+                .Where(u => u.Id == middlemanId)
+                .Select(u => u.Mobile)
+                .FirstOrDefaultAsync();
+            if (!string.IsNullOrWhiteSpace(userMobile))
             {
-                var m = NormalizeMobile(user.Mobile);
+                var m = NormalizeMobile(userMobile);
                 if (!string.IsNullOrEmpty(m)) mobiles.Add(m);
             }
             return mobiles;

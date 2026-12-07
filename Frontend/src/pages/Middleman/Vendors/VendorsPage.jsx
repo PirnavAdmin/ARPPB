@@ -16,7 +16,7 @@ import { fetchMiddlemanVendorByIdApi } from '../../../services/middlemanVendorSe
 export const VendorsPage = ({ initialOpenRegister = false }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { vendors, addVendor, updateVendor, vendorSales } = useMiddleman();
+  const { vendors, addVendor, updateVendor, vendorSales, loadingStates } = useMiddleman();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
@@ -152,7 +152,7 @@ export const VendorsPage = ({ initialOpenRegister = false }) => {
       <SectionCard bodyClassName="p-0">
         <VendorTable
           vendors={paginatedVendors}
-          onView={(v) => setViewingVendor(v)}
+          loading={Boolean(loadingStates?.vendors) && vendors.length === 0}
           onView={handleViewVendor}
           onEdit={(v) => {
             setEditingVendor(v);

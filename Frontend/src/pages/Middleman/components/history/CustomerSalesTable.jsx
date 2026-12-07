@@ -1,15 +1,26 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, BookOpen } from 'lucide-react';
-import { StatusBadge } from '../common/StatusBadge';
+import { TableSkeletonBody } from '../common/LoadingState';
+import { EmptyState } from '../common/EmptyState';
 import { formatINR, formatDate, formatQuantity } from '../../../../utils/middleman/formatters';
 import { getPaymentStatusBadgeClasses, calculatePaymentStatus } from '../../../../utils/middleman/paymentStatusHelpers';
 
 export const CustomerSalesTable = ({
   sales = [],
+  loading = false,
   onViewDetails,
 }) => {
   const navigate = useNavigate();
+
+  if (!loading && (!sales || sales.length === 0)) {
+    return (
+      <EmptyState
+        title="No customer sales found"
+        description="Adjust your filters or record a new retail customer sale."
+      />
+    );
+  }
 
   return (
     <div className="w-full overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
@@ -29,6 +40,9 @@ export const CustomerSalesTable = ({
             <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center">Action</th>
           </tr>
         </thead>
+        {loading && (!sales || sales.length === 0) ? (
+          <TableSkeletonBody columns={11} rows={6} />
+        ) : (
         <tbody className="divide-y divide-[#E2E8F0] text-[13px] text-[#1F2937]">
           {sales.map((s) => {
             const total = Number(s.finalAmount ?? s.totalAmount ?? 0);
@@ -85,6 +99,7 @@ export const CustomerSalesTable = ({
             );
           })}
         </tbody>
+        )}
       </table>
     </div>
   );

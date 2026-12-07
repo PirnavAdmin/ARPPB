@@ -1,5 +1,6 @@
 import React from 'react';
 import { EmptyState } from './EmptyState';
+import { TableSkeletonBody } from './LoadingState';
 
 export const DataTable = ({
   columns = [],
@@ -9,8 +10,10 @@ export const DataTable = ({
   emptyDescription = 'There are no records matching the current selection.',
   className = '',
   onRowClick = null,
+  loading = false,
+  skeletonRows = 6,
 }) => {
-  if (!data || data.length === 0) {
+  if (!loading && (!data || data.length === 0)) {
     return <EmptyState title={emptyTitle} description={emptyDescription} />;
   }
 
@@ -35,6 +38,9 @@ export const DataTable = ({
             ))}
           </tr>
         </thead>
+        {loading && (!data || data.length === 0) ? (
+          <TableSkeletonBody columns={columns.length || 6} rows={skeletonRows} />
+        ) : (
         <tbody className="divide-y divide-[#E2E8F0] text-[13px] leading-snug text-[#1F2937]">
           {data.map((row, rowIdx) => {
             const key = row[keyField] || rowIdx;
@@ -73,6 +79,7 @@ export const DataTable = ({
             );
           })}
         </tbody>
+        )}
       </table>
     </div>
   );

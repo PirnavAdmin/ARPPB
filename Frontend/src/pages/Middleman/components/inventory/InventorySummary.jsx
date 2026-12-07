@@ -1,10 +1,15 @@
 import React from 'react';
 import { Boxes, ArrowDownLeft, ArrowUpRight, AlertTriangle } from 'lucide-react';
+import { CardGridSkeleton } from '../common/LoadingState';
 import { formatIndianNumber } from '../../../../utils/middleman/formatters';
 
 export const InventorySummary = ({
   batches = [],
+  loading = false,
 }) => {
+  if (loading && (!batches || batches.length === 0)) {
+    return <CardGridSkeleton count={4} columnsClass="grid-cols-2 sm:grid-cols-4 gap-3.5" />;
+  }
   const totalPurchased = batches.reduce((acc, b) => acc + (Number(b.purchasedQuantity) || 0), 0);
   const totalSold = batches.reduce((acc, b) => acc + (Number(b.soldQuantity) || 0), 0);
   const availableStock = batches.reduce((acc, b) => acc + (Number(b.availableQuantity) || 0), 0);

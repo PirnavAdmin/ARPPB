@@ -15,7 +15,7 @@ import { fetchMiddlemanCustomerByIdApi } from '../../../services/middlemanCustom
 export const CustomersPage = ({ initialOpenRegister = false }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { customers, addCustomer, updateCustomer, customerSales } = useMiddleman();
+  const { customers, addCustomer, updateCustomer, customerSales, loadingStates } = useMiddleman();
 
   // Detect whether to open register form immediately
   const shouldOpenRegister =
@@ -139,6 +139,7 @@ export const CustomersPage = ({ initialOpenRegister = false }) => {
         <SectionCard bodyClassName="p-0">
           <CustomerTable
             customers={paginatedCustomers}
+            loading={Boolean(loadingStates?.customers) && customers.length === 0}
             onView={handleViewCustomer}
             onEdit={(c) => {
               setEditingCustomer(c);

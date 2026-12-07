@@ -53,9 +53,14 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             if (query.TimeRange is not ("All" or "Today" or "Last7Days" or "Last30Days"))
                 return BadRequest(new { message = "timeRange must be All, Today, Last7Days or Last30Days." });
 
-            var page = await service.GetPageAsync(userId, query, ct);
-            var stats = await service.GetStatsAsync(userId, ct);
-            var latest = await service.GetLatestAsync(userId, 5, ct);
+            var pageTask = service.GetPageAsync(userId, query, ct);
+            var statsTask = service.GetStatsAsync(userId, ct);
+            var latestTask = service.GetLatestAsync(userId, 5, ct);
+            await Task.WhenAll(pageTask, statsTask, latestTask);
+
+            var page = await pageTask;
+            var stats = await statsTask;
+            var latest = await latestTask;
 
             return Ok(new
             {
