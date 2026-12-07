@@ -153,7 +153,7 @@ const getGroupIdForPath = (pathname) => {
   return matchedGroup ? matchedGroup.id : null;
 };
 
-export const MiddlemanSidebar = ({
+export const MiddlemanSidebar = React.memo(({
   isCollapsed = false,
   onToggleCollapse,
   className = '',
@@ -430,7 +430,7 @@ export const MiddlemanSidebar = ({
       </div>
     </aside>
   );
-};
+});
 
 export default MiddlemanSidebar;
 

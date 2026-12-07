@@ -18,7 +18,7 @@ export const CropInventoryChart = ({ className = '' }) => {
   const { inventory, dashboardData, loadingStates, hasLoadedLists } = useMiddleman();
 
   const aggregated = useMemo(() => {
-    if (inventory && inventory.length > 0) {
+    if (hasLoadedLists && inventory && inventory.length > 0) {
       return aggregateInventoryByCrop(inventory);
     }
     if (!hasLoadedLists && Array.isArray(dashboardData?.cropwiseInventory) && dashboardData.cropwiseInventory.length > 0) {
@@ -29,6 +29,9 @@ export const CropInventoryChart = ({ className = '' }) => {
         totalSold: Number(c.totalSold ?? c.soldQuantity ?? 0),
         unit: c.unit || 'Quintal',
       }));
+    }
+    if (inventory && inventory.length > 0) {
+      return aggregateInventoryByCrop(inventory);
     }
     return [];
   }, [inventory, dashboardData, hasLoadedLists]);
