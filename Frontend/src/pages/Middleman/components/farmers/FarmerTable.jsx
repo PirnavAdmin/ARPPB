@@ -71,38 +71,42 @@ export const FarmerTable = ({
                 <StatusBadge status={farmer.status || 'Active'} size="sm" />
               </td>
               <td className="py-3 px-3.5 text-center whitespace-nowrap">
-                <div className="flex items-center justify-center gap-1">
+                <div className="flex items-center justify-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => onView(farmer)}
-                    className="p-1 rounded-lg hover:bg-slate-100 text-[#0F766E] cursor-pointer"
+                    aria-label={`View ${farmer.name}`}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#0F766E] hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0F766E] cursor-pointer"
                     title="View Profile"
                   >
-                    <Eye className="w-3.5 h-3.5" />
+                    <Eye className="h-[18px] w-[18px] stroke-[2.25]" />
                   </button>
                   <button
                     type="button"
                     onClick={() => onEdit(farmer)}
-                    className="p-1 rounded-lg hover:bg-slate-100 text-[#14B8A6] cursor-pointer"
+                    aria-label={`Edit ${farmer.name}`}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#0F766E] hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0F766E] cursor-pointer"
                     title="Edit Farmer"
                   >
-                    <Edit2 className="w-3.5 h-3.5" />
+                    <Edit2 className="h-[18px] w-[18px] stroke-[2.25]" />
                   </button>
                   <button
                     type="button"
                     onClick={() => onViewPurchases(farmer)}
-                    className="p-1 rounded-lg hover:bg-slate-100 text-[#2563EB] cursor-pointer"
+                    aria-label={`View purchase history for ${farmer.name}`}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#1D4ED8] hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1D4ED8] cursor-pointer"
                     title="Purchase History"
                   >
-                    <ShoppingCart className="w-3.5 h-3.5" />
+                    <ShoppingCart className="h-[18px] w-[18px] stroke-[2.25]" />
                   </button>
                   <button
                     type="button"
                     onClick={() => onViewLedger(farmer)}
-                    className="p-1 rounded-lg hover:bg-slate-100 text-[#D97706] cursor-pointer"
+                    aria-label={`View ledger for ${farmer.name}`}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#B45309] hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#B45309] cursor-pointer"
                     title="Farmer Ledger"
                   >
-                    <BookOpen className="w-3.5 h-3.5" />
+                    <BookOpen className="h-[18px] w-[18px] stroke-[2.25]" />
                   </button>
                 </div>
               </td>
