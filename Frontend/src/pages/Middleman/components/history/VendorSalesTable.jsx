@@ -75,7 +75,10 @@ export const VendorSalesTable = ({
               const payStatus = s.paymentStatus || calculatePaymentStatus(total, received, due);
               const decisionStatus = resolveVendorDecisionStatus(s);
               const isPending = decisionStatus === 'Pending';
-              const isRowBusy = Boolean(processingOrderId && processingOrderId === s.saleId);
+              const isRowBusy = Boolean(
+                processingOrderId &&
+                  (processingOrderId === s.saleId || processingOrderId === String(s.orderId))
+              );
               const orderSource =
                 s.orderSource ||
                 (String(s.saleId || '').toUpperCase().startsWith('PUR-') ? 'Vendor Portal' : 'Vendor');

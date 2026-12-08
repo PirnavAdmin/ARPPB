@@ -75,7 +75,10 @@ export const CustomerSalesTable = ({
               const payStatus = s.paymentStatus || calculatePaymentStatus(total, received, due);
               const decisionStatus = resolveCustomerDecisionStatus(s);
               const isPending = decisionStatus === 'Pending';
-              const isRowBusy = Boolean(processingOrderId && processingOrderId === s.saleId);
+              const isRowBusy = Boolean(
+                processingOrderId &&
+                  (processingOrderId === s.saleId || processingOrderId === String(s.orderId))
+              );
               const orderSource = s.orderSource || 'Customer';
               const varietyText =
                 s.variety && s.variety !== 'Standard'

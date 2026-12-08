@@ -16,6 +16,7 @@ import {
   FileText,
   MapPin,
   Phone,
+  Mail,
   CheckCircle2,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -33,8 +34,13 @@ import { CROP_LIST } from '../../../utils/middleman/transactionHelpers';
 import { formatINR, formatDate, formatQuantity } from '../../../utils/middleman/formatters';
 import { isDateInRange } from '../../../utils/formatDate';
 import { fetchMiddlemanPurchaseByIdApi } from '../../../services/middlemanPurchaseService';
-import { fetchMiddlemanVendorSaleByIdApi } from '../../../services/middlemanVendorService';
-import { fetchMiddlemanCustomerSaleByIdApi } from '../../../services/middlemanCustomerService';
+import {
+  fetchMiddlemanIncomingOrdersApi,
+  fetchMiddlemanIncomingOrderByIdApi,
+  acceptMiddlemanIncomingOrderApi,
+  rejectMiddlemanIncomingOrderApi,
+  normalizeIncomingOrderStatus,
+} from '../../../services/middlemanIncomingOrderService';
 import { getPaymentStatusBadgeClasses, calculatePaymentStatus } from '../../../utils/middleman/paymentStatusHelpers';
 
 const ORDER_DECISION_FILTERS = ['ALL', 'Pending', 'Accepted', 'Rejected'];
@@ -47,61 +53,16 @@ const DATE_RANGE_PRESETS = [
   'Last Month',
   'Custom Range',
 ];
+const MIN_REJECTION_REASON_LENGTH = 3;
 const MAX_REJECTION_REASON_LENGTH = 500;
-
-function normalizeOrderDecisionStatus(record = {}) {
-  const otp = String(record.otpStatus || '').trim().toLowerCase();
-  const st = String(record.status || '').trim().toLowerCase();
-  if (otp === 'draft' || st === 'draft') return 'Draft';
-  if (
-    otp === 'confirmed' ||
-    otp === 'verified' ||
-    st === 'completed' ||
-    st === 'confirmed' ||
-    st === 'accepted'
-  ) {
-    return 'Accepted';
-  }
-  if (otp === 'rejected' || st === 'cancelled' || st === 'rejected') {
-    return 'Rejected';
-  }
-  return 'Pending';
-}
-
-function extractRejectionInfo(record = {}, matchedConfirmation = null) {
-  const directReason =
-    record.rejectionReason ||
-    record.cancelReason ||
-    matchedConfirmation?.rejectionReason ||
-    '';
-  const combinedNotes = `${record.notes || ''} ${matchedConfirmation?.notes || ''}`;
-  const bracketMatch = combinedNotes.match(/\[Rejected:\s*([^\]]+)\]/i);
-  const extractedReason = (directReason || (bracketMatch ? bracketMatch[1] : '')).trim();
-  const cleanNotes = String(record.notes || '')
-    .replace(/\s*\[Rejected:\s*[^\]]+\]/gi, '')
-    .trim();
-
-  return {
-    rejectionReason: extractedReason,
-    cleanNotes,
-  };
-}
 
 export const SalesHistoryPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const {
     purchases,
-    vendorSales,
-    customerSales,
-    confirmations,
     loadingStates,
     refreshPurchases,
-    refreshVendorSales,
-    refreshCustomerSales,
-    refreshConfirmations,
-    confirmTransaction,
-    rejectTransaction,
   } = useMiddleman();
 
   // Active tab: 'farmer' (1st), 'vendor' (2nd), or 'customer' (3rd)
@@ -110,6 +71,18 @@ export const SalesHistoryPage = () => {
     if (location.state?.activeTab === 'customer') return 'customer';
     return 'farmer';
   });
+
+  // Incoming Vendor Orders state (source = 'vendor')
+  const [vendorOrders, setVendorOrders] = useState([]);
+  const [vendorCounts, setVendorCounts] = useState({ total: 0, Pending: 0, Accepted: 0, Rejected: 0 });
+  const [isLoadingVendorOrders, setIsLoadingVendorOrders] = useState(false);
+  const [vendorOrdersError, setVendorOrdersError] = useState(null);
+
+  // Incoming Customer Orders state (source = 'customer')
+  const [customerOrders, setCustomerOrders] = useState([]);
+  const [customerCounts, setCustomerCounts] = useState({ total: 0, Pending: 0, Accepted: 0, Rejected: 0 });
+  const [isLoadingCustomerOrders, setIsLoadingCustomerOrders] = useState(false);
+  const [customerOrdersError, setCustomerOrdersError] = useState(null);
 
   const [searchTerm, setSearchTerm] = useState(location.state?.partyFilter || '');
   const [cropFilter, setCropFilter] = useState('ALL');
@@ -125,6 +98,7 @@ export const SalesHistoryPage = () => {
   const [selectedPurchase, setSelectedPurchase] = useState(null);
   const [selectedSale, setSelectedSale] = useState(null);
   const [isLoadingSaleDetail, setIsLoadingSaleDetail] = useState(false);
+  const [saleDetailError, setSaleDetailError] = useState('');
 
   // Accept / Reject confirmation & submission states
   const [acceptingOrder, setAcceptingOrder] = useState(null);
@@ -136,17 +110,71 @@ export const SalesHistoryPage = () => {
   const actionInFlightRef = useRef(false);
   const activeDetailIdRef = useRef(null);
 
+  const loadIncomingOrdersBySource = useCallback(async (source, silent = false) => {
+    const cleanSource = source === 'customer' ? 'customer' : 'vendor';
+    const setLoading = cleanSource === 'vendor' ? setIsLoadingVendorOrders : setIsLoadingCustomerOrders;
+    const setError = cleanSource === 'vendor' ? setVendorOrdersError : setCustomerOrdersError;
+    const setOrders = cleanSource === 'vendor' ? setVendorOrders : setCustomerOrders;
+    const setCounts = cleanSource === 'vendor' ? setVendorCounts : setCustomerCounts;
+
+    if (!silent) {
+      setLoading(true);
+    }
+    setError(null);
+
+    try {
+      const firstPage = await fetchMiddlemanIncomingOrdersApi(cleanSource, {
+        page: 1,
+        pageSize: 100,
+      });
+      let allItems = [...(firstPage.items || [])];
+
+      // Fetch remaining pages if backend reports more than 100 items
+      let nextPage = 2;
+      let hasMore = firstPage.hasNextPage;
+      while (hasMore && nextPage <= 10) {
+        const pageData = await fetchMiddlemanIncomingOrdersApi(cleanSource, {
+          page: nextPage,
+          pageSize: 100,
+        });
+        if (pageData.items?.length) {
+          allItems = [...allItems, ...pageData.items];
+        }
+        hasMore = Boolean(pageData.hasNextPage);
+        nextPage += 1;
+      }
+
+      setOrders(allItems);
+      setCounts({
+        total: firstPage.totalCount ?? allItems.length,
+        Pending: firstPage.pendingCount ?? allItems.filter((o) => o.orderStatus === 'Pending').length,
+        Accepted: firstPage.acceptedCount ?? allItems.filter((o) => o.orderStatus === 'Accepted').length,
+        Rejected: firstPage.rejectedCount ?? allItems.filter((o) => o.orderStatus === 'Rejected').length,
+      });
+    } catch (err) {
+      setError(err?.message || `Failed to load incoming ${cleanSource} orders.`);
+    } finally {
+      if (!silent) {
+        setLoading(false);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     if (activeTab === 'farmer') {
       refreshPurchases?.();
     } else if (activeTab === 'vendor') {
-      refreshVendorSales?.();
-      refreshConfirmations?.();
+      loadIncomingOrdersBySource('vendor', false);
     } else {
-      refreshCustomerSales?.();
-      refreshConfirmations?.();
+      loadIncomingOrdersBySource('customer', false);
     }
-  }, [activeTab, refreshPurchases, refreshVendorSales, refreshCustomerSales, refreshConfirmations]);
+  }, [activeTab, refreshPurchases, loadIncomingOrdersBySource]);
+
+  // Preload badge counts for both incoming tabs cleanly on mount
+  useEffect(() => {
+    loadIncomingOrdersBySource('vendor', false);
+    loadIncomingOrdersBySource('customer', false);
+  }, [loadIncomingOrdersBySource]);
 
   useEffect(() => {
     if (location.state?.activeTab) {
@@ -156,69 +184,6 @@ export const SalesHistoryPage = () => {
       setSearchTerm(location.state.partyFilter);
     }
   }, [location.state]);
-
-  // Lookup confirmation metadata by TransactionId (for rejection reasons / confirmation codes)
-  const confirmationByTxnId = useMemo(() => {
-    const map = new Map();
-    (confirmations || []).forEach((c) => {
-      const txnId = String(c?.transactionId || '').trim();
-      if (txnId) {
-        map.set(txnId.toLowerCase(), c);
-      }
-    });
-    return map;
-  }, [confirmations]);
-
-  const enrichVendorOrder = useCallback(
-    (s) => {
-      if (!s) return s;
-      const txnKey = String(s.saleId || '').trim().toLowerCase();
-      const matchedConf = txnKey ? confirmationByTxnId.get(txnKey) : null;
-      const decisionStatus = normalizeOrderDecisionStatus(s);
-      const { rejectionReason, cleanNotes } = extractRejectionInfo(s, matchedConf);
-      const isVendorPortalOrder = String(s.saleId || '').toUpperCase().startsWith('PUR-');
-      return {
-        ...s,
-        isCustomer: false,
-        orderSource: s.orderSource || (isVendorPortalOrder ? 'Vendor Portal' : 'Vendor'),
-        decisionStatus,
-        rejectionReason,
-        cleanNotes,
-        confirmationCode: matchedConf?.confirmationCode || s.confirmationCode || null,
-      };
-    },
-    [confirmationByTxnId]
-  );
-
-  const enrichCustomerOrder = useCallback(
-    (s) => {
-      if (!s) return s;
-      const txnKey = String(s.saleId || '').trim().toLowerCase();
-      const matchedConf = txnKey ? confirmationByTxnId.get(txnKey) : null;
-      const decisionStatus = normalizeOrderDecisionStatus(s);
-      const { rejectionReason, cleanNotes } = extractRejectionInfo(s, matchedConf);
-      return {
-        ...s,
-        isCustomer: true,
-        orderSource: s.orderSource || 'Customer',
-        decisionStatus,
-        rejectionReason,
-        cleanNotes,
-        confirmationCode: matchedConf?.confirmationCode || s.confirmationCode || null,
-      };
-    },
-    [confirmationByTxnId]
-  );
-
-  const enrichedVendorOrders = useMemo(
-    () => (vendorSales || []).map(enrichVendorOrder),
-    [vendorSales, enrichVendorOrder]
-  );
-
-  const enrichedCustomerOrders = useMemo(
-    () => (customerSales || []).map(enrichCustomerOrder),
-    [customerSales, enrichCustomerOrder]
-  );
 
   const matchesActiveDateRange = useCallback(
     (dateVal) => {
@@ -233,14 +198,15 @@ export const SalesHistoryPage = () => {
 
   // Decision counts for the currently active Sales tab (Vendor or Customer)
   const activeOrderDecisionCounts = useMemo(() => {
-    const sourceList = activeTab === 'vendor' ? enrichedVendorOrders : enrichedCustomerOrders;
+    const counts = activeTab === 'vendor' ? vendorCounts : customerCounts;
+    const sourceList = activeTab === 'vendor' ? vendorOrders : customerOrders;
     return {
-      ALL: sourceList.length,
-      Pending: sourceList.filter((o) => o.decisionStatus === 'Pending').length,
-      Accepted: sourceList.filter((o) => o.decisionStatus === 'Accepted').length,
-      Rejected: sourceList.filter((o) => o.decisionStatus === 'Rejected').length,
+      ALL: counts.total || sourceList.length,
+      Pending: counts.Pending ?? sourceList.filter((o) => o.orderStatus === 'Pending').length,
+      Accepted: counts.Accepted ?? sourceList.filter((o) => o.orderStatus === 'Accepted').length,
+      Rejected: counts.Rejected ?? sourceList.filter((o) => o.orderStatus === 'Rejected').length,
     };
-  }, [activeTab, enrichedVendorOrders, enrichedCustomerOrders]);
+  }, [activeTab, vendorCounts, customerCounts, vendorOrders, customerOrders]);
 
   // 1. Filter Farmer Purchases (existing behavior preserved)
   const filteredPurchases = useMemo(() => {
@@ -258,51 +224,66 @@ export const SalesHistoryPage = () => {
     });
   }, [purchases, searchTerm, cropFilter, otpFilter]);
 
-  // 2. Filter Vendor Sales & Incoming Vendor Orders
-  const filteredVendorSales = useMemo(() => {
-    return enrichedVendorOrders.filter((s) => {
+  // 2. Filter Incoming Vendor Orders (source = 'vendor')
+  const filteredVendorOrders = useMemo(() => {
+    return vendorOrders.filter((s) => {
       const matchSearch =
         !searchTerm ||
+        (s.orderCode && s.orderCode.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.saleId && s.saleId.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.vendorId && s.vendorId.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (s.businessName && s.businessName.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.vendorName && s.vendorName.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (s.cropName && s.cropName.toLowerCase().includes(searchTerm.toLowerCase()));
+        (s.productName && s.productName.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (s.mobile && s.mobile.includes(searchTerm));
 
-      const matchCrop = cropFilter === 'ALL' || s.cropName === cropFilter;
-      const matchOtp = otpFilter === 'ALL' || s.otpStatus === otpFilter;
-      const matchDecision = decisionFilter === 'ALL' || s.decisionStatus === decisionFilter;
-      const matchDate = matchesActiveDateRange(s.salesDate);
+      const matchCrop =
+        cropFilter === 'ALL' ||
+        String(s.productName || s.cropName || '').toLowerCase() === cropFilter.toLowerCase();
+      const matchOtp =
+        otpFilter === 'ALL' ||
+        !s.otpStatus ||
+        String(s.otpStatus).toLowerCase() === otpFilter.toLowerCase();
+      const matchDecision =
+        decisionFilter === 'ALL' || s.orderStatus === decisionFilter;
+      const matchDate = matchesActiveDateRange(s.orderDate || s.salesDate);
 
       return matchSearch && matchCrop && matchOtp && matchDecision && matchDate;
     });
-  }, [enrichedVendorOrders, searchTerm, cropFilter, otpFilter, decisionFilter, matchesActiveDateRange]);
+  }, [vendorOrders, searchTerm, cropFilter, otpFilter, decisionFilter, matchesActiveDateRange]);
 
-  // 3. Filter Customer Sales & Incoming Customer Orders
-  const filteredCustomerSales = useMemo(() => {
-    return enrichedCustomerOrders.filter((s) => {
+  // 3. Filter Incoming Customer Orders (source = 'customer')
+  const filteredCustomerOrders = useMemo(() => {
+    return customerOrders.filter((s) => {
       const matchSearch =
         !searchTerm ||
+        (s.orderCode && s.orderCode.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.saleId && s.saleId.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.customerId && s.customerId.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.customerName && s.customerName.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (s.cropName && s.cropName.toLowerCase().includes(searchTerm.toLowerCase()));
+        (s.productName && s.productName.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (s.mobile && s.mobile.includes(searchTerm));
 
-      const matchCrop = cropFilter === 'ALL' || s.cropName === cropFilter;
-      const matchOtp = otpFilter === 'ALL' || s.otpStatus === otpFilter;
-      const matchDecision = decisionFilter === 'ALL' || s.decisionStatus === decisionFilter;
-      const matchDate = matchesActiveDateRange(s.salesDate);
+      const matchCrop =
+        cropFilter === 'ALL' ||
+        String(s.productName || s.cropName || '').toLowerCase() === cropFilter.toLowerCase();
+      const matchOtp =
+        otpFilter === 'ALL' ||
+        !s.otpStatus ||
+        String(s.otpStatus).toLowerCase() === otpFilter.toLowerCase();
+      const matchDecision =
+        decisionFilter === 'ALL' || s.orderStatus === decisionFilter;
+      const matchDate = matchesActiveDateRange(s.orderDate || s.salesDate);
 
       return matchSearch && matchCrop && matchOtp && matchDecision && matchDate;
     });
-  }, [enrichedCustomerOrders, searchTerm, cropFilter, otpFilter, decisionFilter, matchesActiveDateRange]);
+  }, [customerOrders, searchTerm, cropFilter, otpFilter, decisionFilter, matchesActiveDateRange]);
 
   const currentDataset =
     activeTab === 'farmer'
       ? filteredPurchases
       : activeTab === 'vendor'
-      ? filteredVendorSales
-      : filteredCustomerSales;
+      ? filteredVendorOrders
+      : filteredCustomerOrders;
   const totalItems = currentDataset.length;
   const paginatedData = currentDataset.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
@@ -330,15 +311,9 @@ export const SalesHistoryPage = () => {
       if (activeTab === 'farmer') {
         await refreshPurchases?.({ force: true });
       } else if (activeTab === 'vendor') {
-        await Promise.all([
-          refreshVendorSales?.({ force: true }),
-          refreshConfirmations?.({ force: true }),
-        ]);
+        await loadIncomingOrdersBySource('vendor', false);
       } else {
-        await Promise.all([
-          refreshCustomerSales?.({ force: true }),
-          refreshConfirmations?.({ force: true }),
-        ]);
+        await loadIncomingOrdersBySource('customer', false);
       }
     } finally {
       setIsRefreshingTab(false);
@@ -356,125 +331,98 @@ export const SalesHistoryPage = () => {
     }
   };
 
-  const handleViewVendorSaleDetails = async (s) => {
-    const baseOrder = enrichVendorOrder(s);
-    const id = baseOrder?.saleId || baseOrder?.id;
-    activeDetailIdRef.current = `vendor:${id}`;
-    setSelectedSale(baseOrder);
-    if (id) {
+  const handleViewIncomingOrderDetails = async (order, source) => {
+    const cleanSource = source === 'customer' ? 'customer' : 'vendor';
+    const orderIdentifier = order?.orderId ?? order?.orderCode ?? order?.saleId;
+    const trackKey = `${cleanSource}:${orderIdentifier}`;
+    activeDetailIdRef.current = trackKey;
+    setSaleDetailError('');
+    setSelectedSale({ ...order, isCustomer: cleanSource === 'customer' });
+
+    if (orderIdentifier !== null && orderIdentifier !== undefined && String(orderIdentifier).trim() !== '') {
       setIsLoadingSaleDetail(true);
       try {
-        const detail = await fetchMiddlemanVendorSaleByIdApi(id);
-        if (detail && activeDetailIdRef.current === `vendor:${id}`) {
-          setSelectedSale((prev) =>
-            prev ? enrichVendorOrder({ ...prev, ...detail }) : prev
-          );
+        const detail = await fetchMiddlemanIncomingOrderByIdApi(cleanSource, orderIdentifier);
+        if (detail && activeDetailIdRef.current === trackKey) {
+          setSelectedSale((prev) => (prev ? { ...prev, ...detail } : detail));
+        }
+      } catch (err) {
+        if (activeDetailIdRef.current === trackKey) {
+          setSaleDetailError(err?.message || 'Unable to load full order details.');
         }
       } finally {
-        if (activeDetailIdRef.current === `vendor:${id}`) {
+        if (activeDetailIdRef.current === trackKey) {
           setIsLoadingSaleDetail(false);
         }
       }
     }
   };
 
-  const handleViewCustomerSaleDetails = async (s) => {
-    const baseOrder = enrichCustomerOrder(s);
-    const id = baseOrder?.saleId || baseOrder?.id;
-    activeDetailIdRef.current = `customer:${id}`;
-    setSelectedSale(baseOrder);
-    if (id) {
-      setIsLoadingSaleDetail(true);
-      try {
-        const detail = await fetchMiddlemanCustomerSaleByIdApi(id);
-        if (detail && activeDetailIdRef.current === `customer:${id}`) {
-          setSelectedSale((prev) =>
-            prev ? enrichCustomerOrder({ ...prev, ...detail }) : prev
-          );
-        }
-      } finally {
-        if (activeDetailIdRef.current === `customer:${id}`) {
-          setIsLoadingSaleDetail(false);
-        }
-      }
-    }
-  };
-
-  // Keep open Order Details modal synchronized when underlying list refreshes
+  // Keep open Order Details modal synchronized with list state
   const liveSelectedSale = useMemo(() => {
     if (!selectedSale) return null;
-    const list = selectedSale.isCustomer ? enrichedCustomerOrders : enrichedVendorOrders;
+    const list = selectedSale.isCustomer ? customerOrders : vendorOrders;
     const latestFromList = list.find(
-      (item) => item.saleId && item.saleId === selectedSale.saleId
+      (item) =>
+        (item.orderId != null && selectedSale.orderId != null && item.orderId === selectedSale.orderId) ||
+        (item.orderCode && selectedSale.orderCode && item.orderCode === selectedSale.orderCode)
     );
     if (!latestFromList) return selectedSale;
-    const merged = { ...selectedSale, ...latestFromList };
-    return selectedSale.isCustomer ? enrichCustomerOrder(merged) : enrichVendorOrder(merged);
-  }, [selectedSale, enrichedCustomerOrders, enrichedVendorOrders, enrichCustomerOrder, enrichVendorOrder]);
+    return { ...latestFromList, ...selectedSale, orderStatus: latestFromList.orderStatus, decisionStatus: latestFromList.orderStatus, rejectionReason: latestFromList.rejectionReason || selectedSale.rejectionReason };
+  }, [selectedSale, customerOrders, vendorOrders]);
 
   // Open Accept Confirmation Dialog (Pending orders only)
   const handlePromptAcceptOrder = (order) => {
     if (!order || actionInFlightRef.current || processingOrderId) return;
-    const status = normalizeOrderDecisionStatus(order);
-    if (status !== 'Pending') return;
+    if (normalizeIncomingOrderStatus(order.orderStatus) !== 'Pending') return;
     setAcceptError('');
     setAcceptingOrder(order);
   };
 
-  // Confirm Accept Order -> Calls actual backend POST /api/v1/middleman/confirmations/{id}/verify
+  // POST /api/v1/middleman/transaction-history/incoming/{source}/{orderId}/accept
   const handleConfirmAcceptOrder = async () => {
     if (!acceptingOrder || actionInFlightRef.current || processingOrderId) return;
-    const targetSaleId = acceptingOrder.saleId || acceptingOrder.id;
-    const targetKey = acceptingOrder.confirmationCode || targetSaleId;
-    if (!targetKey) {
-      setAcceptError('Unable to determine order identifier for acceptance.');
+    const source = acceptingOrder.isCustomer ? 'customer' : 'vendor';
+    const targetOrderId = acceptingOrder.orderId ?? acceptingOrder.orderCode ?? acceptingOrder.saleId;
+    if (targetOrderId === null || targetOrderId === undefined || String(targetOrderId).trim() === '') {
+      setAcceptError('Unable to determine order ID for acceptance.');
       return;
     }
 
     actionInFlightRef.current = true;
-    setProcessingOrderId(acceptingOrder.saleId);
+    setProcessingOrderId(acceptingOrder.saleId || String(targetOrderId));
     setAcceptError('');
     try {
-      const res = await confirmTransaction(targetKey);
-      if (!res?.success) {
-        const errMsg = res?.message || 'Failed to accept order. Please try again.';
-        setAcceptError(errMsg);
-        toast.error(errMsg);
-        return;
-      }
+      const result = await acceptMiddlemanIncomingOrderApi(source, targetOrderId);
+      const updatedOrder = result?.order;
 
-      if (acceptingOrder.isCustomer) {
-        await Promise.all([
-          refreshCustomerSales?.({ force: true }),
-          refreshConfirmations?.({ force: true }),
-        ]);
-      } else {
-        await Promise.all([
-          refreshVendorSales?.({ force: true }),
-          refreshConfirmations?.({ force: true }),
-        ]);
-      }
-
-      if (selectedSale && selectedSale.saleId === acceptingOrder.saleId) {
-        setSelectedSale((prev) =>
-          prev
-            ? {
-                ...prev,
-                otpStatus: 'Confirmed',
-                status: 'Completed',
-                decisionStatus: 'Accepted',
-              }
-            : null
+      const setList = source === 'customer' ? setCustomerOrders : setVendorOrders;
+      if (updatedOrder) {
+        setList((prev) =>
+          prev.map((item) =>
+            (item.orderId != null && item.orderId === updatedOrder.orderId) ||
+            (item.orderCode && item.orderCode === updatedOrder.orderCode)
+              ? { ...item, ...updatedOrder }
+              : item
+          )
         );
       }
 
-      toast.success(`Order ${acceptingOrder.saleId} accepted successfully.`);
+      if (
+        selectedSale &&
+        ((selectedSale.orderId != null && selectedSale.orderId === acceptingOrder.orderId) ||
+          selectedSale.saleId === acceptingOrder.saleId)
+      ) {
+        setSelectedSale((prev) =>
+          prev ? { ...prev, ...(updatedOrder || {}), orderStatus: updatedOrder?.orderStatus || 'Accepted', decisionStatus: updatedOrder?.orderStatus || 'Accepted' } : null
+        );
+      }
+
+      toast.success(result?.message || `Order ${acceptingOrder.orderCode || acceptingOrder.saleId} accepted.`);
       setAcceptingOrder(null);
+      await loadIncomingOrdersBySource(source, true);
     } catch (err) {
-      const errMsg =
-        err?.response?.data?.message ||
-        err?.message ||
-        'Unable to accept order. Please try again.';
+      const errMsg = err?.message || 'Unable to accept incoming order. Please try again.';
       setAcceptError(errMsg);
       toast.error(errMsg);
     } finally {
@@ -486,81 +434,81 @@ export const SalesHistoryPage = () => {
   // Open Reject Order Modal (Pending orders only)
   const handlePromptRejectOrder = (order) => {
     if (!order || actionInFlightRef.current || processingOrderId) return;
-    const status = normalizeOrderDecisionStatus(order);
-    if (status !== 'Pending') return;
+    if (normalizeIncomingOrderStatus(order.orderStatus) !== 'Pending') return;
     setRejectReason('');
     setRejectError('');
     setRejectingOrder(order);
   };
 
-  // Confirm Reject Order -> Calls actual backend POST /api/v1/middleman/confirmations/{id}/reject
+  // POST /api/v1/middleman/transaction-history/incoming/{source}/{orderId}/reject
   const handleConfirmRejectOrder = async (e) => {
     e.preventDefault();
     if (!rejectingOrder || actionInFlightRef.current || processingOrderId) return;
 
     const trimmedReason = rejectReason.trim();
     if (!trimmedReason) {
-      setRejectError('A rejection reason is required before rejecting this order.');
+      setRejectError('Rejection reason is required.');
+      return;
+    }
+    if (trimmedReason.length < MIN_REJECTION_REASON_LENGTH) {
+      setRejectError(`Rejection reason must be at least ${MIN_REJECTION_REASON_LENGTH} characters.`);
       return;
     }
     if (trimmedReason.length > MAX_REJECTION_REASON_LENGTH) {
-      setRejectError(`Rejection reason must be ${MAX_REJECTION_REASON_LENGTH} characters or fewer.`);
+      setRejectError(`Rejection reason cannot exceed ${MAX_REJECTION_REASON_LENGTH} characters.`);
       return;
     }
 
-    const targetSaleId = rejectingOrder.saleId || rejectingOrder.id;
-    const targetKey = rejectingOrder.confirmationCode || targetSaleId;
-    if (!targetKey) {
-      setRejectError('Unable to determine order identifier for rejection.');
+    const source = rejectingOrder.isCustomer ? 'customer' : 'vendor';
+    const targetOrderId = rejectingOrder.orderId ?? rejectingOrder.orderCode ?? rejectingOrder.saleId;
+    if (targetOrderId === null || targetOrderId === undefined || String(targetOrderId).trim() === '') {
+      setRejectError('Unable to determine order ID for rejection.');
       return;
     }
 
     actionInFlightRef.current = true;
-    setProcessingOrderId(rejectingOrder.saleId);
+    setProcessingOrderId(rejectingOrder.saleId || String(targetOrderId));
     setRejectError('');
     try {
-      const res = await rejectTransaction(targetKey, trimmedReason);
-      if (!res?.success) {
-        const errMsg = res?.message || 'Failed to reject order. Please try again.';
-        setRejectError(errMsg);
-        toast.error(errMsg);
-        return;
+      const result = await rejectMiddlemanIncomingOrderApi(source, targetOrderId, trimmedReason);
+      const updatedOrder = result?.order;
+
+      const setList = source === 'customer' ? setCustomerOrders : setVendorOrders;
+      if (updatedOrder) {
+        setList((prev) =>
+          prev.map((item) =>
+            (item.orderId != null && item.orderId === updatedOrder.orderId) ||
+            (item.orderCode && item.orderCode === updatedOrder.orderCode)
+              ? { ...item, ...updatedOrder }
+              : item
+          )
+        );
       }
 
-      if (rejectingOrder.isCustomer) {
-        await Promise.all([
-          refreshCustomerSales?.({ force: true }),
-          refreshConfirmations?.({ force: true }),
-        ]);
-      } else {
-        await Promise.all([
-          refreshVendorSales?.({ force: true }),
-          refreshConfirmations?.({ force: true }),
-        ]);
-      }
-
-      if (selectedSale && selectedSale.saleId === rejectingOrder.saleId) {
+      if (
+        selectedSale &&
+        ((selectedSale.orderId != null && selectedSale.orderId === rejectingOrder.orderId) ||
+          selectedSale.saleId === rejectingOrder.saleId)
+      ) {
         setSelectedSale((prev) =>
           prev
             ? {
                 ...prev,
-                otpStatus: 'Rejected',
-                status: 'Cancelled',
-                decisionStatus: 'Rejected',
-                rejectionReason: trimmedReason,
+                ...(updatedOrder || {}),
+                orderStatus: updatedOrder?.orderStatus || 'Rejected',
+                decisionStatus: updatedOrder?.orderStatus || 'Rejected',
+                rejectionReason: updatedOrder?.rejectionReason || trimmedReason,
               }
             : null
         );
       }
 
-      toast.success(`Order ${rejectingOrder.saleId} rejected.`);
+      toast.success(result?.message || `Order ${rejectingOrder.orderCode || rejectingOrder.saleId} rejected.`);
       setRejectingOrder(null);
       setRejectReason('');
+      await loadIncomingOrdersBySource(source, true);
     } catch (err) {
-      const errMsg =
-        err?.response?.data?.message ||
-        err?.message ||
-        'Unable to reject order. Please try again.';
+      const errMsg = err?.message || 'Unable to reject incoming order. Please try again.';
       setRejectError(errMsg);
       toast.error(errMsg);
     } finally {
@@ -569,11 +517,18 @@ export const SalesHistoryPage = () => {
     }
   };
 
+  const activeIncomingError =
+    activeTab === 'vendor'
+      ? vendorOrdersError
+      : activeTab === 'customer'
+      ? customerOrdersError
+      : null;
+
   return (
     <div className="space-y-5">
       <MiddlemanPageHeader
         title="Sales Order History"
-        subtitle="Auditable records of farmer produce procurement, incoming & recorded vendor orders, and customer orders."
+        subtitle="Auditable records of farmer produce procurement, incoming vendor orders, and incoming customer orders."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -649,7 +604,7 @@ export const SalesHistoryPage = () => {
           <Building2 className="w-4 h-4" />
           <span>Sales to Vendors</span>
           <span className="px-2 py-0.5 text-xs rounded-full bg-slate-100 text-[#64748B]">
-            {vendorSales.length}
+            {vendorCounts.total || vendorOrders.length}
           </span>
         </button>
 
@@ -668,7 +623,7 @@ export const SalesHistoryPage = () => {
           <Store className="w-4 h-4" />
           <span>Sales to Customers</span>
           <span className="px-2 py-0.5 text-xs rounded-full bg-slate-100 text-[#64748B]">
-            {customerSales.length}
+            {customerCounts.total || customerOrders.length}
           </span>
         </button>
       </div>
@@ -823,6 +778,25 @@ export const SalesHistoryPage = () => {
         )}
       </div>
 
+      {/* API Error Banner with Retry (for Incoming Vendor / Customer Orders) */}
+      {activeIncomingError && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 flex flex-wrap items-center justify-between gap-3 text-xs text-rose-800">
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{activeIncomingError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              loadIncomingOrdersBySource(activeTab === 'customer' ? 'customer' : 'vendor', false)
+            }
+            className="px-3 py-1.5 rounded-lg font-bold bg-white border border-rose-200 text-rose-700 hover:bg-rose-600 hover:text-white transition-colors cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Selected Section Table */}
       <SectionCard bodyClassName="p-0">
         {activeTab === 'farmer' ? (
@@ -834,8 +808,8 @@ export const SalesHistoryPage = () => {
         ) : activeTab === 'vendor' ? (
           <VendorSalesTable
             sales={paginatedData}
-            loading={Boolean(loadingStates?.vendorSales) && vendorSales.length === 0}
-            onViewDetails={handleViewVendorSaleDetails}
+            loading={isLoadingVendorOrders && vendorOrders.length === 0}
+            onViewDetails={(row) => handleViewIncomingOrderDetails(row, 'vendor')}
             onAcceptOrder={handlePromptAcceptOrder}
             onRejectOrder={handlePromptRejectOrder}
             processingOrderId={processingOrderId}
@@ -843,8 +817,8 @@ export const SalesHistoryPage = () => {
         ) : (
           <CustomerSalesTable
             sales={paginatedData}
-            loading={Boolean(loadingStates?.customerSales) && customerSales.length === 0}
-            onViewDetails={handleViewCustomerSaleDetails}
+            loading={isLoadingCustomerOrders && customerOrders.length === 0}
+            onViewDetails={(row) => handleViewIncomingOrderDetails(row, 'customer')}
             onAcceptOrder={handlePromptAcceptOrder}
             onRejectOrder={handlePromptRejectOrder}
             processingOrderId={processingOrderId}
@@ -1095,7 +1069,7 @@ export const SalesHistoryPage = () => {
         </div>
       )}
 
-      {/* Complete Vendor / Customer Order Details Modal (Section 4) */}
+      {/* Complete Incoming Vendor / Customer Order Details Modal (GET .../incoming/{source}/{orderId}) */}
       {liveSelectedSale && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
           <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-5 sm:p-6 space-y-4 max-h-[88vh] overflow-y-auto">
@@ -1103,41 +1077,28 @@ export const SalesHistoryPage = () => {
               const total = Number(liveSelectedSale.totalAmount ?? liveSelectedSale.finalAmount ?? 0);
               const received = Number(liveSelectedSale.paidAmount ?? 0);
               const due =
-                liveSelectedSale.outstandingAmount !== undefined &&
-                liveSelectedSale.outstandingAmount !== null
-                  ? Number(liveSelectedSale.outstandingAmount)
+                liveSelectedSale.dueAmount !== undefined && liveSelectedSale.dueAmount !== null
+                  ? Number(liveSelectedSale.dueAmount)
                   : Math.max(0, total - received);
               const payStatus =
                 liveSelectedSale.paymentStatus || calculatePaymentStatus(total, received, due);
-              const history = liveSelectedSale.paymentHistory || [];
-              const decisionStatus =
-                liveSelectedSale.decisionStatus ||
-                normalizeOrderDecisionStatus(liveSelectedSale);
+              const decisionStatus = normalizeIncomingOrderStatus(liveSelectedSale.orderStatus);
               const isPending = decisionStatus === 'Pending';
               const isOrderBusy = Boolean(
-                processingOrderId && processingOrderId === liveSelectedSale.saleId
+                processingOrderId &&
+                  (processingOrderId === liveSelectedSale.saleId ||
+                    processingOrderId === String(liveSelectedSale.orderId))
               );
-              const unitRate = Number(liveSelectedSale.rate ?? liveSelectedSale.price ?? 0);
-              const subtotal = Number(
-                liveSelectedSale.subtotal ??
-                  Number(liveSelectedSale.quantity || 0) * unitRate
-              );
-              const surcharges = liveSelectedSale.isCustomer
-                ? Number(liveSelectedSale.deliveryCharges || 0)
-                : Number(liveSelectedSale.transportation || 0) +
-                  Number(liveSelectedSale.otherCharges || 0);
-              const deliveryAddress =
-                liveSelectedSale.deliveryAddress ||
-                liveSelectedSale.deliveryLocation ||
-                '';
+              const unitRate = Number(liveSelectedSale.unitPrice ?? liveSelectedSale.rate ?? 0);
               const partyName = liveSelectedSale.isCustomer
                 ? liveSelectedSale.customerName || 'Direct Customer'
-                : liveSelectedSale.businessName ||
-                  liveSelectedSale.vendorName ||
-                  'Registered Vendor';
-              const partyId = liveSelectedSale.isCustomer
-                ? liveSelectedSale.customerId
-                : liveSelectedSale.vendorId;
+                : liveSelectedSale.vendorName || liveSelectedSale.businessName || 'Registered Vendor';
+              const partyCode = liveSelectedSale.isCustomer
+                ? liveSelectedSale.customerCode || liveSelectedSale.customerId
+                : liveSelectedSale.vendorCode || liveSelectedSale.vendorId;
+              const partyEmail = liveSelectedSale.isCustomer
+                ? liveSelectedSale.customerEmail || liveSelectedSale.email
+                : liveSelectedSale.vendorEmail || liveSelectedSale.email;
 
               return (
                 <>
@@ -1148,7 +1109,7 @@ export const SalesHistoryPage = () => {
                         <h3 className="text-base sm:text-lg font-bold text-[#1F2937]">
                           Order{' '}
                           <span className="font-mono text-[#0F766E]">
-                            #{String(liveSelectedSale.saleId || '').replace(/^#/, '')}
+                            #{String(liveSelectedSale.orderCode || liveSelectedSale.saleId || '').replace(/^#/, '')}
                           </span>
                         </h3>
                         <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#CCFBF1]/70 text-[#0F766E] border border-[#14B8A6]/30">
@@ -1171,17 +1132,16 @@ export const SalesHistoryPage = () => {
                         </span>
                       </div>
                       <p className="text-xs text-[#64748B] mt-1 flex flex-wrap items-center gap-2">
-                        <span>Order Date: {formatDate(liveSelectedSale.salesDate)}</span>
-                        {liveSelectedSale.expectedDeliveryDate && (
+                        <span>Order Date: {formatDate(liveSelectedSale.orderDate || liveSelectedSale.salesDate)}</span>
+                        {liveSelectedSale.billNumber && (
                           <span>
-                            &bull; Expected Delivery:{' '}
-                            {formatDate(liveSelectedSale.expectedDeliveryDate)}
+                            &bull; Bill No: <strong className="font-mono text-[#1F2937]">{liveSelectedSale.billNumber}</strong>
                           </span>
                         )}
                         {isLoadingSaleDetail && (
                           <span className="inline-flex items-center gap-1 text-[#0F766E]">
                             <Loader2 className="w-3 h-3 animate-spin" />
-                            Syncing details...
+                            Loading details...
                           </span>
                         )}
                       </p>
@@ -1192,12 +1152,20 @@ export const SalesHistoryPage = () => {
                       onClick={() => {
                         activeDetailIdRef.current = null;
                         setSelectedSale(null);
+                        setSaleDetailError('');
                       }}
                       className="p-1 rounded-lg text-[#94A3B8] hover:text-[#1F2937] hover:bg-slate-100 cursor-pointer"
                     >
                       <X className="w-5 h-5" />
                     </button>
                   </div>
+
+                  {saleDetailError && (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span>{saleDetailError}</span>
+                    </div>
+                  )}
 
                   {/* Rejection Reason Banner (when Rejected) */}
                   {decisionStatus === 'Rejected' && liveSelectedSale.rejectionReason && (
@@ -1219,7 +1187,7 @@ export const SalesHistoryPage = () => {
                       </span>
                     </div>
                     <div className="p-3 bg-emerald-50/50 rounded-xl border border-emerald-100">
-                      <span className="text-[11px] text-emerald-700 block">Amount Received</span>
+                      <span className="text-[11px] text-emerald-700 block">Paid Amount</span>
                       <span className="text-base font-black text-emerald-700 tabular-nums">
                         {formatINR(received)}
                       </span>
@@ -1239,12 +1207,15 @@ export const SalesHistoryPage = () => {
                         {liveSelectedSale.isCustomer ? 'Customer Details' : 'Vendor Details'}
                       </span>
                       <div className="font-bold text-sm text-[#1F2937]">{partyName}</div>
-                      {partyId && (
-                        <div className="font-mono text-[11px] text-[#0F766E]">ID: {partyId}</div>
+                      {partyCode && (
+                        <div className="font-mono text-[11px] text-[#0F766E]">Code: {partyCode}</div>
                       )}
-                      {!liveSelectedSale.isCustomer && liveSelectedSale.ownerName && (
+                      {!liveSelectedSale.isCustomer && liveSelectedSale.vendorContactPerson && (
                         <div className="text-[#64748B]">
-                          Contact: <strong className="text-[#1F2937]">{liveSelectedSale.ownerName}</strong>
+                          Contact Person:{' '}
+                          <strong className="text-[#1F2937]">
+                            {liveSelectedSale.vendorContactPerson}
+                          </strong>
                         </div>
                       )}
                       {liveSelectedSale.mobile && (
@@ -1253,10 +1224,16 @@ export const SalesHistoryPage = () => {
                           <span className="font-mono">{liveSelectedSale.mobile}</span>
                         </div>
                       )}
-                      {deliveryAddress && (
+                      {partyEmail && (
+                        <div className="text-[#64748B] flex items-center gap-1.5">
+                          <Mail className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
+                          <span>{partyEmail}</span>
+                        </div>
+                      )}
+                      {liveSelectedSale.deliveryAddress && (
                         <div className="text-[#64748B] flex items-start gap-1.5 pt-0.5">
                           <MapPin className="w-3.5 h-3.5 text-[#0F766E] shrink-0 mt-0.5" />
-                          <span>{deliveryAddress}</span>
+                          <span>{liveSelectedSale.deliveryAddress}</span>
                         </div>
                       )}
                     </div>
@@ -1266,15 +1243,16 @@ export const SalesHistoryPage = () => {
                         Product &amp; Pricing Breakdown
                       </span>
                       <div className="font-bold text-sm text-[#1F2937]">
-                        {liveSelectedSale.cropName || 'Agricultural Produce'}
+                        {liveSelectedSale.productName || liveSelectedSale.cropName || 'Agricultural Produce'}
                       </div>
-                      <div className="text-[#64748B]">
-                        Description:{' '}
-                        <span className="font-medium text-[#1F2937]">
-                          {liveSelectedSale.variety || 'Standard'} &bull;{' '}
-                          {liveSelectedSale.qualityGrade || liveSelectedSale.quality || 'Grade A'}
-                        </span>
-                      </div>
+                      {liveSelectedSale.productDescription && (
+                        <div className="text-[#64748B]">
+                          Description:{' '}
+                          <span className="font-medium text-[#1F2937]">
+                            {liveSelectedSale.productDescription}
+                          </span>
+                        </div>
+                      )}
                       <div className="flex justify-between text-[#64748B] pt-1 border-t border-slate-200/80">
                         <span>Quantity &amp; Unit:</span>
                         <span className="font-bold text-[#1F2937] tabular-nums">
@@ -1290,101 +1268,71 @@ export const SalesHistoryPage = () => {
                           {formatINR(unitRate)} / {liveSelectedSale.unit || 'Quintal'}
                         </span>
                       </div>
-                      <div className="flex justify-between text-[#64748B]">
-                        <span>Product Subtotal:</span>
-                        <span className="font-semibold text-[#1F2937] tabular-nums">
-                          {formatINR(subtotal)}
-                        </span>
+                      <div className="flex justify-between text-[#0F766E] font-bold pt-1 border-t border-slate-200/80">
+                        <span>Total Amount:</span>
+                        <span className="tabular-nums">{formatINR(total)}</span>
                       </div>
-                      {surcharges > 0 && (
-                        <div className="flex justify-between text-[#64748B]">
-                          <span>
-                            {liveSelectedSale.isCustomer
-                              ? 'Delivery Charges:'
-                              : 'Transport & Other Charges:'}
-                          </span>
-                          <span className="font-semibold text-[#1F2937] tabular-nums">
-                            {formatINR(surcharges)}
-                          </span>
-                        </div>
+                    </div>
+                  </div>
+
+                  {/* Payment & Decision Metadata */}
+                  <div className="p-3 bg-slate-50 rounded-xl border border-[#E2E8F0]/70 space-y-1.5 text-xs">
+                    <span className="font-bold text-[#64748B] uppercase tracking-wider block text-[10px]">
+                      Payment &amp; Decision Information
+                    </span>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#64748B]">
+                      <span>
+                        Payment Status: <strong className="text-[#1F2937]">{payStatus}</strong>
+                      </span>
+                      {liveSelectedSale.paymentMethod && (
+                        <span>
+                          Payment Method:{' '}
+                          <strong className="text-[#1F2937]">{liveSelectedSale.paymentMethod}</strong>
+                        </span>
+                      )}
+                      {liveSelectedSale.otpStatus && (
+                        <span>
+                          OTP Status:{' '}
+                          <strong className="text-[#1F2937]">{liveSelectedSale.otpStatus}</strong>
+                        </span>
+                      )}
+                      {liveSelectedSale.decisionAt && (
+                        <span>
+                          Decision Date:{' '}
+                          <strong className="text-[#1F2937]">
+                            {formatDate(liveSelectedSale.decisionAt)}
+                          </strong>
+                        </span>
+                      )}
+                      {liveSelectedSale.decisionByName && (
+                        <span>
+                          Decided By:{' '}
+                          <strong className="text-[#1F2937]">
+                            {liveSelectedSale.decisionByName}
+                          </strong>
+                        </span>
                       )}
                     </div>
                   </div>
 
-                  {/* Payment Metadata & Receipts History */}
-                  <div className="p-3 bg-slate-50 rounded-xl border border-[#E2E8F0]/70 space-y-2 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-bold text-[#64748B] uppercase tracking-wider text-[10px]">
-                        Payment &amp; Verification Information
-                      </span>
-                      <div className="flex items-center gap-2 text-[11px] text-[#64748B]">
-                        <span>OTP Verification: <strong>{liveSelectedSale.otpStatus || 'Pending'}</strong></span>
-                        {liveSelectedSale.expectedPaymentDate && (
-                          <span>
-                            &bull; Expected Payment:{' '}
-                            <strong>{formatDate(liveSelectedSale.expectedPaymentDate)}</strong>
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {history.length > 0 && (
-                      <div className="max-h-32 overflow-y-auto rounded-lg border border-[#E2E8F0] bg-white">
-                        <table className="w-full text-left text-xs">
-                          <thead className="bg-[#CCFBF1]/40 text-[#0F766E] border-b border-[#E2E8F0] text-[11px]">
-                            <tr>
-                              <th className="px-2.5 py-1.5">Receipt ID</th>
-                              <th className="px-2.5 py-1.5">Date</th>
-                              <th className="px-2.5 py-1.5">Mode</th>
-                              <th className="px-2.5 py-1.5 text-right">Amount Received</th>
-                              <th className="px-2.5 py-1.5 text-right">Balance After</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-[#E2E8F0]">
-                            {history.map((h, idx) => (
-                              <tr key={h.id || idx}>
-                                <td className="px-2.5 py-1.5 font-mono text-[#0F766E] font-bold">
-                                  {h.paymentCode || `PAY-${idx + 1}`}
-                                </td>
-                                <td className="px-2.5 py-1.5 whitespace-nowrap">
-                                  {String(h.paymentDate || h.createdAt || '').slice(0, 10)}
-                                </td>
-                                <td className="px-2.5 py-1.5">{h.paymentMode || 'NEFT'}</td>
-                                <td className="px-2.5 py-1.5 text-right font-bold text-emerald-600 tabular-nums">
-                                  {formatINR(h.paymentAmount || h.amount)}
-                                </td>
-                                <td className="px-2.5 py-1.5 text-right font-medium text-slate-700 tabular-nums">
-                                  {formatINR(h.balanceAfter)}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Order Notes & Reference Documents */}
-                  {(liveSelectedSale.cleanNotes ||
-                    liveSelectedSale.allocatedStockId ||
-                    (Array.isArray(liveSelectedSale.documents) &&
-                      liveSelectedSale.documents.length > 0)) && (
+                  {/* Order Notes & Supporting Documents */}
+                  {(liveSelectedSale.orderNotes || liveSelectedSale.supportingDocuments) && (
                     <div className="p-3 bg-slate-50 rounded-xl border border-[#E2E8F0]/70 space-y-1.5 text-xs">
                       <span className="font-bold text-[#64748B] uppercase tracking-wider block text-[10px]">
-                        Order Notes &amp; References
+                        Order Notes &amp; Documents
                       </span>
-                      {liveSelectedSale.cleanNotes && (
+                      {liveSelectedSale.orderNotes && (
                         <p className="text-[#1F2937] leading-relaxed">
-                          {liveSelectedSale.cleanNotes}
+                          {liveSelectedSale.orderNotes}
                         </p>
                       )}
-                      {liveSelectedSale.allocatedStockId && (
+                      {liveSelectedSale.supportingDocuments && (
                         <div className="text-[11px] text-[#64748B] flex items-center gap-1.5">
-                          <FileText className="w-3.5 h-3.5 text-[#0F766E]" />
+                          <FileText className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
                           <span>
-                            Allocated Stock Batch:{' '}
-                            <strong className="font-mono text-[#1F2937]">
-                              {liveSelectedSale.allocatedStockId}
+                            Supporting Documents:{' '}
+                            <strong className="text-[#1F2937]">
+                              {liveSelectedSale.supportingDocuments}
                             </strong>
                           </span>
                         </div>
@@ -1443,6 +1391,7 @@ export const SalesHistoryPage = () => {
                         onClick={() => {
                           activeDetailIdRef.current = null;
                           setSelectedSale(null);
+                          setSaleDetailError('');
                         }}
                         className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-[#1F2937] cursor-pointer"
                       >
@@ -1457,7 +1406,7 @@ export const SalesHistoryPage = () => {
         </div>
       )}
 
-      {/* Accept Order Confirmation Modal (Section 5) */}
+      {/* Accept Order Confirmation Modal (POST .../incoming/{source}/{orderId}/accept) */}
       {acceptingOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
           <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-5 sm:p-6 space-y-4">
@@ -1471,7 +1420,11 @@ export const SalesHistoryPage = () => {
                     Confirm Order Acceptance
                   </h3>
                   <p className="text-xs text-[#64748B]">
-                    Order <span className="font-mono font-bold text-[#0F766E]">{acceptingOrder.saleId}</span> &bull; Source: {acceptingOrder.orderSource}
+                    Order{' '}
+                    <span className="font-mono font-bold text-[#0F766E]">
+                      {acceptingOrder.orderCode || acceptingOrder.saleId}
+                    </span>{' '}
+                    &bull; Source: {acceptingOrder.orderSource}
                   </p>
                 </div>
               </div>
@@ -1500,13 +1453,13 @@ export const SalesHistoryPage = () => {
                 <span className="font-bold text-[#1F2937]">
                   {acceptingOrder.isCustomer
                     ? acceptingOrder.customerName || 'Direct Customer'
-                    : acceptingOrder.businessName || acceptingOrder.vendorName || 'Registered Vendor'}
+                    : acceptingOrder.vendorName || acceptingOrder.businessName || 'Registered Vendor'}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#64748B]">Product &amp; Quantity:</span>
                 <span className="font-semibold text-[#1F2937]">
-                  {acceptingOrder.cropName} &mdash;{' '}
+                  {acceptingOrder.productName || acceptingOrder.cropName} &mdash;{' '}
                   {formatQuantity(acceptingOrder.quantity || 0, acceptingOrder.unit || 'Quintal')}
                 </span>
               </div>
@@ -1519,7 +1472,7 @@ export const SalesHistoryPage = () => {
             </div>
 
             <p className="text-xs text-[#64748B] leading-relaxed">
-              Are you sure you want to accept this pending order? Once confirmed by the server, the order will be marked as <strong>Accepted</strong> and further accept/reject decisions will be locked.
+              Are you sure you want to accept this pending order? Once confirmed by the server, the order status will update to <strong>Accepted</strong> and further accept/reject decisions will be disabled.
             </p>
 
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#E2E8F0]">
@@ -1537,7 +1490,7 @@ export const SalesHistoryPage = () => {
                 onClick={handleConfirmAcceptOrder}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#0F766E] hover:bg-[#115E59] text-white disabled:opacity-50 shadow-xs cursor-pointer"
               >
-                {processingOrderId === acceptingOrder.saleId ? (
+                {processingOrderId ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     <span>Accepting...</span>
@@ -1554,7 +1507,7 @@ export const SalesHistoryPage = () => {
         </div>
       )}
 
-      {/* Reject Order with Reason & Confirmation Modal (Section 6) */}
+      {/* Reject Order Modal (POST .../incoming/{source}/{orderId}/reject with { rejectionReason }) */}
       {rejectingOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
           <form
@@ -1568,10 +1521,10 @@ export const SalesHistoryPage = () => {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-[#1F2937]">
-                    Reject Order &bull; {rejectingOrder.saleId}
+                    Reject Order &bull; {rejectingOrder.orderCode || rejectingOrder.saleId}
                   </h3>
                   <p className="text-xs text-[#64748B]">
-                    Provide a rejection reason and confirm your decision.
+                    Provide a rejection reason (3&ndash;500 characters) and confirm.
                   </p>
                 </div>
               </div>
@@ -1600,13 +1553,13 @@ export const SalesHistoryPage = () => {
                 <span className="font-bold text-[#1F2937]">
                   {rejectingOrder.isCustomer
                     ? rejectingOrder.customerName || 'Direct Customer'
-                    : rejectingOrder.businessName || rejectingOrder.vendorName || 'Registered Vendor'}
+                    : rejectingOrder.vendorName || rejectingOrder.businessName || 'Registered Vendor'}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#64748B]">Product &amp; Quantity:</span>
                 <span className="font-semibold text-[#1F2937]">
-                  {rejectingOrder.cropName} &mdash;{' '}
+                  {rejectingOrder.productName || rejectingOrder.cropName} &mdash;{' '}
                   {formatQuantity(rejectingOrder.quantity || 0, rejectingOrder.unit || 'Quintal')}
                 </span>
               </div>
@@ -1653,10 +1606,10 @@ export const SalesHistoryPage = () => {
               </button>
               <button
                 type="submit"
-                disabled={Boolean(processingOrderId) || !rejectReason.trim()}
+                disabled={Boolean(processingOrderId) || rejectReason.trim().length < MIN_REJECTION_REASON_LENGTH}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white disabled:opacity-50 shadow-xs cursor-pointer"
               >
-                {processingOrderId === rejectingOrder.saleId ? (
+                {processingOrderId ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     <span>Rejecting...</span>

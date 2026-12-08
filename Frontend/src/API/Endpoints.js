@@ -269,6 +269,10 @@ export const MiddlemanPurchases = {
 // --------------------------------------------------
 export const MiddlemanTransactionHistory = {
   getAll: endpoint("GET", "/api/v1/middleman/transaction-history"),
+  incoming: endpoint("GET", "/api/v1/middleman/transaction-history/incoming/{source}"),
+  incomingById: endpoint("GET", "/api/v1/middleman/transaction-history/incoming/{source}/{orderId}"),
+  acceptIncoming: endpoint("POST", "/api/v1/middleman/transaction-history/incoming/{source}/{orderId}/accept"),
+  rejectIncoming: endpoint("POST", "/api/v1/middleman/transaction-history/incoming/{source}/{orderId}/reject"),
 };
 
 // --------------------------------------------------
