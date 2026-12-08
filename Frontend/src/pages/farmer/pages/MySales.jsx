@@ -3,7 +3,7 @@ import { useFarmer } from '../context/FarmerContext';
 import DataTable from '../components/DataTable';
 import { formatCurrency, formatDate, buyerCategoryStyles } from '../utils/farmerHelpers';
 
-function MySales() {
+function MySales({ initialCategory = 'All' }) {
   const {
     sales,
     salesSummary,
@@ -18,12 +18,17 @@ function MySales() {
   } = useFarmer();
 
   // Filters
-  const [categoryFilter, setCategoryFilter] = useState('All');
+  const [categoryFilter, setCategoryFilter] = useState(initialCategory);
   const [cropFilter, setCropFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [otpFilter, setOtpFilter] = useState('All');
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 6;
+
+  useEffect(() => {
+    setCategoryFilter(initialCategory);
+    setCurrentPage(1);
+  }, [initialCategory]);
 
   // Unique crops for filter
   const uniqueCrops = useMemo(() => {
