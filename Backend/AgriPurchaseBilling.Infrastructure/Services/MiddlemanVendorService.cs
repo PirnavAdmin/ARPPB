@@ -1172,6 +1172,48 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     }
                     catch { }
                 }
+
+                // Register in Centralized Inter-Portal Transaction Registry via Stored Procedure
+                try
+                {
+                    var (mmProf, mmUsr, _) = await ResolveMiddlemanIdentityAsync(middlemanId);
+                    var mmName = mmProf?.RegisteredBusinessName ?? mmProf?.OwnerName ?? mmUsr?.FullName ?? "Registered Middleman";
+                    var mmCode = mmProf?.MiddlemanPortalId ?? $"MID-{middlemanId:D4}";
+                    var mmMob = mmProf?.Mobile ?? mmUsr?.Mobile ?? string.Empty;
+
+                    await _context.Database.ExecuteSqlRawAsync(
+                        "CALL sp_VM_UpsertCentralizedTransaction({0}, {1}, {2}, {3}, {4}, {5}, {6}, {7}, {8}, {9}, {10}, {11}, {12}, {13}, {14}, {15}, {16}, {17}, {18}, {19}, {20}, {21}, {22}, {23}, {24}, {25}, {26}, {27}, {28});",
+                        entity.SaleId,
+                        "MiddlemanSale",
+                        entity.SaleId,
+                        "Middleman",
+                        middlemanId,
+                        middlemanId,
+                        mmName,
+                        mmCode,
+                        mmMob,
+                        "Vendor",
+                        null,
+                        portalVendorId > 0 ? portalVendorId : null,
+                        entity.BusinessName ?? entity.VendorName,
+                        entity.VendorId,
+                        entity.Mobile ?? string.Empty,
+                        entity.CropName,
+                        string.IsNullOrWhiteSpace(entity.Variety) ? "Standard" : entity.Variety,
+                        entity.Quantity,
+                        string.IsNullOrWhiteSpace(entity.Unit) ? "Quintal" : entity.Unit,
+                        entity.Rate,
+                        entity.TotalAmount,
+                        0m,
+                        entity.TotalAmount,
+                        "Pending",
+                        "Pending",
+                        "Pending",
+                        string.Empty,
+                        entity.SalesDate,
+                        DBNull.Value);
+                }
+                catch { }
             }
 
             return MapSaleToDto(entity);

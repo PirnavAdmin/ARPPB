@@ -42,6 +42,7 @@ import {
   normalizeIncomingOrderStatus,
 } from '../../../services/middlemanIncomingOrderService';
 import { getPaymentStatusBadgeClasses, calculatePaymentStatus } from '../../../utils/middleman/paymentStatusHelpers';
+import CentralizedTransactionsPanel from '../../../components/shared/transactions/CentralizedTransactionsPanel';
 
 const ORDER_DECISION_FILTERS = ['ALL', 'Pending', 'Accepted', 'Rejected'];
 const DATE_RANGE_PRESETS = [
@@ -63,7 +64,11 @@ export const SalesHistoryPage = () => {
     purchases,
     loadingStates,
     refreshPurchases,
+    refreshInventory,
+    refreshLedger,
   } = useMiddleman();
+  const [vendorSubView, setVendorSubView] = useState('orders'); // 'orders' | 'centralized'
+  const [centralRefreshKey, setCentralRefreshKey] = useState(0);
 
   // Active tab: 'farmer' (1st), 'vendor' (2nd), or 'customer' (3rd)
   const [activeTab, setActiveTab] = useState(() => {
@@ -421,6 +426,11 @@ export const SalesHistoryPage = () => {
       toast.success(result?.message || `Order ${acceptingOrder.orderCode || acceptingOrder.saleId} accepted.`);
       setAcceptingOrder(null);
       await loadIncomingOrdersBySource(source, true);
+      await Promise.allSettled([
+        refreshInventory?.({ force: true }),
+        refreshLedger?.({ force: true }),
+      ]);
+      setCentralRefreshKey((k) => k + 1);
     } catch (err) {
       const errMsg = err?.message || 'Unable to accept incoming order. Please try again.';
       setAcceptError(errMsg);
@@ -507,6 +517,11 @@ export const SalesHistoryPage = () => {
       setRejectingOrder(null);
       setRejectReason('');
       await loadIncomingOrdersBySource(source, true);
+      await Promise.allSettled([
+        refreshInventory?.({ force: true }),
+        refreshLedger?.({ force: true }),
+      ]);
+      setCentralRefreshKey((k) => k + 1);
     } catch (err) {
       const errMsg = err?.message || 'Unable to reject incoming order. Please try again.';
       setRejectError(errMsg);
@@ -806,14 +821,73 @@ export const SalesHistoryPage = () => {
             onViewDetails={handleViewPurchaseDetails}
           />
         ) : activeTab === 'vendor' ? (
-          <VendorSalesTable
-            sales={paginatedData}
-            loading={isLoadingVendorOrders && vendorOrders.length === 0}
-            onViewDetails={(row) => handleViewIncomingOrderDetails(row, 'vendor')}
-            onAcceptOrder={handlePromptAcceptOrder}
-            onRejectOrder={handlePromptRejectOrder}
-            processingOrderId={processingOrderId}
-          />
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2 px-4 pt-3 border-b border-[#E2E8F0] pb-3">
+              <button
+                type="button"
+                onClick={() => setVendorSubView('orders')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  vendorSubView === 'orders'
+                    ? 'bg-[#0F766E] text-white'
+                    : 'bg-slate-50 text-[#475569] border border-[#E2E8F0] hover:bg-slate-100'
+                }`}
+              >
+                Incoming &amp; Vendor Orders
+              </button>
+              <button
+                type="button"
+                onClick={() => setVendorSubView('centralized')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  vendorSubView === 'centralized'
+                    ? 'bg-[#0F766E] text-white'
+                    : 'bg-slate-50 text-[#475569] border border-[#E2E8F0] hover:bg-slate-100'
+                }`}
+              >
+                Centralized Sync View (In &amp; Out)
+              </button>
+            </div>
+            {vendorSubView === 'centralized' ? (
+              <div className="p-4">
+                <CentralizedTransactionsPanel
+                  portal="Middleman"
+                  refreshTrigger={centralRefreshKey}
+                  onAcceptOrder={(row) =>
+                    handlePromptAcceptOrder({
+                      ...row,
+                      orderId: row.transactionId,
+                      orderCode: row.transactionId,
+                      saleId: row.transactionId,
+                      orderStatus: row.transactionStatus,
+                      businessName: row.senderName,
+                      vendorName: row.senderName,
+                      cropName: row.productName,
+                    })
+                  }
+                  onRejectOrder={(row) =>
+                    handlePromptRejectOrder({
+                      ...row,
+                      orderId: row.transactionId,
+                      orderCode: row.transactionId,
+                      saleId: row.transactionId,
+                      orderStatus: row.transactionStatus,
+                      businessName: row.senderName,
+                      vendorName: row.senderName,
+                      cropName: row.productName,
+                    })
+                  }
+                />
+              </div>
+            ) : (
+              <VendorSalesTable
+                sales={paginatedData}
+                loading={isLoadingVendorOrders && vendorOrders.length === 0}
+                onViewDetails={(row) => handleViewIncomingOrderDetails(row, 'vendor')}
+                onAcceptOrder={handlePromptAcceptOrder}
+                onRejectOrder={handlePromptRejectOrder}
+                processingOrderId={processingOrderId}
+              />
+            )}
+          </div>
         ) : (
           <CustomerSalesTable
             sales={paginatedData}

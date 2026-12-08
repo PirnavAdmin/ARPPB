@@ -394,30 +394,18 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 {
                     try
                     {
-                        var conn = _context.Database.GetDbConnection();
-                        bool openedHere = conn.State != ConnectionState.Open;
-                        if (openedHere) await conn.OpenAsync();
-                        try
-                        {
-                            await using var cmd = conn.CreateCommand();
-                            cmd.Transaction = _context.Database.CurrentTransaction?.GetDbTransaction();
-                            var vendorPayStatus = item.OutstandingAmount <= 0.001m
-                                ? "Paid"
-                                : (item.SettledAmount > 0m ? "Partially Paid" : "Pending");
-                            cmd.CommandText = @"
-                                UPDATE vendor_middleman_purchases
-                                SET DueAmount = @due,
-                                    PaymentStatus = @st
-                                WHERE PurchaseCode = @code;";
-                            var p1 = cmd.CreateParameter(); p1.ParameterName = "@due"; p1.Value = item.OutstandingAmount; cmd.Parameters.Add(p1);
-                            var p2 = cmd.CreateParameter(); p2.ParameterName = "@st"; p2.Value = vendorPayStatus; cmd.Parameters.Add(p2);
-                            var p3 = cmd.CreateParameter(); p3.ParameterName = "@code"; p3.Value = txnCode; cmd.Parameters.Add(p3);
-                            await cmd.ExecuteNonQueryAsync();
-                        }
-                        finally
-                        {
-                            if (openedHere && conn.State == ConnectionState.Open) await conn.CloseAsync();
-                        }
+                        await _db.ProcAsync(
+                            "sp_VM_SyncPaymentByTransactionId",
+                            new (string, object?)[]
+                            {
+                                ("p_transaction_id", txnCode),
+                                ("p_payment_delta", settleAmt),
+                                ("p_payment_mode", paymentMode),
+                                ("p_reference_no", refNo),
+                                ("p_source_portal", "Middleman")
+                            },
+                            _ => Task.FromResult(0),
+                            System.Threading.CancellationToken.None);
                     }
                     catch { }
                 }

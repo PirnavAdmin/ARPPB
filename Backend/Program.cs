@@ -136,6 +136,7 @@ builder.Services.AddScoped<IMiddlemanCustomerService, MiddlemanCustomerService>(
 builder.Services.AddScoped<IMiddlemanConfirmationsService, MiddlemanConfirmationsService>();
 builder.Services.AddScoped<IMiddlemanIncomingOrderRepository, MiddlemanIncomingOrderRepository>();
 builder.Services.AddScoped<IMiddlemanIncomingOrderService, MiddlemanIncomingOrderService>();
+builder.Services.AddScoped<ICentralizedTransactionService, CentralizedTransactionService>();
 
 // JWT registration
 builder.Services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();

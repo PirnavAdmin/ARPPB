@@ -2335,14 +2335,16 @@ BEGIN
     DECLARE v_unit VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
     DECLARE v_avail_qty DECIMAL(12,2) DEFAULT 0;
     DECLARE v_new_avail DECIMAL(12,2) DEFAULT 0;
+    DECLARE v_prod_cost DECIMAL(14,2) DEFAULT 0;
+    DECLARE v_sell_price DECIMAL(14,2) DEFAULT 0;
     DECLARE v_fmov_id BIGINT;
     DECLARE v_batch_id BIGINT DEFAULT NULL;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
 
     START TRANSACTION;
 
-    SELECT `Id`, `ProductName`, `ProductCode`, `Unit`, `AvailableQuantity`
-      INTO v_prod_id, v_prod_name, v_prod_code, v_unit, v_avail_qty
+    SELECT `Id`, `ProductName`, `ProductCode`, `Unit`, `AvailableQuantity`, `ProductionCost`, `SellingPrice`
+      INTO v_prod_id, v_prod_name, v_prod_code, v_unit, v_avail_qty, v_prod_cost, v_sell_price
       FROM `vendor_finished_products`
      WHERE `VendorId` = p_vendor_id
        AND (`ProductCode` = p_product_id_or_code OR CAST(`Id` AS CHAR) = p_product_id_or_code)
@@ -2375,12 +2377,15 @@ BEGIN
         SET v_fmov_id = LAST_INSERT_ID();
         UPDATE `vendor_finished_product_movements` SET `MovementCode` = CONCAT('FMOV-', LPAD(v_fmov_id, 4, '0')) WHERE `Id` = v_fmov_id;
 
-        -- Sync adjustment to vp_finished_product_batches (prefer matching batch_code/ref, else latest batch for product)
+        -- Sync adjustment to vp_finished_product_batches (match batch_code or numeric batch id first, else product batch)
         SELECT `id` INTO v_batch_id
           FROM `vp_finished_product_batches`
          WHERE `vendor_id` = p_vendor_id
-           AND (`batch_code` = p_reference_id OR LOWER(TRIM(`product_name`)) = LOWER(TRIM(v_prod_name)) OR `processing_batch_ref` = v_prod_code)
-         ORDER BY (`batch_code` = p_reference_id) DESC, `id` DESC
+           AND (`batch_code` = p_reference_id
+             OR CAST(`id` AS CHAR) = p_reference_id
+             OR LOWER(TRIM(`product_name`)) = LOWER(TRIM(v_prod_name))
+             OR `processing_batch_ref` = v_prod_code)
+         ORDER BY (`batch_code` = p_reference_id OR CAST(`id` AS CHAR) = p_reference_id) DESC, `id` DESC
          LIMIT 1 FOR UPDATE;
 
         IF v_batch_id IS NOT NULL THEN
@@ -2388,6 +2393,19 @@ BEGIN
                SET `quantity_available` = GREATEST(0, `quantity_available` + p_quantity_adjustment),
                    `updated_at` = UTC_TIMESTAMP(6)
              WHERE `id` = v_batch_id;
+        ELSEIF p_quantity_adjustment > 0 THEN
+            INSERT INTO `vp_finished_product_batches` (
+                `vendor_id`, `batch_code`, `product_name`, `processing_batch_ref`,
+                `unit`, `quantity_available`, `cost_per_unit`, `suggested_price`,
+                `status`, `created_at`, `updated_at`
+            ) VALUES (
+                p_vendor_id, CONCAT('FG-', LPAD(v_prod_id, 5, '0')), TRIM(v_prod_name), v_prod_code,
+                v_unit, p_quantity_adjustment, v_prod_cost, v_sell_price,
+                'Active', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
+            )
+            ON DUPLICATE KEY UPDATE
+                `quantity_available` = `quantity_available` + VALUES(`quantity_available`),
+                `updated_at` = UTC_TIMESTAMP(6);
         END IF;
 
         COMMIT;
@@ -2958,7 +2976,7 @@ BEGIN
         SELECT `id`
           INTO v_profile_id
           FROM `vendor_profiles`
-         WHERE `vendor_id` = v_vendor_id OR `vendor_code` = v_vendor_code
+         WHERE `vendor_id` = v_vendor_id OR `vendor_code` COLLATE utf8mb4_unicode_ci = v_vendor_code
          LIMIT 1;
 
         IF v_profile_id IS NULL THEN
@@ -2982,7 +3000,10 @@ BEGIN
                    `email` = v_email,
                    `updated_at` = UTC_TIMESTAMP(6)
              WHERE `id` = v_profile_id
-               AND (`vendor_id` IS NULL OR `mobile` <> v_mobile OR `owner_name` <> v_full_name OR `email` <> v_email);
+               AND (`vendor_id` IS NULL
+                 OR `mobile` COLLATE utf8mb4_unicode_ci <> v_mobile
+                 OR `owner_name` COLLATE utf8mb4_unicode_ci <> v_full_name
+                 OR `email` COLLATE utf8mb4_unicode_ci <> v_email);
         END IF;
     END IF;
 
@@ -3127,14 +3148,14 @@ BEGIN
         SET v_clean_owner = NULLIF(TRIM(COALESCE(p_owner_name, '')), '');
 
         IF v_clean_gstin IS NOT NULL AND EXISTS (
-            SELECT 1 FROM `vendor_profiles` WHERE `id` <> p_id AND `gstin` = v_clean_gstin
+            SELECT 1 FROM `vendor_profiles` WHERE `id` <> p_id AND `gstin` COLLATE utf8mb4_unicode_ci = v_clean_gstin
         ) THEN
             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '409|This GSTIN is already registered to another vendor.';
         END IF;
 
         IF v_user_id IS NOT NULL THEN
             IF v_clean_email IS NOT NULL AND EXISTS (
-                SELECT 1 FROM `Users` WHERE `Id` <> v_user_id AND LOWER(`Email`) = LOWER(v_clean_email)
+                SELECT 1 FROM `Users` WHERE `Id` <> v_user_id AND LOWER(`Email`) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_email)
             ) THEN
                 SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '409|This email address is already registered to another account.';
             END IF;
@@ -3144,8 +3165,8 @@ BEGIN
                    `FullName` = COALESCE(v_clean_owner, `FullName`),
                    `UpdatedAt` = UTC_TIMESTAMP(6)
              WHERE `Id` = v_user_id
-               AND ((v_clean_email IS NOT NULL AND COALESCE(`Email`, '') <> v_clean_email)
-                 OR (v_clean_owner IS NOT NULL AND `FullName` <> v_clean_owner));
+               AND ((v_clean_email IS NOT NULL AND COALESCE(`Email`, '') COLLATE utf8mb4_unicode_ci <> v_clean_email)
+                 OR (v_clean_owner IS NOT NULL AND `FullName` COLLATE utf8mb4_unicode_ci <> v_clean_owner));
         END IF;
 
         UPDATE `vendor_profiles`
@@ -3273,8 +3294,8 @@ BEGIN
      LIMIT 1;
 
     SELECT CASE
-        WHEN EXISTS (SELECT 1 FROM `Users` WHERE `Mobile` = p_mobile AND `Id` <> p_user_id)
-          OR EXISTS (SELECT 1 FROM `vendor_profiles` WHERE `mobile` = p_mobile AND COALESCE(`vendor_id`, 0) <> v_vendor_id)
+        WHEN EXISTS (SELECT 1 FROM `Users` WHERE `Mobile` COLLATE utf8mb4_unicode_ci = p_mobile AND `Id` <> p_user_id)
+          OR EXISTS (SELECT 1 FROM `vendor_profiles` WHERE `mobile` COLLATE utf8mb4_unicode_ci = p_mobile AND COALESCE(`vendor_id`, 0) <> v_vendor_id)
         THEN 1
         ELSE 0
     END AS IsInUse;
@@ -3287,7 +3308,7 @@ CREATE PROCEDURE `sp_VendorProfile_HasRecentMobileOtp`(
 )
 BEGIN
     SELECT CASE
-        WHEN EXISTS (SELECT 1 FROM `otp_verifications` WHERE `purpose` = p_purpose AND `created_at` >= p_since_utc)
+        WHEN EXISTS (SELECT 1 FROM `otp_verifications` WHERE `purpose` COLLATE utf8mb4_unicode_ci = p_purpose AND `created_at` >= p_since_utc)
         THEN 1
         ELSE 0
     END AS HasRecent;

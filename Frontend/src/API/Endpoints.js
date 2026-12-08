@@ -265,6 +265,15 @@ export const MiddlemanPurchases = {
 };
 
 // --------------------------------------------------
+// CENTRALIZED VENDOR <-> MIDDLEMAN TRANSACTIONS
+// --------------------------------------------------
+export const CentralizedTransactions = {
+  list: endpoint("GET", "/api/v1/centralized-transactions"),
+  byId: (transactionId) =>
+    endpoint("GET", `/api/v1/centralized-transactions/${encodeURIComponent(transactionId)}`),
+};
+
+// --------------------------------------------------
 // MIDDLEMAN - TRANSACTION HISTORY
 // --------------------------------------------------
 export const MiddlemanTransactionHistory = {
@@ -697,6 +706,7 @@ const API_ENDPOINTS = {
   MiddlemanProfile,
   MiddlemanPurchases,
   MiddlemanTransactionHistory,
+  CentralizedTransactions,
   MiddlemanVendorSales,
   MiddlemanVendors,
   VendorDashboard,

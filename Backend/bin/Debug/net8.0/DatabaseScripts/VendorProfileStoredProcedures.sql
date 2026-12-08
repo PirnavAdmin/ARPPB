@@ -54,13 +54,31 @@ BEGIN
         -- Normalize any legacy empty-string GSTIN to NULL so UX_vendor_profiles_gstin never collides on ''
         UPDATE `vendor_profiles` SET `gstin` = NULL WHERE `gstin` = '';
 
+        -- The vendor's own profile is the one linked by vendor id. An unlinked row is adopted only when both the
+        -- code and the mobile match, so a new vendor never inherits someone else's profile or bank details.
         SELECT `id`
         INTO v_profile_id
         FROM `vendor_profiles`
-        WHERE `vendor_id` = v_vendor_id OR `vendor_code` = v_vendor_code
+        WHERE `vendor_id` = v_vendor_id
         LIMIT 1;
 
         IF v_profile_id IS NULL THEN
+            SELECT `id`
+            INTO v_profile_id
+            FROM `vendor_profiles`
+            WHERE `vendor_id` IS NULL
+              AND `vendor_code` COLLATE utf8mb4_unicode_ci = v_vendor_code
+              AND `mobile` COLLATE utf8mb4_unicode_ci = LEFT(v_mobile, 10)
+            LIMIT 1;
+        END IF;
+
+        IF v_profile_id IS NULL THEN
+            -- Vendor codes are unique per profile: if another row already holds this one, add the vendor id.
+            IF EXISTS (SELECT 1 FROM `vendor_profiles`
+                       WHERE `vendor_code` COLLATE utf8mb4_unicode_ci = v_vendor_code) THEN
+                SET v_vendor_code = LEFT(CONCAT(v_vendor_code, '-', v_vendor_id), 30);
+            END IF;
+
             INSERT INTO `vendor_profiles` (
                 `vendor_id`, `vendor_code`, `business_name`, `owner_name`, `mobile`, `email`,
                 `gstin`, `business_reg_number`, `ApmcLicenseNumber`, `business_type`, `business_address`,
@@ -81,7 +99,10 @@ BEGIN
                 `email` = v_email,
                 `updated_at` = UTC_TIMESTAMP(6)
             WHERE `id` = v_profile_id
-              AND (`vendor_id` IS NULL OR `mobile` <> v_mobile OR `owner_name` <> v_full_name OR `email` <> v_email);
+              AND (`vendor_id` IS NULL
+                OR `mobile` COLLATE utf8mb4_unicode_ci <> v_mobile
+                OR `owner_name` COLLATE utf8mb4_unicode_ci <> v_full_name
+                OR `email` COLLATE utf8mb4_unicode_ci <> v_email);
         END IF;
 
         SELECT
@@ -222,14 +243,14 @@ BEGIN
         SET v_clean_owner = NULLIF(TRIM(COALESCE(p_owner_name, '')), '');
 
         IF v_clean_gstin IS NOT NULL AND EXISTS (
-            SELECT 1 FROM `vendor_profiles` WHERE `id` <> p_id AND `gstin` = v_clean_gstin
+            SELECT 1 FROM `vendor_profiles` WHERE `id` <> p_id AND `gstin` COLLATE utf8mb4_unicode_ci = v_clean_gstin
         ) THEN
             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '409|This GSTIN is already registered to another vendor.';
         END IF;
 
         IF v_user_id IS NOT NULL THEN
             IF v_clean_email IS NOT NULL AND EXISTS (
-                SELECT 1 FROM `Users` WHERE `Id` <> v_user_id AND LOWER(`Email`) = LOWER(v_clean_email)
+                SELECT 1 FROM `Users` WHERE `Id` <> v_user_id AND LOWER(`Email`) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_email)
             ) THEN
                 SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '409|This email address is already registered to another account.';
             END IF;
@@ -239,8 +260,8 @@ BEGIN
                    `FullName` = COALESCE(v_clean_owner, `FullName`),
                    `UpdatedAt` = UTC_TIMESTAMP(6)
              WHERE `Id` = v_user_id
-               AND ((v_clean_email IS NOT NULL AND COALESCE(`Email`, '') <> v_clean_email)
-                 OR (v_clean_owner IS NOT NULL AND `FullName` <> v_clean_owner));
+               AND ((v_clean_email IS NOT NULL AND COALESCE(`Email`, '') COLLATE utf8mb4_unicode_ci <> v_clean_email)
+                 OR (v_clean_owner IS NOT NULL AND `FullName` COLLATE utf8mb4_unicode_ci <> v_clean_owner));
         END IF;
 
         UPDATE `vendor_profiles`
@@ -363,8 +384,8 @@ BEGIN
     LIMIT 1;
 
     SELECT CASE
-        WHEN EXISTS (SELECT 1 FROM `Users` WHERE `Mobile` = p_mobile AND `Id` <> p_user_id)
-          OR EXISTS (SELECT 1 FROM `vendor_profiles` WHERE `mobile` = p_mobile AND COALESCE(`vendor_id`, 0) <> v_vendor_id)
+        WHEN EXISTS (SELECT 1 FROM `Users` WHERE `Mobile` COLLATE utf8mb4_unicode_ci = p_mobile AND `Id` <> p_user_id)
+          OR EXISTS (SELECT 1 FROM `vendor_profiles` WHERE `mobile` COLLATE utf8mb4_unicode_ci = p_mobile AND COALESCE(`vendor_id`, 0) <> v_vendor_id)
         THEN 1
         ELSE 0
     END AS IsInUse;
@@ -377,7 +398,7 @@ CREATE PROCEDURE `sp_VendorProfile_HasRecentMobileOtp`(
 )
 BEGIN
     SELECT CASE
-        WHEN EXISTS (SELECT 1 FROM `otp_verifications` WHERE `purpose` = p_purpose AND `created_at` >= p_since_utc)
+        WHEN EXISTS (SELECT 1 FROM `otp_verifications` WHERE `purpose` COLLATE utf8mb4_unicode_ci = p_purpose AND `created_at` >= p_since_utc)
         THEN 1
         ELSE 0
     END AS HasRecent;
