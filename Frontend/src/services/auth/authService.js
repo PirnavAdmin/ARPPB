@@ -242,6 +242,7 @@ export const login = async ({ contactNumber, identifier, password, rememberMe })
         expiresAt,
         refreshTokenExpiresAt,
         role: normalizedUser.role,
+        rememberMe,
       });
     }
 

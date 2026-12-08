@@ -152,6 +152,7 @@ export const LoginPage = () => {
         tokenType,
         expiresAt,
         refreshTokenExpiresAt,
+        rememberMe: formData.rememberMe,
       });
 
       setSuccessMessage(

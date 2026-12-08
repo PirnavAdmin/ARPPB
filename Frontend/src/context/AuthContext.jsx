@@ -10,6 +10,7 @@ import {
   getStoredRefreshToken,
   parseJwtClaims,
   saveAuthTokens,
+  writeAuthSession,
 } from '../API/Config';
 import {
   fetchAuthenticatedProfile,
@@ -118,10 +119,16 @@ export function getDashboardPathByRole(rawRole) {
 
 function readStoredAuthSession() {
   try {
-    const raw = window.localStorage.getItem(AUTH_SESSION_STORAGE_KEY);
+    const sessionRaw = window.sessionStorage.getItem(AUTH_SESSION_STORAGE_KEY);
+    const storage = sessionRaw ? window.sessionStorage : window.localStorage;
+    const raw = sessionRaw || storage.getItem(AUTH_SESSION_STORAGE_KEY);
     if (!raw) return EMPTY_AUTH_SESSION;
 
     const parsed = JSON.parse(raw);
+    if (storage === window.localStorage && parsed?.rememberMe !== true) {
+      clearAllAuthTokens();
+      return EMPTY_AUTH_SESSION;
+    }
     if (!parsed || !parsed.isAuthenticated || !parsed.user) {
       return EMPTY_AUTH_SESSION;
     }
@@ -134,7 +141,7 @@ function readStoredAuthSession() {
     const refreshToken =
       parsed.refreshToken ||
       parsed.user?.refreshToken ||
-      window.localStorage.getItem(AUTH_REFRESH_TOKEN_STORAGE_KEY) ||
+      storage.getItem(AUTH_REFRESH_TOKEN_STORAGE_KEY) ||
       null;
 
     if (parsed.expiresAt && !refreshToken) {
@@ -149,12 +156,13 @@ function readStoredAuthSession() {
       parsed.token ||
       parsed.accessToken ||
       parsed.user?.accessToken ||
-      window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) ||
+      storage.getItem(AUTH_TOKEN_STORAGE_KEY) ||
       null;
 
     return {
       isAuthenticated: true,
       token,
+      rememberMe: Boolean(parsed.rememberMe),
       refreshToken,
       tokenType: parsed.tokenType || 'Bearer',
       expiresAt: parsed.expiresAt || null,
@@ -264,6 +272,7 @@ export function AuthProvider({ children }) {
     const nextSession = {
       isAuthenticated: true,
       token: accessToken,
+      rememberMe: Boolean(userData.rememberMe),
       refreshToken,
       tokenType,
       expiresAt,
@@ -278,13 +287,14 @@ export function AuthProvider({ children }) {
     };
 
     setAuthSession(nextSession);
-    writeStorage(AUTH_SESSION_STORAGE_KEY, nextSession);
+    writeAuthSession(nextSession);
     saveAuthTokens({
       accessToken,
       refreshToken,
       expiresAt,
       refreshTokenExpiresAt,
       role: resolvedRole,
+      rememberMe: nextSession.rememberMe,
     });
 
     if (resolvedRole === 'vendor') {
@@ -355,7 +365,7 @@ export function AuthProvider({ children }) {
               role: verifiedRole,
             },
           };
-          writeStorage(AUTH_SESSION_STORAGE_KEY, updatedSession);
+          writeAuthSession(updatedSession);
           return updatedSession;
         });
       })
@@ -377,7 +387,7 @@ export function AuthProvider({ children }) {
                     refreshTokenExpiresAt:
                       refreshed.refreshTokenExpiresAt || prev.refreshTokenExpiresAt,
                   };
-                  writeStorage(AUTH_SESSION_STORAGE_KEY, updated);
+                  writeAuthSession(updated);
                   return updated;
                 });
                 return;
@@ -410,7 +420,7 @@ export function AuthProvider({ children }) {
           role: normalized,
         },
       };
-      writeStorage(AUTH_SESSION_STORAGE_KEY, nextSession);
+      writeAuthSession(nextSession);
       return nextSession;
     });
   }, []);
@@ -439,7 +449,7 @@ export function AuthProvider({ children }) {
           mobileVerifiedViaOtp: true,
         },
       };
-      writeStorage(AUTH_SESSION_STORAGE_KEY, nextSession);
+      writeAuthSession(nextSession);
       return nextSession;
     });
   }, []);
