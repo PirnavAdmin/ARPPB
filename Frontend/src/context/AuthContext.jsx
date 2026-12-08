@@ -8,6 +8,7 @@ import {
   AUTH_REFRESH_TOKEN_STORAGE_KEY,
   clearAllAuthTokens,
   getStoredRefreshToken,
+  parseJwtClaims,
   saveAuthTokens,
 } from '../API/Config';
 import {
@@ -15,6 +16,51 @@ import {
   logoutSession,
   refreshSession,
 } from '../services/auth/authService';
+
+const VENDOR_ACTIVE_OWNER_KEY = 'arppb_vendor_active_owner_v1';
+
+const VENDOR_SCOPED_STORAGE_KEYS = [
+  STORAGE_KEYS.VENDOR_PROFILE,
+  STORAGE_KEYS.FARMERS,
+  STORAGE_KEYS.MIDDLEMEN,
+  STORAGE_KEYS.CUSTOMERS,
+  STORAGE_KEYS.PURCHASES,
+  STORAGE_KEYS.INVENTORY,
+  STORAGE_KEYS.STOCK_MOVEMENTS,
+  STORAGE_KEYS.PROCESSING,
+  STORAGE_KEYS.PRODUCTS,
+  STORAGE_KEYS.PRODUCT_BATCHES,
+  STORAGE_KEYS.SALES,
+  STORAGE_KEYS.ORDERS,
+  STORAGE_KEYS.CONFIRMATIONS,
+  STORAGE_KEYS.LEDGER,
+  STORAGE_KEYS.NOTIFICATIONS,
+];
+
+export function clearVendorScopedStorage() {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    VENDOR_SCOPED_STORAGE_KEYS.forEach((key) => {
+      window.localStorage.removeItem(key);
+    });
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function resolveVendorOwnerKey(user, token = null) {
+  if (!user && !token) return null;
+  const claims = token ? parseJwtClaims(token) : null;
+  const uid = user?.userId ?? user?.id ?? claims?.userId ?? null;
+  if (uid !== null && uid !== undefined && String(uid).trim() !== '') {
+    return `uid:${String(uid).trim()}`;
+  }
+  const mobile = String(user?.mobile || user?.contactNumber || user?.phone || '').replace(/\D/g, '');
+  if (mobile) return `mob:${mobile}`;
+  const email = String(user?.email || '').trim().toLowerCase();
+  if (email) return `email:${email}`;
+  return null;
+}
 
 const EMPTY_AUTH_SESSION = {
   isAuthenticated: false,
@@ -129,6 +175,27 @@ export function AuthProvider({ children }) {
   const [authSession, setAuthSession] = useState(() => readStoredAuthSession());
 
   const [vendorUser, setVendorUser] = useState(() => {
+    const initialSession = readStoredAuthSession();
+    const initialRole = normalizeRole(initialSession?.user?.role);
+    if (!initialSession?.isAuthenticated || initialRole !== 'vendor') {
+      return INITIAL_VENDOR_PROFILE;
+    }
+    const ownerKey = resolveVendorOwnerKey(initialSession.user, initialSession.token);
+    let storedOwner = null;
+    try {
+      storedOwner = window.localStorage.getItem(VENDOR_ACTIVE_OWNER_KEY);
+    } catch {
+      storedOwner = null;
+    }
+    if (!ownerKey || (storedOwner && storedOwner !== ownerKey)) {
+      clearVendorScopedStorage();
+      return {
+        ...INITIAL_VENDOR_PROFILE,
+        ownerName: initialSession.user?.fullName || '',
+        mobileNumber: initialSession.user?.mobile || initialSession.user?.contactNumber || '',
+        email: initialSession.user?.email || '',
+      };
+    }
     const raw = readStorage(STORAGE_KEYS.VENDOR_PROFILE, INITIAL_VENDOR_PROFILE);
     if (
       raw &&
@@ -161,6 +228,13 @@ export function AuthProvider({ children }) {
     }
     setAuthSession(EMPTY_AUTH_SESSION);
     clearAllAuthTokens();
+    clearVendorScopedStorage();
+    try {
+      window.localStorage.removeItem(VENDOR_ACTIVE_OWNER_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setVendorUser(INITIAL_VENDOR_PROFILE);
   }, [authSession?.refreshToken]);
 
   const login = useCallback((userData = null) => {
@@ -213,13 +287,32 @@ export function AuthProvider({ children }) {
       role: resolvedRole,
     });
 
-    if (resolvedRole === 'vendor' && (sanitizedUser.fullName || contactNum)) {
+    if (resolvedRole === 'vendor') {
+      const nextOwnerKey = resolveVendorOwnerKey(nextSession.user, accessToken);
+      let prevOwnerKey = null;
+      try {
+        prevOwnerKey = window.localStorage.getItem(VENDOR_ACTIVE_OWNER_KEY);
+      } catch {
+        prevOwnerKey = null;
+      }
+      const isDifferentVendor = !nextOwnerKey || !prevOwnerKey || prevOwnerKey !== nextOwnerKey;
+      if (isDifferentVendor) {
+        clearVendorScopedStorage();
+      }
+      try {
+        if (nextOwnerKey) {
+          window.localStorage.setItem(VENDOR_ACTIVE_OWNER_KEY, nextOwnerKey);
+        }
+      } catch {
+        // Ignore storage errors
+      }
       setVendorUser((prev) => {
+        const baseProfile = isDifferentVendor ? INITIAL_VENDOR_PROFILE : prev;
         const nextVendor = {
-          ...prev,
-          ownerName: sanitizedUser.fullName || prev.ownerName,
-          mobileNumber: contactNum || prev.mobileNumber,
-          email: sanitizedUser.email || prev.email,
+          ...baseProfile,
+          ownerName: sanitizedUser.fullName || baseProfile.ownerName || '',
+          mobileNumber: contactNum || baseProfile.mobileNumber || '',
+          email: sanitizedUser.email || baseProfile.email || '',
         };
         writeStorage(STORAGE_KEYS.VENDOR_PROFILE, nextVendor);
         return nextVendor;
