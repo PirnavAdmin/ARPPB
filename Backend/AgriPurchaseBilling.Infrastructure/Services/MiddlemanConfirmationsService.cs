@@ -880,12 +880,9 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 return MapToDto(entity);
             }
 
-            var lower = cleanId.ToLower();
-            var sellOrder = await _context.FarmerSellProducts.AsNoTracking().FirstOrDefaultAsync(s =>
-                s.IsActive && s.BuyerCategory == "Middleman" &&
-                (s.SaleCode.ToLower() == lower ||
-                 $"CONF-FP-{s.Id:D4}".ToLower() == lower ||
-                 s.Id.ToString() == cleanId));
+            var sellOrder = await FindFarmerPortalSellProductQuery(cleanId)
+                .AsNoTracking()
+                .FirstOrDefaultAsync();
             if (sellOrder != null)
             {
                 var fm = await _context.Farmers.AsNoTracking()
@@ -960,6 +957,25 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             return entity;
         }
 
+        private IQueryable<FarmerSellProduct> FindFarmerPortalSellProductQuery(string cleanId)
+        {
+            var lower = cleanId.ToLower();
+            var hasNumericId = long.TryParse(cleanId, out var numericId);
+            if (!hasNumericId &&
+                lower.StartsWith("conf-fp-", StringComparison.Ordinal) &&
+                long.TryParse(cleanId.AsSpan("CONF-FP-".Length), out var syntheticId))
+            {
+                numericId = syntheticId;
+                hasNumericId = true;
+            }
+
+            return _context.FarmerSellProducts.Where(s =>
+                s.IsActive &&
+                s.BuyerCategory == "Middleman" &&
+                (s.SaleCode.ToLower() == lower ||
+                 (hasNumericId && s.Id == numericId)));
+        }
+
         private async Task<VpOtpConfirmation?> FindVendorInitiatedOtpAsync(long middlemanId, string cleanId)
         {
             if (string.IsNullOrWhiteSpace(cleanId)) return null;
@@ -1031,11 +1047,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             if (entity == null)
             {
                 // Fallback 1: verify a Farmer Portal-initiated sell request directly targeting this Middleman
-                var sellOrder = await _context.FarmerSellProducts.FirstOrDefaultAsync(s =>
-                    s.IsActive && s.BuyerCategory == "Middleman" &&
-                    (s.SaleCode.ToLower() == cleanId.ToLower() ||
-                     $"CONF-FP-{s.Id:D4}".ToLower() == cleanId.ToLower() ||
-                     s.Id.ToString() == cleanId));
+                var sellOrder = await FindFarmerPortalSellProductQuery(cleanId)
+                    .FirstOrDefaultAsync();
 
                 if (sellOrder != null)
                 {
@@ -1169,11 +1182,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             if (entity == null)
             {
-                var sellOrder = await _context.FarmerSellProducts.FirstOrDefaultAsync(s =>
-                    s.IsActive && s.BuyerCategory == "Middleman" &&
-                    (s.SaleCode.ToLower() == cleanId.ToLower() ||
-                     $"CONF-FP-{s.Id:D4}".ToLower() == cleanId.ToLower() ||
-                     s.Id.ToString() == cleanId));
+                var sellOrder = await FindFarmerPortalSellProductQuery(cleanId)
+                    .FirstOrDefaultAsync();
 
                 if (sellOrder != null)
                 {
@@ -1266,11 +1276,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             if (entity == null)
             {
-                var sellOrder = await _context.FarmerSellProducts.FirstOrDefaultAsync(s =>
-                    s.IsActive && s.BuyerCategory == "Middleman" &&
-                    (s.SaleCode.ToLower() == cleanId.ToLower() ||
-                     $"CONF-FP-{s.Id:D4}".ToLower() == cleanId.ToLower() ||
-                     s.Id.ToString() == cleanId));
+                var sellOrder = await FindFarmerPortalSellProductQuery(cleanId)
+                    .FirstOrDefaultAsync();
 
                 if (sellOrder != null)
                 {
