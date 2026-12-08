@@ -39,6 +39,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 .FirstOrDefaultAsync(c => c.CustomerUserId == customerUserId && c.ProductId == productId, cancellationToken);
         }
 
+
         public async Task<VendorFinishedProduct?> GetProductByIdAsync(long productId, CancellationToken cancellationToken = default)
         {
             return await _context.VendorFinishedProducts
@@ -241,7 +242,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             CancellationToken cancellationToken = default)
         {
             bool isRelational = _context.Database.IsRelational();
-            if (isRelational)
+            if (isRelational && _context.Database.CurrentTransaction == null)
             {
                 var strategy = _context.Database.CreateExecutionStrategy();
                 return await strategy.ExecuteAsync(async () =>
@@ -271,6 +272,14 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             else
             {
                 await ApplyCheckoutChangesAsync(customerUserId, orders, confirmations, notifications, stockDeltas, cancellationToken);
+                if (isRelational)
+                {
+                    foreach (var order in orders)
+                    {
+                        await _context.Database.ExecuteSqlInterpolatedAsync(
+                            $"CALL sp_vp_customer_order_placed({order.Id})", cancellationToken);
+                    }
+                }
                 return orders;
             }
         }

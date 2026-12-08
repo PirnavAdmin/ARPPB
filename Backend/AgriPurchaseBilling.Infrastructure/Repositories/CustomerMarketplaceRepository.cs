@@ -221,6 +221,8 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 Status = row.Status,
                 ImageUrl = string.IsNullOrWhiteSpace(row.ImageUrl) ? null : row.ImageUrl,
                 VendorId = row.VendorId,
+                SellerType = row.SellerType,
+                FarmerCropId = row.FarmerCropId,
                 VendorBusinessName = ResolveVendorBusinessName(row.ProfileBusinessName, row.UserFullName),
                 District = string.IsNullOrWhiteSpace(row.District) ? null : row.District,
                 State = string.IsNullOrWhiteSpace(row.State) ? null : row.State,
@@ -240,45 +242,90 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
         {
             DateTime todayBusinessDate = GetBusinessTodayDate(DateTime.UtcNow);
 
-            return from p in _context.VendorFinishedProducts.AsNoTracking()
-                   join v in _context.Vendors.AsNoTracking() on p.VendorId equals v.Id
-                   join u in _context.Users.AsNoTracking() on v.UserId equals u.Id
-                   join vp in _context.VendorProfiles.AsNoTracking() on v.Id equals vp.VendorId into vpGroup
-                   from vp in vpGroup.DefaultIfEmpty()
-                   where u.Role == UserRole.Vendor
-                      && u.IsActive
-                      && (vp == null || vp.IsActive)
-                      && p.Status != null && p.Status.ToLower() == "active"
-                      && p.ExpiryDate >= todayBusinessDate
-                      && (!inStockOnly || p.AvailableQuantity > 0m)
-                   select new MarketplaceProductProjection
-                   {
-                       ProductId = p.Id,
-                       ProductCode = p.ProductCode,
-                       ProductName = p.ProductName,
-                       Category = p.Category,
-                       SourceRawMaterial = p.SourceRawMaterial,
-                       BrandName = p.BrandName,
-                       Packaging = p.Packaging,
-                       AvailableQuantity = p.AvailableQuantity,
-                       SoldQuantity = p.SoldQuantity,
-                       Unit = p.Unit,
-                       SellingPrice = p.SellingPrice,
-                       Status = p.Status,
-                       MfgDate = p.MfgDate,
-                       ExpiryDate = p.ExpiryDate,
-                       ImageUrl = p.ImageUrl,
-                       CreatedAt = p.CreatedAt,
-                       UpdatedAt = p.UpdatedAt,
-                       VendorId = v.Id,
-                       VendorUserId = u.Id,
-                       VendorCode = v.VendorCode,
-                       UserFullName = u.FullName,
-                       ProfileBusinessName = vp != null ? vp.BusinessName : null,
-                       VendorIsVerified = vp != null && vp.IsVerified,
-                       District = vp != null ? vp.District : null,
-                       State = vp != null ? vp.State : null
-                   };
+            var vendorQuery = from p in _context.VendorFinishedProducts.AsNoTracking()
+                              join v in _context.Vendors.AsNoTracking() on p.VendorId equals v.Id
+                              join u in _context.Users.AsNoTracking() on v.UserId equals u.Id
+                              join vp in _context.VendorProfiles.AsNoTracking() on v.Id equals vp.VendorId into vpGroup
+                              from vp in vpGroup.DefaultIfEmpty()
+                              where u.Role == UserRole.Vendor
+                                 && u.IsActive
+                                 && (vp == null || vp.IsActive)
+                                 && p.Status != null && p.Status.ToLower() == "active"
+                                 && p.ExpiryDate >= todayBusinessDate
+                                 && (!inStockOnly || p.AvailableQuantity > 0m)
+                              select new MarketplaceProductProjection
+                              {
+                                  ProductId = p.Id,
+                                  ProductCode = p.ProductCode,
+                                  ProductName = p.ProductName,
+                                  Category = p.Category,
+                                  SourceRawMaterial = p.SourceRawMaterial,
+                                  BrandName = p.BrandName,
+                                  Packaging = p.Packaging,
+                                  AvailableQuantity = p.AvailableQuantity,
+                                  SoldQuantity = p.SoldQuantity,
+                                  Unit = p.Unit,
+                                  SellingPrice = p.SellingPrice,
+                                  Status = p.Status,
+                                  MfgDate = p.MfgDate,
+                                  ExpiryDate = (DateTime?)p.ExpiryDate,
+                                  ImageUrl = p.ImageUrl,
+                                  CreatedAt = p.CreatedAt,
+                                  UpdatedAt = p.UpdatedAt,
+                                  VendorId = v.Id,
+                                  VendorUserId = u.Id,
+                                  VendorCode = v.VendorCode,
+                                  UserFullName = u.FullName,
+                                  ProfileBusinessName = vp != null ? vp.BusinessName : null,
+                                  VendorIsVerified = vp != null && vp.IsVerified,
+                                  District = vp != null ? vp.District : null,
+                                  State = vp != null ? vp.State : null,
+                                  SellerType = "Vendor",
+                                  FarmerCropId = null
+                              };
+
+            var farmerQuery = from fc in _context.FarmerCrops.AsNoTracking()
+                              join f in _context.Farmers.AsNoTracking() on fc.FarmerId equals f.Id
+                              join u in _context.Users.AsNoTracking() on f.UserId equals u.Id
+                              where u.Role == UserRole.Farmer
+                                 && u.IsActive
+                                 && fc.IsActive
+                                 && fc.Status != null && (fc.Status.ToLower() == "ready to sell" || fc.Status.ToLower() == "low stock")
+                                 && fc.CropName.Trim().ToLower() != "paddy"
+                                 && fc.ExpectedSellingPrice > 0m
+                                 && (!inStockOnly || fc.AvailableQuantity > 0m)
+                              select new MarketplaceProductProjection
+                              {
+                                  ProductId = fc.Id,
+                                  ProductCode = fc.CropCode,
+                                  ProductName = fc.CropName,
+                                  Category = fc.CropCategory,
+                                  SourceRawMaterial = fc.CropVariety,
+                                  BrandName = EF.Functions.Collate(f.FarmName ?? u.FullName, "utf8mb4_unicode_ci"),
+                                  Packaging = fc.QualityGrade ?? string.Empty,
+                                  AvailableQuantity = fc.AvailableQuantity,
+                                  SoldQuantity = fc.SoldQuantity,
+                                  Unit = fc.Unit,
+                                  SellingPrice = fc.ExpectedSellingPrice,
+                                  Status = fc.Status,
+                                  MfgDate = fc.HarvestDate,
+                                  ExpiryDate = (DateTime?)null,
+                                  ImageUrl = null,
+                                  CreatedAt = fc.CreatedAt,
+                                  UpdatedAt = fc.UpdatedAt,
+                                  VendorId = 0L,
+                                  VendorUserId = u.Id,
+                                  VendorCode = f.FarmerCode,
+                                  UserFullName = u.FullName,
+                                  ProfileBusinessName = f.FarmName,
+                                  VendorIsVerified = true,
+                                  District = f.District,
+                                  State = f.State,
+                                  SellerType = "Farmer",
+                                  FarmerCropId = fc.Id
+                              };
+
+            return vendorQuery.Concat(farmerQuery);
         }
 
         private static CustomerMarketplaceProductDto MapToProductDto(MarketplaceProductProjection row)
@@ -295,6 +342,8 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 StockStatus = ComputeStockStatus(row.AvailableQuantity),
                 ImageUrl = string.IsNullOrWhiteSpace(row.ImageUrl) ? null : row.ImageUrl,
                 VendorId = row.VendorId,
+                SellerType = row.SellerType,
+                FarmerCropId = row.FarmerCropId,
                 VendorBusinessName = ResolveVendorBusinessName(row.ProfileBusinessName, row.UserFullName),
                 District = string.IsNullOrWhiteSpace(row.District) ? null : row.District,
                 State = string.IsNullOrWhiteSpace(row.State) ? null : row.State,
@@ -362,7 +411,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             public decimal SellingPrice { get; set; }
             public string Status { get; set; } = string.Empty;
             public DateTime MfgDate { get; set; }
-            public DateTime ExpiryDate { get; set; }
+            public DateTime? ExpiryDate { get; set; }
             public string? ImageUrl { get; set; }
             public DateTime CreatedAt { get; set; }
             public DateTime UpdatedAt { get; set; }
@@ -374,6 +423,8 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             public bool VendorIsVerified { get; set; }
             public string? District { get; set; }
             public string? State { get; set; }
+            public string SellerType { get; set; } = "Vendor";
+            public long? FarmerCropId { get; set; }
         }
     }
 }

@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ShoppingBag, ShoppingCart, ArrowUpDown, AlertCircle, RefreshCw, Loader2 } from 'lucide-react';
+import { ShoppingBag, ShoppingCart, ArrowUpDown, AlertCircle, RefreshCw, Loader2, SlidersHorizontal, ChevronDown } from 'lucide-react';
 import { useCustomer } from '../context/useCustomer';
 import { useDebounce } from '../../../hooks/useDebounce';
 import { usePagination } from '../../../hooks/usePagination';
@@ -40,6 +40,7 @@ export function BrowseProducts() {
   const [qualityGrade, setQualityGrade] = useState('All');
   const [availability, setAvailability] = useState('All');
   const [sortBy, setSortBy] = useState(navState.initialSort || 'popular');
+  const [isFiltersExpanded, setIsFiltersExpanded] = useState(false);
 
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [trackedLocationKey, setTrackedLocationKey] = useState(location.key);
@@ -198,6 +199,17 @@ export function BrowseProducts() {
 
   const hasExtraFilter = Boolean(minPrice !== '' || maxPrice !== '' || searchQuery.trim() || sellerTypeFilter !== 'All');
 
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (productCategory !== 'All') count += 1;
+    if (productLocation !== 'All') count += 1;
+    if (qualityGrade !== 'All') count += 1;
+    if (availability !== 'All') count += 1;
+    if (minPrice !== '') count += 1;
+    if (maxPrice !== '') count += 1;
+    return count;
+  }, [productCategory, productLocation, qualityGrade, availability, minPrice, maxPrice]);
+
   const sellerTypeCounts = useMemo(() => {
     const counts = { All: products.length, Farmer: 0, Middleman: 0, Vendor: 0 };
     products.forEach((p) => {
@@ -208,7 +220,7 @@ export function BrowseProducts() {
   }, [products]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-2.5 sm:space-y-3">
       <CustomerPageHeader
         title="Browse Raw Agricultural Products"
         subtitle="Explore quality-graded raw grains, pulses, oil seeds, commercial crops, and whole spices available for purchase."
@@ -228,8 +240,152 @@ export function BrowseProducts() {
         }
       />
 
+      {/* Compact Toolbar + Expandable Filter Panel */}
+      <section className="bg-white border border-[#E2E8F0] rounded-2xl p-2.5 sm:p-3 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex-1 min-w-[200px]">
+            <CustomerSearch
+              value={searchQuery}
+              onChange={(val) => {
+                setSearchQuery(val);
+                pagination.goToPage(1);
+              }}
+              placeholder="Search products..."
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsFiltersExpanded((prev) => !prev)}
+              aria-expanded={isFiltersExpanded}
+              className={`h-9 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                isFiltersExpanded || activeFilterCount > 0
+                  ? 'bg-[#CCFBF1]/50 border-[#0F766E] text-[#0F766E]'
+                  : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#0F172A] hover:border-[#14B8A6]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>{activeFilterCount > 0 ? `Filters (${activeFilterCount})` : 'Filters'}</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                  isFiltersExpanded ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            <div className="inline-flex items-center gap-1.5">
+              <ArrowUpDown className="w-3.5 h-3.5 text-[#0F766E] hidden sm:block" />
+              <select
+                aria-label="Sort products"
+                value={sortBy}
+                onChange={(e) => {
+                  setSortBy(e.target.value);
+                  pagination.goToPage(1);
+                }}
+                className="h-9 px-2.5 text-xs font-semibold bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] cursor-pointer"
+              >
+                <option value="popular">Popular Products</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
+                <option value="recent">Recently Added</option>
+              </select>
+            </div>
+
+            <span className="h-9 inline-flex items-center px-2.5 rounded-lg text-[11px] font-semibold bg-[#CCFBF1] text-[#0F766E] whitespace-nowrap">
+              {filteredAndSortedProducts.length} Results
+            </span>
+          </div>
+        </div>
+
+        {/* Expandable Advanced Filter Panel */}
+        <div
+          className={`overflow-hidden transition-all duration-200 ease-in-out ${
+            isFiltersExpanded ? 'max-h-[520px] opacity-100 pt-2.5' : 'max-h-0 opacity-0 pointer-events-none'
+          }`}
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5">
+            {filterConfig.map((f) => (
+              <div key={f.key}>
+                <label className="block text-[11px] font-semibold text-[#64748B] mb-1">
+                  {f.label}
+                </label>
+                <select
+                  aria-label={f.label}
+                  value={f.value}
+                  onChange={(e) => f.onChange(e.target.value)}
+                  className="w-full h-9 px-2.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] cursor-pointer"
+                >
+                  {f.options.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
+
+            <div>
+              <label className="block text-[11px] font-semibold text-[#64748B] mb-1">
+                Minimum Price
+              </label>
+              <input
+                type="number"
+                min="0"
+                value={minPrice}
+                onChange={(e) => {
+                  setMinPrice(e.target.value);
+                  pagination.goToPage(1);
+                }}
+                placeholder="Min ₹"
+                aria-label="Minimum Price"
+                className="w-full h-9 px-2.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-[#64748B] mb-1">
+                Maximum Price
+              </label>
+              <input
+                type="number"
+                min="0"
+                value={maxPrice}
+                onChange={(e) => {
+                  setMaxPrice(e.target.value);
+                  pagination.goToPage(1);
+                }}
+                placeholder="Max ₹"
+                aria-label="Maximum Price"
+                className="w-full h-9 px-2.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 mt-2.5">
+            <button
+              type="button"
+              onClick={handleResetAll}
+              className="h-9 px-3.5 text-xs font-semibold rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
+            >
+              Reset Filters
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                pagination.goToPage(1);
+                setIsFiltersExpanded(false);
+              }}
+              className="h-9 px-4 text-xs font-bold rounded-lg bg-[#0F766E] text-white hover:bg-[#115E59] cursor-pointer shadow-xs"
+            >
+              Apply Filters
+            </button>
+          </div>
+        </div>
+      </section>
+
       {/* Seller Type Filter Chips */}
-      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-2.5 flex flex-wrap items-center gap-2 shadow-2xs">
+      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-2 flex flex-wrap items-center gap-1.5 shadow-2xs">
         {['All', 'Farmer', 'Middleman', 'Vendor'].map((type) => {
           const active = sellerTypeFilter === type;
           return (
@@ -258,77 +414,6 @@ export function BrowseProducts() {
           );
         })}
       </div>
-
-      {/* Search, Filters & Sorting Toolbar */}
-      <section className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xs">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="w-full lg:w-96">
-            <CustomerSearch
-              value={searchQuery}
-              onChange={(val) => {
-                setSearchQuery(val);
-                pagination.goToPage(1);
-              }}
-              placeholder="Search product name, category, grade, or location..."
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64748B]">
-              <ArrowUpDown className="w-3.5 h-3.5 text-[#0F766E]" />
-              <span>Sort By:</span>
-            </div>
-            <select
-              aria-label="Sort products"
-              value={sortBy}
-              onChange={(e) => {
-                setSortBy(e.target.value);
-                pagination.goToPage(1);
-              }}
-              className="px-3 py-2 text-xs font-semibold bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] cursor-pointer"
-            >
-              <option value="popular">Popular Products</option>
-              <option value="price_asc">Price: Low to High</option>
-              <option value="price_desc">Price: High to Low</option>
-              <option value="recent">Recently Added</option>
-            </select>
-          </div>
-        </div>
-
-        <CustomerFilters
-          filters={filterConfig}
-          hasExtraActive={hasExtraFilter}
-          onReset={handleResetAll}
-        >
-          <div className="flex items-center gap-1.5">
-            <input
-              type="number"
-              min="0"
-              value={minPrice}
-              onChange={(e) => {
-                setMinPrice(e.target.value);
-                pagination.goToPage(1);
-              }}
-              placeholder="Min ₹"
-              aria-label="Minimum Price"
-              className="w-24 px-2.5 py-2 text-xs bg-white border border-[#E2E8F0] rounded-lg text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
-            />
-            <span className="text-xs text-[#64748B]">–</span>
-            <input
-              type="number"
-              min="0"
-              value={maxPrice}
-              onChange={(e) => {
-                setMaxPrice(e.target.value);
-                pagination.goToPage(1);
-              }}
-              placeholder="Max ₹"
-              aria-label="Maximum Price"
-              className="w-24 px-2.5 py-2 text-xs bg-white border border-[#E2E8F0] rounded-lg text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
-            />
-          </div>
-        </CustomerFilters>
-      </section>
 
       {/* Product Cards Grid */}
       {marketplaceLoading ? (

@@ -1,7 +1,9 @@
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
+using AgriPurchaseBilling.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 
 namespace AgriPurchaseBilling.Api.Controllers
@@ -18,10 +20,156 @@ namespace AgriPurchaseBilling.Api.Controllers
     public sealed class CustomerCartController : ControllerBase
     {
         private readonly ICustomerCartService _cartService;
+        private readonly AppDbContext _dbContext;
 
-        public CustomerCartController(ICustomerCartService cartService)
+        public CustomerCartController(ICustomerCartService cartService, AppDbContext dbContext)
         {
             _cartService = cartService;
+            _dbContext = dbContext;
+        }
+
+        /// <summary>
+        /// Retrieves saved bank payment options for the specified vendor IDs in the customer's cart.
+        /// </summary>
+        [HttpGet("payment-options")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        public async Task<IActionResult> GetPaymentOptions(
+            [FromQuery] string? vendorIds,
+            [FromQuery] string? farmerIds,
+            CancellationToken cancellationToken)
+        {
+            if (!TryGetAuthenticatedCustomerUserId(out _))
+            {
+                return Unauthorized(ApiResponse<object>.Fail("Invalid or missing customer authentication claim."));
+            }
+
+            var parsedIds = (vendorIds ?? string.Empty)
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(s => long.TryParse(s, out var id) ? id : 0)
+                .Where(id => id > 0)
+                .Distinct()
+                .ToList();
+
+            var parsedFarmerIds = (farmerIds ?? string.Empty)
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(s => long.TryParse(s, out var id) ? id : 0)
+                .Where(id => id > 0)
+                .Distinct()
+                .ToList();
+
+            if (parsedIds.Count == 0 && parsedFarmerIds.Count == 0)
+            {
+                return Ok(ApiResponse<object>.Ok(new { vendors = Array.Empty<object>(), farmers = Array.Empty<object>() }, "No seller IDs provided."));
+            }
+
+            var profiles = await _dbContext.VendorProfiles
+                .AsNoTracking()
+                .Where(vp => (vp.VendorId.HasValue && parsedIds.Contains(vp.VendorId.Value)) || parsedIds.Contains(vp.Id))
+                .Select(vp => new { vp.Id, vp.VendorId, vp.BusinessName })
+                .ToListAsync(cancellationToken);
+
+            var profileIds = profiles.Select(p => p.Id).Distinct().ToList();
+
+            var bankAccounts = profileIds.Count == 0
+                ? new List<AgriPurchaseBilling.Domain.Entities.VendorBankAccount>()
+                : await _dbContext.VendorBankAccounts
+                    .AsNoTracking()
+                    .Where(b => profileIds.Contains(b.VendorProfileId))
+                    .OrderByDescending(b => b.IsPrimary)
+                    .ThenByDescending(b => b.UpdatedAt)
+                    .ToListAsync(cancellationToken);
+
+            var bankByProfileId = bankAccounts
+                .GroupBy(b => b.VendorProfileId)
+                .ToDictionary(g => g.Key, g => g.First());
+
+            var vendors = new List<object>();
+            foreach (var vid in parsedIds)
+            {
+                var profile = profiles.FirstOrDefault(p => p.VendorId == vid) ?? profiles.FirstOrDefault(p => p.Id == vid);
+                if (profile == null) continue;
+
+                bankByProfileId.TryGetValue(profile.Id, out var bank);
+                string rawAcc = bank?.AccountNumber?.Trim() ?? string.Empty;
+                string maskedAcc = rawAcc.Length > 4
+                    ? new string('*', rawAcc.Length - 4) + rawAcc[^4..]
+                    : rawAcc;
+
+                vendors.Add(new
+                {
+                    vendorId = vid,
+                    sellerName = profile.BusinessName ?? string.Empty,
+                    upiId = (string?)null,
+                    upiQrData = (string?)null,
+                    bankDetails = bank == null
+                        ? null
+                        : new
+                        {
+                            accountHolderName = bank.AccountHolderName,
+                            bankName = bank.BankName,
+                            branchName = bank.BranchName,
+                            accountNumber = rawAcc,
+                            fullAccountNumber = rawAcc,
+                            maskedAccountNumber = maskedAcc,
+                            ifscCode = bank.IfscCode,
+                            isPrimary = bank.IsPrimary
+                        }
+                });
+            }
+
+            var farmers = new List<object>();
+            if (parsedFarmerIds.Count > 0)
+            {
+                var farmerRows = await _dbContext.Farmers
+                    .AsNoTracking()
+                    .Include(f => f.User)
+                    .Include(f => f.BankAccount)
+                    .Where(f => parsedFarmerIds.Contains(f.Id))
+                    .ToListAsync(cancellationToken);
+
+                foreach (var fid in parsedFarmerIds)
+                {
+                    var f = farmerRows.FirstOrDefault(x => x.Id == fid);
+                    if (f == null) continue;
+
+                    var bank = f.BankAccount;
+                    string sellerName = !string.IsNullOrWhiteSpace(f.FarmName)
+                        ? f.FarmName.Trim()
+                        : (f.User?.FullName?.Trim() ?? string.Empty);
+                    string? upiId = string.IsNullOrWhiteSpace(bank?.UpiId) ? null : bank.UpiId.Trim();
+                    string? upiQrData = upiId != null
+                        ? $"upi://pay?pa={Uri.EscapeDataString(upiId)}&pn={Uri.EscapeDataString(sellerName)}&cu=INR"
+                        : null;
+                    string rawAcc = bank?.AccountNumber?.Trim() ?? string.Empty;
+                    string maskedAcc = rawAcc.Length > 4
+                        ? new string('*', rawAcc.Length - 4) + rawAcc[^4..]
+                        : rawAcc;
+
+                    farmers.Add(new
+                    {
+                        farmerId = f.Id,
+                        sellerName,
+                        upiId,
+                        upiQrData,
+                        bankDetails = (bank == null || string.IsNullOrWhiteSpace(rawAcc))
+                            ? null
+                            : new
+                            {
+                                accountHolderName = bank.AccountHolderName,
+                                bankName = bank.BankName,
+                                branchName = bank.BranchName,
+                                accountNumber = rawAcc,
+                                fullAccountNumber = rawAcc,
+                                maskedAccountNumber = maskedAcc,
+                                ifscCode = bank.IfscCode,
+                                isPrimary = true
+                            }
+                    });
+                }
+            }
+
+            return Ok(ApiResponse<object>.Ok(new { vendors, farmers }, "Seller payment options retrieved."));
         }
 
         /// <summary>
@@ -194,7 +342,25 @@ namespace AgriPurchaseBilling.Api.Controllers
                 return Unauthorized(ApiResponse<CustomerCheckoutResultDto>.Fail("Invalid or missing customer authentication claim."));
             }
 
-            var result = await _cartService.CheckoutAsync(customerUserId, request ?? new CustomerCheckoutRequestDto(), cancellationToken);
+            var checkoutRequest = request ?? new CustomerCheckoutRequestDto();
+            bool hasVendorCart = await _dbContext.CustomerCartItems
+                .AsNoTracking()
+                .AnyAsync(c => c.CustomerUserId == customerUserId, cancellationToken);
+            bool hasFarmerCart = await _dbContext.CustomerFarmerCartItems
+                .AsNoTracking()
+                .AnyAsync(c => c.CustomerUserId == customerUserId, cancellationToken);
+
+            if (hasVendorCart && hasFarmerCart)
+            {
+                string normalizedTerms = checkoutRequest.PaymentTerms?.Trim() ?? string.Empty;
+                if (!string.Equals(normalizedTerms, "COD", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(normalizedTerms, "Cash on Delivery", StringComparison.OrdinalIgnoreCase))
+                {
+                    return BadRequest(ApiResponse<CustomerCheckoutResultDto>.Fail("Mixed cart (Farmer + Vendor) supports Cash on Delivery (COD) only."));
+                }
+            }
+
+            var result = await _cartService.CheckoutAsync(customerUserId, checkoutRequest, cancellationToken);
             if (!result.Success)
             {
                 return BadRequest(result);

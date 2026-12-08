@@ -85,6 +85,11 @@ export async function clearCustomerCartApi() {
   }
 }
 
+export async function checkoutUnifiedCustomerCart(payload = {}) {
+  const response = await api.post('/api/v1/customer/checkout', payload);
+  return response.data;
+}
+
 export async function checkoutCustomerCartApi({
   deliveryAddressId = null,
   deliveryAddress = '',

@@ -40,12 +40,14 @@ export default defineConfig(({ mode }) => {
     })
   }
 
+  const isHttpsTarget = commonApiBaseUrl.startsWith('https://')
+
   const apiProxyConfig = {
     '/api/vendor-profile': {
       target: commonApiBaseUrl,
       changeOrigin: true,
       secure: false,
-      agent: proxyHttpsAgent,
+      ...(isHttpsTarget ? { agent: proxyHttpsAgent } : {}),
       timeout: 30000,
       proxyTimeout: 30000,
       rewrite: (path) => path.replace(/^\/api\/vendor-profile/, '/api/v1/vendor/profile'),
@@ -59,7 +61,7 @@ export default defineConfig(({ mode }) => {
       target: commonApiBaseUrl,
       changeOrigin: true,
       secure: false,
-      agent: proxyHttpsAgent,
+      ...(isHttpsTarget ? { agent: proxyHttpsAgent } : {}),
       timeout: 30000,
       proxyTimeout: 30000,
       headers: {

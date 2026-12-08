@@ -88,16 +88,17 @@ namespace AgriPurchaseBilling.Api.Controllers
         }
 
         [HttpPost("checkout")]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
-        public async Task<IActionResult> CheckoutFarmerCart(CancellationToken cancellationToken)
+        public async Task<IActionResult> CheckoutFarmerCart([FromBody] CustomerCheckoutRequestDto? request, CancellationToken cancellationToken)
         {
             if (!TryGetAuthenticatedCustomerUserId(out long customerUserId))
             {
                 return Unauthorized(ApiResponse<object>.Fail("Invalid or missing customer authentication claim."));
             }
 
-            var result = await _farmerCartService.CheckoutFarmerCartAsync(customerUserId, cancellationToken);
-            return BadRequest(result);
+            var result = await _farmerCartService.CheckoutFarmerCartAsync(customerUserId, request, cancellationToken);
+            return result.Success ? Ok(result) : BadRequest(result);
         }
 
         private bool TryGetAuthenticatedCustomerUserId(out long userId)

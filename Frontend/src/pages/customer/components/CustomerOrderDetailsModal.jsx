@@ -117,7 +117,7 @@ export function CustomerOrderDetailsModal({ order, isOpen, onClose }) {
                     <span className="truncate">{step}</span>
                   </div>
                   <div className="text-[10px] leading-tight truncate opacity-80">
-                    {log ? log.timestamp : 'Pending'}
+                    {log ? log.timestamp : isCompleted ? 'Completed' : 'Pending'}
                   </div>
                 </div>
               );
@@ -262,12 +262,12 @@ export function CustomerOrderDetailsModal({ order, isOpen, onClose }) {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-[#CCFBF1]/35 border-b border-[#E2E8F0] text-[#0F766E]">
-                    <th className="px-3.5 py-2 font-bold uppercase">Product</th>
-                    <th className="px-3.5 py-2 font-bold uppercase">Seller</th>
-                    <th className="px-3.5 py-2 font-bold uppercase">Qty</th>
-                    <th className="px-3.5 py-2 font-bold uppercase text-right">Unit Price</th>
-                    <th className="px-3.5 py-2 font-bold uppercase text-right">Line Total</th>
-                    <th className="px-3.5 py-2 font-bold uppercase">Status</th>
+                    <th className="px-3.5 py-2 font-bold">Product</th>
+                    <th className="px-3.5 py-2 font-bold">Seller</th>
+                    <th className="px-3.5 py-2 font-bold">Qty</th>
+                    <th className="px-3.5 py-2 font-bold text-right">Unit Price</th>
+                    <th className="px-3.5 py-2 font-bold text-right">Line Total</th>
+                    <th className="px-3.5 py-2 font-bold">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0]">

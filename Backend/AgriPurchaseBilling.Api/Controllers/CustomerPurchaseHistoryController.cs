@@ -1,7 +1,9 @@
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
+using AgriPurchaseBilling.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 
 namespace AgriPurchaseBilling.Api.Controllers
@@ -43,6 +45,55 @@ namespace AgriPurchaseBilling.Api.Controllers
             }
 
             var result = await _purchaseHistoryService.GetPurchaseHistoryAsync(customerUserId, query, cancellationToken);
+            if (result.Success && result.Data != null && query.Page == 1)
+            {
+                var db = HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                var farmerRows = await (
+                    from link in db.CustomerFarmerOrderLinks.AsNoTracking()
+                    join sale in db.FarmerSellProducts.AsNoTracking() on link.FarmerSellProductId equals sale.Id
+                    join farmer in db.Farmers.AsNoTracking() on sale.FarmerId equals farmer.Id
+                    join user in db.Users.AsNoTracking() on farmer.UserId equals user.Id
+                    join mySale in db.FarmerMySales.AsNoTracking() on link.FarmerMySaleId equals mySale.Id into mySaleGroup
+                    from ms in mySaleGroup.DefaultIfEmpty()
+                    where link.CustomerUserId == customerUserId && sale.IsActive &&
+                          sale.Status != "Cancelled" && sale.Status != "Rejected"
+                    orderby sale.CreatedAt descending
+                    select new
+                    {
+                        Sale = sale,
+                        MySale = ms,
+                        SellerName = !string.IsNullOrWhiteSpace(farmer.FarmName) ? farmer.FarmName! : user.FullName
+                    })
+                    .Take(50)
+                    .ToListAsync(cancellationToken);
+
+                if (farmerRows.Count > 0)
+                {
+                    foreach (var f in farmerRows)
+                    {
+                        var s = f.Sale;
+                        result.Data.Items.Add(new CustomerPurchaseHistoryItemDto
+                        {
+                            Id = s.Id,
+                            SaleId = s.Id,
+                            TransactionId = s.SaleCode,
+                            OrderId = s.SaleCode,
+                            Status = f.MySale != null ? f.MySale.Status : s.Status,
+                            PurchaseDate = DateTime.SpecifyKind(s.CreatedAt, DateTimeKind.Utc),
+                            ProductName = s.CropName,
+                            Category = s.CropVariety,
+                            Quantity = s.SellingQuantity,
+                            Unit = s.Unit,
+                            UnitPrice = s.PricePerUnit,
+                            TotalAmount = s.TotalAmount
+                        });
+                    }
+                    result.Data.TotalCount += farmerRows.Count;
+                    result.Data.Items = result.Data.Items
+                        .OrderByDescending(i => i.PurchaseDate)
+                        .ToList();
+                }
+            }
             return result.Success ? Ok(result) : BadRequest(result);
         }
 

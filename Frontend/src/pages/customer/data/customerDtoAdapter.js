@@ -92,6 +92,8 @@ export function mapBackendProductToUiProduct(dto = {}) {
     sellerCategory,
     vendorId: dto.vendorId || null,
     sellerId: dto.sellerId || dto.vendorId || null,
+    sellerType: dto.sellerType || 'Vendor',
+    middlemanInventoryId: dto.middlemanInventoryId || null,
     batchCode,
     addedDate,
     createdAt: dto.createdAt || null,

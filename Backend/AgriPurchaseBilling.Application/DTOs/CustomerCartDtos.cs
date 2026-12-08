@@ -11,6 +11,8 @@ namespace AgriPurchaseBilling.Application.DTOs
         [Required(ErrorMessage = "ProductId is required.")]
         [Range(1, long.MaxValue, ErrorMessage = "ProductId must be a valid positive identifier.")]
         public long ProductId { get; set; }
+        public string SellerType { get; set; } = "Vendor";
+        public long? MiddlemanInventoryId { get; set; }
 
         [Required(ErrorMessage = "Quantity is required.")]
         [Range(0.01, 1000000.00, ErrorMessage = "Quantity must be greater than zero and at most 1,000,000.")]
@@ -34,6 +36,8 @@ namespace AgriPurchaseBilling.Application.DTOs
     {
         public long CartItemId { get; set; }
         public long ProductId { get; set; }
+        public string SellerType { get; set; } = "Vendor";
+        public long? MiddlemanInventoryId { get; set; }
         public string ProductCode { get; set; } = string.Empty;
         public string ProductName { get; set; } = string.Empty;
         public string Category { get; set; } = string.Empty;
@@ -68,6 +72,7 @@ namespace AgriPurchaseBilling.Application.DTOs
 
         public string? ImageUrl { get; set; }
         public long VendorId { get; set; }
+        public long SellerId { get; set; }
     }
 
     /// <summary>
@@ -191,6 +196,7 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string OrderId { get; set; } = string.Empty;
         public string TransactionId { get; set; } = string.Empty;
         public long VendorId { get; set; }
+        public long SellerId { get; set; }
         public string SellerName { get; set; } = string.Empty;
         public DateTime OrderDate { get; set; }
         public string OrderStatus { get; set; } = "New";

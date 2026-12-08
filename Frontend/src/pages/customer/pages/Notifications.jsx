@@ -15,6 +15,7 @@ import {
   Package,
   Truck,
   CreditCard,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useCustomer } from '../context/useCustomer';
 import { CUSTOMER_NOTIFICATION_TYPES } from '../data/customerData';
@@ -141,7 +142,7 @@ export function Notifications() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <CustomerPageHeader
         title="Notifications Center"
         subtitle="Real-time alerts for orders, OTP verification requests, dispatch milestones, and payment reminders."
@@ -189,29 +190,42 @@ export function Notifications() {
         />
       </div>
 
-      {/* Search & Filters */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl p-4 space-y-4 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="w-full md:w-96">
-            <CustomerSearch
-              value={searchQuery}
-              onChange={(val) => {
-                setSearchQuery(val);
-                pagination.goToPage(1);
-              }}
-              placeholder="Search notifications by title, type, order, or TXN ID..."
-            />
-          </div>
-          <div className="text-xs text-[#64748B]">
-            Showing <strong>{filteredNotifications.length}</strong> notifications
-          </div>
+      {/* Compact Single-Row Search & Filters Toolbar */}
+      <div className="bg-white border border-[#E2E8F0] rounded-lg p-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+        <div className="flex-1 min-w-[200px] max-w-sm">
+          <CustomerSearch
+            value={searchQuery}
+            onChange={(val) => {
+              setSearchQuery(val);
+              pagination.goToPage(1);
+            }}
+            placeholder="Search notifications..."
+            inputClassName="h-10"
+          />
         </div>
 
-        <CustomerFilters
-          filters={filterConfig}
-          hasExtraActive={Boolean(searchQuery.trim())}
-          onReset={handleResetFilters}
-        />
+        <div className="flex flex-wrap items-center gap-3">
+          <SlidersHorizontal className="w-4 h-4 text-[#0F766E] shrink-0" aria-hidden="true" />
+          {filterConfig.map((f) => (
+            <select
+              key={f.key}
+              aria-label={f.label}
+              value={f.value}
+              onChange={(e) => f.onChange(e.target.value)}
+              className="h-10 px-2.5 text-xs font-medium bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] cursor-pointer"
+            >
+              {f.options.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          ))}
+        </div>
+
+        <div className="text-xs text-[#64748B] whitespace-nowrap ml-auto">
+          Showing <strong>{filteredNotifications.length}</strong> notifications
+        </div>
       </div>
 
       {/* Notifications List */}
