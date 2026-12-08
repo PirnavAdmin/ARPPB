@@ -34,6 +34,8 @@ import { CROP_LIST } from '../../../utils/middleman/transactionHelpers';
 import { formatINR, formatDate, formatQuantity } from '../../../utils/middleman/formatters';
 import { isDateInRange } from '../../../utils/formatDate';
 import { fetchMiddlemanPurchaseByIdApi } from '../../../services/middlemanPurchaseService';
+import { fetchMiddlemanVendorSaleByIdApi } from '../../../services/middlemanVendorService';
+import { fetchMiddlemanCustomerSaleByIdApi } from '../../../services/middlemanCustomerService';
 import {
   fetchMiddlemanIncomingOrdersApi,
   fetchMiddlemanIncomingOrderByIdApi,
@@ -57,13 +59,66 @@ const DATE_RANGE_PRESETS = [
 const MIN_REJECTION_REASON_LENGTH = 3;
 const MAX_REJECTION_REASON_LENGTH = 500;
 
+function mapLegacySaleToHistoryOrder(sale, isCustomer) {
+  const status = String(sale.status || '').trim().toLowerCase();
+  const otpStatus = String(sale.otpStatus || '').trim().toLowerCase();
+  const decisionStatus =
+    status === 'draft' || otpStatus === 'draft'
+      ? 'Draft'
+      : ['completed', 'confirmed', 'accepted'].includes(status) ||
+        ['confirmed', 'verified'].includes(otpStatus)
+      ? 'Accepted'
+      : ['cancelled', 'rejected'].includes(status) || otpStatus === 'rejected'
+      ? 'Rejected'
+      : 'Pending';
+  const saleId = sale.saleId || sale.saleCode || String(sale.id ?? '');
+
+  return {
+    ...sale,
+    id: sale.id ?? saleId,
+    orderId: sale.id ?? saleId,
+    orderCode: saleId,
+    saleId,
+    orderDate: sale.salesDate,
+    salesDate: sale.salesDate,
+    orderSource: sale.orderSource || 'Middleman Portal',
+    orderStatus: decisionStatus,
+    decisionStatus,
+    productName: sale.productName || sale.cropName,
+    unitPrice: sale.unitPrice ?? sale.rate ?? sale.price,
+    totalAmount: sale.totalAmount ?? sale.finalAmount,
+    dueAmount: sale.dueAmount ?? sale.outstandingAmount,
+    isCustomer,
+    isLegacySale: true,
+  };
+}
+
+function combineHistoryOrders(incomingOrders, legacySales, isCustomer) {
+  const incomingCodes = new Set(
+    incomingOrders
+      .map((order) => String(order.saleId || order.orderCode || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+  const legacyOrders = legacySales
+    .map((sale) => mapLegacySaleToHistoryOrder(sale, isCustomer))
+    .filter((sale) => !incomingCodes.has(sale.saleId.trim().toLowerCase()));
+
+  return [...incomingOrders, ...legacyOrders].sort(
+    (a, b) => new Date(b.orderDate || b.salesDate || 0) - new Date(a.orderDate || a.salesDate || 0)
+  );
+}
+
 export const SalesHistoryPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const {
     purchases,
+    vendorSales,
+    customerSales,
     loadingStates,
     refreshPurchases,
+    refreshVendorSales,
+    refreshCustomerSales,
     refreshInventory,
     refreshLedger,
   } = useMiddleman();
@@ -79,13 +134,11 @@ export const SalesHistoryPage = () => {
 
   // Incoming Vendor Orders state (source = 'vendor')
   const [vendorOrders, setVendorOrders] = useState([]);
-  const [vendorCounts, setVendorCounts] = useState({ total: 0, Pending: 0, Accepted: 0, Rejected: 0 });
   const [isLoadingVendorOrders, setIsLoadingVendorOrders] = useState(false);
   const [vendorOrdersError, setVendorOrdersError] = useState(null);
 
   // Incoming Customer Orders state (source = 'customer')
   const [customerOrders, setCustomerOrders] = useState([]);
-  const [customerCounts, setCustomerCounts] = useState({ total: 0, Pending: 0, Accepted: 0, Rejected: 0 });
   const [isLoadingCustomerOrders, setIsLoadingCustomerOrders] = useState(false);
   const [customerOrdersError, setCustomerOrdersError] = useState(null);
 
@@ -120,7 +173,6 @@ export const SalesHistoryPage = () => {
     const setLoading = cleanSource === 'vendor' ? setIsLoadingVendorOrders : setIsLoadingCustomerOrders;
     const setError = cleanSource === 'vendor' ? setVendorOrdersError : setCustomerOrdersError;
     const setOrders = cleanSource === 'vendor' ? setVendorOrders : setCustomerOrders;
-    const setCounts = cleanSource === 'vendor' ? setVendorCounts : setCustomerCounts;
 
     if (!silent) {
       setLoading(true);
@@ -134,10 +186,10 @@ export const SalesHistoryPage = () => {
       });
       let allItems = [...(firstPage.items || [])];
 
-      // Fetch remaining pages if backend reports more than 100 items
+      // Fetch all reported pages so older orders remain available to history filters.
       let nextPage = 2;
       let hasMore = firstPage.hasNextPage;
-      while (hasMore && nextPage <= 10) {
+      while (hasMore) {
         const pageData = await fetchMiddlemanIncomingOrdersApi(cleanSource, {
           page: nextPage,
           pageSize: 100,
@@ -150,12 +202,6 @@ export const SalesHistoryPage = () => {
       }
 
       setOrders(allItems);
-      setCounts({
-        total: firstPage.totalCount ?? allItems.length,
-        Pending: firstPage.pendingCount ?? allItems.filter((o) => o.orderStatus === 'Pending').length,
-        Accepted: firstPage.acceptedCount ?? allItems.filter((o) => o.orderStatus === 'Accepted').length,
-        Rejected: firstPage.rejectedCount ?? allItems.filter((o) => o.orderStatus === 'Rejected').length,
-      });
     } catch (err) {
       setError(err?.message || `Failed to load incoming ${cleanSource} orders.`);
     } finally {
@@ -170,10 +216,12 @@ export const SalesHistoryPage = () => {
       refreshPurchases?.();
     } else if (activeTab === 'vendor') {
       loadIncomingOrdersBySource('vendor', false);
+      refreshVendorSales?.();
     } else {
       loadIncomingOrdersBySource('customer', false);
+      refreshCustomerSales?.();
     }
-  }, [activeTab, refreshPurchases, loadIncomingOrdersBySource]);
+  }, [activeTab, refreshPurchases, refreshVendorSales, refreshCustomerSales, loadIncomingOrdersBySource]);
 
   // Preload badge counts for both incoming tabs cleanly on mount
   useEffect(() => {
@@ -201,17 +249,27 @@ export const SalesHistoryPage = () => {
     [datePreset, customFromDate, customToDate]
   );
 
+  const vendorHistory = useMemo(
+    () => combineHistoryOrders(vendorOrders, vendorSales, false),
+    [vendorOrders, vendorSales]
+  );
+  const customerHistory = useMemo(
+    () => combineHistoryOrders(customerOrders, customerSales, true),
+    [customerOrders, customerSales]
+  );
+
   // Decision counts for the currently active Sales tab (Vendor or Customer)
   const activeOrderDecisionCounts = useMemo(() => {
-    const counts = activeTab === 'vendor' ? vendorCounts : customerCounts;
-    const sourceList = activeTab === 'vendor' ? vendorOrders : customerOrders;
-    return {
-      ALL: counts.total || sourceList.length,
-      Pending: counts.Pending ?? sourceList.filter((o) => o.orderStatus === 'Pending').length,
-      Accepted: counts.Accepted ?? sourceList.filter((o) => o.orderStatus === 'Accepted').length,
-      Rejected: counts.Rejected ?? sourceList.filter((o) => o.orderStatus === 'Rejected').length,
-    };
-  }, [activeTab, vendorCounts, customerCounts, vendorOrders, customerOrders]);
+    const sourceList = activeTab === 'vendor' ? vendorHistory : customerHistory;
+    return sourceList.reduce(
+      (counts, order) => {
+        counts.ALL += 1;
+        if (counts[order.orderStatus] !== undefined) counts[order.orderStatus] += 1;
+        return counts;
+      },
+      { ALL: 0, Pending: 0, Accepted: 0, Rejected: 0 }
+    );
+  }, [activeTab, vendorHistory, customerHistory]);
 
   // 1. Filter Farmer Purchases (existing behavior preserved)
   const filteredPurchases = useMemo(() => {
@@ -231,7 +289,7 @@ export const SalesHistoryPage = () => {
 
   // 2. Filter Incoming Vendor Orders (source = 'vendor')
   const filteredVendorOrders = useMemo(() => {
-    return vendorOrders.filter((s) => {
+    return vendorHistory.filter((s) => {
       const matchSearch =
         !searchTerm ||
         (s.orderCode && s.orderCode.toLowerCase().includes(searchTerm.toLowerCase())) ||
@@ -254,11 +312,11 @@ export const SalesHistoryPage = () => {
 
       return matchSearch && matchCrop && matchOtp && matchDecision && matchDate;
     });
-  }, [vendorOrders, searchTerm, cropFilter, otpFilter, decisionFilter, matchesActiveDateRange]);
+  }, [vendorHistory, searchTerm, cropFilter, otpFilter, decisionFilter, matchesActiveDateRange]);
 
   // 3. Filter Incoming Customer Orders (source = 'customer')
   const filteredCustomerOrders = useMemo(() => {
-    return customerOrders.filter((s) => {
+    return customerHistory.filter((s) => {
       const matchSearch =
         !searchTerm ||
         (s.orderCode && s.orderCode.toLowerCase().includes(searchTerm.toLowerCase())) ||
@@ -281,7 +339,7 @@ export const SalesHistoryPage = () => {
 
       return matchSearch && matchCrop && matchOtp && matchDecision && matchDate;
     });
-  }, [customerOrders, searchTerm, cropFilter, otpFilter, decisionFilter, matchesActiveDateRange]);
+  }, [customerHistory, searchTerm, cropFilter, otpFilter, decisionFilter, matchesActiveDateRange]);
 
   const currentDataset =
     activeTab === 'farmer'
@@ -316,9 +374,15 @@ export const SalesHistoryPage = () => {
       if (activeTab === 'farmer') {
         await refreshPurchases?.({ force: true });
       } else if (activeTab === 'vendor') {
-        await loadIncomingOrdersBySource('vendor', false);
+        await Promise.all([
+          loadIncomingOrdersBySource('vendor', false),
+          refreshVendorSales?.({ force: true }),
+        ]);
       } else {
-        await loadIncomingOrdersBySource('customer', false);
+        await Promise.all([
+          loadIncomingOrdersBySource('customer', false),
+          refreshCustomerSales?.({ force: true }),
+        ]);
       }
     } finally {
       setIsRefreshingTab(false);
@@ -347,7 +411,11 @@ export const SalesHistoryPage = () => {
     if (orderIdentifier !== null && orderIdentifier !== undefined && String(orderIdentifier).trim() !== '') {
       setIsLoadingSaleDetail(true);
       try {
-        const detail = await fetchMiddlemanIncomingOrderByIdApi(cleanSource, orderIdentifier);
+        const detail = order.isLegacySale
+          ? cleanSource === 'customer'
+            ? await fetchMiddlemanCustomerSaleByIdApi(order.id ?? orderIdentifier)
+            : await fetchMiddlemanVendorSaleByIdApi(order.id ?? orderIdentifier)
+          : await fetchMiddlemanIncomingOrderByIdApi(cleanSource, orderIdentifier);
         if (detail && activeDetailIdRef.current === trackKey) {
           setSelectedSale((prev) => (prev ? { ...prev, ...detail } : detail));
         }
@@ -619,7 +687,7 @@ export const SalesHistoryPage = () => {
           <Building2 className="w-4 h-4" />
           <span>Sales to Vendors</span>
           <span className="px-2 py-0.5 text-xs rounded-full bg-slate-100 text-[#64748B]">
-            {vendorCounts.total || vendorOrders.length}
+            {vendorHistory.length}
           </span>
         </button>
 
@@ -638,7 +706,7 @@ export const SalesHistoryPage = () => {
           <Store className="w-4 h-4" />
           <span>Sales to Customers</span>
           <span className="px-2 py-0.5 text-xs rounded-full bg-slate-100 text-[#64748B]">
-            {customerCounts.total || customerOrders.length}
+            {customerHistory.length}
           </span>
         </button>
       </div>
@@ -880,7 +948,7 @@ export const SalesHistoryPage = () => {
             ) : (
               <VendorSalesTable
                 sales={paginatedData}
-                loading={isLoadingVendorOrders && vendorOrders.length === 0}
+                loading={(isLoadingVendorOrders || loadingStates?.vendorSales) && vendorHistory.length === 0}
                 onViewDetails={(row) => handleViewIncomingOrderDetails(row, 'vendor')}
                 onAcceptOrder={handlePromptAcceptOrder}
                 onRejectOrder={handlePromptRejectOrder}
@@ -891,7 +959,7 @@ export const SalesHistoryPage = () => {
         ) : (
           <CustomerSalesTable
             sales={paginatedData}
-            loading={isLoadingCustomerOrders && customerOrders.length === 0}
+            loading={(isLoadingCustomerOrders || loadingStates?.customerSales) && customerHistory.length === 0}
             onViewDetails={(row) => handleViewIncomingOrderDetails(row, 'customer')}
             onAcceptOrder={handlePromptAcceptOrder}
             onRejectOrder={handlePromptRejectOrder}

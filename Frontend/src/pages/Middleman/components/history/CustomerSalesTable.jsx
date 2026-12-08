@@ -164,7 +164,7 @@ export const CustomerSalesTable = ({
                   </td>
                   <td className="py-3 px-3.5 text-center whitespace-nowrap align-middle">
                     <div className="inline-flex items-center justify-center gap-1.5">
-                      {isPending && onAcceptOrder && (
+                      {isPending && !s.isLegacySale && onAcceptOrder && (
                         <button
                           type="button"
                           disabled={Boolean(processingOrderId)}
@@ -181,7 +181,7 @@ export const CustomerSalesTable = ({
                         </button>
                       )}
 
-                      {isPending && onRejectOrder && (
+                      {isPending && !s.isLegacySale && onRejectOrder && (
                         <button
                           type="button"
                           disabled={Boolean(processingOrderId)}
