@@ -108,23 +108,25 @@ export function Dashboard() {
       key: 'id',
       label: 'Order ID',
       align: 'left',
-      widthClass: 'w-[11%]',
+      widthClass: 'w-[17%]',
       render: (row) => (
-        <span className="font-bold text-[#0F766E] whitespace-nowrap">{row.id}</span>
+        <div className="min-w-0">
+          <span className="font-bold text-[#0F766E] block truncate" title={row.id}>{row.id}</span>
+        </div>
       ),
     },
     {
       key: 'orderDate',
       label: 'Order Date',
       align: 'left',
-      widthClass: 'w-[13%]',
+      widthClass: 'w-[12%]',
       render: (row) => <span className="text-xs whitespace-nowrap">{formatDate(row.orderDate)}</span>,
     },
     {
       key: 'product',
       label: 'Product',
       align: 'left',
-      widthClass: 'w-[25%]',
+      widthClass: 'w-[19%]',
       render: (row) => (
         <div className="min-w-0">
           <span className="font-semibold text-[#0F172A] block truncate">{row.product}</span>
@@ -136,7 +138,7 @@ export function Dashboard() {
       key: 'quantity',
       label: 'Quantity',
       align: 'center',
-      widthClass: 'w-[10%]',
+      widthClass: 'w-[13%]',
       render: (row) => (
         <span className="font-semibold whitespace-nowrap">
           {row.quantity} {row.unit}
@@ -147,7 +149,7 @@ export function Dashboard() {
       key: 'totalAmount',
       label: 'Total Amount',
       align: 'right',
-      widthClass: 'w-[14%]',
+      widthClass: 'w-[12%]',
       render: (row) => (
         <span className="font-bold text-[#0F766E] tabular-nums whitespace-nowrap">
           {formatCurrency(row.totalAmount)}
@@ -158,14 +160,18 @@ export function Dashboard() {
       key: 'orderStatus',
       label: 'Order Status',
       align: 'center',
-      widthClass: 'w-[16%]',
-      render: (row) => <CustomerStatusBadge status={row.orderStatus} size="xs" />,
+      widthClass: 'w-[18%]',
+      render: (row) => (
+        <div className="flex justify-center min-w-0 whitespace-normal">
+          <CustomerStatusBadge status={row.orderStatus} size="xs" />
+        </div>
+      ),
     },
     {
       key: 'actions',
       label: 'Action',
       align: 'center',
-      widthClass: 'w-[11%]',
+      widthClass: 'w-[9%]',
       render: (row) => (
         <div className="flex justify-center">
           <button
@@ -520,7 +526,7 @@ export function Dashboard() {
           columns={recentOrdersColumns}
           data={orders.slice(0, 5)}
           rowKey="id"
-          tableClassName="table-fixed min-w-[820px]"
+          tableClassName="table-fixed min-w-[960px]"
           enablePagination={false}
         />
       </section>
