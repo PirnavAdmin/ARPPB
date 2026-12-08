@@ -63,6 +63,8 @@ namespace AgriPurchaseBilling.Api.Controllers
             [FromQuery] string? partyFilter = null,
             [FromQuery] string? crop = null,
             [FromQuery] string? status = "ALL",
+            [FromQuery] DateTime? startDate = null,
+            [FromQuery] DateTime? endDate = null,
             [FromQuery] int page = 1,
             [FromQuery] int pageSize = 10)
         {
@@ -102,6 +104,8 @@ namespace AgriPurchaseBilling.Api.Controllers
                     Search = effectiveSearch,
                     CropName = crop,
                     Status = status,
+                    StartDate = startDate,
+                    EndDate = endDate,
                     Page = page,
                     PageSize = pageSize,
                 });
@@ -116,6 +120,8 @@ namespace AgriPurchaseBilling.Api.Controllers
                     Search = effectiveSearch,
                     CropName = crop,
                     Status = status,
+                    StartDate = startDate,
+                    EndDate = endDate,
                     Page = page,
                     PageSize = pageSize,
                 });

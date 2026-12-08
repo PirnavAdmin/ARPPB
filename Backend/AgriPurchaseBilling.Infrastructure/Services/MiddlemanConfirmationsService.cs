@@ -687,7 +687,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             }
         }
 
-        private async Task SyncVendorAndCustomerOtpAsync(string txnId, bool isVendor, bool isCustomer, string newStatus, string? reason = null, string? newOtpCode = null, DateTime? newExpiry = null)
+        private async Task SyncVendorAndCustomerOtpAsync(string txnId, bool isVendor, bool isCustomer, string newStatus, string? reason = null, string? newOtpCode = null, DateTime? newExpiry = null, long? decisionByUserId = null)
         {
             if (string.IsNullOrWhiteSpace(txnId)) return;
             var now = DateTime.UtcNow;
@@ -732,7 +732,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 }
             }
 
-            // 3. For Vendor Sales, update vendor_middleman_otp_logs
+            // 3. For Vendor Sales, update vendor_middleman_otp_logs and vendor_middleman_purchases decision columns
             if (isVendor)
             {
                 var conn = _context.Database.GetDbConnection();
@@ -740,22 +740,47 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 if (openedHere) await conn.OpenAsync();
                 try
                 {
-                    await using var cmd = conn.CreateCommand();
-                    cmd.Transaction = _context.Database.CurrentTransaction?.GetDbTransaction();
-                    string logStatus = string.Equals(newStatus, "Confirmed", StringComparison.OrdinalIgnoreCase)
-                        ? "Verified"
-                        : newStatus;
-                    cmd.CommandText = @"
-                        UPDATE vendor_middleman_otp_logs
-                        SET Status = @st,
-                            VerifiedAt = CASE WHEN @st = 'Verified' THEN @now ELSE VerifiedAt END,
-                            OtpCode = COALESCE(@otp, OtpCode)
-                        WHERE ActionDetails LIKE CONCAT('%', @txn, '%');";
-                    var p1 = cmd.CreateParameter(); p1.ParameterName = "@st"; p1.Value = logStatus; cmd.Parameters.Add(p1);
-                    var p2 = cmd.CreateParameter(); p2.ParameterName = "@now"; p2.Value = now; cmd.Parameters.Add(p2);
-                    var p3 = cmd.CreateParameter(); p3.ParameterName = "@otp"; p3.Value = (object?)newOtpCode ?? DBNull.Value; cmd.Parameters.Add(p3);
-                    var p4 = cmd.CreateParameter(); p4.ParameterName = "@txn"; p4.Value = txnId; cmd.Parameters.Add(p4);
-                    await cmd.ExecuteNonQueryAsync();
+                    await using (var cmd = conn.CreateCommand())
+                    {
+                        cmd.Transaction = _context.Database.CurrentTransaction?.GetDbTransaction();
+                        string logStatus = string.Equals(newStatus, "Confirmed", StringComparison.OrdinalIgnoreCase)
+                            ? "Verified"
+                            : newStatus;
+                        cmd.CommandText = @"
+                            UPDATE vendor_middleman_otp_logs
+                            SET Status = @st,
+                                VerifiedAt = CASE WHEN @st = 'Verified' THEN @now ELSE VerifiedAt END,
+                                OtpCode = COALESCE(@otp, OtpCode)
+                            WHERE ActionDetails LIKE CONCAT('%', @txn, '%');";
+                        var p1 = cmd.CreateParameter(); p1.ParameterName = "@st"; p1.Value = logStatus; cmd.Parameters.Add(p1);
+                        var p2 = cmd.CreateParameter(); p2.ParameterName = "@now"; p2.Value = now; cmd.Parameters.Add(p2);
+                        var p3 = cmd.CreateParameter(); p3.ParameterName = "@otp"; p3.Value = (object?)newOtpCode ?? DBNull.Value; cmd.Parameters.Add(p3);
+                        var p4 = cmd.CreateParameter(); p4.ParameterName = "@txn"; p4.Value = txnId; cmd.Parameters.Add(p4);
+                        await cmd.ExecuteNonQueryAsync();
+                    }
+
+                    if (string.Equals(newStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(newStatus, "Rejected", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await using var vmpCmd = conn.CreateCommand();
+                        vmpCmd.Transaction = _context.Database.CurrentTransaction?.GetDbTransaction();
+                        string vmpStatus = string.Equals(newStatus, "Confirmed", StringComparison.OrdinalIgnoreCase)
+                            ? "Accepted"
+                            : "Rejected";
+                        vmpCmd.CommandText = @"
+                            UPDATE vendor_middleman_purchases
+                            SET OrderStatus = @ost,
+                                RejectionReason = CASE WHEN @ost = 'Rejected' THEN @reason ELSE NULL END,
+                                DecisionAt = @now,
+                                DecisionByUserId = COALESCE(@uid, DecisionByUserId)
+                            WHERE PurchaseCode = @txn;";
+                        var o1 = vmpCmd.CreateParameter(); o1.ParameterName = "@ost"; o1.Value = vmpStatus; vmpCmd.Parameters.Add(o1);
+                        var o2 = vmpCmd.CreateParameter(); o2.ParameterName = "@reason"; o2.Value = (object?)(reason ?? "Declined by party"); vmpCmd.Parameters.Add(o2);
+                        var o3 = vmpCmd.CreateParameter(); o3.ParameterName = "@now"; o3.Value = now; vmpCmd.Parameters.Add(o3);
+                        var o4 = vmpCmd.CreateParameter(); o4.ParameterName = "@uid"; o4.Value = (object?)decisionByUserId ?? DBNull.Value; vmpCmd.Parameters.Add(o4);
+                        var o5 = vmpCmd.CreateParameter(); o5.ParameterName = "@txn"; o5.Value = txnId; vmpCmd.Parameters.Add(o5);
+                        await vmpCmd.ExecuteNonQueryAsync();
+                    }
                 }
                 finally
                 {
@@ -1053,7 +1078,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     vpOtp.OtpStatus = "Confirmed";
                     vpOtp.ConfirmedAt = now;
                     vpOtp.UpdatedAt = now;
-                    await SyncVendorAndCustomerOtpAsync(vpOtp.TransactionCode, isVendor: true, isCustomer: false, newStatus: "Confirmed");
+                    await SyncVendorAndCustomerOtpAsync(vpOtp.TransactionCode, isVendor: true, isCustomer: false, newStatus: "Confirmed", decisionByUserId: middlemanId);
                     await _context.SaveChangesAsync();
                     return await MapVendorOtpToDtoAsync(middlemanId, vpOtp);
                 }
@@ -1102,12 +1127,16 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         x.SaleId == txnId || x.SaleId.ToLower() == txnId.ToLower() || x.Id.ToString() == txnId);
                     if (s != null)
                     {
+                        var now = DateTime.UtcNow;
                         s.OtpStatus = "Confirmed";
                         s.Status = "Completed";
-                        s.ConfirmationDate = DateTime.UtcNow;
-                        s.UpdatedAt = DateTime.UtcNow;
+                        s.ConfirmationDate = now;
+                        s.DecisionAt = now;
+                        s.DecisionByUserId = middlemanId;
+                        s.RejectionReason = null;
+                        s.UpdatedAt = now;
                     }
-                    await SyncVendorAndCustomerOtpAsync(txnId, isVendor: true, isCustomer: false, newStatus: "Confirmed");
+                    await SyncVendorAndCustomerOtpAsync(txnId, isVendor: true, isCustomer: false, newStatus: "Confirmed", decisionByUserId: middlemanId);
                 }
                 else if (isCustomer)
                 {
@@ -1115,11 +1144,16 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         x.SaleCode == txnId || x.SaleCode.ToLower() == txnId.ToLower() || x.Id.ToString() == txnId);
                     if (c != null)
                     {
+                        var now = DateTime.UtcNow;
                         c.OtpStatus = "Confirmed";
                         c.Status = "Completed";
-                        c.UpdatedAt = DateTime.UtcNow;
+                        c.ConfirmationDate = now;
+                        c.DecisionAt = now;
+                        c.DecisionByUserId = middlemanId;
+                        c.RejectionReason = null;
+                        c.UpdatedAt = now;
                     }
-                    await SyncVendorAndCustomerOtpAsync(txnId, isVendor: false, isCustomer: true, newStatus: "Confirmed");
+                    await SyncVendorAndCustomerOtpAsync(txnId, isVendor: false, isCustomer: true, newStatus: "Confirmed", decisionByUserId: middlemanId);
                 }
             }
             catch { }
@@ -1278,7 +1312,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 {
                     vpOtp.OtpStatus = "Rejected";
                     vpOtp.UpdatedAt = DateTime.UtcNow;
-                    await SyncVendorAndCustomerOtpAsync(vpOtp.TransactionCode, isVendor: true, isCustomer: false, newStatus: "Rejected", reason: reason);
+                    await SyncVendorAndCustomerOtpAsync(vpOtp.TransactionCode, isVendor: true, isCustomer: false, newStatus: "Rejected", reason: reason, decisionByUserId: middlemanId);
                     await _context.SaveChangesAsync();
                     return await MapVendorOtpToDtoAsync(middlemanId, vpOtp);
                 }
@@ -1325,15 +1359,33 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 {
                     var s = await _context.MiddlemanVendorSales.FirstOrDefaultAsync(x =>
                         x.SaleId == txnId || x.SaleId.ToLower() == txnId.ToLower() || x.Id.ToString() == txnId);
-                    if (s != null) { s.OtpStatus = "Rejected"; s.Status = "Cancelled"; s.UpdatedAt = DateTime.UtcNow; }
-                    await SyncVendorAndCustomerOtpAsync(txnId, isVendor: true, isCustomer: false, newStatus: "Rejected", reason: reason);
+                    if (s != null)
+                    {
+                        var now = DateTime.UtcNow;
+                        s.OtpStatus = "Rejected";
+                        s.Status = "Cancelled";
+                        s.RejectionReason = reason ?? "Declined by party";
+                        s.DecisionAt = now;
+                        s.DecisionByUserId = middlemanId;
+                        s.UpdatedAt = now;
+                    }
+                    await SyncVendorAndCustomerOtpAsync(txnId, isVendor: true, isCustomer: false, newStatus: "Rejected", reason: reason, decisionByUserId: middlemanId);
                 }
                 else if (isCustomer)
                 {
                     var c = await _context.MiddlemanSales.FirstOrDefaultAsync(x =>
                         x.SaleCode == txnId || x.SaleCode.ToLower() == txnId.ToLower() || x.Id.ToString() == txnId);
-                    if (c != null) { c.OtpStatus = "Rejected"; c.Status = "Cancelled"; c.UpdatedAt = DateTime.UtcNow; }
-                    await SyncVendorAndCustomerOtpAsync(txnId, isVendor: false, isCustomer: true, newStatus: "Rejected", reason: reason);
+                    if (c != null)
+                    {
+                        var now = DateTime.UtcNow;
+                        c.OtpStatus = "Rejected";
+                        c.Status = "Cancelled";
+                        c.RejectionReason = reason ?? "Declined by party";
+                        c.DecisionAt = now;
+                        c.DecisionByUserId = middlemanId;
+                        c.UpdatedAt = now;
+                    }
+                    await SyncVendorAndCustomerOtpAsync(txnId, isVendor: false, isCustomer: true, newStatus: "Rejected", reason: reason, decisionByUserId: middlemanId);
                 }
             }
             catch { }

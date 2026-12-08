@@ -139,6 +139,10 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string OtpStatus { get; set; } = "Pending OTP";
         public DateTime? ConfirmationDate { get; set; }
         public string Status { get; set; } = "Pending Confirmation";
+        public string OrderSource { get; set; } = "Middleman Portal";
+        public string? RejectionReason { get; set; }
+        public DateTime? DecisionAt { get; set; }
+        public long? DecisionByUserId { get; set; }
 
         public decimal PaidAmount { get; set; }
         public decimal OutstandingAmount { get; set; }
@@ -194,6 +198,8 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string? CropName { get; set; }
         public string? Crop { get => CropName; set => CropName = value; }
         public string? Status { get; set; } = "ALL";
+        public DateTime? StartDate { get; set; }
+        public DateTime? EndDate { get; set; }
         public int Page { get; set; } = 1;
         public int PageSize { get; set; } = 10;
     }

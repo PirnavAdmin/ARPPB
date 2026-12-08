@@ -9,6 +9,7 @@ namespace AgriPurchaseBilling.Domain.Entities
     {
         public long Id { get; set; }
         public long VendorId { get; set; }
+        public long? MiddlemanId { get; set; }
         public string SaleCode { get; set; } = string.Empty;
         public string OrderCode { get; set; } = string.Empty;
         public long CustomerUserId { get; set; }

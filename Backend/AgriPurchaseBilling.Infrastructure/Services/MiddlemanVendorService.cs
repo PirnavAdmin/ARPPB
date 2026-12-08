@@ -466,10 +466,10 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         private async Task<List<MiddlemanVendorSaleDto>> ReadVendorPortalPurchasesForMiddlemanAsync(
             long middlemanId,
             HashSet<string> mmMobiles,
-            IReadOnlyDictionary<string, string>? preloadedOtpStatusByCode = null)
+            IReadOnlyDictionary<string, string>? preloadedOtpStatusByCode = null,
+            string? middlemanCode = null)
         {
             var results = new List<MiddlemanVendorSaleDto>();
-            if (mmMobiles.Count == 0) return results;
 
             try
             {
@@ -480,7 +480,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 try
                 {
                     var vendorIds = new HashSet<long>();
-                    var rawRows = new List<(long Id, long VendorTableId, string PurchaseCode, string CropName, string Variety, decimal Qty, string Unit, decimal Rate, decimal Total, decimal Due, string PayStatus, DateTime PurchaseDate, DateTime CreatedAt)>();
+                    var rawRows = new List<(long Id, long VendorTableId, string PurchaseCode, string CropName, string Variety, decimal Qty, string Unit, decimal Rate, decimal Total, decimal Due, string PayStatus, DateTime PurchaseDate, DateTime CreatedAt, string OrderStatus, string? RejectionReason, DateTime? DecisionAt, long? DecisionByUserId)>();
+                    var cleanMmCode = middlemanCode?.Trim();
 
                     await using (var cmd = conn.CreateCommand())
                     {
@@ -488,15 +489,34 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         cmd.CommandText = @"
                             SELECT p.Id, vm.VendorId, p.PurchaseCode, p.CropName, p.CropVariety,
                                    p.Quantity, p.Unit, p.RatePerUnit, p.TotalAmount, p.DueAmount,
-                                   p.PaymentStatus, p.PurchaseDate, p.CreatedAt, vm.MobileNumber
+                                   p.PaymentStatus, p.PurchaseDate, p.CreatedAt, vm.MobileNumber,
+                                   vm.MiddlemanCode, vml.MiddlemanId,
+                                   p.OrderStatus, p.RejectionReason, p.DecisionAt, p.DecisionByUserId
                             FROM vendor_middleman_purchases p
                             INNER JOIN vendor_middlemen vm ON vm.Id = p.MiddlemanId
+                            LEFT JOIN vendor_middleman_links vml
+                                   ON vml.VendorMiddlemanId = vm.Id AND vml.MiddlemanId = @mid
+                            WHERE COALESCE(p.PaymentStatus, '') <> 'Draft'
                             ORDER BY p.PurchaseDate DESC, p.Id DESC;";
+                        var pMid = cmd.CreateParameter();
+                        pMid.ParameterName = "@mid";
+                        pMid.Value = middlemanId;
+                        cmd.Parameters.Add(pMid);
+
                         await using var r = await cmd.ExecuteReaderAsync();
                         while (await r.ReadAsync())
                         {
                             var vmMob = r.IsDBNull(13) ? "" : r.GetString(13);
-                            if (!mmMobiles.Contains(NormalizeMobile(vmMob))) continue;
+                            var vmCode = r.IsDBNull(14) ? "" : r.GetString(14);
+                            long? linkedMid = r.IsDBNull(15) ? null : r.GetInt64(15);
+
+                            bool matchedByMobile = mmMobiles.Count > 0 && mmMobiles.Contains(NormalizeMobile(vmMob));
+                            bool matchedByCode = !string.IsNullOrWhiteSpace(cleanMmCode) &&
+                                                 string.Equals(vmCode.Trim(), cleanMmCode, StringComparison.OrdinalIgnoreCase);
+                            bool matchedByLink = linkedMid.HasValue && linkedMid.Value == middlemanId;
+
+                            if (!matchedByMobile && !matchedByCode && !matchedByLink) continue;
+
                             long vId = r.GetInt64(1);
                             vendorIds.Add(vId);
                             rawRows.Add((
@@ -512,7 +532,11 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                                 r.GetDecimal(9),
                                 r.IsDBNull(10) ? "Pending" : r.GetString(10),
                                 r.GetDateTime(11),
-                                r.GetDateTime(12)
+                                r.GetDateTime(12),
+                                r.IsDBNull(16) ? "Pending" : r.GetString(16),
+                                r.IsDBNull(17) ? null : r.GetString(17),
+                                r.IsDBNull(18) ? null : r.GetDateTime(18),
+                                r.IsDBNull(19) ? null : r.GetInt64(19)
                             ));
                         }
                     }
@@ -559,9 +583,17 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         profilesByVendorId.TryGetValue(row.VendorTableId, out var vp);
                         otpStatusByCode.TryGetValue(row.PurchaseCode.Trim(), out var otpSt);
 
-                        bool isConfirmed = string.Equals(otpSt, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
-                                           string.Equals(otpSt, "Verified", StringComparison.OrdinalIgnoreCase);
-                        bool isRejected = string.Equals(otpSt, "Rejected", StringComparison.OrdinalIgnoreCase);
+                        bool isConfirmed =
+                            string.Equals(row.OrderStatus, "Accepted", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(row.OrderStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(row.OrderStatus, "Completed", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(otpSt, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(otpSt, "Verified", StringComparison.OrdinalIgnoreCase);
+                        bool isRejected =
+                            !isConfirmed && (
+                                string.Equals(row.OrderStatus, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(row.OrderStatus, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(otpSt, "Rejected", StringComparison.OrdinalIgnoreCase));
                         decimal paid = Math.Max(0m, row.Total - row.Due);
                         string paySt = row.Due <= 0.001m && row.Total > 0 ? "Paid" : (paid > 0 ? "Partially Paid" : "Unpaid");
 
@@ -585,12 +617,17 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                             TotalAmount = row.Total,
                             SalesDate = row.PurchaseDate,
                             OtpStatus = isConfirmed ? "Confirmed" : (isRejected ? "Rejected" : "Pending OTP"),
+                            ConfirmationDate = isConfirmed ? row.DecisionAt : null,
                             Status = isConfirmed ? "Completed" : (isRejected ? "Cancelled" : "Pending Confirmation"),
+                            OrderSource = "Vendor Portal",
+                            RejectionReason = row.RejectionReason,
+                            DecisionAt = row.DecisionAt,
+                            DecisionByUserId = row.DecisionByUserId,
                             PaidAmount = paid,
                             OutstandingAmount = row.Due,
                             PaymentStatus = paySt,
                             CreatedAt = row.CreatedAt,
-                            UpdatedAt = row.CreatedAt
+                            UpdatedAt = row.DecisionAt ?? row.CreatedAt
                         });
                     }
                 }
@@ -829,7 +866,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
             // Cross-portal sync: read Vendor Portal OTP statuses & Vendor-initiated purchases from this Middleman
-            var (_, _, mmMobiles) = await ResolveMiddlemanIdentityAsync(effectiveId);
+            var (mmProfile, _, mmMobiles) = await ResolveMiddlemanIdentityAsync(effectiveId);
             var vpOtpMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             try
             {
@@ -899,7 +936,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             }
 
             // Include Vendor Portal-initiated purchases from this Middleman (reusing preloaded vpOtpMap)
-            var vendorPortalSales = await ReadVendorPortalPurchasesForMiddlemanAsync(effectiveId, mmMobiles, vpOtpMap);
+            var vendorPortalSales = await ReadVendorPortalPurchasesForMiddlemanAsync(effectiveId, mmMobiles, vpOtpMap, mmProfile?.MiddlemanPortalId);
             foreach (var vs in vendorPortalSales)
             {
                 if (seenCodes.Add(vs.SaleId.Trim()))
@@ -910,11 +947,50 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             IEnumerable<MiddlemanVendorSaleDto> filtered = allItems;
 
-            // Filter: Status
+            // Filter: Status (supports both normalized business states Pending/Accepted/Rejected and legacy statuses)
             if (!string.IsNullOrWhiteSpace(query.Status) && !string.Equals(query.Status, "ALL", StringComparison.OrdinalIgnoreCase))
             {
                 var st = query.Status.Trim().ToLower();
-                filtered = filtered.Where(x => x.Status.ToLower() == st || x.OtpStatus.ToLower() == st);
+                if (st == "pending")
+                {
+                    filtered = filtered.Where(x =>
+                        string.Equals(x.Status, "Pending", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(x.Status, "Pending Confirmation", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(x.OtpStatus, "Pending", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(x.OtpStatus, "Pending OTP", StringComparison.OrdinalIgnoreCase));
+                }
+                else if (st == "accepted" || st == "confirmed" || st == "completed")
+                {
+                    filtered = filtered.Where(x =>
+                        string.Equals(x.Status, "Accepted", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(x.Status, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(x.Status, "Completed", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(x.OtpStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(x.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase));
+                }
+                else if (st == "rejected" || st == "cancelled")
+                {
+                    filtered = filtered.Where(x =>
+                        string.Equals(x.Status, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(x.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(x.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase));
+                }
+                else
+                {
+                    filtered = filtered.Where(x => x.Status.ToLower() == st || x.OtpStatus.ToLower() == st);
+                }
+            }
+
+            // Filter: Date range
+            if (query.StartDate.HasValue)
+            {
+                var start = query.StartDate.Value.Date;
+                filtered = filtered.Where(x => x.SalesDate.Date >= start);
+            }
+            if (query.EndDate.HasValue)
+            {
+                var end = query.EndDate.Value.Date;
+                filtered = filtered.Where(x => x.SalesDate.Date <= end);
             }
 
             // Filter: CropName
@@ -1411,6 +1487,10 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 OtpStatus = x.OtpStatus,
                 ConfirmationDate = x.ConfirmationDate,
                 Status = x.Status,
+                OrderSource = string.IsNullOrWhiteSpace(x.OrderSource) ? "Middleman Portal" : x.OrderSource,
+                RejectionReason = x.RejectionReason,
+                DecisionAt = x.DecisionAt,
+                DecisionByUserId = x.DecisionByUserId,
                 AllocatedStockId = x.AllocatedStockId,
                 Cogs = x.Cogs,
                 Notes = x.Notes,

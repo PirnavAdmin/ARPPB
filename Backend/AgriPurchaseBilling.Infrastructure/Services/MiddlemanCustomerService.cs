@@ -387,64 +387,80 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             return (portalUser, profile);
         }
 
+        private static MiddlemanCustomerSaleDto MapVpSaleToCustomerDto(VpSale v, long middlemanId)
+        {
+            var firstItem = v.Items?.FirstOrDefault();
+            var totalQty = (v.Items != null && v.Items.Count > 0) ? v.Items.Sum(i => i.Quantity) : 0m;
+            var unitRate = firstItem != null
+                ? firstItem.PricePerUnit
+                : (totalQty > 0 ? Math.Round(v.TotalAmount / totalQty, 2) : v.TotalAmount);
+
+            bool isConfirmed =
+                string.Equals(v.OrderStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(v.OrderStatus, "Accepted", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(v.OrderStatus, "Completed", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(v.OrderStatus, "Delivered", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(v.OtpStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(v.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase);
+            bool isRejected =
+                !isConfirmed && (
+                    string.Equals(v.OrderStatus, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(v.OrderStatus, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(v.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase));
+
+            decimal paid = Math.Max(0m, v.AmountReceived);
+            decimal outstanding = Math.Max(0m, v.TotalAmount - paid);
+            string paySt = !string.IsNullOrWhiteSpace(v.PaymentStatus)
+                ? v.PaymentStatus
+                : (outstanding <= 0.001m && v.TotalAmount > 0 ? "Paid" : (paid > 0 ? "Partially Paid" : "Unpaid"));
+
+            return new MiddlemanCustomerSaleDto
+            {
+                Id = v.Id,
+                MiddlemanId = middlemanId,
+                SaleId = !string.IsNullOrWhiteSpace(v.OrderCode) ? v.OrderCode : v.SaleCode,
+                CustomerId = !string.IsNullOrWhiteSpace(v.CustomerCode)
+                    ? v.CustomerCode
+                    : (v.CustomerUserId > 0 ? $"CUST-2026-{v.CustomerUserId:D4}" : $"CUST-{v.Id:D4}"),
+                CustomerName = v.CustomerName,
+                Mobile = v.CustomerMobile,
+                CropName = firstItem?.ProductName ?? "Agricultural Product",
+                Variety = !string.IsNullOrWhiteSpace(firstItem?.BatchCode) ? firstItem.BatchCode : "Standard",
+                QualityGrade = "Grade A",
+                Quantity = totalQty,
+                Unit = !string.IsNullOrWhiteSpace(firstItem?.Unit) ? firstItem.Unit : "Kg",
+                Rate = unitRate,
+                Subtotal = v.ItemsSubtotal > 0 ? v.ItemsSubtotal : v.TotalAmount,
+                DeliveryCharges = v.DeliveryCharges,
+                DeliveryAddress = v.DeliveryAddress,
+                FinalAmount = v.TotalAmount,
+                SalesDate = v.SaleDate,
+                ExpectedPaymentDate = v.ExpectedPaymentDate,
+                ExpectedDeliveryDate = v.ExpectedDeliveryDate,
+                Status = isConfirmed ? "Completed" : (isRejected ? "Cancelled" : "Pending Confirmation"),
+                OtpStatus = isConfirmed ? "Confirmed" : (isRejected ? "Rejected" : "Pending"),
+                PaidAmount = paid,
+                OutstandingAmount = outstanding,
+                PaymentStatus = paySt,
+                ConfirmationDate = isConfirmed ? v.UpdatedAt : null,
+                OrderSource = "Customer Portal",
+                RejectionReason = v.CancelReason,
+                DecisionAt = (isConfirmed || isRejected) ? v.UpdatedAt : null,
+                DecisionByUserId = (isConfirmed || isRejected) ? middlemanId : null,
+                Notes = v.Notes,
+                CreatedAt = v.CreatedAt,
+                UpdatedAt = v.UpdatedAt
+            };
+        }
+
         public async Task<MiddlemanCustomerSalePageDto> GetCustomerSalesAsync(long middlemanId, MiddlemanCustomerSaleQueryDto query)
         {
             var effectiveId = middlemanId;
-            var queryable = _context.MiddlemanSales
+            var rawSales = await _context.MiddlemanSales
                 .AsNoTracking()
-                .Where(x => x.MiddlemanId == effectiveId && x.BuyerType == "Customer");
-
-            // Filter: Customer ID
-            if (!string.IsNullOrWhiteSpace(query.CustomerId))
-            {
-                var cid = query.CustomerId.Trim();
-                queryable = queryable.Where(x => x.BuyerId == cid);
-            }
-
-            // Filter: Crop Name
-            if (!string.IsNullOrWhiteSpace(query.CropName) && !string.Equals(query.CropName, "ALL", StringComparison.OrdinalIgnoreCase))
-            {
-                var cn = query.CropName.Trim().ToLower();
-                queryable = queryable.Where(x => x.CropName.ToLower() == cn);
-            }
-
-            // Filter: Status
-            if (!string.IsNullOrWhiteSpace(query.Status) && !string.Equals(query.Status, "ALL", StringComparison.OrdinalIgnoreCase))
-            {
-                var st = query.Status.Trim().ToLower();
-                queryable = queryable.Where(x => x.Status.ToLower() == st || x.OtpStatus.ToLower() == st);
-            }
-
-            // Search
-            if (!string.IsNullOrWhiteSpace(query.Search))
-            {
-                var s = query.Search.Trim().ToLower();
-                queryable = queryable.Where(x =>
-                    x.SaleCode.ToLower().Contains(s) ||
-                    x.BuyerName.ToLower().Contains(s) ||
-                    x.CropName.ToLower().Contains(s) ||
-                    (x.BuyerMobile != null && x.BuyerMobile.Contains(s)));
-            }
-
-            var totalItems = await queryable.CountAsync();
-            var page = query.Page <= 0 ? 1 : query.Page;
-            var pageSize = query.PageSize <= 0 ? 1000 : query.PageSize;
-
-            if (totalItems == 0)
-            {
-                return new MiddlemanCustomerSalePageDto
-                {
-                    Items = new List<MiddlemanCustomerSaleDto>(),
-                    TotalItems = 0,
-                    Page = page,
-                    PageSize = pageSize
-                };
-            }
-
-            var rawSales = await queryable
-                .OrderByDescending(x => x.Id)
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
+                .Where(x => x.MiddlemanId == effectiveId && x.BuyerType == "Customer")
+                .OrderByDescending(x => x.SaleDate)
+                .ThenByDescending(x => x.Id)
                 .ToListAsync();
 
             var saleCodes = rawSales.Select(x => x.SaleCode).ToList();
@@ -470,43 +486,63 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 .GroupBy(p => p.TransactionId.Trim(), StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
-            // Sync live Customer Portal OTP confirmation/rejection status from vp_sales
-            var vpSaleStatusMap = new Dictionary<string, (string OtpStatus, string OrderStatus)>(StringComparer.OrdinalIgnoreCase);
+            // Sync live Customer Portal OTP/order status & include Customer-originated orders from existing vp_sales
+            var vpSaleStatusMap = new Dictionary<string, (string OtpStatus, string OrderStatus, string? CancelReason, DateTime UpdatedAt)>(StringComparer.OrdinalIgnoreCase);
+            var customerPortalVpSales = new List<VpSale>();
             try
             {
                 if (saleCodes.Count > 0)
                 {
                     var vpSales = await _context.VpSales.AsNoTracking()
                         .Where(v => saleCodes.Contains(v.SaleCode))
-                        .Select(v => new { v.SaleCode, v.OtpStatus, v.OrderStatus })
+                        .Select(v => new { v.SaleCode, v.OtpStatus, v.OrderStatus, v.CancelReason, v.UpdatedAt })
                         .ToListAsync();
                     foreach (var v in vpSales)
                     {
-                        vpSaleStatusMap[v.SaleCode.Trim()] = (v.OtpStatus, v.OrderStatus);
+                        vpSaleStatusMap[v.SaleCode.Trim()] = (v.OtpStatus, v.OrderStatus, v.CancelReason, v.UpdatedAt);
                     }
                 }
+
+                customerPortalVpSales = await _context.VpSales.AsNoTracking()
+                    .Include(v => v.Items)
+                    .Where(v => v.MiddlemanId == effectiveId && v.VendorId == 0 && v.OrderStatus != "Draft")
+                    .OrderByDescending(v => v.SaleDate)
+                    .ThenByDescending(v => v.Id)
+                    .ToListAsync();
             }
             catch { }
 
-            var items = rawSales.Select(s =>
+            var allItems = new List<MiddlemanCustomerSaleDto>();
+            var seenCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var s in rawSales)
             {
                 var codeKey = s.SaleCode.Trim();
+                seenCodes.Add(codeKey);
                 var dto = MapToSaleDto(s);
 
                 if (vpSaleStatusMap.TryGetValue(codeKey, out var vpSt))
                 {
                     if (string.Equals(vpSt.OtpStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
                         string.Equals(vpSt.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(vpSt.OrderStatus, "Confirmed", StringComparison.OrdinalIgnoreCase))
+                        string.Equals(vpSt.OrderStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(vpSt.OrderStatus, "Accepted", StringComparison.OrdinalIgnoreCase))
                     {
                         dto.OtpStatus = "Confirmed";
                         dto.Status = "Completed";
+                        dto.DecisionAt ??= vpSt.UpdatedAt;
                     }
                     else if (string.Equals(vpSt.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase) ||
-                             string.Equals(vpSt.OrderStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
+                             string.Equals(vpSt.OrderStatus, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(vpSt.OrderStatus, "Rejected", StringComparison.OrdinalIgnoreCase))
                     {
                         dto.OtpStatus = "Rejected";
                         dto.Status = "Cancelled";
+                        if (string.IsNullOrWhiteSpace(dto.RejectionReason) && !string.IsNullOrWhiteSpace(vpSt.CancelReason))
+                        {
+                            dto.RejectionReason = vpSt.CancelReason;
+                        }
+                        dto.DecisionAt ??= vpSt.UpdatedAt;
                     }
                 }
 
@@ -530,8 +566,108 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     dto.PaymentHistory = pmts.Select(MapPaymentToDto).ToList();
                 }
 
-                return dto;
-            }).ToList();
+                allItems.Add(dto);
+            }
+
+            // Include Customer Portal-originated orders assigned to this Middleman in existing vp_sales (deduplicated)
+            foreach (var v in customerPortalVpSales)
+            {
+                var saleCodeKey = v.SaleCode?.Trim() ?? string.Empty;
+                var orderCodeKey = v.OrderCode?.Trim() ?? string.Empty;
+                if ((!string.IsNullOrEmpty(saleCodeKey) && seenCodes.Contains(saleCodeKey)) ||
+                    (!string.IsNullOrEmpty(orderCodeKey) && seenCodes.Contains(orderCodeKey)))
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrEmpty(saleCodeKey)) seenCodes.Add(saleCodeKey);
+                if (!string.IsNullOrEmpty(orderCodeKey)) seenCodes.Add(orderCodeKey);
+                allItems.Add(MapVpSaleToCustomerDto(v, effectiveId));
+            }
+
+            IEnumerable<MiddlemanCustomerSaleDto> filtered = allItems;
+
+            // Filter: Customer ID
+            if (!string.IsNullOrWhiteSpace(query.CustomerId))
+            {
+                var cid = query.CustomerId.Trim();
+                filtered = filtered.Where(x => string.Equals(x.CustomerId, cid, StringComparison.OrdinalIgnoreCase));
+            }
+
+            // Filter: Crop Name
+            if (!string.IsNullOrWhiteSpace(query.CropName) && !string.Equals(query.CropName, "ALL", StringComparison.OrdinalIgnoreCase))
+            {
+                var cn = query.CropName.Trim().ToLower();
+                filtered = filtered.Where(x => x.CropName.ToLower().Contains(cn));
+            }
+
+            // Filter: Status (supports both normalized business states Pending/Accepted/Rejected and legacy statuses)
+            if (!string.IsNullOrWhiteSpace(query.Status) && !string.Equals(query.Status, "ALL", StringComparison.OrdinalIgnoreCase))
+            {
+                var st = query.Status.Trim().ToLower();
+                if (st == "pending")
+                {
+                    filtered = filtered.Where(x =>
+                        string.Equals(x.Status, "Pending", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(x.Status, "Pending Confirmation", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(x.OtpStatus, "Pending", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(x.OtpStatus, "Pending OTP", StringComparison.OrdinalIgnoreCase));
+                }
+                else if (st == "accepted" || st == "confirmed" || st == "completed")
+                {
+                    filtered = filtered.Where(x =>
+                        string.Equals(x.Status, "Accepted", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(x.Status, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(x.Status, "Completed", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(x.OtpStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(x.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase));
+                }
+                else if (st == "rejected" || st == "cancelled")
+                {
+                    filtered = filtered.Where(x =>
+                        string.Equals(x.Status, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(x.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(x.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase));
+                }
+                else
+                {
+                    filtered = filtered.Where(x => x.Status.ToLower() == st || x.OtpStatus.ToLower() == st);
+                }
+            }
+
+            // Filter: Date range
+            if (query.StartDate.HasValue)
+            {
+                var start = query.StartDate.Value.Date;
+                filtered = filtered.Where(x => x.SalesDate.Date >= start);
+            }
+            if (query.EndDate.HasValue)
+            {
+                var end = query.EndDate.Value.Date;
+                filtered = filtered.Where(x => x.SalesDate.Date <= end);
+            }
+
+            // Search
+            if (!string.IsNullOrWhiteSpace(query.Search))
+            {
+                var s = query.Search.Trim().ToLower();
+                filtered = filtered.Where(x =>
+                    x.SaleId.ToLower().Contains(s) ||
+                    x.CustomerId.ToLower().Contains(s) ||
+                    x.CustomerName.ToLower().Contains(s) ||
+                    x.CropName.ToLower().Contains(s) ||
+                    (x.Mobile != null && x.Mobile.Contains(s)));
+            }
+
+            var ordered = filtered
+                .OrderByDescending(x => x.SalesDate)
+                .ThenByDescending(x => x.Id)
+                .ToList();
+
+            var totalItems = ordered.Count;
+            var page = query.Page <= 0 ? 1 : query.Page;
+            var pageSize = query.PageSize <= 0 ? 1000 : query.PageSize;
+            var items = ordered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
 
             return new MiddlemanCustomerSalePageDto
             {
@@ -552,7 +688,19 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     x.BuyerType == "Customer" &&
                     (x.SaleCode == saleId || x.Id.ToString() == saleId));
 
-            if (sale == null) return null;
+            if (sale == null)
+            {
+                var cleanSaleId = saleId?.Trim() ?? string.Empty;
+                var vpIncoming = await _context.VpSales
+                    .AsNoTracking()
+                    .Include(v => v.Items)
+                    .FirstOrDefaultAsync(v =>
+                        v.MiddlemanId == effectiveId &&
+                        v.VendorId == 0 &&
+                        v.OrderStatus != "Draft" &&
+                        (v.SaleCode == cleanSaleId || v.OrderCode == cleanSaleId || v.Id.ToString() == cleanSaleId));
+                return vpIncoming != null ? MapVpSaleToCustomerDto(vpIncoming, effectiveId) : null;
+            }
 
             var dto = MapToSaleDto(sale);
             try
@@ -562,15 +710,25 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 if (vpSale != null)
                 {
                     if (string.Equals(vpSale.OtpStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(vpSale.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase))
+                        string.Equals(vpSale.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(vpSale.OrderStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(vpSale.OrderStatus, "Accepted", StringComparison.OrdinalIgnoreCase))
                     {
                         dto.OtpStatus = "Confirmed";
                         dto.Status = "Completed";
+                        dto.DecisionAt ??= vpSale.UpdatedAt;
                     }
-                    else if (string.Equals(vpSale.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase))
+                    else if (string.Equals(vpSale.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(vpSale.OrderStatus, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(vpSale.OrderStatus, "Rejected", StringComparison.OrdinalIgnoreCase))
                     {
                         dto.OtpStatus = "Rejected";
                         dto.Status = "Cancelled";
+                        if (string.IsNullOrWhiteSpace(dto.RejectionReason) && !string.IsNullOrWhiteSpace(vpSale.CancelReason))
+                        {
+                            dto.RejectionReason = vpSale.CancelReason;
+                        }
+                        dto.DecisionAt ??= vpSale.UpdatedAt;
                     }
                 }
             }
@@ -770,6 +928,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                             var vpSale = new VpSale
                             {
                                 VendorId = 0,
+                                MiddlemanId = middlemanId,
                                 SaleCode = sale.SaleCode,
                                 OrderCode = sale.SaleCode,
                                 CustomerUserId = portalUser.Id,
@@ -990,6 +1149,10 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 Status = entity.Status,
                 OtpStatus = entity.OtpStatus,
                 ConfirmationDate = entity.ConfirmationDate,
+                OrderSource = string.IsNullOrWhiteSpace(entity.OrderSource) ? "Middleman Portal" : entity.OrderSource,
+                RejectionReason = entity.RejectionReason,
+                DecisionAt = entity.DecisionAt,
+                DecisionByUserId = entity.DecisionByUserId,
                 Notes = entity.Notes,
                 CreatedAt = entity.CreatedAt,
                 UpdatedAt = entity.UpdatedAt,

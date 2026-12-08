@@ -96,6 +96,20 @@ namespace AgriPurchaseBilling.Domain.Entities
         [MaxLength(50)]
         public string Status { get; set; } = "Pending Confirmation";
 
+        [Column("order_source")]
+        [MaxLength(30)]
+        public string OrderSource { get; set; } = "Middleman Portal";
+
+        [Column("rejection_reason")]
+        [MaxLength(500)]
+        public string? RejectionReason { get; set; }
+
+        [Column("decision_at")]
+        public DateTime? DecisionAt { get; set; }
+
+        [Column("decision_by_user_id")]
+        public long? DecisionByUserId { get; set; }
+
         [Column("allocated_stock_id")]
         [MaxLength(50)]
         public string? AllocatedStockId { get; set; }
