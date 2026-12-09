@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useLayoutEffect } from 'react';
+import { useState, useMemo, useRef, useLayoutEffect, useEffect } from 'react';
 import { useSearchParams, useLocation, useNavigate } from 'react-router-dom';
 import {
   Sprout,
@@ -43,11 +43,19 @@ export function Farmers() {
     farmers,
     purchases,
     ledger,
+    partnerDirectoryState,
+    refreshFarmersDirectory,
     fetchFarmerDetails,
     addFarmer,
     updateFarmer,
     toggleFarmerStatus,
   } = useVendor();
+
+  useEffect(() => {
+    refreshFarmersDirectory();
+  }, [refreshFarmersDirectory]);
+
+  const farmersLoadState = partnerDirectoryState?.farmers || { loading: false, error: null };
 
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 200);
@@ -158,21 +166,44 @@ export function Farmers() {
     };
   }, [farmers, purchases]);
 
+  const districtOptions = useMemo(() => {
+    const set = new Set(AP_DISTRICTS);
+    farmers.forEach((f) => {
+      if (f.district && String(f.district).trim()) set.add(String(f.district).trim());
+    });
+    return Array.from(set);
+  }, [farmers]);
+
+  const stateOptions = useMemo(() => {
+    const set = new Set(INDIAN_STATES);
+    farmers.forEach((f) => {
+      if (f.state && String(f.state).trim()) set.add(String(f.state).trim());
+    });
+    return Array.from(set);
+  }, [farmers]);
+
+  const hasActiveFilters =
+    Boolean(debouncedSearch.trim()) ||
+    districtFilter !== 'All' ||
+    stateFilter !== 'All' ||
+    cropFilter !== 'All' ||
+    statusFilter !== 'All';
+
   const filteredFarmers = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
     return farmers.filter((f) => {
-      if (districtFilter !== 'All' && f.district !== districtFilter) return false;
-      if (stateFilter !== 'All' && f.state !== stateFilter) return false;
+      if (districtFilter !== 'All' && (f.district || '') !== districtFilter) return false;
+      if (stateFilter !== 'All' && (f.state || '') !== stateFilter) return false;
       if (cropFilter !== 'All' && !(f.availableCrops || []).includes(cropFilter))
         return false;
-      if (statusFilter !== 'All' && f.status !== statusFilter) return false;
+      if (statusFilter !== 'All' && (f.status || 'Active') !== statusFilter) return false;
       if (q) {
         const match =
-          f.id.toLowerCase().includes(q) ||
-          f.farmerName.toLowerCase().includes(q) ||
-          f.mobileNumber.includes(q) ||
-          f.village.toLowerCase().includes(q) ||
-          f.district.toLowerCase().includes(q);
+          String(f.id || '').toLowerCase().includes(q) ||
+          String(f.farmerName || '').toLowerCase().includes(q) ||
+          String(f.mobileNumber || '').includes(q) ||
+          String(f.village || '').toLowerCase().includes(q) ||
+          String(f.district || '').toLowerCase().includes(q);
         if (!match) return false;
       }
       return true;
@@ -259,7 +290,7 @@ export function Farmers() {
       header: 'Mobile Number',
       render: (row) => (
         <span className="font-medium text-[#172B29] whitespace-nowrap">
-          +91 {row.mobileNumber}
+          {row.mobileNumber ? `+91 ${row.mobileNumber}` : '—'}
         </span>
       ),
     },
@@ -269,9 +300,9 @@ export function Farmers() {
       sortable: true,
       render: (row) => (
         <div>
-          <p className="font-semibold text-[#172B29]">{row.village}</p>
+          <p className="font-semibold text-[#172B29]">{row.village || '—'}</p>
           <p className="text-[11px] text-[#64748B]">
-            {row.district}, {row.state}
+            {[row.district, row.state].filter(Boolean).join(', ') || 'Location not updated'}
           </p>
         </div>
       ),
@@ -459,14 +490,14 @@ export function Farmers() {
               label: 'District',
               value: districtFilter,
               onChange: setDistrictFilter,
-              options: AP_DISTRICTS,
+              options: districtOptions,
             },
             {
               key: 'state',
               label: 'State',
               value: stateFilter,
               onChange: setStateFilter,
-              options: INDIAN_STATES,
+              options: stateOptions,
             },
             {
               key: 'crop',
@@ -491,7 +522,20 @@ export function Farmers() {
       <VendorDataTable
         columns={columns}
         data={filteredFarmers}
-        onResetFilters={resetFilters}
+        isLoading={farmersLoadState.loading && farmers.length === 0}
+        error={farmers.length === 0 ? farmersLoadState.error : null}
+        onRetry={refreshFarmersDirectory}
+        emptyTitle={
+          hasActiveFilters
+            ? 'No matching farmers found'
+            : 'No registered farmers found'
+        }
+        emptyDescription={
+          hasActiveFilters
+            ? 'Try clearing your search or changing filter criteria.'
+            : 'Registered farmers will appear here automatically once accounts are created.'
+        }
+        onResetFilters={hasActiveFilters ? resetFilters : null}
       />
       </div>
 

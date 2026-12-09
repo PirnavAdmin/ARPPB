@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useLayoutEffect } from 'react';
+import { useState, useMemo, useRef, useLayoutEffect, useEffect } from 'react';
 import { useSearchParams, useLocation, useNavigate } from 'react-router-dom';
 import {
   BriefcaseBusiness,
@@ -44,11 +44,19 @@ export function Middlemen() {
     middlemen,
     purchases,
     ledger,
+    partnerDirectoryState,
+    refreshMiddlemenDirectory,
     fetchMiddlemanDetails,
     addMiddleman,
     updateMiddleman,
     toggleMiddlemanStatus,
   } = useVendor();
+
+  useEffect(() => {
+    refreshMiddlemenDirectory();
+  }, [refreshMiddlemenDirectory]);
+
+  const middlemenLoadState = partnerDirectoryState?.middlemen || { loading: false, error: null };
 
   const [search, setSearch] = useState('');
   const [activeSubView, setActiveSubView] = useState('directory'); // 'directory' | 'transactions'
@@ -159,20 +167,42 @@ export function Middlemen() {
     };
   }, [middlemen, purchases]);
 
+  const districtOptions = useMemo(() => {
+    const set = new Set(AP_DISTRICTS);
+    middlemen.forEach((m) => {
+      if (m.district && String(m.district).trim()) set.add(String(m.district).trim());
+    });
+    return Array.from(set);
+  }, [middlemen]);
+
+  const stateOptions = useMemo(() => {
+    const set = new Set(INDIAN_STATES);
+    middlemen.forEach((m) => {
+      if (m.state && String(m.state).trim()) set.add(String(m.state).trim());
+    });
+    return Array.from(set);
+  }, [middlemen]);
+
+  const hasActiveFilters =
+    Boolean(debouncedSearch.trim()) ||
+    districtFilter !== 'All' ||
+    stateFilter !== 'All' ||
+    statusFilter !== 'All';
+
   const filteredMiddlemen = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
     return middlemen.filter((m) => {
-      if (districtFilter !== 'All' && m.district !== districtFilter) return false;
-      if (stateFilter !== 'All' && m.state !== stateFilter) return false;
-      if (statusFilter !== 'All' && m.status !== statusFilter) return false;
+      if (districtFilter !== 'All' && (m.district || '') !== districtFilter) return false;
+      if (stateFilter !== 'All' && (m.state || '') !== stateFilter) return false;
+      if (statusFilter !== 'All' && (m.status || 'Active') !== statusFilter) return false;
       if (q) {
         const match =
-          m.id.toLowerCase().includes(q) ||
-          m.businessName.toLowerCase().includes(q) ||
-          m.ownerName.toLowerCase().includes(q) ||
-          m.mobileNumber.includes(q) ||
-          (m.gstNumber || '').toLowerCase().includes(q) ||
-          m.district.toLowerCase().includes(q);
+          String(m.id || '').toLowerCase().includes(q) ||
+          String(m.businessName || '').toLowerCase().includes(q) ||
+          String(m.ownerName || '').toLowerCase().includes(q) ||
+          String(m.mobileNumber || '').includes(q) ||
+          String(m.gstNumber || '').toLowerCase().includes(q) ||
+          String(m.district || '').toLowerCase().includes(q);
         if (!match) return false;
       }
       return true;
@@ -248,7 +278,7 @@ export function Middlemen() {
       header: 'Mobile Number',
       render: (row) => (
         <span className="font-medium text-[#172B29] whitespace-nowrap">
-          +91 {row.mobileNumber}
+          {row.mobileNumber ? `+91 ${row.mobileNumber}` : '—'}
         </span>
       ),
     },
@@ -258,7 +288,7 @@ export function Middlemen() {
       sortable: true,
       render: (row) => (
         <div>
-          <p className="font-bold text-[#172B29]">{row.businessName}</p>
+          <p className="font-bold text-[#172B29]">{row.businessName || row.ownerName || '—'}</p>
           <p className="font-mono text-[11px] text-[#0F766E] font-semibold">
             GST: {row.gstNumber || 'Unregistered'}
           </p>
@@ -272,14 +302,14 @@ export function Middlemen() {
       render: (row) => (
         <div>
           <p className="font-semibold text-[#172B29]">
-            {row.district}, {row.state}
+            {[row.district, row.state].filter(Boolean).join(', ') || 'Location not updated'}
           </p>
           <p className="text-[11px] text-[#64748B] line-clamp-1 max-w-[180px]">
-            {row.address}
+            {row.address || '—'}
           </p>
         </div>
       ),
-      exportAccessor: (row) => `${row.address}, ${row.district}, ${row.state}`,
+      exportAccessor: (row) => [row.address, row.district, row.state].filter(Boolean).join(', '),
     },
     {
       key: 'totalPurchases',
@@ -489,14 +519,14 @@ export function Middlemen() {
               label: 'District',
               value: districtFilter,
               onChange: setDistrictFilter,
-              options: AP_DISTRICTS,
+              options: districtOptions,
             },
             {
               key: 'state',
               label: 'State',
               value: stateFilter,
               onChange: setStateFilter,
-              options: INDIAN_STATES,
+              options: stateOptions,
             },
             {
               key: 'status',
@@ -514,7 +544,20 @@ export function Middlemen() {
       <VendorDataTable
         columns={columns}
         data={filteredMiddlemen}
-        onResetFilters={resetFilters}
+        isLoading={middlemenLoadState.loading && middlemen.length === 0}
+        error={middlemen.length === 0 ? middlemenLoadState.error : null}
+        onRetry={refreshMiddlemenDirectory}
+        emptyTitle={
+          hasActiveFilters
+            ? 'No matching middlemen found'
+            : 'No registered middlemen found'
+        }
+        emptyDescription={
+          hasActiveFilters
+            ? 'Try clearing your search or changing filter criteria.'
+            : 'Registered middlemen will appear here automatically once accounts are created.'
+        }
+        onResetFilters={hasActiveFilters ? resetFilters : null}
       />
         </>
       )}

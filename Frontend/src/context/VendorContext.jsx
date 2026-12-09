@@ -112,6 +112,24 @@ if (typeof window !== 'undefined') {
 const EMPTY_LIST = [];
 const VENDOR_ACTIVE_OWNER_KEY = 'arppb_vendor_active_owner_v1';
 
+function dedupePartnerRecords(list = [], codeField = 'id') {
+  if (!Array.isArray(list)) return [];
+  const seenCodes = new Set();
+  const seenMobiles = new Set();
+  const result = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const codeKey = String(item[codeField] || item.id || '').trim().toLowerCase();
+    const mobileDigits = String(item.mobileNumber || '').replace(/\D/g, '').slice(-10);
+    if (codeKey && seenCodes.has(codeKey)) continue;
+    if (mobileDigits.length === 10 && seenMobiles.has(mobileDigits)) continue;
+    if (codeKey) seenCodes.add(codeKey);
+    if (mobileDigits.length === 10) seenMobiles.add(mobileDigits);
+    result.push(item);
+  }
+  return result;
+}
+
 export function VendorProvider({ children }) {
   const { isAuthenticated, role, user, token, updateVendorProfile } = useAuth();
   const vendorOwnerKey =
@@ -177,6 +195,11 @@ export function VendorProvider({ children }) {
     readStorage(STORAGE_KEYS.CONVERSION_MAPPINGS, DEFAULT_CONVERSION_MAPPINGS)
   );
   const [isVendorDataLoading, setIsVendorDataLoading] = useState(false);
+  const [partnerDirectoryState, setPartnerDirectoryState] = useState({
+    farmers: { loading: false, error: null },
+    middlemen: { loading: false, error: null },
+    customers: { loading: false, error: null },
+  });
 
   const activeVendorKeyRef = useRef(vendorOwnerKey);
   const prevVendorKeyRef = useRef(vendorOwnerKey);
@@ -197,6 +220,11 @@ export function VendorProvider({ children }) {
     setConfirmations(EMPTY_LIST);
     setLedger(EMPTY_LIST);
     setNotifications(EMPTY_LIST);
+    setPartnerDirectoryState({
+      farmers: { loading: false, error: null },
+      middlemen: { loading: false, error: null },
+      customers: { loading: false, error: null },
+    });
   }, []);
 
   // Sync helpers
@@ -212,6 +240,99 @@ export function VendorProvider({ children }) {
   const currentPathname = location?.pathname || '';
   const isVendorRoute = currentPathname.startsWith('/vendor');
   const isCustomerRoute = currentPathname.startsWith('/customer');
+
+  const refreshFarmersDirectory = useCallback(async () => {
+    const targetKey = activeVendorKeyRef.current;
+    if (!targetKey) return [];
+    setPartnerDirectoryState((prev) => ({
+      ...prev,
+      farmers: { loading: true, error: null },
+    }));
+    try {
+      const farmersList = await fetchVendorFarmersApi({}, { throwOnError: true });
+      if (activeVendorKeyRef.current !== targetKey) return [];
+      const deduped = dedupePartnerRecords(farmersList, 'farmerCode');
+      updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, deduped);
+      setPartnerDirectoryState((prev) => ({
+        ...prev,
+        farmers: { loading: false, error: null },
+      }));
+      return deduped;
+    } catch (err) {
+      if (activeVendorKeyRef.current === targetKey) {
+        setPartnerDirectoryState((prev) => ({
+          ...prev,
+          farmers: {
+            loading: false,
+            error: err?.message || 'Unable to load registered farmers.',
+          },
+        }));
+      }
+      return null;
+    }
+  }, []);
+
+  const refreshMiddlemenDirectory = useCallback(async () => {
+    const targetKey = activeVendorKeyRef.current;
+    if (!targetKey) return [];
+    setPartnerDirectoryState((prev) => ({
+      ...prev,
+      middlemen: { loading: true, error: null },
+    }));
+    try {
+      const middlemenList = await fetchVendorMiddlemenApi({}, { throwOnError: true });
+      if (activeVendorKeyRef.current !== targetKey) return [];
+      const deduped = dedupePartnerRecords(middlemenList, 'middlemanCode');
+      updateStateAndStorage(setMiddlemen, STORAGE_KEYS.MIDDLEMEN, deduped);
+      setPartnerDirectoryState((prev) => ({
+        ...prev,
+        middlemen: { loading: false, error: null },
+      }));
+      return deduped;
+    } catch (err) {
+      if (activeVendorKeyRef.current === targetKey) {
+        setPartnerDirectoryState((prev) => ({
+          ...prev,
+          middlemen: {
+            loading: false,
+            error: err?.message || 'Unable to load registered middlemen.',
+          },
+        }));
+      }
+      return null;
+    }
+  }, []);
+
+  const refreshCustomersDirectory = useCallback(async () => {
+    const targetKey = activeVendorKeyRef.current;
+    if (!targetKey) return [];
+    setPartnerDirectoryState((prev) => ({
+      ...prev,
+      customers: { loading: true, error: null },
+    }));
+    try {
+      const customersList = await fetchVendorCustomersApi({}, { throwOnError: true });
+      if (activeVendorKeyRef.current !== targetKey) return [];
+      const deduped = dedupePartnerRecords(customersList, 'customerCode');
+      updateStateAndStorage(setCustomers, STORAGE_KEYS.CUSTOMERS, deduped);
+      setPartnerDirectoryState((prev) => ({
+        ...prev,
+        customers: { loading: false, error: null },
+      }));
+      return deduped;
+    } catch (err) {
+      if (activeVendorKeyRef.current === targetKey) {
+        setPartnerDirectoryState((prev) => ({
+          ...prev,
+          customers: {
+            loading: false,
+            error: err?.message || 'Unable to load registered customers.',
+          },
+        }));
+      }
+      return null;
+    }
+  }, []);
 
   // Sync Vendor Portal data from backend APIs with strict vendor session isolation & stale-response protection.
   const refreshVendorPortalData = useCallback(async (onlyCatalog = false) => {
@@ -288,21 +409,9 @@ export function VendorProvider({ children }) {
       // 2. Remaining vendor domain endpoints settle in parallel and update each slice immediately on arrival
       await Promise.allSettled([
         profileTask,
-        fetchVendorFarmersApi().then((farmersList) => {
-          if (!isStale() && Array.isArray(farmersList)) {
-            updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, farmersList);
-          }
-        }),
-        fetchVendorMiddlemenApi().then((middlemenList) => {
-          if (!isStale() && Array.isArray(middlemenList)) {
-            updateStateAndStorage(setMiddlemen, STORAGE_KEYS.MIDDLEMEN, middlemenList);
-          }
-        }),
-        fetchVendorCustomersApi().then((customersList) => {
-          if (!isStale() && Array.isArray(customersList)) {
-            updateStateAndStorage(setCustomers, STORAGE_KEYS.CUSTOMERS, customersList);
-          }
-        }),
+        refreshFarmersDirectory(),
+        refreshMiddlemenDirectory(),
+        refreshCustomersDirectory(),
         fetchVendorRawMaterialMovementsApi().then((rawMovementsList) => {
           if (!isStale() && Array.isArray(rawMovementsList)) {
             updateStateAndStorage(setStockMovements, STORAGE_KEYS.STOCK_MOVEMENTS, rawMovementsList);
@@ -353,7 +462,12 @@ export function VendorProvider({ children }) {
         setIsVendorDataLoading(false);
       }
     }
-  }, [updateVendorProfile]);
+  }, [
+    updateVendorProfile,
+    refreshFarmersDirectory,
+    refreshMiddlemenDirectory,
+    refreshCustomersDirectory,
+  ]);
 
   // Immediately clear stale vendor state & invalidate in-flight requests whenever authenticated vendor changes
   useEffect(() => {
@@ -1963,8 +2077,12 @@ export function VendorProvider({ children }) {
       pendingConfirmationsCount,
       financialSummary,
       isVendorDataLoading,
+      partnerDirectoryState,
       // Actions
       refreshVendorPortalData,
+      refreshFarmersDirectory,
+      refreshMiddlemenDirectory,
+      refreshCustomersDirectory,
       fetchFarmerDetails,
       addFarmer,
       updateFarmer,
@@ -2019,7 +2137,11 @@ export function VendorProvider({ children }) {
       pendingConfirmationsCount,
       financialSummary,
       isVendorDataLoading,
+      partnerDirectoryState,
       refreshVendorPortalData,
+      refreshFarmersDirectory,
+      refreshMiddlemenDirectory,
+      refreshCustomersDirectory,
       fetchFarmerDetails,
       addFarmer,
       updateFarmer,

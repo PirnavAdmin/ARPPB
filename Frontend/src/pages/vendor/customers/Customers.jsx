@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useLayoutEffect } from 'react';
+import { useState, useMemo, useRef, useLayoutEffect, useEffect } from 'react';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import {
   UsersRound,
@@ -40,11 +40,19 @@ export function Customers() {
     customers,
     orders,
     sales,
+    partnerDirectoryState,
+    refreshCustomersDirectory,
     fetchCustomerDetails,
     addCustomer,
     updateCustomer,
     toggleCustomerStatus,
   } = useVendor();
+
+  useEffect(() => {
+    refreshCustomersDirectory();
+  }, [refreshCustomersDirectory]);
+
+  const customersLoadState = partnerDirectoryState?.customers || { loading: false, error: null };
 
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 200);
@@ -160,19 +168,41 @@ export function Customers() {
     };
   }, [customersWithQty]);
 
+  const districtOptions = useMemo(() => {
+    const set = new Set(AP_DISTRICTS);
+    customersWithQty.forEach((c) => {
+      if (c.district && String(c.district).trim()) set.add(String(c.district).trim());
+    });
+    return Array.from(set);
+  }, [customersWithQty]);
+
+  const stateOptions = useMemo(() => {
+    const set = new Set(INDIAN_STATES);
+    customersWithQty.forEach((c) => {
+      if (c.state && String(c.state).trim()) set.add(String(c.state).trim());
+    });
+    return Array.from(set);
+  }, [customersWithQty]);
+
+  const hasActiveFilters =
+    Boolean(debouncedSearch.trim()) ||
+    districtFilter !== 'All' ||
+    stateFilter !== 'All' ||
+    statusFilter !== 'All';
+
   const filteredCustomers = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
     return customersWithQty.filter((c) => {
-      if (districtFilter !== 'All' && c.district !== districtFilter) return false;
-      if (stateFilter !== 'All' && c.state !== stateFilter) return false;
-      if (statusFilter !== 'All' && c.status !== statusFilter) return false;
+      if (districtFilter !== 'All' && (c.district || '') !== districtFilter) return false;
+      if (stateFilter !== 'All' && (c.state || '') !== stateFilter) return false;
+      if (statusFilter !== 'All' && (c.status || 'Active') !== statusFilter) return false;
       if (q) {
         const match =
-          c.id.toLowerCase().includes(q) ||
-          c.customerName.toLowerCase().includes(q) ||
-          (c.businessName || '').toLowerCase().includes(q) ||
-          c.mobileNumber.includes(q) ||
-          c.district.toLowerCase().includes(q);
+          String(c.id || '').toLowerCase().includes(q) ||
+          String(c.customerName || '').toLowerCase().includes(q) ||
+          String(c.businessName || '').toLowerCase().includes(q) ||
+          String(c.mobileNumber || '').includes(q) ||
+          String(c.district || '').toLowerCase().includes(q);
         if (!match) return false;
       }
       return true;
@@ -257,7 +287,7 @@ export function Customers() {
       header: 'Mobile Number',
       render: (row) => (
         <span className="font-medium text-[#172B29] whitespace-nowrap">
-          +91 {row.mobileNumber}
+          {row.mobileNumber ? `+91 ${row.mobileNumber}` : '—'}
         </span>
       ),
     },
@@ -268,14 +298,14 @@ export function Customers() {
       render: (row) => (
         <div>
           <p className="font-semibold text-[#172B29]">
-            {row.district}, {row.state}
+            {[row.district, row.state].filter(Boolean).join(', ') || 'Location not updated'}
           </p>
           <p className="text-[11px] text-[#64748B] line-clamp-1 max-w-[180px]">
-            {row.address}
+            {row.address || '—'}
           </p>
         </div>
       ),
-      exportAccessor: (row) => `${row.address}, ${row.district}, ${row.state}`,
+      exportAccessor: (row) => [row.address, row.district, row.state].filter(Boolean).join(', '),
     },
     {
       key: 'totalOrders',
@@ -462,14 +492,14 @@ export function Customers() {
               label: 'District',
               value: districtFilter,
               onChange: setDistrictFilter,
-              options: AP_DISTRICTS,
+              options: districtOptions,
             },
             {
               key: 'state',
               label: 'State',
               value: stateFilter,
               onChange: setStateFilter,
-              options: INDIAN_STATES,
+              options: stateOptions,
             },
             {
               key: 'status',
@@ -487,7 +517,20 @@ export function Customers() {
       <VendorDataTable
         columns={columns}
         data={filteredCustomers}
-        onResetFilters={resetFilters}
+        isLoading={customersLoadState.loading && customers.length === 0}
+        error={customers.length === 0 ? customersLoadState.error : null}
+        onRetry={refreshCustomersDirectory}
+        emptyTitle={
+          hasActiveFilters
+            ? 'No matching customers found'
+            : 'No registered customers found'
+        }
+        emptyDescription={
+          hasActiveFilters
+            ? 'Try clearing your search or changing filter criteria.'
+            : 'Registered customers will appear here automatically once accounts are created.'
+        }
+        onResetFilters={hasActiveFilters ? resetFilters : null}
       />
       </div>
 

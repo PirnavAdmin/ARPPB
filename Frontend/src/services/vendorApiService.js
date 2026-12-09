@@ -123,7 +123,7 @@ export function mapVendorFarmerDto(dto = {}, existing = {}) {
     village: dto.village || existing.village || '',
     mandal: dto.mandal ?? existing.mandal ?? '',
     district: dto.district || existing.district || '',
-    state: dto.state || existing.state || 'Andhra Pradesh',
+    state: dto.state || existing.state || '',
     pinCode: dto.pinCode ?? existing.pinCode ?? '',
     landAcres: Number(dto.landAcres ?? existing.landAcres ?? 0),
     availableCrops,
@@ -213,7 +213,7 @@ export function mapVendorMiddlemanDto(dto = {}, existing = {}) {
       existing.village ||
       '',
     district: dto.district || existing.district || '',
-    state: dto.state || existing.state || 'Andhra Pradesh',
+    state: dto.state || existing.state || '',
     pinCode: dto.pinCode ?? existing.pinCode ?? '',
     bankName: dto.bankName || dto.bankDetails?.bankName || existing.bankName || '',
     accountNumber:
@@ -301,7 +301,7 @@ export function mapVendorCustomerDto(dto = {}, existing = {}) {
     pan: dto.pan || dto.panNumber || existing.pan || '',
     address: dto.address || dto.deliveryAddress || existing.address || '',
     district: dto.district || existing.district || '',
-    state: dto.state || existing.state || 'Andhra Pradesh',
+    state: dto.state || existing.state || '',
     pinCode: dto.pinCode ?? existing.pinCode ?? '',
     creditLimit: Number(dto.creditLimit ?? existing.creditLimit ?? 0),
     openingBalance: Number(dto.openingBalance ?? existing.openingBalance ?? 0),
@@ -696,7 +696,7 @@ export function mapVendorSaleDto(dto = {}, existing = {}) {
     email: dto.email ?? existing.email ?? '',
     deliveryAddress: dto.deliveryAddress || existing.deliveryAddress || '',
     district: dto.district || existing.district || '',
-    state: dto.state || existing.state || 'Andhra Pradesh',
+    state: dto.state || existing.state || '',
     product: dto.product || dto.productName || mappedItems[0]?.productName || existing.product || '',
     productId: dto.productCode || dto.productId || existing.productId || '',
     batchId: dto.batchId || mappedItems[0]?.finishedBatchId || existing.batchId || null,
@@ -1126,12 +1126,15 @@ export async function fetchVendorFarmersOverviewApi() {
   }
 }
 
-export async function fetchVendorFarmersApi(params = {}) {
+export async function fetchVendorFarmersApi(params = {}, options = {}) {
   try {
     const res = await api.get(Endpoints.VendorFarmers.getAll, { params });
     const list = extractList(res, ['items', 'farmers', 'data']);
-    return list ? list.map((item) => mapVendorFarmerDto(item)) : null;
-  } catch {
+    return list ? list.map((item) => mapVendorFarmerDto(item)) : [];
+  } catch (err) {
+    if (options.throwOnError) {
+      throwApiError(err, 'Unable to load registered farmers.');
+    }
     return null;
   }
 }
@@ -1265,12 +1268,15 @@ export async function fetchVendorMiddlemenOverviewApi() {
   }
 }
 
-export async function fetchVendorMiddlemenApi(params = {}) {
+export async function fetchVendorMiddlemenApi(params = {}, options = {}) {
   try {
     const res = await api.get(Endpoints.VendorMiddlemen.getAll, { params });
     const list = extractList(res, ['items', 'middlemen', 'data']);
-    return list ? list.map((item) => mapVendorMiddlemanDto(item)) : null;
-  } catch {
+    return list ? list.map((item) => mapVendorMiddlemanDto(item)) : [];
+  } catch (err) {
+    if (options.throwOnError) {
+      throwApiError(err, 'Unable to load registered middlemen.');
+    }
     return null;
   }
 }
@@ -1405,12 +1411,15 @@ export async function fetchVendorCustomersOverviewApi() {
   }
 }
 
-export async function fetchVendorCustomersApi(params = {}) {
+export async function fetchVendorCustomersApi(params = {}, options = {}) {
   try {
     const res = await api.get(Endpoints.VendorCustomers.getAll, { params });
     const list = extractList(res, ['items', 'customers', 'data']);
-    return list ? list.map((item) => mapVendorCustomerDto(item)) : null;
-  } catch {
+    return list ? list.map((item) => mapVendorCustomerDto(item)) : [];
+  } catch (err) {
+    if (options.throwOnError) {
+      throwApiError(err, 'Unable to load registered customers.');
+    }
     return null;
   }
 }
@@ -2438,7 +2447,7 @@ export function mapVendorPurchaseDto(dto = {}, existing = {}) {
     gstNumber: dto.gstin || existing.gstNumber || '',
     village: dto.villageOrMarket || existing.village || '',
     district: dto.district || existing.district || '',
-    state: dto.state || existing.state || 'Andhra Pradesh',
+    state: dto.state || existing.state || '',
     crop: dto.cropName || existing.crop || 'Paddy',
     variety: dto.cropVariety || existing.variety || 'Standard',
     quantity: Number(dto.quantity ?? existing.quantity ?? 0),
