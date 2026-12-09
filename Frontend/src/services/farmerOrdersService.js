@@ -1,4 +1,4 @@
-import api from '../API/axiosInstance';
+import api from '../API/Config';
 import { FarmerOrders } from '../API/Endpoints';
 
 const unwrap = (response) => {
@@ -21,6 +21,21 @@ export async function getFarmerOrdersFilters(params = {}) {
 
 export async function getFarmerOrders(params = {}) {
   const response = await api.get(FarmerOrders.list, { params });
+  return unwrap(response);
+}
+
+export async function getFarmerVendorOrders(params = {}) {
+  const response = await api.get(FarmerOrders.vendors, { params });
+  return unwrap(response);
+}
+
+export async function getFarmerMiddlemanOrders(params = {}) {
+  const response = await api.get(FarmerOrders.middlemen, { params });
+  return unwrap(response);
+}
+
+export async function getFarmerCustomerOrders(params = {}) {
+  const response = await api.get(FarmerOrders.customers, { params });
   return unwrap(response);
 }
 

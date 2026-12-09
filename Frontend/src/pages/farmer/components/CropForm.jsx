@@ -78,6 +78,16 @@ function CropForm({ initialData = null, onSave, onCancel }) {
   const [submitError, setSubmitError] = useState(null);
 
   const updateField = (name, value) => {
+    if (name === 'cultivationArea' || name === 'expectedSellingPrice') {
+      const sanitized = value.replace(/[^0-9.]/g, '');
+      const parts = sanitized.split('.');
+      const normalized = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : sanitized;
+      setFormData((prev) => ({ ...prev, [name]: normalized }));
+      if (errors[name]) {
+        setErrors((prev) => ({ ...prev, [name]: '' }));
+      }
+      return;
+    }
     setFormData((prev) => ({ ...prev, [name]: value }));
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: '' }));
@@ -272,11 +282,10 @@ function CropForm({ initialData = null, onSave, onCancel }) {
           <div className="farmer-form-group">
             <label>Cultivation Area (Acres) *</label>
             <input
-              type="number"
-              step="0.1"
-              min="0.01"
+              type="text"
+              inputMode="decimal"
               name="cultivationArea"
-              placeholder="e.g. 5.0"
+              placeholder="e.g. 5"
               value={formData.cultivationArea}
               onChange={handleChange}
               disabled={isSubmitting}
@@ -301,7 +310,7 @@ function CropForm({ initialData = null, onSave, onCancel }) {
         <div className="farmer-form-row">
           <div className="farmer-form-group">
             <label>
-              {initialData ? 'Available Stock (Read-only on edit)' : 'Harvested / Initial Quantity *'}
+              {initialData ? 'Available Stock' : 'Harvested / Initial Quantity *'}
             </label>
             <div style={{ display: 'flex', gap: 8 }}>
               <input
@@ -332,19 +341,13 @@ function CropForm({ initialData = null, onSave, onCancel }) {
             {errors.availableQuantity && (
               <small style={{ color: 'var(--farmer-danger)' }}>{errors.availableQuantity}</small>
             )}
-            {initialData && (
-              <small style={{ color: 'var(--farmer-secondary)', display: 'block', marginTop: 3 }}>
-                Use <strong>+ Yield</strong> button in the inventory list to add new harvest yield.
-              </small>
-            )}
           </div>
 
           <div className="farmer-form-group">
             <label>Expected Selling Price (₹ / unit) *</label>
             <input
-              type="number"
-              step="1"
-              min="0.01"
+              type="text"
+              inputMode="decimal"
               name="expectedSellingPrice"
               placeholder="Price in INR"
               value={formData.expectedSellingPrice}

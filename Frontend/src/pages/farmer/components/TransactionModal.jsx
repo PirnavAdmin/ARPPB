@@ -1,21 +1,86 @@
+import { useState, useEffect } from 'react';
+import { Check, Printer, X, ArrowRight } from 'lucide-react';
 import { useFarmer } from '../context/FarmerContext';
-import { formatCurrency, formatDate, buyerCategoryStyles } from '../utils/farmerHelpers';
+import { formatCurrency, formatDate } from '../utils/farmerHelpers';
+import {
+  cancelFarmerOrder,
+  updateFarmerOrderStatus,
+} from '../../../services/farmerOrdersService';
 import StatusBadge from './StatusBadge';
 
+const ORDER_STAGES = [
+  'New',
+  'Confirmed',
+  'Processing',
+  'Packed',
+  'Shipped',
+  'Delivered',
+  'Completed',
+];
+
+const NEXT_STAGE_MAP = {
+  new: { next: 'Confirmed', label: 'Mark as Confirmed' },
+  pending: { next: 'Confirmed', label: 'Mark as Confirmed' },
+  'pending confirmation': { next: 'Confirmed', label: 'Mark as Confirmed' },
+  confirmed: { next: 'Processing', label: 'Mark as Processing' },
+  processing: { next: 'Packed', label: 'Mark as Packed' },
+  packed: { next: 'Shipped', label: 'Mark as Shipped' },
+  shipped: { next: 'Delivered', label: 'Mark as Delivered' },
+  delivered: { next: 'Completed', label: 'Mark as Completed' },
+};
+
+function getStageIndex(status) {
+  const norm = String(status || '').trim().toLowerCase();
+  if (norm === 'pending' || norm === 'pending confirmation') return 0;
+  const idx = ORDER_STAGES.findIndex((s) => s.toLowerCase() === norm);
+  return idx >= 0 ? idx : 0;
+}
+
 function TransactionModal({ transaction, onClose }) {
-  const { otpRequests, setActiveOtpRequest } = useFarmer();
+  const { otpRequests, setActiveOtpRequest, refreshSales } = useFarmer();
+  const [isActionLoading, setIsActionLoading] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [localStatus, setLocalStatus] = useState(
+    transaction?.orderStatus || transaction?.transactionStatus || 'New'
+  );
+
+  useEffect(() => {
+    setLocalStatus(transaction?.orderStatus || transaction?.transactionStatus || 'New');
+    setActionError('');
+  }, [transaction]);
 
   if (!transaction) return null;
 
-  const buyerStyle = buyerCategoryStyles[transaction.buyerCategory] || {
-    bg: '#EBF3FB',
-    color: '#1B609E',
-  };
+  const orderId = transaction.orderId || transaction.id;
+  const normalizedStatus = String(localStatus || '').trim().toLowerCase();
+  const isCancelledOrRejected = ['cancelled', 'rejected'].includes(normalizedStatus);
+  const isOtpVerified = String(transaction.otpStatus || '').toLowerCase() === 'verified';
+  const nextStage = isCancelledOrRejected ? null : NEXT_STAGE_MAP[normalizedStatus] || null;
+  const canCancel = ['processing', 'packed'].includes(normalizedStatus);
+  const currentStageIdx = getStageIndex(localStatus);
 
-  // Find linked OTP request if any
-  const linkedOtp = otpRequests.find(
-    (o) => o.transactionId === transaction.id && o.otpStatus === 'Pending'
+  const linkedOtp = (otpRequests || []).find(
+    (o) =>
+      (o.transactionId === transaction.id || o.transactionId === transaction.transactionId) &&
+      o.otpStatus === 'Pending'
   );
+
+  const runOrderAction = async (nextStatusValue, fn) => {
+    if (isActionLoading) return;
+    setActionError('');
+    setIsActionLoading(true);
+    try {
+      await fn();
+      if (nextStatusValue) {
+        setLocalStatus(nextStatusValue);
+      }
+      await refreshSales?.();
+    } catch (err) {
+      setActionError(err?.message || 'Order action failed. Please try again.');
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
 
   const handleOpenOtp = () => {
     if (linkedOtp) {
@@ -24,189 +89,344 @@ function TransactionModal({ transaction, onClose }) {
     }
   };
 
+  const unitPrice =
+    transaction.pricePerUnit ??
+    transaction.rate ??
+    (transaction.quantity
+      ? Number(transaction.totalAmount || 0) / Number(transaction.quantity)
+      : 0);
+
   return (
-    <div className="farmer-modal-overlay" role="dialog" aria-modal="true">
-      <div className="farmer-modal-content lg">
-        <div className="farmer-modal-header">
-          <div>
-            <h3>Transaction Details</h3>
-            <span style={{ fontSize: '0.84rem', color: 'var(--farmer-secondary)' }}>
-              Transaction ID: <strong>{transaction.id}</strong> • Date: {formatDate(transaction.date)}
-            </span>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-3 sm:p-5"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
+        {/* Header (Light Teal) */}
+        <div className="bg-[#F0FDFA] border-b border-[#CCFBF1] px-5 py-4 flex items-center justify-between gap-4 shrink-0">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h3 className="text-base sm:text-lg font-bold text-[#0F766E] truncate">
+                {transaction.buyerCategory || 'Buyer'} Order Details
+              </h3>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-white border border-[#99F6E4] text-[#0F766E]">
+                {transaction.transactionId || transaction.id}
+              </span>
+            </div>
+            <p className="text-xs text-slate-600 mt-0.5 truncate">
+              Buyer: <strong className="text-slate-800">{transaction.buyerName || '—'}</strong>
+            </p>
           </div>
-          <button type="button" className="farmer-modal-close" onClick={onClose} aria-label="Close modal">
-            ✕
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-white/70 transition-colors cursor-pointer shrink-0"
+          >
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="farmer-modal-body">
-          {/* Status Alert Banner */}
-          <div
-            style={{
-              padding: '14px 18px',
-              borderRadius: 12,
-              backgroundColor: transaction.transactionStatus === 'Confirmed' ? '#E8F5EC' : '#FFF7ED',
-              border: `1px solid ${transaction.transactionStatus === 'Confirmed' ? '#A3E6B4' : '#FED7AA'}`,
-              marginBottom: 20,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 12,
-            }}
-          >
-            <div>
-              <div style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--farmer-text)' }}>
-                {transaction.transactionStatus === 'Confirmed'
-                  ? '✅ Transaction Confirmed & Verified'
-                  : '⏳ Pending OTP Confirmation'}
-              </div>
-              <div style={{ fontSize: '0.84rem', color: 'var(--farmer-secondary)', marginTop: 2 }}>
-                {transaction.transactionStatus === 'Confirmed'
-                  ? `Your sale of ${transaction.quantity} ${transaction.unit} ${transaction.cropName} for ${formatCurrency(transaction.totalAmount)} has been confirmed. Your payment is expected within 3 working days (${formatDate(transaction.expectedPaymentDate)}).`
-                  : 'Stock is currently reserved. Physical dispatch and stock deduction occur once OTP verification completes.'}
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: 8 }}>
-              <StatusBadge status={transaction.transactionStatus} />
-              <StatusBadge status={transaction.otpStatus} />
-            </div>
-          </div>
-
-          {/* Details Grid */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 20 }}>
-            {/* Buyer Details */}
-            <div
-              style={{
-                background: '#F9FAF9',
-                padding: '16px 18px',
-                borderRadius: 12,
-                border: '1px solid var(--farmer-border)',
-              }}
-            >
-              <h4 style={{ margin: '0 0 12px', fontSize: '0.92rem', color: 'var(--farmer-secondary)' }}>
-                BUYER & TRADING PARTY
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {/* 3 Equal-Width Info Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Card 1: Buyer Information */}
+            <div className="bg-slate-50/70 rounded-xl border border-slate-200 p-4 space-y-2.5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F766E]">
+                Buyer Information
               </h4>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: '0.9rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'var(--farmer-secondary)' }}>Buyer Name:</span>
-                  <strong>{transaction.buyerName}</strong>
+              <div className="space-y-1.5 text-xs">
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Buyer Name</span>
+                  <strong className="text-slate-900 text-right">{transaction.buyerName || '—'}</strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'var(--farmer-secondary)' }}>Category:</span>
-                  <span
-                    className="buyer-badge"
-                    style={{ backgroundColor: buyerStyle.bg, color: buyerStyle.color }}
-                  >
-                    {transaction.buyerCategory}
-                  </span>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Buyer Category</span>
+                  <strong className="text-slate-900 text-right">{transaction.buyerCategory || '—'}</strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'var(--farmer-secondary)' }}>Contact Phone:</span>
-                  <span>{transaction.buyerMobile || 'N/A'}</span>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Mobile Number</span>
+                  <strong className="text-slate-900 font-mono text-right">{transaction.buyerMobile || '—'}</strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'var(--farmer-secondary)' }}>Pickup Location:</span>
-                  <span style={{ textAlign: 'right', maxWidth: 200 }}>
-                    {transaction.pickupLocation || 'Farm Gate'}
-                  </span>
-                </div>
+                {(transaction.deliveryAddress || transaction.pickupLocation) && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500 shrink-0">Address</span>
+                    <strong className="text-slate-900 text-right">
+                      {transaction.deliveryAddress || transaction.pickupLocation}
+                    </strong>
+                  </div>
+                )}
               </div>
             </div>
 
-            {/* Financial & Settlement */}
-            <div
-              style={{
-                background: '#F9FAF9',
-                padding: '16px 18px',
-                borderRadius: 12,
-                border: '1px solid var(--farmer-border)',
-              }}
-            >
-              <h4 style={{ margin: '0 0 12px', fontSize: '0.92rem', color: 'var(--farmer-secondary)' }}>
-                COMMODITY & SETTLEMENT
+            {/* Card 2: Crop & Order Information */}
+            <div className="bg-slate-50/70 rounded-xl border border-slate-200 p-4 space-y-2.5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F766E]">
+                Crop & Order Information
               </h4>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: '0.9rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'var(--farmer-secondary)' }}>Crop Name:</span>
-                  <strong>{transaction.cropName}</strong>
+              <div className="space-y-1.5 text-xs">
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Crop Name</span>
+                  <strong className="text-slate-900 text-right">{transaction.cropName || '—'}</strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'var(--farmer-secondary)' }}>Quantity:</span>
-                  <span>
-                    {transaction.quantity} {transaction.unit}
-                  </span>
+                {transaction.variety && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Crop Variety</span>
+                    <strong className="text-slate-900 text-right">{transaction.variety}</strong>
+                  </div>
+                )}
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Crop Reference</span>
+                  <strong className="text-slate-900 font-mono text-right">
+                    {transaction.cropId || transaction.batchCode || transaction.id}
+                  </strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'var(--farmer-secondary)' }}>Rate per Unit:</span>
-                  <span>
-                    {formatCurrency(transaction.rate)} / {transaction.unit}
-                  </span>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Quantity</span>
+                  <strong className="text-slate-900 text-right">
+                    {transaction.quantity} {transaction.unit || ''}
+                  </strong>
                 </div>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    paddingTop: 6,
-                    borderTop: '1px solid var(--farmer-border)',
-                  }}
-                >
-                  <span style={{ fontWeight: 700 }}>Total Value:</span>
-                  <strong style={{ fontSize: '1.2rem', color: 'var(--farmer-primary)' }}>
+                {transaction.stockAllocationStage && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Stock Stage</span>
+                    <strong className="text-slate-900 text-right">{transaction.stockAllocationStage}</strong>
+                  </div>
+                )}
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Order Date</span>
+                  <strong className="text-slate-900 text-right">{formatDate(transaction.date || transaction.orderDate)}</strong>
+                </div>
+                {transaction.expectedPaymentDate && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Expected Date</span>
+                    <strong className="text-slate-900 text-right">{formatDate(transaction.expectedPaymentDate)}</strong>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Card 3: Financial Summary */}
+            <div className="bg-slate-50/70 rounded-xl border border-slate-200 p-4 space-y-2.5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F766E]">
+                Financial Summary
+              </h4>
+              <div className="space-y-1.5 text-xs">
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Subtotal</span>
+                  <strong className="text-slate-900 text-right">
+                    {formatCurrency(transaction.subtotal ?? transaction.totalAmount)}
+                  </strong>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Total Order Value</span>
+                  <strong className="text-[#0F766E] font-bold text-right">
                     {formatCurrency(transaction.totalAmount)}
                   </strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
-                  <span style={{ color: 'var(--farmer-secondary)' }}>Expected Payment:</span>
-                  <strong style={{ color: 'var(--farmer-dark)' }}>
-                    {formatDate(transaction.expectedPaymentDate)}
-                  </strong>
+                {transaction.amountReceived != null && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Amount Received</span>
+                    <strong className="text-slate-900 text-right">
+                      {formatCurrency(transaction.amountReceived)}
+                    </strong>
+                  </div>
+                )}
+                {transaction.amountReceived != null && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Outstanding</span>
+                    <strong className="text-slate-900 text-right">
+                      {formatCurrency(Math.max(0, Number(transaction.totalAmount || 0) - Number(transaction.amountReceived || 0)))}
+                    </strong>
+                  </div>
+                )}
+                <div className="flex justify-between items-center gap-2 pt-1">
+                  <span className="text-slate-500">OTP Status</span>
+                  <StatusBadge status={transaction.otpStatus} />
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'var(--farmer-secondary)' }}>Payment Status:</span>
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-slate-500">Payment Status</span>
                   <StatusBadge status={transaction.paymentStatus} />
+                </div>
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-slate-500">Order Status</span>
+                  <StatusBadge status={localStatus} />
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Notes */}
-          {transaction.notes && (
-            <div
-              style={{
-                marginTop: 16,
-                padding: '12px 16px',
-                background: '#FCFDFC',
-                borderRadius: 10,
-                border: '1px dashed var(--farmer-border)',
-                fontSize: '0.86rem',
-                color: 'var(--farmer-secondary)',
-              }}
-            >
-              <strong>Notes / Conditions:</strong> {transaction.notes}
+          {/* Horizontal Order Progress Tracker */}
+          {!isCancelledOrRejected && (
+            <div className="bg-white rounded-xl border border-slate-200 p-4">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F766E] mb-4">
+                Order Progress
+              </h4>
+              <div className="overflow-x-auto pb-1">
+                <div className="flex items-center justify-between min-w-[600px]">
+                  {ORDER_STAGES.map((stage, idx) => {
+                    const isCompleted = idx < currentStageIdx;
+                    const isCurrent = idx === currentStageIdx;
+                    const isLineCompleted = idx < currentStageIdx;
+
+                    return (
+                      <div key={stage} className="flex-1 flex items-center last:flex-none">
+                        <div className="flex flex-col items-center gap-1.5">
+                          <div
+                            className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
+                              isCompleted
+                                ? 'bg-[#0F766E] text-white'
+                                : isCurrent
+                                  ? 'bg-[#CCFBF1] text-[#0F766E] border-2 border-[#0F766E]'
+                                  : 'bg-slate-200 text-slate-500'
+                            }`}
+                          >
+                            {isCompleted ? <Check className="w-4 h-4" /> : idx + 1}
+                          </div>
+                          <span
+                            className={`text-[11px] font-semibold whitespace-nowrap ${
+                              isCompleted || isCurrent ? 'text-[#0F766E]' : 'text-slate-400'
+                            }`}
+                          >
+                            {stage}
+                          </span>
+                        </div>
+                        {idx < ORDER_STAGES.length - 1 && (
+                          <div
+                            className={`flex-1 h-0.5 mx-2 -mt-5 ${
+                              isLineCompleted ? 'bg-[#0F766E]' : 'bg-slate-200'
+                            }`}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Ordered Items Table */}
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F766E] mb-2.5">
+              Ordered Items
+            </h4>
+            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="bg-[#F0FDFA] border-b border-[#CCFBF1] text-[#0F766E]">
+                    <th className="py-2.5 px-3.5 text-left font-bold">Crop / Product</th>
+                    <th className="py-2.5 px-3.5 text-left font-bold">Crop Reference</th>
+                    <th className="py-2.5 px-3.5 text-right font-bold">Quantity</th>
+                    <th className="py-2.5 px-3.5 text-right font-bold">Unit Price</th>
+                    <th className="py-2.5 px-3.5 text-right font-bold">Line Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="border-b border-slate-100 last:border-b-0">
+                    <td className="py-2.5 px-3.5 font-semibold text-slate-900">
+                      {transaction.cropName || '—'}
+                      {transaction.variety ? ` (${transaction.variety})` : ''}
+                    </td>
+                    <td className="py-2.5 px-3.5 font-mono text-slate-600">
+                      {transaction.cropId || transaction.batchCode || transaction.id}
+                    </td>
+                    <td className="py-2.5 px-3.5 text-right font-semibold text-slate-800">
+                      {transaction.quantity} {transaction.unit || ''}
+                    </td>
+                    <td className="py-2.5 px-3.5 text-right text-slate-700">
+                      {formatCurrency(unitPrice)}
+                    </td>
+                    <td className="py-2.5 px-3.5 text-right font-bold text-[#0F766E]">
+                      {formatCurrency(transaction.totalAmount)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {actionError && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
+              {actionError}
             </div>
           )}
         </div>
 
-        <div className="farmer-modal-footer">
-          {linkedOtp && (
+        {/* Sticky Footer */}
+        <div className="bg-slate-50 border-t border-slate-200 px-5 py-3.5 flex items-center justify-between gap-3 flex-wrap shrink-0">
+          <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
-              className="farmer-btn farmer-btn-primary"
-              onClick={handleOpenOtp}
+              onClick={() => window.print()}
+              disabled={isActionLoading}
+              className="h-9 px-3.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
-              🔐 Enter OTP / Confirm Now
+              <Printer className="w-3.5 h-3.5" />
+              <span>Print Order Sheet</span>
             </button>
-          )}
 
-          <button
-            type="button"
-            className="farmer-btn farmer-btn-outline"
-            onClick={onClose}
-          >
-            Close
-          </button>
+            {linkedOtp && (
+              <button
+                type="button"
+                onClick={handleOpenOtp}
+                disabled={isActionLoading}
+                className="h-9 px-3.5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <span>🔐 Enter OTP</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            {canCancel && (
+              <button
+                type="button"
+                disabled={isActionLoading}
+                onClick={() => {
+                  const reason = window.prompt('Enter cancellation reason:');
+                  if (reason && reason.trim()) {
+                    runOrderAction('Cancelled', () => cancelFarmerOrder(orderId, reason.trim()));
+                  }
+                }}
+                className="h-9 px-3.5 rounded-lg bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#DC2626] border border-[#FECACA] text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Cancel Order
+              </button>
+            )}
+
+            {nextStage && (
+              <button
+                type="button"
+                disabled={isActionLoading || (nextStage.next === 'Confirmed' && !isOtpVerified)}
+                title={
+                  nextStage.next === 'Confirmed' && !isOtpVerified
+                    ? 'OTP verification required before confirming'
+                    : nextStage.label
+                }
+                onClick={() =>
+                  runOrderAction(nextStage.next, () =>
+                    updateFarmerOrderStatus(orderId, nextStage.next)
+                  )
+                }
+                className="h-9 px-4 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <span>{isActionLoading ? 'Updating...' : nextStage.label}</span>
+                {!isActionLoading && <ArrowRight className="w-3.5 h-3.5" />}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isActionLoading}
+              className="h-9 px-3.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer disabled:opacity-50"
+            >
+              Close
+            </button>
+          </div>
         </div>
       </div>
     </div>

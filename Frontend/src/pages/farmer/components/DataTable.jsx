@@ -22,7 +22,9 @@ function DataTable({
                 key={col.key}
                 style={{
                   width: col.width || 'auto',
+                  minWidth: col.minWidth,
                   textAlign: col.align || 'left',
+                  ...(col.headerStyle || {}),
                 }}
               >
                 {col.label}
@@ -41,8 +43,10 @@ function DataTable({
                 <td
                   key={`${col.key}-${index}`}
                   style={{
+                    minWidth: col.minWidth,
                     textAlign: col.align || 'left',
                     fontVariantNumeric: col.align === 'right' ? 'tabular-nums' : undefined,
+                    ...(col.cellStyle || {}),
                   }}
                 >
                   {col.render ? (

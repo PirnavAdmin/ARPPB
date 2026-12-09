@@ -1,7 +1,16 @@
 import { useState, useMemo, useEffect } from 'react';
+import { Eye } from 'lucide-react';
 import { useFarmer } from '../context/FarmerContext';
 import DataTable from '../components/DataTable';
 import { formatCurrency, formatDate, buyerCategoryStyles } from '../utils/farmerHelpers';
+import {
+  acceptFarmerOrder,
+  rejectFarmerOrder,
+  getFarmerOrders,
+  getFarmerVendorOrders,
+  getFarmerMiddlemanOrders,
+  getFarmerCustomerOrders,
+} from '../../../services/farmerOrdersService';
 
 function MySales({ initialCategory = 'All' }) {
   const {
@@ -22,8 +31,97 @@ function MySales({ initialCategory = 'All' }) {
   const [cropFilter, setCropFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [otpFilter, setOtpFilter] = useState('All');
+  const [paymentFilter, setPaymentFilter] = useState('All');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+  const [busyOrderId, setBusyOrderId] = useState(null);
+  const [rejectModalOrder, setRejectModalOrder] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejectReasonError, setRejectReasonError] = useState('');
+  const [categoryOrders, setCategoryOrders] = useState(null);
+  const [isOrdersLoading, setIsOrdersLoading] = useState(false);
   const pageSize = 6;
+
+  useEffect(() => {
+    let active = true;
+    const fetchCategoryOrders = async () => {
+      if (initialCategory === 'All') {
+        setCategoryOrders(null);
+        return;
+      }
+      setIsOrdersLoading(true);
+      try {
+        const fetcher =
+          initialCategory === 'Vendor'
+            ? getFarmerVendorOrders
+            : initialCategory === 'Middleman'
+              ? getFarmerMiddlemanOrders
+              : initialCategory === 'Customer'
+                ? getFarmerCustomerOrders
+                : getFarmerOrders;
+        const data = await fetcher();
+        const items = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+        const normalized = items.map((o) => ({
+          ...o,
+          id: o.id ?? o.orderId ?? o.orderCode ?? o.saleCode,
+          orderId: o.id ?? o.orderId,
+          transactionId: o.orderCode || o.saleCode || o.salesCode || o.transactionId || String(o.id || ''),
+          date: o.orderDate || o.date,
+          buyerName: o.buyerName || o.customerName || o.vendorName || o.middlemanName || o.businessName || '—',
+          buyerMobile: o.mobileNumber || o.buyerMobile || '',
+          buyerCategory: o.buyerCategory || o.orderType || initialCategory,
+          cropName: o.cropName || o.product || o.productName || '—',
+          quantity: o.quantity ?? 0,
+          unit: o.unit || 'qtl',
+          rate: o.price ?? o.unitPrice ?? o.rate ?? 0,
+          totalAmount: o.totalAmount ?? 0,
+          transactionStatus: o.orderStatus || o.transactionStatus || 'New',
+          orderStatus: o.orderStatus || o.transactionStatus || 'New',
+          otpStatus: o.otpStatus || 'Pending',
+          paymentStatus: o.paymentStatus || 'Pending',
+          expectedPaymentDate: o.expectedDeliveryDate || o.expectedPaymentDate,
+        }));
+        if (active) setCategoryOrders(normalized);
+      } catch {
+        if (active) setCategoryOrders(null);
+      } finally {
+        if (active) setIsOrdersLoading(false);
+      }
+    };
+    fetchCategoryOrders();
+    return () => {
+      active = false;
+    };
+  }, [initialCategory]);
+
+  const activeSalesList = useMemo(() => {
+    return categoryOrders !== null ? categoryOrders : sales || [];
+  }, [categoryOrders, sales]);
+
+  const categoryCounts = useMemo(() => {
+    const list = activeSalesList;
+    return {
+      All: list.length,
+      Vendor: list.filter((s) => s.buyerCategory === 'Vendor').length,
+      Middleman: list.filter((s) => s.buyerCategory === 'Middleman').length,
+      Customer: list.filter((s) => s.buyerCategory === 'Customer').length,
+      Completed: list.filter((s) => ['Confirmed', 'Completed', 'Delivered'].includes(s.orderStatus || s.transactionStatus)).length,
+    };
+  }, [activeSalesList]);
+
+  const runTableAction = async (orderId, fn) => {
+    if (busyOrderId) return;
+    setBusyOrderId(orderId);
+    try {
+      await fn();
+      await refreshSales?.();
+    } catch (err) {
+      window.alert(err?.message || 'Failed to update order.');
+    } finally {
+      setBusyOrderId(null);
+    }
+  };
 
   useEffect(() => {
     setCategoryFilter(initialCategory);
@@ -32,12 +130,42 @@ function MySales({ initialCategory = 'All' }) {
 
   // Unique crops for filter
   const uniqueCrops = useMemo(() => {
-    return Array.from(new Set((sales || []).map((s) => s.cropName).filter(Boolean)));
-  }, [sales]);
+    return Array.from(new Set(activeSalesList.map((s) => s.cropName).filter(Boolean)));
+  }, [activeSalesList]);
+
+  const STATUS_TABS = [
+    'All',
+    'New',
+    'Confirmed',
+    'Processing',
+    'Packed',
+    'Shipped',
+    'Delivered',
+    'Completed',
+    'Cancelled',
+  ];
+
+  const categoryScopedSales = useMemo(() => {
+    const list = activeSalesList;
+    if (categoryFilter === 'All') return list;
+    return list.filter((s) => s.buyerCategory === categoryFilter);
+  }, [activeSalesList, categoryFilter]);
+
+  const statusCounts = useMemo(() => {
+    const counts = { All: categoryScopedSales.length };
+    STATUS_TABS.slice(1).forEach((st) => {
+      counts[st] = categoryScopedSales.filter((item) => {
+        const s = String(item.orderStatus || item.transactionStatus || '').trim().toLowerCase();
+        if (st === 'New') return s === 'new' || s === 'pending' || s === 'pending confirmation';
+        return s === st.toLowerCase();
+      }).length;
+    });
+    return counts;
+  }, [categoryScopedSales]);
 
   // Filtered sales
   const filteredSales = useMemo(() => {
-    return (sales || []).filter((item) => {
+    return categoryScopedSales.filter((item) => {
       const q = String(searchQuery || '').trim().toLowerCase();
       const matchSearch =
         !q ||
@@ -47,20 +175,29 @@ function MySales({ initialCategory = 'All' }) {
         (item.buyerName && item.buyerName.toLowerCase().includes(q)) ||
         (item.buyerMobile && item.buyerMobile.includes(q));
 
-      const matchCategory =
-        categoryFilter === 'All' || item.buyerCategory === categoryFilter;
-
       const matchCrop = cropFilter === 'All' || item.cropName === cropFilter;
 
+      const rawStatus = String(item.orderStatus || item.transactionStatus || '').trim().toLowerCase();
       const matchStatus =
-        statusFilter === 'All' || item.transactionStatus === statusFilter;
+        statusFilter === 'All' ||
+        (statusFilter === 'New'
+          ? ['new', 'pending', 'pending confirmation'].includes(rawStatus)
+          : rawStatus === statusFilter.toLowerCase());
 
       const matchOtp =
         otpFilter === 'All' || item.otpStatus === otpFilter;
 
-      return matchSearch && matchCategory && matchCrop && matchStatus && matchOtp;
+      const matchPayment =
+        paymentFilter === 'All' || item.paymentStatus === paymentFilter;
+
+      const rawDate = item.date || item.orderDate;
+      const itemDateStr = rawDate ? String(rawDate).slice(0, 10) : '';
+      const matchDateFrom = !dateFrom || (itemDateStr && itemDateStr >= dateFrom);
+      const matchDateTo = !dateTo || (itemDateStr && itemDateStr <= dateTo);
+
+      return matchSearch && matchCrop && matchStatus && matchOtp && matchPayment && matchDateFrom && matchDateTo;
     });
-  }, [sales, searchQuery, categoryFilter, cropFilter, statusFilter, otpFilter]);
+  }, [categoryScopedSales, searchQuery, cropFilter, statusFilter, otpFilter, paymentFilter, dateFrom, dateTo]);
 
   const totalPages = Math.max(1, Math.ceil(filteredSales.length / pageSize));
   const paginatedSales = useMemo(() => {
@@ -184,27 +321,68 @@ function MySales({ initialCategory = 'All' }) {
     {
       key: 'action',
       label: 'Actions',
+      align: 'center',
+      minWidth: 280,
+      headerStyle: { textAlign: 'center', minWidth: 280 },
+      cellStyle: { minWidth: 280, textAlign: 'center' },
       render: (_, row) => {
         const linkedOtp = (otpRequests || []).find(
           (o) => (o.transactionId === row.id || o.transactionId === row.transactionId) && o.otpStatus === 'Pending'
         );
+        const orderId = row.orderId || row.id;
+        const status = row.orderStatus || row.transactionStatus || 'New';
+        const norm = String(status).trim().toLowerCase();
+        const isOtpVerified = String(row.otpStatus || '').toLowerCase() === 'verified';
+        const canAcceptReject = !['completed', 'cancelled', 'rejected'].includes(norm);
+        const isBusy = busyOrderId === orderId;
 
         return (
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div className="flex items-center justify-center flex-nowrap gap-2 whitespace-nowrap">
+            {canAcceptReject && (
+              <>
+                <button
+                  type="button"
+                  disabled={isBusy || !isOtpVerified}
+                  title={!isOtpVerified ? 'OTP verification required before accepting' : 'Accept Order'}
+                  onClick={() => {
+                    if (window.confirm(`Accept order ${row.transactionId || row.id}?`)) {
+                      runTableAction(orderId, () => acceptFarmerOrder(orderId));
+                    }
+                  }}
+                  className="h-[34px] px-3.5 rounded-full bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
+                >
+                  {isBusy ? '...' : '✓ Accept'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => {
+                    setRejectModalOrder(row);
+                    setRejectReason('');
+                    setRejectReasonError('');
+                  }}
+                  className="h-[34px] px-3.5 rounded-full bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#DC2626] border border-[#FECACA] text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
+                >
+                  ✕ Reject
+                </button>
+              </>
+            )}
+
             <button
               type="button"
-              className="farmer-btn farmer-btn-outline farmer-btn-sm"
               onClick={() => setSelectedTransaction(row)}
+              className="h-[34px] px-3.5 rounded-full bg-white hover:bg-slate-50 text-[#0F766E] border border-[#CBD5E1] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Details
+              <Eye className="w-3.5 h-3.5 text-[#0F766E]" />
+              <span>Details</span>
             </button>
 
             {linkedOtp && (
               <button
                 type="button"
-                className="farmer-btn farmer-btn-primary farmer-btn-sm"
                 onClick={() => setActiveOtpRequest(linkedOtp)}
                 title="Verify OTP Code"
+                className="h-[34px] px-3 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
               >
                 🔐 OTP
               </button>
@@ -316,6 +494,98 @@ function MySales({ initialCategory = 'All' }) {
           </div>
           <small style={{ color: 'var(--farmer-secondary)' }}>Stock reserved</small>
         </div>
+
+        <div className="farmer-card" style={{ padding: '16px 20px' }}>
+          <span style={{ fontSize: '0.78rem', color: 'var(--farmer-secondary)' }}>COMPLETED / CONFIRMED</span>
+          <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--farmer-success)', margin: '4px 0 2px' }}>
+            {categoryCounts.Completed} Orders
+          </div>
+          <small style={{ color: 'var(--farmer-secondary)' }}>Verified & fulfilled</small>
+        </div>
+      </div>
+
+      {/* Order Category Tabs (Shown on My Sales / All view) */}
+      {initialCategory === 'All' && (
+        <div
+          style={{
+            display: 'flex',
+            gap: 8,
+            flexWrap: 'wrap',
+            marginBottom: 12,
+          }}
+        >
+          {[
+            { key: 'All', label: 'All Sales', count: categoryCounts.All },
+            { key: 'Vendor', label: 'Sales to Vendors', count: categoryCounts.Vendor },
+            { key: 'Middleman', label: 'Sales to Middlemen', count: categoryCounts.Middleman },
+            { key: 'Customer', label: 'Sales to Customers', count: categoryCounts.Customer },
+          ].map((tab) => {
+            const isActive = categoryFilter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setCategoryFilter(tab.key)}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: 999,
+                  border: isActive ? '1px solid #0F766E' : '1px solid var(--farmer-border)',
+                  background: isActive ? '#0F766E' : '#FFFFFF',
+                  color: isActive ? '#FFFFFF' : 'var(--farmer-primary)',
+                  fontSize: '0.84rem',
+                  fontWeight: isActive ? 700 : 600,
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                <span>{tab.label}</span>
+                <span
+                  style={{
+                    padding: '1px 7px',
+                    borderRadius: 999,
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    background: isActive ? 'rgba(255,255,255,0.2)' : '#F0FDFA',
+                    color: isActive ? '#FFFFFF' : '#0F766E',
+                  }}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Order Status Tabs (All, New, Confirmed, Processing, Packed, Shipped, Delivered, Completed, Cancelled) */}
+      <div className="flex items-center gap-2 flex-wrap mb-4">
+        {STATUS_TABS.map((tab) => {
+          const isActive = statusFilter === tab;
+          return (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setStatusFilter(tab)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer border ${
+                isActive
+                  ? 'bg-[#0F766E] text-white border-[#0F766E]'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <span>{tab}</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${
+                  isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {statusCounts[tab] ?? 0}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Filters Strip */}
@@ -330,27 +600,29 @@ function MySales({ initialCategory = 'All' }) {
           alignItems: 'center',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
-            Buyer:
-          </span>
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            style={{
-              padding: '6px 12px',
-              borderRadius: 8,
-              border: '1px solid var(--farmer-border)',
-              background: '#FFFFFF',
-              fontSize: '0.86rem',
-            }}
-          >
-            <option value="All">All Categories</option>
-            <option value="Middleman">Middleman / Mandi</option>
-            <option value="Vendor">Processing Vendor</option>
-            <option value="Customer">Direct Consumer</option>
-          </select>
-        </div>
+        {initialCategory === 'All' && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+              Buyer:
+            </span>
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              style={{
+                padding: '6px 12px',
+                borderRadius: 8,
+                border: '1px solid var(--farmer-border)',
+                background: '#FFFFFF',
+                fontSize: '0.86rem',
+              }}
+            >
+              <option value="All">All Categories</option>
+              <option value="Middleman">Middleman / Mandi</option>
+              <option value="Vendor">Processing Vendor</option>
+              <option value="Customer">Direct Consumer</option>
+            </select>
+          </div>
+        )}
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
@@ -420,15 +692,76 @@ function MySales({ initialCategory = 'All' }) {
           </select>
         </div>
 
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+            Payment:
+          </span>
+          <select
+            value={paymentFilter}
+            onChange={(e) => setPaymentFilter(e.target.value)}
+            style={{
+              padding: '6px 12px',
+              borderRadius: 8,
+              border: '1px solid var(--farmer-border)',
+              background: '#FFFFFF',
+              fontSize: '0.86rem',
+            }}
+          >
+            <option value="All">All Payments</option>
+            <option value="Paid">Paid</option>
+            <option value="Pending">Pending</option>
+            <option value="Partial">Partial</option>
+          </select>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+            From:
+          </span>
+          <input
+            type="date"
+            value={dateFrom}
+            onChange={(e) => setDateFrom(e.target.value)}
+            style={{
+              padding: '5px 10px',
+              borderRadius: 8,
+              border: '1px solid var(--farmer-border)',
+              background: '#FFFFFF',
+              fontSize: '0.84rem',
+            }}
+          />
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+            To:
+          </span>
+          <input
+            type="date"
+            value={dateTo}
+            onChange={(e) => setDateTo(e.target.value)}
+            style={{
+              padding: '5px 10px',
+              borderRadius: 8,
+              border: '1px solid var(--farmer-border)',
+              background: '#FFFFFF',
+              fontSize: '0.84rem',
+            }}
+          />
+        </div>
+
         <button
           type="button"
           className="farmer-btn farmer-btn-outline farmer-btn-sm"
           style={{ marginLeft: 'auto' }}
           onClick={() => {
-            setCategoryFilter('All');
+            setCategoryFilter(initialCategory);
             setCropFilter('All');
             setStatusFilter('All');
             setOtpFilter('All');
+            setPaymentFilter('All');
+            setDateFrom('');
+            setDateTo('');
           }}
         >
           Reset Filters
@@ -436,7 +769,7 @@ function MySales({ initialCategory = 'All' }) {
       </div>
 
       {/* Main Table / Loading / Empty State */}
-      {isSalesLoading && (!sales || sales.length === 0) ? (
+      {(isSalesLoading || isOrdersLoading) && activeSalesList.length === 0 ? (
         <div
           className="farmer-card"
           style={{
@@ -507,6 +840,76 @@ function MySales({ initialCategory = 'All' }) {
                 onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
               >
                 Next
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reject Order Confirmation Modal */}
+      {rejectModalOrder && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="bg-red-50 border-b border-red-100 px-5 py-3.5 flex items-center justify-between">
+              <h4 className="text-sm font-bold text-red-700">
+                Reject Order {rejectModalOrder.transactionId || rejectModalOrder.id}
+              </h4>
+              <button
+                type="button"
+                onClick={() => setRejectModalOrder(null)}
+                className="text-slate-500 hover:text-slate-800 text-sm font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="p-5 space-y-3">
+              <p className="text-xs text-slate-600">
+                Please provide a mandatory reason for rejecting this{' '}
+                <strong>{rejectModalOrder.buyerCategory || 'buyer'}</strong> order.
+              </p>
+              <textarea
+                rows={3}
+                value={rejectReason}
+                onChange={(e) => {
+                  setRejectReason(e.target.value);
+                  if (rejectReasonError) setRejectReasonError('');
+                }}
+                placeholder="Enter rejection reason..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-300"
+              />
+              {rejectReasonError && (
+                <p className="text-xs font-semibold text-red-600">{rejectReasonError}</p>
+              )}
+            </div>
+            <div className="bg-slate-50 border-t border-slate-200 px-5 py-3 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRejectModalOrder(null)}
+                className="h-9 px-3.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(busyOrderId)}
+                onClick={async () => {
+                  if (!rejectReason.trim()) {
+                    setRejectReasonError('Rejection reason is required.');
+                    return;
+                  }
+                  const targetOrderId = rejectModalOrder.orderId || rejectModalOrder.id;
+                  await runTableAction(targetOrderId, () =>
+                    rejectFarmerOrder(targetOrderId, rejectReason.trim())
+                  );
+                  setRejectModalOrder(null);
+                }}
+                className="h-9 px-4 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {busyOrderId ? 'Rejecting...' : 'Confirm Reject'}
               </button>
             </div>
           </div>
