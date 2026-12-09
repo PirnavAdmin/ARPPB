@@ -591,6 +591,7 @@ namespace AgriPurchaseBilling.Infrastructure.Data
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
                 entity.Property(e => e.VendorId).HasColumnName("vendor_id").IsRequired();
+                entity.Property(e => e.MiddlemanId).HasColumnName("middleman_id");
                 entity.Property(e => e.SaleCode).HasColumnName("sale_code").IsRequired().HasMaxLength(40);
                 entity.Property(e => e.OrderCode).HasColumnName("order_code").IsRequired().HasMaxLength(40);
                 entity.Property(e => e.CustomerUserId).HasColumnName("customer_user_id").IsRequired();

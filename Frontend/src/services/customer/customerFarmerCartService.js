@@ -32,6 +32,11 @@ export const customerFarmerCartService = {
     const response = await api.delete(BASE_URL);
     return response.data;
   },
+
+  checkoutFarmerCart: async (payload = {}) => {
+    const response = await api.post(`${BASE_URL}/checkout`, payload);
+    return response.data;
+  },
 };
 
 export default customerFarmerCartService;

@@ -64,14 +64,15 @@ if (string.IsNullOrWhiteSpace(connectionString))
 var serverVersion = new MariaDbServerVersion(
     new Version(11, 8, 9));
 
-builder.Services.AddDbContext<AppDbContext>(options =>
+builder.Services.AddDbContextPool<AppDbContext>(options =>
     options.UseMySql(
         connectionString,
         serverVersion,
         mySqlOptions => mySqlOptions.EnableRetryOnFailure(
             maxRetryCount: 3,
             maxRetryDelay: TimeSpan.FromSeconds(5),
-            errorNumbersToAdd: null)));
+            errorNumbersToAdd: null)),
+    poolSize: 64);
 builder.Services.AddCustomerProfileModule();
 builder.Services.AddFarmerCropsModule();
 builder.Services.AddVendorOperationsModule(connectionString);
@@ -133,6 +134,9 @@ builder.Services.AddScoped<IMiddlemanPurchaseService, MiddlemanPurchaseService>(
 builder.Services.AddScoped<IMiddlemanVendorService, MiddlemanVendorService>();
 builder.Services.AddScoped<IMiddlemanCustomerService, MiddlemanCustomerService>();
 builder.Services.AddScoped<IMiddlemanConfirmationsService, MiddlemanConfirmationsService>();
+builder.Services.AddScoped<IMiddlemanIncomingOrderRepository, MiddlemanIncomingOrderRepository>();
+builder.Services.AddScoped<IMiddlemanIncomingOrderService, MiddlemanIncomingOrderService>();
+builder.Services.AddScoped<ICentralizedTransactionService, CentralizedTransactionService>();
 
 // JWT registration
 builder.Services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
@@ -140,6 +144,12 @@ builder.Services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
 // FLUENT VALIDATION
 builder.Services.AddFluentValidationAutoValidation();
 builder.Services.AddValidatorsFromAssemblyContaining<RegisterRequestValidator>();
+
+// RESPONSE COMPRESSION
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+});
 
 // CONTROLLERS AND JSON
 builder.Services
@@ -272,6 +282,7 @@ app.UseSwaggerUI(options =>
 
 // APPLICATION MIDDLEWARE
 // HTTPS redirection is omitted while testing on HTTP port 5034.
+app.UseResponseCompression();
 app.UseAuthentication();
 app.UseAuthorization();
 

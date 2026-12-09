@@ -706,7 +706,7 @@ export function MyProfile() {
   const displayPhoto = isEditing ? formData.profilePhoto : profile.profilePhoto;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <CustomerPageHeader
         title="My Customer Profile"
         subtitle="Manage your personal contact details, profile photo, residential address, and multiple delivery locations."
@@ -813,15 +813,6 @@ export function MyProfile() {
               Update contact details, photo, and primary address
             </p>
           </div>
-          {!isEditing && (
-            <button
-              type="button"
-              onClick={handleStartEdit}
-              className="text-xs font-bold text-[#0F766E] hover:underline cursor-pointer"
-            >
-              Edit Fields
-            </button>
-          )}
         </div>
 
         {/* Profile Photo Upload Control (visible & interactive in Edit mode) */}
@@ -1523,9 +1514,29 @@ export function MyProfile() {
             <AddressLocationPicker
               latitude={addrForm.latitude}
               longitude={addrForm.longitude}
-              onChange={(lat, lng) =>
-                setAddrForm((p) => ({ ...p, latitude: lat, longitude: lng }))
-              }
+              onChange={(lat, lng, resolved) => {
+                setAddrForm((p) => ({
+                  ...p,
+                  latitude: lat,
+                  longitude: lng,
+                  ...(resolved?.pinCode ? { pinCode: resolved.pinCode } : {}),
+                  ...(resolved?.district || resolved?.city
+                    ? { district: resolved.district || resolved.city }
+                    : {}),
+                  ...(resolved?.state ? { state: resolved.state } : {}),
+                  ...(resolved?.address ? { addressLine: resolved.address } : {}),
+                }));
+                if (resolved) {
+                  setAddrErrors((errs) => {
+                    const next = { ...errs };
+                    if (resolved.pinCode) delete next.pinCode;
+                    if (resolved.district || resolved.city) delete next.district;
+                    if (resolved.state) delete next.state;
+                    if (resolved.address) delete next.addressLine;
+                    return next;
+                  });
+                }
+              }}
             />
           </Suspense>
 

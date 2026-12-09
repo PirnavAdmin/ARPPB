@@ -126,12 +126,9 @@ namespace AgriPurchaseBilling.Application.Services
             return await GetFarmerCartAsync(customerUserId, cancellationToken);
         }
 
-        public Task<ApiResponse<object>> CheckoutFarmerCartAsync(long customerUserId, CancellationToken cancellationToken = default)
+        public Task<ApiResponse<object>> CheckoutFarmerCartAsync(long customerUserId, CustomerCheckoutRequestDto? request = null, CancellationToken cancellationToken = default)
         {
-            // Phase 2 Guard: Farmer checkout is intentionally disabled until FarmerSellProductService
-            // transaction enlistment, DB price validation, and stock concurrency are confirmed.
-            return Task.FromResult(ApiResponse<object>.Fail(
-                "Farmer checkout is currently disabled pending Farmer developer transaction compatibility, DB price validation, and stock concurrency confirmation."));
+            return _farmerCartRepository.ExecuteFarmerCheckoutAsync(customerUserId, request, cancellationToken);
         }
     }
 }

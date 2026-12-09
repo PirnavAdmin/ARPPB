@@ -773,24 +773,56 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 ct);
 
         // Payment procedures return: set 1 = applied/unapplied amounts, set 2 = the posted vouchers.
-        private Task<LedgerPaymentResultDto> PaymentAsync(string proc, (string, object?)[] args, CancellationToken ct) =>
-            _db.ProcAsync(
+        private async Task<LedgerPaymentResultDto> PaymentAsync(string proc, (string, object?)[] args, CancellationToken ct)
+        {
+            var result = await _db.ProcAsync(
                 proc,
                 args,
                 async r =>
                 {
-                    var result = new LedgerPaymentResultDto();
+                    var res = new LedgerPaymentResultDto();
                     if (await r.ReadAsync())
                     {
-                        result.AppliedAmount = Convert.ToDecimal(r.GetValue(0));
-                        result.UnappliedAmount = Convert.ToDecimal(r.GetValue(1));
+                        res.AppliedAmount = Convert.ToDecimal(r.GetValue(0));
+                        res.UnappliedAmount = Convert.ToDecimal(r.GetValue(1));
                     }
                     await r.NextResultAsync();
-                    result.Entries = await RowMapper.ReadListAsync<LedgerEntryDto>(r);
-                    result.Entries.ForEach(e => VendorLedgerMapper.Enrich(e));
-                    return result;
+                    res.Entries = await RowMapper.ReadListAsync<LedgerEntryDto>(r);
+                    res.Entries.ForEach(e => VendorLedgerMapper.Enrich(e));
+                    return res;
                 },
                 ct);
+
+            foreach (var entry in result.Entries)
+            {
+                if (string.Equals(entry.PartyCategory, "Middleman", StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrWhiteSpace(entry.TransactionCode) &&
+                    entry.Debit > 0)
+                {
+                    try
+                    {
+                        await _db.ProcAsync(
+                            "sp_VM_SyncPaymentByTransactionId",
+                            new (string, object?)[]
+                            {
+                                ("p_transaction_id", entry.TransactionCode.Trim()),
+                                ("p_payment_delta", entry.Debit),
+                                ("p_payment_mode", Args.Clean(entry.PaymentMode)),
+                                ("p_reference_no", Args.Clean(entry.ReferenceNo)),
+                                ("p_source_portal", "Vendor")
+                            },
+                            _ => Task.FromResult(0),
+                            ct);
+                    }
+                    catch
+                    {
+                        // Keep primary Vendor ledger settlement resilient if centralized proc is not yet deployed.
+                    }
+                }
+            }
+
+            return result;
+        }
 
         private async Task<PagedResult<LedgerEntryDto>> ListAsync(
             long vendorId, long? id, LedgerQuery q, CancellationToken ct, int maxSize = 200)

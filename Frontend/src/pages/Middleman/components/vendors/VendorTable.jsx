@@ -21,7 +21,7 @@ export const VendorTable = ({
   }
   return (
     <div className="w-full overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
-      <table className="w-full text-left border-collapse min-w-[850px]">
+      <table className="w-full text-left border-collapse min-w-[1020px]">
         <thead>
           <tr className="bg-[#CCFBF1]/40 border-b border-[#E2E8F0]">
             <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap">Vendor ID</th>
@@ -34,7 +34,7 @@ export const VendorTable = ({
             <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center">Orders</th>
             <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Total Value</th>
             <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-right">Receivables Due</th>
-            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center">Actions</th>
+            <th className="py-2.5 px-3.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap text-center min-w-[112px]">Actions</th>
           </tr>
         </thead>
         {loading && vendors.length === 0 ? (
@@ -67,31 +67,31 @@ export const VendorTable = ({
               <td className="py-3 px-3.5 font-bold text-right text-amber-600">
                 {formatINR(vendor.outstandingReceivables || 0)}
               </td>
-              <td className="py-3 px-3.5 text-center whitespace-nowrap">
-                <div className="flex items-center justify-center gap-1">
+              <td className="py-3 px-3.5 text-center whitespace-nowrap align-middle min-w-[112px]">
+                <div className="inline-flex items-center justify-center gap-1">
                   <button
                     type="button"
                     onClick={() => onView(vendor)}
-                    className="p-1 rounded-lg hover:bg-slate-100 text-[#0F766E] cursor-pointer"
+                    className="inline-flex items-center justify-center w-7 h-7 min-w-[28px] min-h-[28px] p-1.5 rounded-lg hover:bg-slate-100 text-[#0F766E] shrink-0 transition-colors cursor-pointer"
                     title="View Vendor Profile"
                   >
-                    <Eye className="w-3.5 h-3.5" />
+                    <Eye className="w-4 h-4 shrink-0 !max-w-none" />
                   </button>
                   <button
                     type="button"
                     onClick={() => onEdit(vendor)}
-                    className="p-1 rounded-lg hover:bg-slate-100 text-[#14B8A6] cursor-pointer"
+                    className="inline-flex items-center justify-center w-7 h-7 min-w-[28px] min-h-[28px] p-1.5 rounded-lg hover:bg-slate-100 text-[#14B8A6] shrink-0 transition-colors cursor-pointer"
                     title="Edit Vendor"
                   >
-                    <Edit2 className="w-3.5 h-3.5" />
+                    <Edit2 className="w-4 h-4 shrink-0 !max-w-none" />
                   </button>
                   <button
                     type="button"
                     onClick={() => onViewSales(vendor)}
-                    className="p-1 rounded-lg hover:bg-slate-100 text-[#2563EB] cursor-pointer"
+                    className="inline-flex items-center justify-center w-7 h-7 min-w-[28px] min-h-[28px] p-1.5 rounded-lg hover:bg-slate-100 text-[#2563EB] shrink-0 transition-colors cursor-pointer"
                     title="View Sales History"
                   >
-                    <ShoppingBag className="w-3.5 h-3.5" />
+                    <ShoppingBag className="w-4 h-4 shrink-0 !max-w-none" />
                   </button>
                 </div>
               </td>

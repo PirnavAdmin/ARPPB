@@ -986,3 +986,6 @@ C:\Users\ADMIN\Documents\ARPPB\Backend\bin\Debug\net8.0\DatabaseScripts\VendorRa
 C:\Users\ADMIN\Documents\ARPPB\Backend\bin\Debug\net8.0\DatabaseScripts\VendorRawMaterialStoredProcedures.sql
 C:\Users\ADMIN\Documents\ARPPB\Backend\bin\Debug\net8.0\DatabaseScripts\VendorSalesOrdersStoredProcedures.sql
 C:\Users\ADMIN\Documents\ARPPB\Backend\bin\Debug\net8.0\DatabaseScripts\VendorCustomerOrderRecordsStoredProcedures.sql
+C:\Users\ADMIN\Documents\ARPPB\Backend\bin\Debug\net8.0\DatabaseScripts\CentralizedVendorMiddlemanTransactions.sql
+C:\Users\ADMIN\Documents\ARPPB\Backend\bin\Debug\net8.0\DatabaseScripts\MiddlemanIncomingOrdersSetup.sql
+C:\Users\ADMIN\Documents\ARPPB\Backend\bin\Debug\net8.0\DatabaseScripts\MiddlemanPerformanceIndexes.sql

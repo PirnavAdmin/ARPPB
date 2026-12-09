@@ -1,7 +1,15 @@
-import { createContext, useState, useCallback, useMemo, useEffect } from 'react';
+import { createContext, useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { toast } from 'sonner';
+import { useAuth } from '../hooks/useAuth';
+import { clearVendorScopedStorage, resolveVendorOwnerKey } from './AuthContext';
+import { INITIAL_VENDOR_PROFILE } from '../data/mockNotifications';
+import {
+  fetchVendorProfile,
+  fetchVendorBankDetails,
+  mapVendorDtoToProfile,
+} from '../services/profileService';
 import {
   STORAGE_KEYS,
   DEFAULT_CONVERSION_MAPPINGS,
@@ -102,53 +110,94 @@ if (typeof window !== 'undefined') {
 }
 
 const EMPTY_LIST = [];
+const VENDOR_ACTIVE_OWNER_KEY = 'arppb_vendor_active_owner_v1';
 
 export function VendorProvider({ children }) {
+  const { isAuthenticated, role, user, token, updateVendorProfile } = useAuth();
+  const vendorOwnerKey =
+    isAuthenticated && role === 'vendor'
+      ? resolveVendorOwnerKey(user, token)
+      : null;
+
+  const canHydrateVendorStorage = (() => {
+    if (!vendorOwnerKey || typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem(VENDOR_ACTIVE_OWNER_KEY) === vendorOwnerKey;
+    } catch {
+      return false;
+    }
+  })();
+
+  const readScopedStorage = (key, fallback) =>
+    canHydrateVendorStorage ? readStorage(key, fallback) : fallback;
+
   const [farmers, setFarmers] = useState(() =>
-    readStorage(STORAGE_KEYS.FARMERS, EMPTY_LIST)
+    readScopedStorage(STORAGE_KEYS.FARMERS, EMPTY_LIST)
   );
   const [middlemen, setMiddlemen] = useState(() =>
-    readStorage(STORAGE_KEYS.MIDDLEMEN, EMPTY_LIST)
+    readScopedStorage(STORAGE_KEYS.MIDDLEMEN, EMPTY_LIST)
   );
   const [customers, setCustomers] = useState(() =>
-    readStorage(STORAGE_KEYS.CUSTOMERS, EMPTY_LIST)
+    readScopedStorage(STORAGE_KEYS.CUSTOMERS, EMPTY_LIST)
   );
   const [purchases, setPurchases] = useState(() =>
-    readStorage(STORAGE_KEYS.PURCHASES, EMPTY_LIST)
+    readScopedStorage(STORAGE_KEYS.PURCHASES, EMPTY_LIST)
   );
   const [inventory, setInventory] = useState(() =>
-    readStorage(STORAGE_KEYS.INVENTORY, EMPTY_LIST)
+    readScopedStorage(STORAGE_KEYS.INVENTORY, EMPTY_LIST)
   );
   const [stockMovements, setStockMovements] = useState(() =>
-    readStorage(STORAGE_KEYS.STOCK_MOVEMENTS, EMPTY_LIST)
+    readScopedStorage(STORAGE_KEYS.STOCK_MOVEMENTS, EMPTY_LIST)
   );
   const [processingRecords, setProcessingRecords] = useState(() =>
-    readStorage(STORAGE_KEYS.PROCESSING, EMPTY_LIST)
+    readScopedStorage(STORAGE_KEYS.PROCESSING, EMPTY_LIST)
   );
   const [products, setProducts] = useState(() =>
-    readStorage(STORAGE_KEYS.PRODUCTS, EMPTY_LIST)
+    readScopedStorage(STORAGE_KEYS.PRODUCTS, EMPTY_LIST)
   );
   const [productBatches, setProductBatches] = useState(() =>
-    readStorage(STORAGE_KEYS.PRODUCT_BATCHES, EMPTY_LIST)
+    readScopedStorage(STORAGE_KEYS.PRODUCT_BATCHES, EMPTY_LIST)
   );
   const [sales, setSales] = useState(() =>
-    readStorage(STORAGE_KEYS.SALES, EMPTY_LIST)
+    readScopedStorage(STORAGE_KEYS.SALES, EMPTY_LIST)
   );
   const [orders, setOrders] = useState(() =>
-    readStorage(STORAGE_KEYS.ORDERS, EMPTY_LIST)
+    readScopedStorage(STORAGE_KEYS.ORDERS, EMPTY_LIST)
   );
   const [confirmations, setConfirmations] = useState(() =>
-    readStorage(STORAGE_KEYS.CONFIRMATIONS, EMPTY_LIST)
+    readScopedStorage(STORAGE_KEYS.CONFIRMATIONS, EMPTY_LIST)
   );
   const [ledger, setLedger] = useState(() =>
-    readStorage(STORAGE_KEYS.LEDGER, EMPTY_LIST)
+    readScopedStorage(STORAGE_KEYS.LEDGER, EMPTY_LIST)
   );
   const [notifications, setNotifications] = useState(() =>
-    readStorage(STORAGE_KEYS.NOTIFICATIONS, EMPTY_LIST)
+    readScopedStorage(STORAGE_KEYS.NOTIFICATIONS, EMPTY_LIST)
   );
   const [conversionMappings, setConversionMappings] = useState(() =>
     readStorage(STORAGE_KEYS.CONVERSION_MAPPINGS, DEFAULT_CONVERSION_MAPPINGS)
   );
+  const [isVendorDataLoading, setIsVendorDataLoading] = useState(false);
+
+  const activeVendorKeyRef = useRef(vendorOwnerKey);
+  const prevVendorKeyRef = useRef(vendorOwnerKey);
+  const fetchSeqRef = useRef(0);
+
+  const resetVendorInMemoryState = useCallback(() => {
+    setFarmers(EMPTY_LIST);
+    setMiddlemen(EMPTY_LIST);
+    setCustomers(EMPTY_LIST);
+    setPurchases(EMPTY_LIST);
+    setInventory(EMPTY_LIST);
+    setStockMovements(EMPTY_LIST);
+    setProcessingRecords(EMPTY_LIST);
+    setProducts(EMPTY_LIST);
+    setProductBatches(EMPTY_LIST);
+    setSales(EMPTY_LIST);
+    setOrders(EMPTY_LIST);
+    setConfirmations(EMPTY_LIST);
+    setLedger(EMPTY_LIST);
+    setNotifications(EMPTY_LIST);
+  }, []);
 
   // Sync helpers
   const updateStateAndStorage = (setter, key, updater) => {
@@ -164,22 +213,56 @@ export function VendorProvider({ children }) {
   const isVendorRoute = currentPathname.startsWith('/vendor');
   const isCustomerRoute = currentPathname.startsWith('/customer');
 
-  // Sync Vendor Portal data from backend APIs in small staged batches
-  // so ngrok / Vite proxy is never flooded with dozens of concurrent sockets.
+  // Sync Vendor Portal data from backend APIs with strict vendor session isolation & stale-response protection.
   const refreshVendorPortalData = useCallback(async (onlyCatalog = false) => {
-    try {
-      const [rawMaterialsList, finishedProductsList, salesBatchesList] = await Promise.all([
-        fetchVendorRawMaterialsApi(),
-        fetchVendorFinishedProductsApi(),
-        fetchVendorSalesBatchesApi(),
-      ]);
+    const targetKey = activeVendorKeyRef.current;
+    if (!targetKey) return;
 
-      if (Array.isArray(rawMaterialsList)) {
-        updateStateAndStorage(setInventory, STORAGE_KEYS.INVENTORY, rawMaterialsList);
-      }
-      if (Array.isArray(finishedProductsList)) {
-        updateStateAndStorage(setProducts, STORAGE_KEYS.PRODUCTS, finishedProductsList);
-      }
+    const seq = ++fetchSeqRef.current;
+    const isStale = () =>
+      fetchSeqRef.current !== seq || activeVendorKeyRef.current !== targetKey;
+
+    if (!onlyCatalog) {
+      setIsVendorDataLoading(true);
+    }
+
+    try {
+      // 1. Core catalog & vendor profile in parallel so navbar/dashboard/products update immediately
+      const catalogTasks = [
+        fetchVendorRawMaterialsApi().then((rawMaterialsList) => {
+          if (!isStale() && Array.isArray(rawMaterialsList)) {
+            updateStateAndStorage(setInventory, STORAGE_KEYS.INVENTORY, rawMaterialsList);
+          }
+          return rawMaterialsList;
+        }),
+        fetchVendorFinishedProductsApi().then((finishedProductsList) => {
+          if (!isStale() && Array.isArray(finishedProductsList)) {
+            updateStateAndStorage(setProducts, STORAGE_KEYS.PRODUCTS, finishedProductsList);
+          }
+          return finishedProductsList;
+        }),
+        fetchVendorSalesBatchesApi().then((salesBatchesList) => salesBatchesList),
+      ];
+
+      const profileTask = onlyCatalog
+        ? Promise.resolve()
+        : Promise.all([
+            fetchVendorProfile().catch(() => null),
+            fetchVendorBankDetails().catch(() => null),
+          ]).then(([profileDto, bankDto]) => {
+            if (isStale() || (!profileDto && !bankDto)) return;
+            const merged = {
+              ...(profileDto || {}),
+              ...(bankDto ? { bankDetails: bankDto } : {}),
+            };
+            if (Object.keys(merged).length > 0 && typeof updateVendorProfile === 'function') {
+              updateVendorProfile(mapVendorDtoToProfile(merged, INITIAL_VENDOR_PROFILE));
+            }
+          });
+
+      const [, finishedProductsList, salesBatchesList] = await Promise.all(catalogTasks);
+      if (isStale()) return;
+
       if (Array.isArray(salesBatchesList)) {
         const prods = Array.isArray(finishedProductsList) ? finishedProductsList : [];
         const linkedBatches = salesBatchesList.map((batch) => {
@@ -197,161 +280,123 @@ export function VendorProvider({ children }) {
         updateStateAndStorage(setProductBatches, STORAGE_KEYS.PRODUCT_BATCHES, linkedBatches);
       }
 
-      if (onlyCatalog) return;
+      if (onlyCatalog) {
+        await profileTask;
+        return;
+      }
 
-      const [farmersList, middlemenList, customersList, rawMovementsList] = await Promise.all([
-        fetchVendorFarmersApi(),
-        fetchVendorMiddlemenApi(),
-        fetchVendorCustomersApi(),
-        fetchVendorRawMaterialMovementsApi(),
+      // 2. Remaining vendor domain endpoints settle in parallel and update each slice immediately on arrival
+      await Promise.allSettled([
+        profileTask,
+        fetchVendorFarmersApi().then((farmersList) => {
+          if (!isStale() && Array.isArray(farmersList)) {
+            updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, farmersList);
+          }
+        }),
+        fetchVendorMiddlemenApi().then((middlemenList) => {
+          if (!isStale() && Array.isArray(middlemenList)) {
+            updateStateAndStorage(setMiddlemen, STORAGE_KEYS.MIDDLEMEN, middlemenList);
+          }
+        }),
+        fetchVendorCustomersApi().then((customersList) => {
+          if (!isStale() && Array.isArray(customersList)) {
+            updateStateAndStorage(setCustomers, STORAGE_KEYS.CUSTOMERS, customersList);
+          }
+        }),
+        fetchVendorRawMaterialMovementsApi().then((rawMovementsList) => {
+          if (!isStale() && Array.isArray(rawMovementsList)) {
+            updateStateAndStorage(setStockMovements, STORAGE_KEYS.STOCK_MOVEMENTS, rawMovementsList);
+          }
+        }),
+        fetchVendorProcessingBatchesApi().then((processingList) => {
+          if (!isStale() && Array.isArray(processingList)) {
+            updateStateAndStorage(setProcessingRecords, STORAGE_KEYS.PROCESSING, processingList);
+          }
+        }),
+        fetchVendorSalesApi().then((salesList) => {
+          if (!isStale() && Array.isArray(salesList)) {
+            updateStateAndStorage(setSales, STORAGE_KEYS.SALES, salesList);
+          }
+        }),
+        fetchVendorOrdersApi().then((ordersList) => {
+          if (!isStale() && Array.isArray(ordersList)) {
+            updateStateAndStorage(setOrders, STORAGE_KEYS.ORDERS, ordersList);
+          }
+        }),
+        fetchVendorConfirmationsApi().then((confirmationsList) => {
+          if (!isStale() && Array.isArray(confirmationsList)) {
+            updateStateAndStorage(setConfirmations, STORAGE_KEYS.CONFIRMATIONS, confirmationsList);
+          }
+        }),
+        fetchVendorLedgerApi().then((ledgerList) => {
+          if (!isStale() && Array.isArray(ledgerList)) {
+            updateStateAndStorage(setLedger, STORAGE_KEYS.LEDGER, ledgerList);
+          }
+        }),
+        fetchVendorNotificationsApi().then((notificationsList) => {
+          if (!isStale() && Array.isArray(notificationsList)) {
+            updateStateAndStorage(setNotifications, STORAGE_KEYS.NOTIFICATIONS, notificationsList);
+          }
+        }),
+        fetchVendorPurchasesApi({ pageSize: 200 }).then((backendPurchasesList) => {
+          if (!isStale() && Array.isArray(backendPurchasesList)) {
+            updateStateAndStorage(setPurchases, STORAGE_KEYS.PURCHASES, backendPurchasesList);
+          }
+        }),
       ]);
-
-      const [processingList, salesList, ordersList, confirmationsList] = await Promise.all([
-        fetchVendorProcessingBatchesApi(),
-        fetchVendorSalesApi(),
-        fetchVendorOrdersApi(),
-        fetchVendorConfirmationsApi(),
-      ]);
-
-      const [ledgerList, notificationsList, backendPurchasesList] = await Promise.all([
-        fetchVendorLedgerApi(),
-        fetchVendorNotificationsApi(),
-        fetchVendorPurchasesApi({ pageSize: 200 }),
-      ]);
-
-      const buildLookup = (arr, keysFn) => {
-        const map = new Map();
-        (arr || []).forEach((item) => {
-          keysFn(item).forEach((k) => {
-            if (k) map.set(String(k), item);
-          });
-        });
-        return map;
-      };
-
-      if (Array.isArray(farmersList)) {
-        updateStateAndStorage(setFarmers, STORAGE_KEYS.FARMERS, (prev = []) => {
-          const prevMap = buildLookup(prev, (f) => [f.id, f.farmerCode, f.rawId]);
-          return farmersList.map((apiF) => {
-            const existing =
-              prevMap.get(String(apiF.id)) ||
-              prevMap.get(String(apiF.farmerCode)) ||
-              prevMap.get(String(apiF.rawId));
-            if (!existing) return apiF;
-            return {
-              ...existing,
-              ...apiF,
-              bankName: apiF.bankName || existing.bankName || '',
-              accountNumber: apiF.accountNumber || existing.accountNumber || '',
-              ifscCode: apiF.ifscCode || existing.ifscCode || '',
-              aadhaarId: apiF.aadhaarId || existing.aadhaarId || '',
-              fatherName: apiF.fatherName || existing.fatherName || '',
-              address: apiF.address || existing.address || '',
-              mandal: apiF.mandal || existing.mandal || '',
-              pinCode: apiF.pinCode || existing.pinCode || '',
-              landAcres: apiF.landAcres ?? existing.landAcres ?? 0,
-            };
-          });
-        });
-      }
-      if (Array.isArray(middlemenList)) {
-        updateStateAndStorage(setMiddlemen, STORAGE_KEYS.MIDDLEMEN, (prev = []) => {
-          const prevMap = buildLookup(prev, (m) => [m.id, m.middlemanCode, m.rawId]);
-          return middlemenList.map((apiM) => {
-            const existing =
-              prevMap.get(String(apiM.id)) ||
-              prevMap.get(String(apiM.middlemanCode)) ||
-              prevMap.get(String(apiM.rawId));
-            if (!existing) return apiM;
-            return {
-              ...existing,
-              ...apiM,
-              bankName: apiM.bankName || existing.bankName || '',
-              accountNumber: apiM.accountNumber || existing.accountNumber || '',
-              ifscCode: apiM.ifscCode || existing.ifscCode || '',
-              pan: apiM.pan || existing.pan || '',
-              gstNumber: apiM.gstNumber || existing.gstNumber || '',
-              address: apiM.address || existing.address || '',
-              village: apiM.village || existing.village || '',
-              pinCode: apiM.pinCode || existing.pinCode || '',
-              openingBalance: apiM.openingBalance ?? existing.openingBalance ?? 0,
-            };
-          });
-        });
-      }
-      if (Array.isArray(customersList)) {
-        updateStateAndStorage(setCustomers, STORAGE_KEYS.CUSTOMERS, (prev = []) => {
-          const prevMap = buildLookup(prev, (c) => [c.id, c.customerCode, c.rawId]);
-          return customersList.map((apiC) => {
-            const existing =
-              prevMap.get(String(apiC.id)) ||
-              prevMap.get(String(apiC.customerCode)) ||
-              prevMap.get(String(apiC.rawId));
-            if (!existing) return apiC;
-            return {
-              ...existing,
-              ...apiC,
-              bankName: apiC.bankName || existing.bankName || '',
-              accountNumber: apiC.accountNumber || existing.accountNumber || '',
-              ifscCode: apiC.ifscCode || existing.ifscCode || '',
-              pan: apiC.pan || existing.pan || '',
-              gstNumber: apiC.gstNumber || existing.gstNumber || '',
-              address: apiC.address || existing.address || '',
-              pinCode: apiC.pinCode || existing.pinCode || '',
-              creditLimit: apiC.creditLimit ?? existing.creditLimit ?? 0,
-              openingBalance: apiC.openingBalance ?? existing.openingBalance ?? 0,
-            };
-          });
-        });
-      }
-      if (Array.isArray(rawMovementsList)) {
-        updateStateAndStorage(setStockMovements, STORAGE_KEYS.STOCK_MOVEMENTS, rawMovementsList);
-      }
-      if (Array.isArray(processingList)) {
-        updateStateAndStorage(setProcessingRecords, STORAGE_KEYS.PROCESSING, processingList);
-      }
-      if (Array.isArray(salesList)) {
-        updateStateAndStorage(setSales, STORAGE_KEYS.SALES, salesList);
-      }
-      if (Array.isArray(ordersList)) {
-        updateStateAndStorage(setOrders, STORAGE_KEYS.ORDERS, ordersList);
-      }
-      if (Array.isArray(confirmationsList)) {
-        updateStateAndStorage(setConfirmations, STORAGE_KEYS.CONFIRMATIONS, (prev) => {
-          const prevMap = buildLookup(prev, (c) => [c.id, c.rawId, c.transactionId]);
-          return confirmationsList.map((apiItem) => {
-            const existing =
-              prevMap.get(String(apiItem.id)) ||
-              prevMap.get(String(apiItem.rawId)) ||
-              prevMap.get(String(apiItem.transactionId));
-            return {
-              ...apiItem,
-              demoOtpCode: apiItem.demoOtpCode || existing?.demoOtpCode || '',
-              backendOtp: apiItem.backendOtp || existing?.backendOtp || '',
-            };
-          });
-        });
-      }
-
-      if (Array.isArray(ledgerList)) {
-        updateStateAndStorage(setLedger, STORAGE_KEYS.LEDGER, ledgerList);
-      }
-      if (Array.isArray(notificationsList)) {
-        updateStateAndStorage(setNotifications, STORAGE_KEYS.NOTIFICATIONS, notificationsList);
-      }
-      if (Array.isArray(backendPurchasesList)) {
-        updateStateAndStorage(setPurchases, STORAGE_KEYS.PURCHASES, backendPurchasesList);
-      }
     } catch (err) {
-      console.warn('[VendorContext] refreshVendorPortalData error:', err);
+      if (!isStale()) {
+        console.warn('[VendorContext] refreshVendorPortalData error:', err);
+      }
+    } finally {
+      if (!isStale()) {
+        setIsVendorDataLoading(false);
+      }
     }
-  }, []);
+  }, [updateVendorProfile]);
+
+  // Immediately clear stale vendor state & invalidate in-flight requests whenever authenticated vendor changes
+  useEffect(() => {
+    activeVendorKeyRef.current = vendorOwnerKey;
+
+    if (prevVendorKeyRef.current !== vendorOwnerKey) {
+      prevVendorKeyRef.current = vendorOwnerKey;
+      fetchSeqRef.current += 1;
+      resetVendorInMemoryState();
+
+      if (!vendorOwnerKey) {
+        clearVendorScopedStorage();
+        setIsVendorDataLoading(false);
+      } else {
+        let storedOwner = null;
+        try {
+          storedOwner = window.localStorage.getItem(VENDOR_ACTIVE_OWNER_KEY);
+        } catch {
+          storedOwner = null;
+        }
+        if (storedOwner !== vendorOwnerKey) {
+          clearVendorScopedStorage();
+          try {
+            window.localStorage.setItem(VENDOR_ACTIVE_OWNER_KEY, vendorOwnerKey);
+          } catch {
+            // ignore
+          }
+        }
+      }
+    } else if (vendorOwnerKey) {
+      try {
+        window.localStorage.setItem(VENDOR_ACTIVE_OWNER_KEY, vendorOwnerKey);
+      } catch {
+        // ignore
+      }
+    }
+  }, [vendorOwnerKey, resetVendorInMemoryState]);
 
   useEffect(() => {
-    if (isVendorRoute) {
+    if (isVendorRoute && vendorOwnerKey) {
       refreshVendorPortalData(false);
     }
-  }, [isVendorRoute, refreshVendorPortalData]);
+  }, [isVendorRoute, vendorOwnerKey, refreshVendorPortalData]);
 
   // Notification generator
   const pushNotification = useCallback(
@@ -1917,6 +1962,7 @@ export function VendorProvider({ children }) {
       unreadNotificationsCount,
       pendingConfirmationsCount,
       financialSummary,
+      isVendorDataLoading,
       // Actions
       refreshVendorPortalData,
       fetchFarmerDetails,
@@ -1972,6 +2018,7 @@ export function VendorProvider({ children }) {
       unreadNotificationsCount,
       pendingConfirmationsCount,
       financialSummary,
+      isVendorDataLoading,
       refreshVendorPortalData,
       fetchFarmerDetails,
       addFarmer,

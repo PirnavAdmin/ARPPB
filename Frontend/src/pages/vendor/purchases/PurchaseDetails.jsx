@@ -267,9 +267,18 @@ export function PurchaseDetails({ purchase, onClose }) {
               </strong>
             </div>
             <div>
+              <span className="text-brand-muted block">Order Decision Status</span>
+              <VendorStatusBadge status={purchase.orderStatus || purchase.status} />
+            </div>
+            <div>
               <span className="text-brand-muted block">Delivery Location</span>
               <span>{purchase.deliveryLocation || 'Kurnool Main Godown'}</span>
             </div>
+            {purchase.rejectionReason && (
+              <div className="col-span-2 p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700">
+                <strong>Rejection Reason:</strong> {purchase.rejectionReason}
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -27,6 +27,7 @@ import VendorDetailPage from '../VendorDetailPage';
 import MiddlemanForm from './MiddlemanForm';
 import MiddlemanDetails from './MiddlemanDetails';
 import PurchaseForm from '../purchases/PurchaseForm';
+import CentralizedTransactionsPanel from '../../../components/shared/transactions/CentralizedTransactionsPanel';
 import { AP_DISTRICTS, INDIAN_STATES } from '../../../utils/constants';
 import { formatCurrency, formatNumber } from '../../../utils/formatCurrency';
 import { generateNextId } from '../../../utils/generateTransactionId';
@@ -50,6 +51,7 @@ export function Middlemen() {
   } = useVendor();
 
   const [search, setSearch] = useState('');
+  const [activeSubView, setActiveSubView] = useState('directory'); // 'directory' | 'transactions'
   const debouncedSearch = useDebounce(search, 200);
   const [districtFilter, setDistrictFilter] = useState('All');
   const [stateFilter, setStateFilter] = useState('All');
@@ -443,6 +445,36 @@ export function Middlemen() {
         />
       </div>
 
+      {/* View Switcher: Middlemen Directory vs Centralized Inter-Portal Transactions */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#E2E8F0] pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveSubView('directory')}
+          className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            activeSubView === 'directory'
+              ? 'bg-[#0F766E] text-white shadow-xs'
+              : 'bg-white text-[#475569] border border-[#E2E8F0] hover:bg-slate-50'
+          }`}
+        >
+          Middlemen Directory
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSubView('transactions')}
+          className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            activeSubView === 'transactions'
+              ? 'bg-[#0F766E] text-white shadow-xs'
+              : 'bg-white text-[#475569] border border-[#E2E8F0] hover:bg-slate-50'
+          }`}
+        >
+          Centralized Vendor–Middleman Transactions
+        </button>
+      </div>
+
+      {activeSubView === 'transactions' ? (
+        <CentralizedTransactionsPanel portal="Vendor" />
+      ) : (
+        <>
       {/* Search & Filters */}
       <div className="bg-white p-4 rounded-2xl border border-[#E2E8F0] shadow-xs flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
         <VendorSearch
@@ -484,6 +516,8 @@ export function Middlemen() {
         data={filteredMiddlemen}
         onResetFilters={resetFilters}
       />
+        </>
+      )}
       </div>
 
       {/* Complete Individual Middleman Profile – Full-Page View (Eye Icon) */}

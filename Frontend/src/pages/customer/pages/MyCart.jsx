@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ShoppingCart,
@@ -20,6 +20,9 @@ import { useCustomer } from '../context/useCustomer';
 import CustomerPageHeader from '../components/CustomerPageHeader';
 import CustomerEmptyState from '../components/CustomerEmptyState';
 import CustomerModal from '../components/CustomerModal';
+import { AddDeliveryAddressModal } from '../components/AddDeliveryAddressModal';
+import { VendorPaymentSelector } from '../components/VendorPaymentSelector';
+import { CUSTOMER_PAYMENT_METHODS } from '../../../services/customer/customerPaymentService';
 import { formatCurrency } from '../../../utils/formatCurrency';
 import { resolveProductImage } from '../data/productImageResolver';
 
@@ -38,11 +41,103 @@ export function MyCart() {
     updateCartQuantity,
     removeFromCart,
     placeOrdersFromCart,
+    addDeliveryAddress,
+    loadCartPaymentOptions,
   } = useCustomer();
 
   const [isReviewOpen, setIsReviewOpen] = useState(false);
+  const [isAddAddressOpen, setIsAddAddressOpen] = useState(false);
   const [selectedAddressId, setSelectedAddressId] = useState('');
   const [orderSubmittedInfo, setOrderSubmittedInfo] = useState(null);
+  const [paymentOptionsByVendor, setPaymentOptionsByVendor] = useState({});
+  const [paymentOptionsByFarmer, setPaymentOptionsByFarmer] = useState({});
+  const [paymentOptionsLoading, setPaymentOptionsLoading] = useState(false);
+  const [paymentOptionsNotice, setPaymentOptionsNotice] = useState('');
+  const [paymentSelections, setPaymentSelections] = useState({});
+  const [paymentErrors, setPaymentErrors] = useState({});
+
+  const sellerGroups = useMemo(() => {
+    const groups = {};
+    cartItems.forEach((item) => {
+      const sType = item.sellerType || item.product?.sellerType || 'Vendor';
+      const sName = item.product?.sellerName || `Verified ${sType}`;
+      const vId = item.sellerId ?? item.vendorId ?? item.product?.sellerId ?? item.product?.vendorId ?? null;
+      const groupKey = `${sType}::${sName}`;
+      if (!groups[groupKey]) {
+        groups[groupKey] = {
+          groupKey,
+          sellerType: sType,
+          sellerName: sName,
+          sellerId: vId,
+          vendorId: sType === 'Farmer' ? null : vId,
+          items: [],
+          subtotal: 0,
+        };
+      }
+      groups[groupKey].items.push(item);
+      groups[groupKey].subtotal += item.lineTotal;
+    });
+    return Object.values(groups);
+  }, [cartItems]);
+
+  const isMixedCart = useMemo(() => {
+    const hasFarmer = sellerGroups.some((g) => g.sellerType === 'Farmer');
+    const hasVendor = sellerGroups.some((g) => g.sellerType !== 'Farmer');
+    return hasFarmer && hasVendor;
+  }, [sellerGroups]);
+
+  useEffect(() => {
+    if (!isReviewOpen) return;
+    if (isMixedCart) {
+      setPaymentOptionsByVendor({});
+      setPaymentOptionsByFarmer({});
+      setPaymentOptionsNotice('');
+      return;
+    }
+    const vendorIds = Array.from(
+      new Set(
+        sellerGroups
+          .filter((g) => g.sellerType !== 'Farmer')
+          .map((g) => g.vendorId)
+          .filter((id) => id !== null && id !== undefined && Number(id) > 0)
+      )
+    );
+    const farmerIds = Array.from(
+      new Set(
+        sellerGroups
+          .filter((g) => g.sellerType === 'Farmer')
+          .map((g) => g.sellerId)
+          .filter((id) => id !== null && id !== undefined && Number(id) > 0)
+      )
+    );
+    if ((vendorIds.length === 0 && farmerIds.length === 0) || !loadCartPaymentOptions) {
+      setPaymentOptionsByVendor({});
+      setPaymentOptionsByFarmer({});
+      setPaymentOptionsNotice('');
+      return;
+    }
+    let cancelled = false;
+    setPaymentOptionsLoading(true);
+    loadCartPaymentOptions(vendorIds, farmerIds)
+      .then((res) => {
+        if (cancelled) return;
+        setPaymentOptionsByVendor(res?.vendors || {});
+        setPaymentOptionsByFarmer(res?.farmers || {});
+        setPaymentOptionsNotice(res?.errorMessage || '');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setPaymentOptionsByVendor({});
+        setPaymentOptionsByFarmer({});
+        setPaymentOptionsNotice(err?.message || 'Unable to load seller payment details.');
+      })
+      .finally(() => {
+        if (!cancelled) setPaymentOptionsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isReviewOpen, sellerGroups, loadCartPaymentOptions]);
 
   const selectedAddressObj =
     (profile.deliveryAddresses || []).find((a) => a.id === selectedAddressId) ||
@@ -51,7 +146,25 @@ export function MyCart() {
     null;
 
   const handleConfirmReviewOrder = async () => {
-    const res = await placeOrdersFromCart(selectedAddressObj);
+    const nextErrors = {};
+    sellerGroups.forEach((group) => {
+      const sel = paymentSelections[group.groupKey] || {};
+      const method = sel.paymentMethod || CUSTOMER_PAYMENT_METHODS.COD;
+      if (
+        (method === CUSTOMER_PAYMENT_METHODS.UPI ||
+          method === CUSTOMER_PAYMENT_METHODS.BANK_TRANSFER) &&
+        String(sel.transactionReference || '').trim().length < 6
+      ) {
+        nextErrors[group.groupKey] =
+          'Please enter a valid UTR / Transaction Reference Number (at least 6 characters).';
+      }
+    });
+    if (Object.keys(nextErrors).length > 0) {
+      setPaymentErrors(nextErrors);
+      return;
+    }
+
+    const res = await placeOrdersFromCart(selectedAddressObj, paymentSelections);
     if (res && res.success) {
       setIsReviewOpen(false);
       setOrderSubmittedInfo({
@@ -62,7 +175,7 @@ export function MyCart() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <CustomerPageHeader
         title="My Cart"
         subtitle="Review selected raw agricultural products, adjust order quantities against available stock, and submit orders for OTP confirmation."
@@ -269,15 +382,12 @@ export function MyCart() {
           </div>
 
           {/* Right Column: Order Summary */}
-          <aside className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-2xs space-y-4 sticky top-20">
-            <div className="pb-3 border-b border-[#E2E8F0]">
+          <aside className="bg-white rounded-2xl border border-[#E2E8F0] p-4 shadow-2xs space-y-3 sticky top-20">
+            <div className="pb-2 border-b border-[#E2E8F0]">
               <h2 className="text-base font-bold text-[#0F172A]">Cart Order Summary</h2>
-              <p className="text-xs text-[#64748B] mt-0.5">
-                Offline-settled agricultural procurement summary
-              </p>
             </div>
 
-            <div className="space-y-2.5 text-xs">
+            <div className="space-y-2 text-xs">
               <div className="flex items-center justify-between text-[#64748B]">
                 <span>Selected Products</span>
                 <strong className="text-[#0F172A]">{cartItemCount}</strong>
@@ -286,24 +396,15 @@ export function MyCart() {
                 <span>Total Units Ordered</span>
                 <strong className="text-[#0F172A]">{cartTotalUnits}</strong>
               </div>
-              <div className="flex items-center justify-between text-[#64748B]">
-                <span>Online Payment Gateway</span>
-                <span className="font-semibold text-[#0F766E]">Not Required</span>
-              </div>
-              <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-between text-sm font-extrabold text-[#0F766E]">
+              <div className="pt-2 border-t border-[#E2E8F0] flex items-center justify-between text-sm font-extrabold text-[#0F766E]">
                 <span>Estimated Total</span>
                 <span>{formatCurrency(cartSubtotal)}</span>
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-[#CCFBF1]/35 border border-[#14B8A6]/30 text-[11px] text-[#0F172A] space-y-1">
-              <p className="font-bold text-[#0F766E] flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                OTP Confirmation Workflow
-              </p>
-              <p className="text-[#64748B]">
-                Reviewing and submitting creates purchase orders confirmed through a 6-digit OTP verification step without online card/UPI checkout.
-              </p>
+            <div className="px-3 py-2 rounded-xl bg-[#CCFBF1]/35 border border-[#14B8A6]/30 text-xs font-semibold text-[#0F766E] flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>Order confirmation via OTP</span>
             </div>
 
             <div className="space-y-2 pt-1">
@@ -398,10 +499,20 @@ export function MyCart() {
 
           {/* Delivery Address Selection */}
           <div className="space-y-2">
-            <label className="font-bold text-[#0F172A] flex items-center gap-1.5">
-              <MapPin className="w-4 h-4 text-[#0F766E]" />
-              Select Delivery Address
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label className="font-bold text-[#0F172A] flex items-center gap-1.5">
+                <MapPin className="w-4 h-4 text-[#0F766E]" />
+                Select Delivery Address
+              </label>
+              <button
+                type="button"
+                onClick={() => setIsAddAddressOpen(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#CCFBF1]/60 text-[#0F766E] border border-[#14B8A6]/40 hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Delivery Address</span>
+              </button>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {(profile.deliveryAddresses || []).map((addr) => {
                 const active = addr.id === selectedAddressObj?.id;
@@ -436,20 +547,8 @@ export function MyCart() {
 
           {/* Itemized Review Grouped by Seller */}
           <div className="space-y-3">
-            {Object.entries(
-              cartItems.reduce((groups, item) => {
-                const sType = item.sellerType || item.product.sellerType || 'Vendor';
-                const sName = item.product.sellerName || `Verified ${sType}`;
-                const groupKey = `${sType}::${sName}`;
-                if (!groups[groupKey]) {
-                  groups[groupKey] = { sellerType: sType, sellerName: sName, items: [], subtotal: 0 };
-                }
-                groups[groupKey].items.push(item);
-                groups[groupKey].subtotal += item.lineTotal;
-                return groups;
-              }, {})
-            ).map(([groupKey, group]) => (
-              <div key={groupKey} className="rounded-xl border border-[#E2E8F0] overflow-hidden">
+            {sellerGroups.map((group) => (
+              <div key={group.groupKey} className="rounded-xl border border-[#E2E8F0] overflow-hidden">
                 <div className="px-3.5 py-2 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Store className="w-3.5 h-3.5 text-[#0F766E]" />
@@ -465,7 +564,7 @@ export function MyCart() {
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-[#CCFBF1]/35 border-b border-[#E2E8F0] text-[#0F766E]">
-                      <th className="px-3.5 py-2 font-bold uppercase">Product</th>
+                      <th className="px-3.5 py-2 font-bold">Product</th>
                       <th className="px-3.5 py-2 font-bold uppercase">Grade &amp; Origin</th>
                       <th className="px-3.5 py-2 font-bold uppercase">Qty</th>
                       <th className="px-3.5 py-2 font-bold uppercase text-right">Unit Price</th>
@@ -500,8 +599,45 @@ export function MyCart() {
               </div>
             ))}
           </div>
+
+          {/* Direct Seller Payment Method & Details */}
+          <VendorPaymentSelector
+            vendorGroups={sellerGroups}
+            paymentOptionsByVendor={paymentOptionsByVendor}
+            paymentOptionsByFarmer={paymentOptionsByFarmer}
+            isMixedCart={isMixedCart}
+            paymentOptionsLoading={paymentOptionsLoading}
+            paymentOptionsNotice={paymentOptionsNotice}
+            selections={paymentSelections}
+            errors={paymentErrors}
+            onChangeSelection={(groupKey, nextVal) => {
+              setPaymentSelections((prev) => ({
+                ...prev,
+                [groupKey]: nextVal,
+              }));
+              setPaymentErrors((prev) => {
+                if (!prev[groupKey]) return prev;
+                const copy = { ...prev };
+                delete copy[groupKey];
+                return copy;
+              });
+            }}
+          />
         </div>
       </CustomerModal>
+
+      <AddDeliveryAddressModal
+        isOpen={isAddAddressOpen}
+        onClose={() => setIsAddAddressOpen(false)}
+        defaultRecipientName={profile.fullName || ''}
+        defaultContactNumber={profile.mobileNumber || ''}
+        onSave={async (payload) => {
+          const created = await addDeliveryAddress(payload);
+          if (created?.id) {
+            setSelectedAddressId(created.id);
+          }
+        }}
+      />
     </div>
   );
 }

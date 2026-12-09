@@ -107,30 +107,40 @@ export function Dashboard() {
     {
       key: 'id',
       label: 'Order ID',
+      align: 'left',
+      widthClass: 'w-[17%]',
       render: (row) => (
-        <span className="font-bold text-[#0F766E]">{row.id}</span>
+        <div className="min-w-0">
+          <span className="font-bold text-[#0F766E] block truncate" title={row.id}>{row.id}</span>
+        </div>
       ),
     },
     {
       key: 'orderDate',
       label: 'Order Date',
-      render: (row) => <span className="text-xs">{formatDate(row.orderDate)}</span>,
+      align: 'left',
+      widthClass: 'w-[12%]',
+      render: (row) => <span className="text-xs whitespace-nowrap">{formatDate(row.orderDate)}</span>,
     },
     {
       key: 'product',
       label: 'Product',
+      align: 'left',
+      widthClass: 'w-[19%]',
       render: (row) => (
-        <div>
-          <span className="font-semibold text-[#0F172A] block">{row.product}</span>
-          <span className="text-[11px] text-[#64748B]">{row.category}</span>
+        <div className="min-w-0">
+          <span className="font-semibold text-[#0F172A] block truncate">{row.product}</span>
+          <span className="text-[11px] text-[#64748B] block truncate">{row.category}</span>
         </div>
       ),
     },
     {
       key: 'quantity',
       label: 'Quantity',
+      align: 'center',
+      widthClass: 'w-[13%]',
       render: (row) => (
-        <span className="font-semibold">
+        <span className="font-semibold whitespace-nowrap">
           {row.quantity} {row.unit}
         </span>
       ),
@@ -139,8 +149,9 @@ export function Dashboard() {
       key: 'totalAmount',
       label: 'Total Amount',
       align: 'right',
+      widthClass: 'w-[12%]',
       render: (row) => (
-        <span className="font-bold text-[#0F766E]">
+        <span className="font-bold text-[#0F766E] tabular-nums whitespace-nowrap">
           {formatCurrency(row.totalAmount)}
         </span>
       ),
@@ -148,21 +159,30 @@ export function Dashboard() {
     {
       key: 'orderStatus',
       label: 'Order Status',
-      render: (row) => <CustomerStatusBadge status={row.orderStatus} size="xs" />,
+      align: 'center',
+      widthClass: 'w-[18%]',
+      render: (row) => (
+        <div className="flex justify-center min-w-0 whitespace-normal">
+          <CustomerStatusBadge status={row.orderStatus} size="xs" />
+        </div>
+      ),
     },
     {
       key: 'actions',
       label: 'Action',
-      align: 'right',
+      align: 'center',
+      widthClass: 'w-[9%]',
       render: (row) => (
-        <button
-          type="button"
-          onClick={() => setSelectedOrder(row)}
-          className="h-8 inline-flex items-center gap-1.5 px-2.5 text-xs font-semibold rounded-lg bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
-        >
-          <Eye className="w-3.5 h-3.5" />
-          <span>View</span>
-        </button>
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={() => setSelectedOrder(row)}
+            className="w-[76px] h-8 inline-flex items-center justify-center gap-1.5 px-2.5 text-xs font-semibold rounded-lg bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
+          >
+            <Eye className="w-3.5 h-3.5 shrink-0" />
+            <span>View</span>
+          </button>
+        </div>
       ),
     },
   ];
@@ -506,6 +526,7 @@ export function Dashboard() {
           columns={recentOrdersColumns}
           data={orders.slice(0, 5)}
           rowKey="id"
+          tableClassName="table-fixed min-w-[960px]"
           enablePagination={false}
         />
       </section>

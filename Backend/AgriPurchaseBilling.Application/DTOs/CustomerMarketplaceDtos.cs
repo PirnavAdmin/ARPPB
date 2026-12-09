@@ -80,6 +80,8 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string? Image { get => ImageUrl; set => ImageUrl = value; }
 
         public long VendorId { get; set; }
+        public string SellerType { get; set; } = "Vendor";
+        public long? FarmerCropId { get; set; }
 
         [JsonPropertyName("sellerName")]
         public string VendorBusinessName { get; set; } = string.Empty;

@@ -149,9 +149,9 @@ export const MiddlemanDashboard = () => {
     },
   ], [activeMetrics, navigate]);
 
-  // Combine recent purchases and sales for recent transactions (with backend dashboard fallback before lists warm)
+  // Combine recent purchases and sales once all lists finish loading; use real backend dashboard feed before then
   const allRecentTransactions = useMemo(() => {
-    if (purchases.length > 0 || vendorSales.length > 0 || customerSales.length > 0 || hasLoadedLists) {
+    if (hasLoadedLists) {
       return [
         ...purchases.map((p) => ({ ...p, type: 'Farmer Purchase' })),
         ...vendorSales.map((s) => ({ ...s, type: 'Vendor Sale' })),

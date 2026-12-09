@@ -265,10 +265,23 @@ export const MiddlemanPurchases = {
 };
 
 // --------------------------------------------------
+// CENTRALIZED VENDOR <-> MIDDLEMAN TRANSACTIONS
+// --------------------------------------------------
+export const CentralizedTransactions = {
+  list: endpoint("GET", "/api/v1/centralized-transactions"),
+  byId: (transactionId) =>
+    endpoint("GET", `/api/v1/centralized-transactions/${encodeURIComponent(transactionId)}`),
+};
+
+// --------------------------------------------------
 // MIDDLEMAN - TRANSACTION HISTORY
 // --------------------------------------------------
 export const MiddlemanTransactionHistory = {
   getAll: endpoint("GET", "/api/v1/middleman/transaction-history"),
+  incoming: endpoint("GET", "/api/v1/middleman/transaction-history/incoming/{source}"),
+  incomingById: endpoint("GET", "/api/v1/middleman/transaction-history/incoming/{source}/{orderId}"),
+  acceptIncoming: endpoint("POST", "/api/v1/middleman/transaction-history/incoming/{source}/{orderId}/accept"),
+  rejectIncoming: endpoint("POST", "/api/v1/middleman/transaction-history/incoming/{source}/{orderId}/reject"),
 };
 
 // --------------------------------------------------
@@ -553,6 +566,19 @@ export const FarmerProfile = {
   changePassword: "/api/v1/farmer/profile/change-password",
 };
 
+export const FarmerOrders = {
+  summary: "/api/v1/farmer/orders/summary",
+  filters: "/api/v1/farmer/orders/filters",
+  list: "/api/v1/farmer/orders",
+  export: "/api/v1/farmer/orders/export",
+  print: "/api/v1/farmer/orders/print",
+  byId: (id) => `/api/v1/farmer/orders/${id}`,
+  updateStatus: (id) => `/api/v1/farmer/orders/${id}/status`,
+  accept: (id) => `/api/v1/farmer/orders/${id}/accept`,
+  reject: (id) => `/api/v1/farmer/orders/${id}/reject`,
+  cancel: (id) => `/api/v1/farmer/orders/${id}/cancel`,
+};
+
 // Aliases for backward compatibility
 export const MIDDLEMAN_FARMERS = {
   BASE: "/api/v1/middleman/farmers",
@@ -667,6 +693,7 @@ const API_ENDPOINTS = {
   FarmerNotifications,
   FARMER_SALES,
   FarmerProfile,
+  FarmerOrders,
   MiddlemanDashboard,
   MiddlemanFarmers,
   MiddlemanCustomers,
@@ -679,6 +706,7 @@ const API_ENDPOINTS = {
   MiddlemanProfile,
   MiddlemanPurchases,
   MiddlemanTransactionHistory,
+  CentralizedTransactions,
   MiddlemanVendorSales,
   MiddlemanVendors,
   VendorDashboard,

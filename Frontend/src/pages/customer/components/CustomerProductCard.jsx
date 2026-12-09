@@ -49,7 +49,7 @@ export const CustomerProductCard = memo(function CustomerProductCard({
         compact ? 'rounded-xl' : 'rounded-2xl'
       }`}
     >
-      {/* Product Image */}
+      {/* Product Image (clean, no overlay badges) */}
       <div
         className={`relative bg-[#F8FAFC] border-b border-[#E2E8F0] overflow-hidden shrink-0 ${
           compact ? 'h-[130px]' : 'h-44'
@@ -69,30 +69,21 @@ export const CustomerProductCard = memo(function CustomerProductCard({
           }}
           className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
         />
+      </div>
 
-        <div className="absolute top-3 left-3 flex items-center gap-1.5">
+      {/* Product Metadata */}
+      <div className={compact ? 'p-2.5 flex-1 flex flex-col gap-1.5' : 'p-3.5 flex-1 flex flex-col gap-2'}>
+        {/* Stock & Seller Type Row */}
+        <div className="flex items-center justify-between gap-2">
           <CustomerStatusBadge status={availabilityLabel} size="xs" />
-        </div>
-
-        <div className="absolute top-3 right-3">
           <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shadow-2xs ${
+            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
               SELLER_TYPE_STYLE[product.sellerType || 'Vendor'] || SELLER_TYPE_STYLE.Vendor
             }`}
           >
             {product.sellerType || 'Vendor'}
           </span>
         </div>
-
-        {product.isBestPrice && !isOutOfStock && (
-          <span className="absolute bottom-2.5 left-3 px-2 py-0.5 rounded-md bg-[#0F766E] text-white text-[10px] font-bold tracking-wide shadow-xs">
-            BEST PRICE
-          </span>
-        )}
-      </div>
-
-      {/* Product Metadata */}
-      <div className={compact ? 'p-2.5 flex-1 flex flex-col gap-1.5' : 'p-4 flex-1 flex flex-col gap-3'}>
         <div>
           <span
             className={`font-bold uppercase tracking-wider text-[#0F766E] block truncate ${
@@ -127,24 +118,13 @@ export const CustomerProductCard = memo(function CustomerProductCard({
                 {product.sellerName || `Verified ${product.sellerType || 'Vendor'}`}
               </span>
             </span>
-            {compact && product.qualityGrade && (
+            {product.qualityGrade && (
               <span className="inline-flex items-center gap-0.5 shrink-0 text-[10px] font-medium text-[#0F766E]">
                 <Award className="w-3 h-3 shrink-0" />
                 <span>{product.qualityGrade}</span>
               </span>
             )}
           </div>
-
-          {!compact && (
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 truncate">
-                <Award className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
-                <span className="truncate font-medium text-[#0F172A]">
-                  {product.qualityGrade}
-                </span>
-              </span>
-            </div>
-          )}
 
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1 truncate">
@@ -163,13 +143,18 @@ export const CustomerProductCard = memo(function CustomerProductCard({
           }`}
         >
           <div>
-            <div className="flex items-baseline gap-1">
+            <div className="flex items-baseline gap-1 flex-wrap">
               <span className={compact ? 'text-base font-extrabold text-[#0F766E]' : 'text-lg font-extrabold text-[#0F766E]'}>
                 {formatCurrency(product.price, false)}
               </span>
               <span className="text-[11px] font-medium text-[#64748B]">
                 / {product.unit}
               </span>
+              {product.isBestPrice && !isOutOfStock && (
+                <span className="ml-1 px-1.5 py-0.5 rounded bg-[#0F766E] text-white text-[9px] font-bold tracking-wide">
+                  Best Price
+                </span>
+              )}
             </div>
             {product.originalPrice > product.price && (
               <span className="text-[10px] text-[#64748B] line-through block">

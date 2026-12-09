@@ -47,6 +47,9 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
         public decimal DueAmount { get; set; }
         public decimal PaidAmount { get; set; }
         public string PaymentStatus { get; set; } = "Pending";
+        public string OrderStatus { get; set; } = "Pending";
+        public string? RejectionReason { get; set; }
+        public DateTime? DecisionAt { get; set; }
         public DateTime PurchaseDate { get; set; }
         public DateTime CreatedAt { get; set; }
         public long? OtpConfirmationId { get; set; }

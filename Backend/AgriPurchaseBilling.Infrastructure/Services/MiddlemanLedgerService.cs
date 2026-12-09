@@ -27,8 +27,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         {
             // Run stored procedure for COGS concurrently on pooled VendorPortalDb connection
             // while EF Core reads ledger entries & payment rows sequentially on _context.
-            var dashboardMetricsTask = _db.ProcAsync(
-                "sp_MiddlemanGetDashboardMetrics",
+            var dashboardMetricsTask = _db.QueryAsync(
+                "CALL sp_MiddlemanGetDashboardMetrics(@p_middleman_id);",
                 new (string, object?)[]
                 {
                     ("p_middleman_id", userId)
@@ -205,8 +205,28 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanLedgerDto?> GetByIdAsync(long id, long userId)
         {
-            var summary = await GetSummaryAsync(userId);
-            return summary.Entries.FirstOrDefault(x => x.Id == id);
+            var item = await _context.MiddlemanLedgers
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == id && x.MiddlemanId == userId);
+
+            if (item == null) return null;
+
+            var txnId = item.TransactionId?.Trim();
+            var payments = await _context.MiddlemanPayments
+                .AsNoTracking()
+                .Where(p =>
+                    p.MiddlemanId == userId &&
+                    (p.LedgerId == item.Id ||
+                     (!string.IsNullOrEmpty(txnId) && p.TransactionId == txnId)))
+                .OrderBy(p => p.PaymentDate)
+                .ThenBy(p => p.Id)
+                .ToListAsync();
+
+            var matchedPayments = payments.Any(p => p.LedgerId == item.Id)
+                ? payments.Where(p => p.LedgerId == item.Id).ToList()
+                : payments;
+
+            return MapLedgerEntry(item, matchedPayments, item.Debit - item.Credit);
         }
 
         public async Task<MiddlemanLedgerDto> CreateAsync(CreateLedgerEntryRequest request, long userId)
@@ -302,8 +322,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             item.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
 
-            var summary = await GetSummaryAsync(userId);
-            return summary.Entries.FirstOrDefault(x => x.Id == id);
+            return await GetByIdAsync(id, userId);
         }
 
         public async Task<MiddlemanLedgerDto?> SettleAsync(long id, SettleLedgerRequest? request, long userId)
@@ -375,30 +394,18 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 {
                     try
                     {
-                        var conn = _context.Database.GetDbConnection();
-                        bool openedHere = conn.State != ConnectionState.Open;
-                        if (openedHere) await conn.OpenAsync();
-                        try
-                        {
-                            await using var cmd = conn.CreateCommand();
-                            cmd.Transaction = _context.Database.CurrentTransaction?.GetDbTransaction();
-                            var vendorPayStatus = item.OutstandingAmount <= 0.001m
-                                ? "Paid"
-                                : (item.SettledAmount > 0m ? "Partially Paid" : "Pending");
-                            cmd.CommandText = @"
-                                UPDATE vendor_middleman_purchases
-                                SET DueAmount = @due,
-                                    PaymentStatus = @st
-                                WHERE PurchaseCode = @code;";
-                            var p1 = cmd.CreateParameter(); p1.ParameterName = "@due"; p1.Value = item.OutstandingAmount; cmd.Parameters.Add(p1);
-                            var p2 = cmd.CreateParameter(); p2.ParameterName = "@st"; p2.Value = vendorPayStatus; cmd.Parameters.Add(p2);
-                            var p3 = cmd.CreateParameter(); p3.ParameterName = "@code"; p3.Value = txnCode; cmd.Parameters.Add(p3);
-                            await cmd.ExecuteNonQueryAsync();
-                        }
-                        finally
-                        {
-                            if (openedHere && conn.State == ConnectionState.Open) await conn.CloseAsync();
-                        }
+                        await _db.ProcAsync(
+                            "sp_VM_SyncPaymentByTransactionId",
+                            new (string, object?)[]
+                            {
+                                ("p_transaction_id", txnCode),
+                                ("p_payment_delta", settleAmt),
+                                ("p_payment_mode", paymentMode),
+                                ("p_reference_no", refNo),
+                                ("p_source_portal", "Middleman")
+                            },
+                            _ => Task.FromResult(0),
+                            System.Threading.CancellationToken.None);
                     }
                     catch { }
                 }

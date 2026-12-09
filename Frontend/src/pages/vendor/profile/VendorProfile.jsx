@@ -3,6 +3,7 @@ import { ShieldCheck, RotateCcw, Building, MapPin } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import { useVendor } from '../../../hooks/useVendor';
 import { formatDate } from '../../../utils/formatDate';
+import { INITIAL_VENDOR_PROFILE } from '../../../data/mockNotifications';
 import {
   fetchVendorProfile,
   fetchVendorBankDetails,
@@ -43,7 +44,7 @@ export default function VendorProfile() {
           ...(mergedDto || {}),
           ...(bankDto ? { bankDetails: bankDto } : {}),
         },
-        vendorUser
+        INITIAL_VENDOR_PROFILE
       );
       updateVendorProfile(mapped);
     } catch {

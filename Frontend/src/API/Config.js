@@ -28,14 +28,6 @@ export const API_BASE_URL = isBrowserLocalhost ? "" : COMMON_API_BASE_URL;
 const ROLE_CLAIM_URI = "http://schemas.microsoft.com/ws/2008/06/identity/claims/role";
 const NAME_ID_CLAIM_URI = "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier";
 
-const FALLBACK_PORTAL_CREDENTIALS = {
-    Farmer: { mobile: "9876500001", password: "Test@1234", fullName: "Agri Farmer", email: "farmer_test@agri.com" },
-    Customer: { mobile: "9876500002", password: "Test@1234", fullName: "Agri Customer", email: "customer_test@agri.com" },
-    Middleman: { mobile: "9876500003", password: "Test@1234", fullName: "Agri Middleman", email: "middleman_test@agri.com" },
-    Vendor: { mobile: "9876500004", password: "Test@1234", fullName: "Agri Vendor", email: "vendor_test@agri.com" },
-};
-
-const pendingRoleTokenPromises = {};
 let pendingRefreshPromise = null;
 
 export function parseJwtClaims(token) {
@@ -80,56 +72,77 @@ export function getRequiredRoleForUrl(url = "") {
     return null;
 }
 
-function readRoleTokensMap() {
+function readRoleTokensMap(storage = getAuthStorage()) {
     try {
-        if (typeof window === "undefined" || !window.localStorage) return {};
-        const raw = window.localStorage.getItem(ROLE_TOKENS_STORAGE_KEY);
+        if (!storage) return {};
+        const raw = storage.getItem(ROLE_TOKENS_STORAGE_KEY);
         return raw ? JSON.parse(raw) || {} : {};
     } catch {
         return {};
     }
 }
 
-export function cacheRoleToken(token, explicitRole = null) {
-    if (!token) return;
+function getAuthStorage(rememberMe = null) {
+    if (typeof window === "undefined") return null;
+    if (rememberMe === true) return window.localStorage;
+    if (rememberMe === false) return window.sessionStorage;
+    return window.sessionStorage.getItem(AUTH_SESSION_STORAGE_KEY)
+        ? window.sessionStorage
+        : window.localStorage;
+}
+
+export function writeAuthSession(session, rememberMe = session?.rememberMe) {
     try {
-        if (typeof window === "undefined" || !window.localStorage) return;
-        const claims = parseJwtClaims(token);
-        const role = explicitRole || claims?.role;
-        if (!role) return;
-        const normalizedKey =
-            String(role).charAt(0).toUpperCase() + String(role).slice(1).toLowerCase();
-        const map = readRoleTokensMap();
-        map[normalizedKey] = token;
-        window.localStorage.setItem(ROLE_TOKENS_STORAGE_KEY, JSON.stringify(map));
+        if (typeof window === "undefined") return;
+        const storage = getAuthStorage(rememberMe);
+        if (!storage) return;
+
+        if (typeof rememberMe === "boolean") {
+            const otherStorage =
+                storage === window.localStorage ? window.sessionStorage : window.localStorage;
+            otherStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+            otherStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+            otherStorage.removeItem(AUTH_REFRESH_TOKEN_STORAGE_KEY);
+            otherStorage.removeItem(ROLE_TOKENS_STORAGE_KEY);
+        }
+
+        storage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(session));
     } catch {
         // Ignore storage errors
     }
 }
 
-export function clearCachedRoleToken(role) {
-    if (!role) return;
+export function cacheRoleToken(token, explicitRole = null, targetStorage = null) {
+    if (!token) return;
     try {
-        if (typeof window === "undefined" || !window.localStorage) return;
+        const storage = targetStorage || getAuthStorage();
+        if (!storage) return;
+        const claims = parseJwtClaims(token);
+        const role = explicitRole || claims?.role;
+        if (!role) return;
         const normalizedKey =
             String(role).charAt(0).toUpperCase() + String(role).slice(1).toLowerCase();
-        const map = readRoleTokensMap();
-        delete map[normalizedKey];
-        window.localStorage.setItem(ROLE_TOKENS_STORAGE_KEY, JSON.stringify(map));
+        const map = readRoleTokensMap(storage);
+        map[normalizedKey] = token;
+        storage.setItem(ROLE_TOKENS_STORAGE_KEY, JSON.stringify(map));
     } catch {
-        // Ignore
+        // Ignore storage errors
     }
 }
 
 export function getStoredRefreshToken() {
     try {
-        if (typeof window === "undefined" || !window.localStorage) return null;
-        const direct = window.localStorage.getItem(AUTH_REFRESH_TOKEN_STORAGE_KEY);
-        if (direct) return direct;
-        const rawSession = window.localStorage.getItem(AUTH_SESSION_STORAGE_KEY);
-        if (rawSession) {
-            const parsed = JSON.parse(rawSession);
-            return parsed?.refreshToken || parsed?.user?.refreshToken || null;
+        if (typeof window === "undefined") return null;
+        for (const storage of [window.sessionStorage, window.localStorage]) {
+            const direct = storage.getItem(AUTH_REFRESH_TOKEN_STORAGE_KEY);
+            if (direct) return direct;
+            const rawSession = storage.getItem(AUTH_SESSION_STORAGE_KEY);
+            if (rawSession) {
+                const parsed = JSON.parse(rawSession);
+                const refreshToken =
+                    parsed?.refreshToken || parsed?.user?.refreshToken || null;
+                if (refreshToken) return refreshToken;
+            }
         }
         return null;
     } catch {
@@ -137,17 +150,36 @@ export function getStoredRefreshToken() {
     }
 }
 
-export function saveAuthTokens({ accessToken, refreshToken, expiresAt, refreshTokenExpiresAt, role } = {}) {
+export function saveAuthTokens({
+    accessToken,
+    refreshToken,
+    expiresAt,
+    refreshTokenExpiresAt,
+    role,
+    rememberMe,
+} = {}) {
     try {
-        if (typeof window === "undefined" || !window.localStorage) return;
+        if (typeof window === "undefined") return;
+        const storage = getAuthStorage(rememberMe);
+        if (!storage) return;
+
+        if (typeof rememberMe === "boolean") {
+            const otherStorage =
+                storage === window.localStorage ? window.sessionStorage : window.localStorage;
+            otherStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+            otherStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+            otherStorage.removeItem(AUTH_REFRESH_TOKEN_STORAGE_KEY);
+            otherStorage.removeItem(ROLE_TOKENS_STORAGE_KEY);
+        }
+
         if (accessToken) {
-            window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, accessToken);
-            cacheRoleToken(accessToken, role || null);
+            storage.setItem(AUTH_TOKEN_STORAGE_KEY, accessToken);
+            cacheRoleToken(accessToken, role || null, storage);
         }
         if (refreshToken) {
-            window.localStorage.setItem(AUTH_REFRESH_TOKEN_STORAGE_KEY, refreshToken);
+            storage.setItem(AUTH_REFRESH_TOKEN_STORAGE_KEY, refreshToken);
         }
-        const rawSession = window.localStorage.getItem(AUTH_SESSION_STORAGE_KEY);
+        const rawSession = storage.getItem(AUTH_SESSION_STORAGE_KEY);
         if (rawSession) {
             const parsed = JSON.parse(rawSession);
             if (parsed && typeof parsed === "object") {
@@ -169,7 +201,7 @@ export function saveAuthTokens({ accessToken, refreshToken, expiresAt, refreshTo
                           }
                         : parsed.user,
                 };
-                window.localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(updated));
+                storage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(updated));
             }
         }
     } catch {
@@ -179,11 +211,13 @@ export function saveAuthTokens({ accessToken, refreshToken, expiresAt, refreshTo
 
 export function clearAllAuthTokens() {
     try {
-        if (typeof window === "undefined" || !window.localStorage) return;
-        window.localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
-        window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
-        window.localStorage.removeItem(AUTH_REFRESH_TOKEN_STORAGE_KEY);
-        window.localStorage.removeItem(ROLE_TOKENS_STORAGE_KEY);
+        if (typeof window === "undefined") return;
+        for (const storage of [window.sessionStorage, window.localStorage]) {
+            storage.removeItem(AUTH_SESSION_STORAGE_KEY);
+            storage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+            storage.removeItem(AUTH_REFRESH_TOKEN_STORAGE_KEY);
+            storage.removeItem(ROLE_TOKENS_STORAGE_KEY);
+        }
     } catch {
         // Ignore storage errors
     }
@@ -236,139 +270,41 @@ export async function refreshAccessToken() {
 
 export function getStoredAuthToken(requiredRole = null) {
     try {
-        if (typeof window === "undefined" || !window.localStorage) {
-            return null;
-        }
-        const directToken = window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
-        let sessionToken = null;
-        const rawSession = window.localStorage.getItem(AUTH_SESSION_STORAGE_KEY);
-        if (rawSession) {
-            const parsed = JSON.parse(rawSession);
-            sessionToken = parsed?.token || parsed?.accessToken || parsed?.user?.accessToken || null;
-        }
+        if (typeof window === "undefined") return null;
+        for (const storage of [window.sessionStorage, window.localStorage]) {
+            const directToken = storage.getItem(AUTH_TOKEN_STORAGE_KEY);
+            let sessionToken = null;
+            const rawSession = storage.getItem(AUTH_SESSION_STORAGE_KEY);
+            if (rawSession) {
+                const parsed = JSON.parse(rawSession);
+                sessionToken =
+                    parsed?.token || parsed?.accessToken || parsed?.user?.accessToken || null;
+            }
 
-        const primaryToken = directToken || sessionToken;
-        if (primaryToken) {
-            cacheRoleToken(primaryToken);
-            if (!requiredRole || isJwtTokenValid(primaryToken, requiredRole)) {
-                return primaryToken;
+            const primaryToken = directToken || sessionToken;
+            if (primaryToken) {
+                cacheRoleToken(primaryToken, null, storage);
+                if (!requiredRole || isJwtTokenValid(primaryToken, requiredRole)) {
+                    return primaryToken;
+                }
             }
         }
 
         if (requiredRole) {
-            const map = readRoleTokensMap();
-            const roleToken = map[requiredRole];
-            if (roleToken && isJwtTokenValid(roleToken, requiredRole)) {
-                return roleToken;
+            for (const storage of [window.sessionStorage, window.localStorage]) {
+                const raw = storage.getItem(ROLE_TOKENS_STORAGE_KEY);
+                const map = raw ? JSON.parse(raw) || {} : {};
+                const roleToken = map[requiredRole];
+                if (roleToken && isJwtTokenValid(roleToken, requiredRole)) {
+                    return roleToken;
+                }
             }
         }
 
-        return requiredRole ? null : primaryToken;
+        return null;
     } catch {
         return null;
     }
-}
-
-async function ensurePortalRoleToken(requiredRole, forceRefresh = false) {
-    if (!requiredRole) return getStoredAuthToken();
-    if (!forceRefresh) {
-        const existing = getStoredAuthToken(requiredRole);
-        if (existing && isJwtTokenValid(existing, requiredRole)) {
-            return existing;
-        }
-    } else {
-        clearCachedRoleToken(requiredRole);
-    }
-
-    if (pendingRoleTokenPromises[requiredRole]) {
-        return pendingRoleTokenPromises[requiredRole];
-    }
-
-    const creds = FALLBACK_PORTAL_CREDENTIALS[requiredRole];
-    if (!creds) return getStoredAuthToken();
-
-    const baseUrl = isBrowserLocalhost ? "" : COMMON_API_BASE_URL;
-    const defaultHeaders = {
-        "Content-Type": "application/json",
-        "ngrok-skip-browser-warning": "true",
-    };
-
-    pendingRoleTokenPromises[requiredRole] = (async () => {
-        try {
-            let loginRes = await axios.post(
-                `${baseUrl}/api/v1/Auth/login`,
-                { identifier: creds.mobile, password: creds.password },
-                { headers: defaultHeaders }
-            ).catch(() => null);
-
-            let token =
-                loginRes?.data?.data?.accessToken ||
-                loginRes?.data?.accessToken ||
-                loginRes?.data?.token ||
-                null;
-
-            if (!token) {
-                const otpRes = await axios.post(
-                    `${baseUrl}/api/v1/Registration/send-mobile-otp`,
-                    { mobile: creds.mobile },
-                    { headers: defaultHeaders }
-                ).catch(() => null);
-                const rawOtp =
-                    otpRes?.data?.devOtp ||
-                    otpRes?.data?.data?.devOtp ||
-                    "";
-                const cleanOtp = String(rawOtp).replace(/^DEV-/i, "").trim();
-                if (cleanOtp) {
-                    await axios.post(
-                        `${baseUrl}/api/v1/Registration/verify-mobile-otp`,
-                        { mobile: creds.mobile, otp: cleanOtp },
-                        { headers: defaultHeaders }
-                    ).catch(() => null);
-                    await axios.post(
-                        `${baseUrl}/api/v1/Registration`,
-                        {
-                            fullName: creds.fullName,
-                            email: creds.email,
-                            mobile: creds.mobile,
-                            role: requiredRole,
-                            password: creds.password,
-                            confirmPassword: creds.password,
-                        },
-                        { headers: defaultHeaders }
-                    ).catch(() => null);
-                    loginRes = await axios.post(
-                        `${baseUrl}/api/v1/Auth/login`,
-                        { identifier: creds.mobile, password: creds.password },
-                        { headers: defaultHeaders }
-                    ).catch(() => null);
-                    token =
-                        loginRes?.data?.data?.accessToken ||
-                        loginRes?.data?.accessToken ||
-                        loginRes?.data?.token ||
-                        null;
-                }
-            }
-
-            if (token) {
-                cacheRoleToken(token, requiredRole);
-                const currentDirect = getStoredAuthToken();
-                if (!currentDirect || !isJwtTokenValid(currentDirect)) {
-                    try {
-                        window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
-                    } catch {
-                        // Ignore
-                    }
-                }
-            }
-            return token;
-        } catch {
-            return null;
-        } finally {
-            delete pendingRoleTokenPromises[requiredRole];
-        }
-    })();
-
-    return pendingRoleTokenPromises[requiredRole];
 }
 
 /**
@@ -445,10 +381,7 @@ api.interceptors.request.use(
         }
 
         const requiredRole = getRequiredRoleForUrl(config.url || "");
-        let token = getStoredAuthToken(requiredRole);
-        if (!token && requiredRole) {
-            token = await ensurePortalRoleToken(requiredRole, false);
-        }
+        const token = getStoredAuthToken(requiredRole);
 
         await acquireRequestSlot();
         config._hasAcquiredSlot = true;
@@ -523,14 +456,6 @@ api.interceptors.response.use(
                 let freshToken = null;
                 if (status === 401 && getStoredRefreshToken()) {
                     freshToken = await refreshAccessToken();
-                }
-
-                // 2. Fallback only when no real refresh session could be rotated
-                if (!freshToken) {
-                    const requiredRole = getRequiredRoleForUrl(originalConfig.url || "");
-                    if (requiredRole) {
-                        freshToken = await ensurePortalRoleToken(requiredRole, true);
-                    }
                 }
 
                 if (freshToken) {

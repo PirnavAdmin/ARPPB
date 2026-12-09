@@ -106,6 +106,10 @@ namespace AgriPurchaseBilling.Application.DTOs
         public List<MiddlemanPaymentDto> PaymentHistory { get; set; } = new();
 
         public DateTime? ConfirmationDate { get; set; }
+        public string OrderSource { get; set; } = "Middleman Portal";
+        public string? RejectionReason { get; set; }
+        public DateTime? DecisionAt { get; set; }
+        public long? DecisionByUserId { get; set; }
         public string? Notes { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
@@ -125,6 +129,8 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string? CropName { get; set; }
         public string? Status { get; set; }
         public string? Search { get; set; }
+        public DateTime? StartDate { get; set; }
+        public DateTime? EndDate { get; set; }
         public int Page { get; set; } = 1;
         public int PageSize { get; set; } = 10;
     }

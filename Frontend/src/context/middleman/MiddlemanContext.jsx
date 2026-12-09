@@ -105,7 +105,7 @@ const ALL_IDLE_STATES = Object.freeze(
   Object.fromEntries(Object.keys(ALL_LOADING_STATES).map((k) => [k, false]))
 );
 
-const DEFAULT_FETCH_TTL_MS = 15000;
+const DEFAULT_FETCH_TTL_MS = 30000;
 
 const getPriorityKeysForPath = (pathname = '') => {
   const path = String(pathname || '').toLowerCase();
@@ -663,14 +663,18 @@ export const MiddlemanProvider = ({ children }) => {
     const backgroundKeys = Object.keys(resourceRefreshers).filter((k) => !prioritySet.has(k));
 
     // Stage 1: Load the active screen's priority endpoints + header chrome concurrently first
-    Promise.allSettled(priorityKeys.map((k) => resourceRefreshers[k]())).then(() => {
+    Promise.allSettled(priorityKeys.map((k) => resourceRefreshers[k]())).then(async () => {
       if (!tracker.active) return;
-      // Stage 2: Warm remaining modules in background so cross-route navigation & analytics fill in cleanly
-      Promise.allSettled(backgroundKeys.map((k) => resourceRefreshers[k]())).then(() => {
-        if (tracker.active) {
-          setHasLoadedLists(true);
-        }
-      });
+      // Stage 2: Warm remaining modules in small concurrency-3 batches so interactive clicks keep open HTTP slots
+      const batchSize = 3;
+      for (let i = 0; i < backgroundKeys.length; i += batchSize) {
+        if (!tracker.active) return;
+        const batch = backgroundKeys.slice(i, i + batchSize);
+        await Promise.allSettled(batch.map((k) => resourceRefreshers[k]()));
+      }
+      if (tracker.active) {
+        setHasLoadedLists(true);
+      }
     });
 
     return () => {

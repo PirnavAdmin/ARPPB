@@ -189,7 +189,7 @@ export function PurchaseHistory() {
     {
       key: 'totalAmount',
       label: 'Total Amount',
-      align: 'right',
+      align: 'center',
       sortable: true,
       render: (row) => (
         <span className="font-bold text-[#0F766E]">
@@ -229,7 +229,7 @@ export function PurchaseHistory() {
   const hasExtraFilter = Boolean(searchQuery.trim() || fromDate || toDate || datePreset !== 'all');
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <CustomerPageHeader
         title="Purchase History"
         subtitle="Audit log of completed and OTP-confirmed raw agricultural product purchases."
@@ -265,34 +265,44 @@ export function PurchaseHistory() {
         />
       </div>
 
-      {/* Search, Filters & Custom Date Range */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl p-4 space-y-4 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="w-full md:w-96">
+      {/* Compact Single-Row Search, Filters & Date Range Toolbar */}
+      <div className="bg-white border border-[#E2E8F0] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+          <div className="flex-1 min-w-[160px] max-w-xs">
             <CustomerSearch
               value={searchQuery}
               onChange={(val) => {
                 setSearchQuery(val);
                 pagination.goToPage(1);
               }}
-              placeholder="Search Transaction ID, Order ID, Product, Location..."
+              placeholder="Search purchases..."
             />
           </div>
-          <div className="text-xs text-[#64748B]">
-            Showing <strong>{filteredHistory.length}</strong> verified purchase records
-          </div>
-        </div>
-
-        <CustomerFilters
-          filters={filterConfig}
-          hasExtraActive={hasExtraFilter}
-          onReset={handleResetFilters}
-        >
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs text-[#64748B] inline-flex items-center gap-1">
-              <Calendar className="w-3.5 h-3.5 text-[#0F766E]" />
-              From:
-            </span>
+          {filterConfig.map((f) => {
+            const widthClass =
+              f.key === 'category'
+                ? 'w-[145px]'
+                : f.key === 'status'
+                ? 'w-[115px]'
+                : 'w-[105px]';
+            return (
+              <select
+                key={f.key}
+                aria-label={f.label}
+                value={f.value}
+                onChange={(e) => f.onChange(e.target.value)}
+                className={`h-9 ${widthClass} shrink-0 px-2.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] cursor-pointer`}
+              >
+                {f.options.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            );
+          })}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 shrink-0">
+            <Calendar className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
             <input
               type="date"
               aria-label="Purchase history start date"
@@ -302,9 +312,9 @@ export function PurchaseHistory() {
                 setDatePreset('custom');
                 pagination.goToPage(1);
               }}
-              className="px-2.5 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
+              className="h-9 w-[142px] px-2 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
             />
-            <span className="text-xs text-[#64748B]">To:</span>
+            <span className="text-xs text-[#64748B]">–</span>
             <input
               type="date"
               aria-label="Purchase history end date"
@@ -314,10 +324,22 @@ export function PurchaseHistory() {
                 setDatePreset('custom');
                 pagination.goToPage(1);
               }}
-              className="px-2.5 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
+              className="h-9 w-[142px] px-2 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
             />
           </div>
-        </CustomerFilters>
+          {hasExtraFilter && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="h-9 px-2.5 text-xs font-semibold rounded-lg border border-[#E2E8F0] bg-white text-[#64748B] hover:text-[#0F172A] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              Reset
+            </button>
+          )}
+        </div>
+        <div className="text-xs font-semibold text-[#64748B] whitespace-nowrap shrink-0">
+          <strong className="text-[#0F172A]">{filteredHistory.length}</strong> Records
+        </div>
       </div>
 
       {/* Purchase History Table */}

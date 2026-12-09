@@ -10,7 +10,9 @@ import {
   AlertCircle,
   RefreshCw,
   Loader2,
+  Download,
 } from 'lucide-react';
+import api from '../../../API/Config';
 import { useCustomer } from '../context/useCustomer';
 import { CUSTOMER_ORDER_STATUSES } from '../data/customerData';
 import { useDebounce } from '../../../hooks/useDebounce';
@@ -38,6 +40,61 @@ export function MyOrders() {
   const [datePreset, setDatePreset] = useState('all');
 
   const [selectedOrderId, setSelectedOrderId] = useState(null);
+  const [downloadingInvoiceId, setDownloadingInvoiceId] = useState(null);
+  const [isDownloadingBulk, setIsDownloadingBulk] = useState(false);
+
+  const handleDownloadInvoice = async (row) => {
+    const orderCode = row?.orderId || row?.id;
+    if (!orderCode || downloadingInvoiceId) return;
+    setDownloadingInvoiceId(row.id);
+    try {
+      const response = await api.get(
+        `/api/v1/customer/orders/${encodeURIComponent(orderCode)}/invoice`,
+        { responseType: 'blob' }
+      );
+      const blob = new Blob([response.data], { type: 'application/pdf' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `Invoice_${orderCode}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Failed to download invoice:', err);
+    } finally {
+      setDownloadingInvoiceId(null);
+    }
+  };
+
+  const handleDownloadAllInvoices = async () => {
+    if (isDownloadingBulk) return;
+    if (eligibleOrders.length === 0) {
+      return;
+    }
+    setIsDownloadingBulk(true);
+    try {
+      const orderIds = eligibleOrders.map((o) => o.orderId || o.id).join(',');
+      const response = await api.get('/api/v1/customer/orders/invoices/bulk', {
+        params: { orderIds },
+        responseType: 'blob',
+      });
+      const blob = new Blob([response.data], { type: 'application/zip' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `AgriConnect_Invoices_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.zip`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Failed to download invoices:', err);
+    } finally {
+      setIsDownloadingBulk(false);
+    }
+  };
   const [selectedOrderDetail, setSelectedOrderDetail] = useState(null);
   const detailReqRef = useRef(0);
 
@@ -109,6 +166,14 @@ export function MyOrders() {
 
   const pagination = usePagination(filteredOrders, 8);
 
+  const eligibleOrders = useMemo(
+    () =>
+      filteredOrders.filter(
+        (o) => !['Cancelled', 'Rejected'].includes(o.orderStatus)
+      ),
+    [filteredOrders]
+  );
+
   const handleResetFilters = () => {
     setActiveTab('All Orders');
     setSearchQuery('');
@@ -153,12 +218,14 @@ export function MyOrders() {
     {
       key: 'id',
       label: 'Order ID',
+      align: 'left',
+      widthClass: 'w-[15%]',
       sortable: true,
       render: (row) => (
-        <div>
-          <span className="font-bold text-[#0F766E] block">{row.id}</span>
+        <div className="min-w-0 leading-tight">
+          <span className="font-bold text-[#0F766E] block truncate" title={row.id}>{row.id}</span>
           {row.transactionId && (
-            <span className="text-[11px] font-mono text-[#64748B]">
+            <span className="text-[11px] font-mono text-[#64748B] block truncate mt-0.5" title={row.transactionId}>
               {row.transactionId}
             </span>
           )}
@@ -168,30 +235,49 @@ export function MyOrders() {
     {
       key: 'orderDate',
       label: 'Order Date',
+      align: 'left',
+      widthClass: 'w-[10%]',
       sortable: true,
-      render: (row) => <span className="text-xs">{formatDate(row.orderDate)}</span>,
+      render: (row) => <span className="text-xs whitespace-nowrap">{formatDate(row.orderDate)}</span>,
     },
     {
       key: 'product',
       label: 'Product & Seller',
+      widthClass: 'w-[18%]',
       sortable: true,
-      render: (row) => (
-        <div className="space-y-0.5">
-          <span className="font-semibold text-[#0F172A] block">{row.product}</span>
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#64748B]">
-            <span>{row.sellerName || 'Verified Seller'}</span>
-            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#CCFBF1] text-[#0F766E]">
-              {row.sellerType || 'Vendor'}
-            </span>
+      render: (row) => {
+        const sellerType =
+          row.sellerType && row.sellerType !== 'Vendor'
+            ? row.sellerType
+            : String(row.id || '').startsWith('FS-')
+            ? 'Farmer'
+            : 'Vendor';
+        return (
+          <div className="leading-tight">
+            <span className="font-semibold text-[#0F172A] block truncate" title={row.product}>{row.product}</span>
+            <div className="flex flex-wrap items-center gap-1 text-[11px] text-[#64748B] mt-0.5">
+              <span className="truncate max-w-[120px]" title={row.sellerName || 'Verified Seller'}>{row.sellerName || 'Verified Seller'}</span>
+              <span
+                className={`px-1.5 py-0 rounded-full text-[10px] font-bold leading-4 ${
+                  sellerType === 'Farmer'
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-[#CCFBF1] text-[#0F766E]'
+                }`}
+              >
+                {sellerType}
+              </span>
+            </div>
           </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: 'quantity',
       label: 'Quantity',
+      align: 'center',
+      widthClass: 'w-[9%]',
       render: (row) => (
-        <span className="font-semibold">
+        <span className="font-semibold whitespace-nowrap">
           {row.quantity} {row.unit}
         </span>
       ),
@@ -199,10 +285,11 @@ export function MyOrders() {
     {
       key: 'totalAmount',
       label: 'Total Amount',
-      align: 'right',
+      align: 'center',
+      widthClass: 'w-[10%]',
       sortable: true,
       render: (row) => (
-        <span className="font-bold text-[#0F766E]">
+        <span className="font-bold text-[#0F766E] whitespace-nowrap">
           {formatCurrency(row.totalAmount)}
         </span>
       ),
@@ -210,8 +297,10 @@ export function MyOrders() {
     {
       key: 'orderStatus',
       label: 'Order & OTP Status',
+      align: 'center',
+      widthClass: 'w-[12%]',
       render: (row) => (
-        <div className="flex flex-col items-start gap-1">
+        <div className="flex flex-col items-center gap-1">
           <CustomerStatusBadge status={row.orderStatus} size="xs" />
           {row.otpStatus && (
             <span className="text-[10px] font-semibold text-[#64748B]">
@@ -224,31 +313,57 @@ export function MyOrders() {
     {
       key: 'expectedDeliveryDate',
       label: 'Expected Delivery Date',
+      align: 'center',
+      widthClass: 'w-[9%]',
       render: (row) => (
-        <span className="text-xs">{formatDate(row.expectedDeliveryDate)}</span>
+        <span className="text-xs whitespace-nowrap">{formatDate(row.expectedDeliveryDate)}</span>
       ),
     },
     {
       key: 'expectedPaymentDate',
       label: 'Expected Payment Date',
+      align: 'center',
+      widthClass: 'w-[9%]',
       render: (row) => (
-        <span className="text-xs">{formatDate(row.expectedPaymentDate)}</span>
+        <span className="text-xs whitespace-nowrap">{formatDate(row.expectedPaymentDate)}</span>
       ),
     },
     {
       key: 'actions',
       label: 'Action',
-      align: 'right',
-      render: (row) => (
-        <button
-          type="button"
-          onClick={() => setSelectedOrderId(row.id)}
-          className="h-8 inline-flex items-center gap-1.5 px-2.5 text-xs font-semibold rounded-lg bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
-        >
-          <Eye className="w-3.5 h-3.5" />
-          <span>Details</span>
-        </button>
-      ),
+      align: 'center',
+      widthClass: 'w-[8%]',
+      render: (row) => {
+        const isEligible = !['Cancelled', 'Rejected'].includes(row.orderStatus);
+        const isDownloading = downloadingInvoiceId === row.id;
+        return (
+          <div className="flex flex-col items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setSelectedOrderId(row.id)}
+              className="w-full max-w-[120px] h-7 inline-flex items-center justify-center gap-1 px-2 text-[11px] font-semibold rounded-lg bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
+            >
+              <Eye className="w-3 h-3" />
+              <span>Details</span>
+            </button>
+            {isEligible && (
+              <button
+                type="button"
+                onClick={() => handleDownloadInvoice(row)}
+                disabled={isDownloading}
+                className="w-full max-w-[120px] h-7 inline-flex items-center justify-center gap-1 px-2 text-[11px] font-semibold rounded-lg bg-white text-[#0F766E] border border-[#0F766E]/30 hover:bg-[#CCFBF1]/50 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {isDownloading ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Download className="w-3 h-3" />
+                )}
+                <span>{isDownloading ? 'Saving...' : 'Download Invoice'}</span>
+              </button>
+            )}
+          </div>
+        );
+      },
     },
   ];
 
@@ -257,23 +372,12 @@ export function MyOrders() {
   ).length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-2.5 sm:space-y-3">
       <CustomerPageHeader
         title="My Orders"
-        subtitle="Track agricultural purchase orders from New OTP creation through Processing, Packing, Shipping, Delivery, and Completion."
+        showBreadcrumb={false}
         icon={Truck}
         badge={`${orders.length} Total Orders`}
-        actions={
-          <button
-            type="button"
-            onClick={() => loadOrders({ force: true })}
-            disabled={ordersLoading}
-            className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-semibold bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white disabled:opacity-60 transition-colors cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${ordersLoading ? 'animate-spin' : ''}`} />
-            <span>{ordersLoading ? 'Refreshing...' : 'Refresh Status'}</span>
-          </button>
-        }
       />
 
       {ordersError && (
@@ -301,35 +405,31 @@ export function MyOrders() {
       )}
 
       {/* Quick Order Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
         <CustomerStatCard
           title="New / Awaiting OTP"
           value={tabCounts.New || 0}
-          description="Pending confirmation"
           icon={Clock}
         />
         <CustomerStatCard
           title="Active Fulfilment"
           value={activeFulfilmentCount}
-          description="Confirmed through Delivered"
           icon={Package}
         />
         <CustomerStatCard
           title="Completed Orders"
           value={tabCounts.Completed || 0}
-          description="Successfully closed purchases"
           icon={CheckCircle2}
         />
         <CustomerStatCard
           title="Cancelled Orders"
           value={tabCounts.Cancelled || 0}
-          description="Declined or cancelled orders"
           icon={XCircle}
         />
       </div>
 
       {/* 9 Order Status Tabs */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl p-2 flex flex-wrap items-center gap-1.5 shadow-xs">
+      <div className="bg-white border border-[#E2E8F0] rounded-xl p-1 flex flex-nowrap justify-start items-center gap-1 overflow-x-auto shadow-xs">
         {CUSTOMER_ORDER_STATUSES.map((tab) => {
           const active = activeTab === tab;
           return (
@@ -340,7 +440,7 @@ export function MyOrders() {
                 setActiveTab(tab);
                 pagination.goToPage(1);
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 active
                   ? 'bg-[#0F766E] text-white shadow-xs'
                   : 'text-[#64748B] hover:bg-[#CCFBF1]/50 hover:text-[#0F766E]'
@@ -348,7 +448,7 @@ export function MyOrders() {
             >
               <span>{tab}</span>
               <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+                className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none ${
                   active ? 'bg-white/20 text-white' : 'bg-[#F8FAFC] text-[#0F172A]'
                 }`}
               >
@@ -359,30 +459,60 @@ export function MyOrders() {
         })}
       </div>
 
-      {/* Search & Filters */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl p-4 space-y-4 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="w-full md:w-96">
+      {/* Compact Single-Row Search & Filter Toolbar */}
+      <div className="bg-white border border-[#E2E8F0] rounded-xl p-2.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 shadow-xs">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 flex-1 min-w-0">
+          <div className="w-full sm:w-64 lg:w-72">
             <CustomerSearch
               value={searchQuery}
               onChange={(val) => {
                 setSearchQuery(val);
                 pagination.goToPage(1);
               }}
-              placeholder="Search Order ID, Transaction ID, Product, Category..."
+              placeholder="Search orders..."
             />
           </div>
-          <div className="text-xs text-[#64748B]">
-            Showing <strong>{filteredOrders.length}</strong> orders in{' '}
-            <strong>{activeTab}</strong>
-          </div>
+          {filterConfig.map((f) => (
+            <select
+              key={f.key}
+              aria-label={f.label}
+              value={f.value}
+              onChange={(e) => f.onChange(e.target.value)}
+              className="h-9 px-2.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] cursor-pointer"
+            >
+              {f.options.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          ))}
+          <button
+            type="button"
+            onClick={handleDownloadAllInvoices}
+            disabled={isDownloadingBulk || eligibleOrders.length === 0}
+            className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-bold rounded-lg bg-[#0F766E] text-white hover:bg-[#115E59] disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer whitespace-nowrap shadow-xs"
+          >
+            {isDownloadingBulk ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Download className="w-3.5 h-3.5" />
+            )}
+            <span>{isDownloadingBulk ? 'Downloading...' : 'Download All Invoices'}</span>
+          </button>
+          {(searchQuery.trim() || activeTab !== 'All Orders' || categoryFilter !== 'All' || datePreset !== 'all') && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="h-9 px-2.5 text-xs font-semibold rounded-lg border border-[#E2E8F0] bg-white text-[#64748B] hover:text-[#0F172A] cursor-pointer whitespace-nowrap"
+            >
+              Reset
+            </button>
+          )}
         </div>
-
-        <CustomerFilters
-          filters={filterConfig}
-          hasExtraActive={Boolean(searchQuery.trim() || activeTab !== 'All Orders')}
-          onReset={handleResetFilters}
-        />
+        <div className="text-xs font-semibold text-[#64748B] whitespace-nowrap shrink-0">
+          <strong className="text-[#0F172A]">{filteredOrders.length}</strong> Orders
+        </div>
       </div>
 
       {/* Orders Table */}
@@ -391,6 +521,7 @@ export function MyOrders() {
           columns={columns}
           data={pagination.paginatedData}
           rowKey="id"
+          tableClassName="table-fixed min-w-[1160px]"
           enablePagination={false}
           emptyTitle={`No ${activeTab === 'All Orders' ? '' : activeTab} Orders Found`}
           emptyDescription="Select a different status tab or clear your active filters."

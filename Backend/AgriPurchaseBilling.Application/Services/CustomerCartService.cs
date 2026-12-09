@@ -58,6 +58,11 @@ namespace AgriPurchaseBilling.Application.Services
                 return ApiResponse<CustomerCartDto>.Fail("Quantity must be greater than zero.");
             }
 
+            if (string.Equals(request.SellerType, "Middleman", StringComparison.OrdinalIgnoreCase))
+            {
+                return ApiResponse<CustomerCartDto>.Fail("Middleman products are not supported in Customer Cart.");
+            }
+
             var product = await _repository.GetProductByIdAsync(request.ProductId, cancellationToken);
             if (product == null)
             {
@@ -365,8 +370,10 @@ namespace AgriPurchaseBilling.Application.Services
                 string? customerMobile = user?.Mobile;
                 string? customerEmail = user?.Email;
 
-                // 8. Group cart items by vendor (multi-vendor order creation)
-                var vendorGroups = cartItems
+                // 8. Group cart items by Vendor (each Vendor becomes a separate order)
+                var vendorItems = cartItems.ToList();
+
+                var vendorGroups = vendorItems
                     .GroupBy(c => productDict[c.ProductId].VendorId)
                     .ToList();
 
@@ -559,7 +566,7 @@ namespace AgriPurchaseBilling.Application.Services
                     .ToDictionary(g => g.Key, g => g.Sum(c => c.Quantity));
 
                 // 10. Execute Transaction in Repository
-                var createdOrders = await _repository.ExecuteCheckoutTransactionAsync(
+                List<VpSale> createdOrders = await _repository.ExecuteCheckoutTransactionAsync(
                     customerUserId,
                     ordersToInsert,
                     confirmationsToInsert,
@@ -665,7 +672,9 @@ namespace AgriPurchaseBilling.Application.Services
                     StockStatus = stockStatus,
                     IsAvailable = isAvailable,
                     ImageUrl = prod?.ImageUrl,
-                    VendorId = prod?.VendorId ?? 0
+                    VendorId = prod?.VendorId ?? 0,
+                    SellerId = prod?.VendorId ?? 0,
+                    SellerType = "Vendor"
                 });
             }
 

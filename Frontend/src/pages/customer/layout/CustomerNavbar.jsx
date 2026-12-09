@@ -162,7 +162,7 @@ export function CustomerNavbar({ onOpenMobileSidebar, onToggleDesktopSidebar }) 
     .toUpperCase();
 
   return (
-    <header className="sticky top-0 z-20 h-14 bg-white border-b border-[#E2E8F0] px-3.5 sm:px-5 flex items-center justify-between gap-3 shadow-2xs">
+    <header className="sticky top-0 z-20 min-h-14 py-1.5 sm:py-0 bg-white border-b border-[#E2E8F0] px-3 sm:px-5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3 shadow-2xs">
       {/* Left: Sidebar Toggles & Breadcrumb */}
       <div className="flex items-center gap-3 min-w-0">
         <button

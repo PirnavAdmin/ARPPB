@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Linq;
 using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs;
@@ -7,6 +8,7 @@ using AgriPurchaseBilling.Application.Interfaces;
 using AgriPurchaseBilling.Domain.Entities;
 using AgriPurchaseBilling.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace AgriPurchaseBilling.Infrastructure.Services
 {
@@ -118,135 +120,227 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 .ToListAsync();
 
             var purchaseCodes = middlemanItems.Select(x => x.PurchaseCode).ToList();
-            var ledgers = purchaseCodes.Count > 0
-                ? await _context.MiddlemanLedgers.AsNoTracking()
-                    .Where(l => purchaseCodes.Contains(l.TransactionId ?? string.Empty))
-                    .Select(l => new { l.TransactionId, l.SettledAmount })
-                    .ToListAsync()
-                : new();
-            var ledgerMap = ledgers
-                .Where(l => !string.IsNullOrWhiteSpace(l.TransactionId))
-                .GroupBy(l => l.TransactionId!.Trim(), StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            var purchaseCodeSet = new HashSet<string>(purchaseCodes, StringComparer.OrdinalIgnoreCase);
 
-            var payments = purchaseCodes.Count > 0
-                ? await _context.MiddlemanPayments.AsNoTracking()
-                    .Where(p => purchaseCodes.Contains(p.TransactionId))
-                    .OrderBy(p => p.PaymentDate)
-                    .ToListAsync()
-                : new List<MiddlemanPayment>();
-            var paymentMap = payments
-                .Where(p => !string.IsNullOrWhiteSpace(p.TransactionId))
-                .GroupBy(p => p.TransactionId.Trim(), StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
-
-            // Cross-portal sync: read Farmer Portal sales targeting this Middleman (deduplicated by SaleCode)
-            var (_, _, mmMobiles) = await ResolveMiddlemanIdentityAsync(effectiveId);
+            var ledgerMap = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+            var paymentMap = new Dictionary<string, List<MiddlemanPayment>>(StringComparer.OrdinalIgnoreCase);
+            var mmMobiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var farmerSalesByCode = new Dictionary<string, (long Id, long FarmerId, string SaleCode, string? BuyerMobile, string CropName, string? CropVariety, string? QualityGrade, decimal QuantityDispatched, string Unit, decimal SellingRate, decimal TotalRevenue, DateTime ConfirmedAt, DateTime? ExpectedPaymentDate, string? PickupLocation, string? Notes, string? PaymentStatus, DateTime CreatedAt, DateTime UpdatedAt)>(StringComparer.OrdinalIgnoreCase);
             var farmerSellByCode = new Dictionary<string, (long Id, long FarmerId, string SaleCode, string? BuyerMobile, string CropName, string? CropVariety, string? QualityGrade, decimal SellingQuantity, string Unit, decimal PricePerUnit, decimal TotalAmount, string? PickupLocation, DateTime? ExpectedPickupDate, string OtpStatus, string? Notes, DateTime CreatedAt, DateTime UpdatedAt)>(StringComparer.OrdinalIgnoreCase);
             var farmerInfoMap = new Dictionary<long, (string? FarmerCode, string? FarmName, string? Mobile, string? UserFullName, string? UserMobile)>();
 
+            // Single multi-result-set SQL round-trip for ledgers, payments, middleman mobiles, and cross-portal farmer sales + farmer info
             try
             {
-                if (mmMobiles.Count > 0 || purchaseCodes.Count > 0)
+                var conn = _context.Database.GetDbConnection();
+                bool openedHere = conn.State != ConnectionState.Open;
+                if (openedHere) await conn.OpenAsync();
+                try
                 {
-                    var purchaseCodeSet = new HashSet<string>(purchaseCodes, StringComparer.OrdinalIgnoreCase);
+                    await using var cmd = conn.CreateCommand();
+                    cmd.Transaction = _context.Database.CurrentTransaction?.GetDbTransaction();
+                    cmd.CommandText = @"
+                        SELECT transaction_id, settled_amount
+                        FROM middleman_ledger
+                        WHERE middleman_id = @mid AND transaction_id IS NOT NULL AND transaction_id <> '';
 
-                    var portalConfirmed = await _context.FarmerMySales
-                        .AsNoTracking()
-                        .Where(s => s.IsActive && s.BuyerCategory == "Middleman")
-                        .Select(s => new
-                        {
-                            s.Id,
-                            s.FarmerId,
-                            s.SaleCode,
-                            s.BuyerMobile,
-                            s.CropName,
-                            s.CropVariety,
-                            s.QualityGrade,
-                            s.QuantityDispatched,
-                            s.Unit,
-                            s.SellingRate,
-                            s.TotalRevenue,
-                            s.ConfirmedAt,
-                            s.ExpectedPaymentDate,
-                            s.PickupLocation,
-                            s.Notes,
-                            s.PaymentStatus,
-                            s.CreatedAt,
-                            s.UpdatedAt
-                        })
-                        .ToListAsync();
+                        SELECT id, middleman_id, payment_code, ledger_id, transaction_id, party_category, party_id, party_name,
+                               payment_direction, original_amount, payment_amount, total_paid_after, balance_after,
+                               payment_mode, reference_no, status, notes, payment_date, created_at, updated_at
+                        FROM middleman_payments
+                        WHERE middleman_id = @mid
+                        ORDER BY payment_date ASC;
 
-                    foreach (var s in portalConfirmed)
+                        SELECT Mobile FROM MiddlemanProfiles WHERE UserId = @mid OR Id = @mid;
+
+                        SELECT Mobile FROM Users WHERE Id = @mid;
+
+                        SELECT s.id, s.farmer_id, s.sale_code, s.buyer_mobile, s.crop_name, s.crop_variety, s.quality_grade,
+                               s.quantity_dispatched, s.unit, s.selling_rate, s.total_revenue, s.confirmed_at,
+                               s.expected_payment_date, s.pickup_location, s.notes, s.payment_status, s.created_at, s.updated_at,
+                               f.FarmerCode, f.FarmName, f.Mobile, u.FullName, u.Mobile
+                        FROM farmer_my_sales s
+                        LEFT JOIN Farmers f ON f.Id = s.farmer_id
+                        LEFT JOIN Users u ON u.Id = f.UserId
+                        WHERE s.is_active = 1 AND s.buyer_category = 'Middleman';
+
+                        SELECT s.id, s.farmer_id, s.sale_code, s.buyer_mobile, s.crop_name, s.crop_variety, s.quality_grade,
+                               s.selling_quantity, s.unit, s.price_per_unit, s.total_amount, s.pickup_location,
+                               s.expected_pickup_date, s.otp_status, s.notes, s.created_at, s.updated_at,
+                               f.FarmerCode, f.FarmName, f.Mobile, u.FullName, u.Mobile
+                        FROM farmer_sell_products s
+                        LEFT JOIN Farmers f ON f.Id = s.farmer_id
+                        LEFT JOIN Users u ON u.Id = f.UserId
+                        WHERE s.is_active = 1 AND s.buyer_category = 'Middleman';";
+                    var pMid = cmd.CreateParameter();
+                    pMid.ParameterName = "@mid";
+                    pMid.Value = effectiveId;
+                    cmd.Parameters.Add(pMid);
+
+                    await using var r = await cmd.ExecuteReaderAsync();
+
+                    // Result set 1: middleman_ledger
+                    while (await r.ReadAsync())
                     {
-                        var key = s.SaleCode.Trim();
-                        if (purchaseCodeSet.Contains(key) ||
-                            mmMobiles.Contains(NormalizeMobile(s.BuyerMobile)))
+                        var txnId = r.IsDBNull(0) ? null : r.GetString(0).Trim();
+                        if (!string.IsNullOrEmpty(txnId) && purchaseCodeSet.Contains(txnId) && !ledgerMap.ContainsKey(txnId))
                         {
-                            farmerSalesByCode[key] = (s.Id, s.FarmerId, s.SaleCode, s.BuyerMobile, s.CropName, s.CropVariety, s.QualityGrade, s.QuantityDispatched, s.Unit, s.SellingRate, s.TotalRevenue, s.ConfirmedAt, s.ExpectedPaymentDate, s.PickupLocation, s.Notes, s.PaymentStatus, s.CreatedAt, s.UpdatedAt);
+                            ledgerMap[txnId] = r.IsDBNull(1) ? 0m : r.GetDecimal(1);
                         }
                     }
 
-                    var portalPending = await _context.FarmerSellProducts
-                        .AsNoTracking()
-                        .Where(s => s.IsActive && s.BuyerCategory == "Middleman")
-                        .Select(s => new
-                        {
-                            s.Id,
-                            s.FarmerId,
-                            s.SaleCode,
-                            s.BuyerMobile,
-                            s.CropName,
-                            s.CropVariety,
-                            s.QualityGrade,
-                            s.SellingQuantity,
-                            s.Unit,
-                            s.PricePerUnit,
-                            s.TotalAmount,
-                            s.PickupLocation,
-                            s.ExpectedPickupDate,
-                            s.OtpStatus,
-                            s.Notes,
-                            s.CreatedAt,
-                            s.UpdatedAt
-                        })
-                        .ToListAsync();
-
-                    foreach (var s in portalPending)
+                    // Result set 2: middleman_payments
+                    if (await r.NextResultAsync())
                     {
-                        var key = s.SaleCode.Trim();
-                        if (purchaseCodeSet.Contains(key) ||
-                            mmMobiles.Contains(NormalizeMobile(s.BuyerMobile)))
+                        while (await r.ReadAsync())
                         {
-                            farmerSellByCode[key] = (s.Id, s.FarmerId, s.SaleCode, s.BuyerMobile, s.CropName, s.CropVariety, s.QualityGrade, s.SellingQuantity, s.Unit, s.PricePerUnit, s.TotalAmount, s.PickupLocation, s.ExpectedPickupDate, s.OtpStatus, s.Notes, s.CreatedAt, s.UpdatedAt);
-                        }
-                    }
-
-                    var neededFarmerIds = farmerSalesByCode.Values.Select(x => x.FarmerId)
-                        .Concat(farmerSellByCode.Values.Select(x => x.FarmerId))
-                        .Distinct()
-                        .ToList();
-                    if (neededFarmerIds.Count > 0)
-                    {
-                        var fRows = await _context.Farmers
-                            .AsNoTracking()
-                            .Where(f => neededFarmerIds.Contains(f.Id))
-                            .Select(f => new
+                            var txnId = r.IsDBNull(4) ? string.Empty : r.GetString(4).Trim();
+                            if (string.IsNullOrEmpty(txnId) || !purchaseCodeSet.Contains(txnId)) continue;
+                            if (!paymentMap.TryGetValue(txnId, out var list))
                             {
-                                f.Id,
-                                f.FarmerCode,
-                                f.FarmName,
-                                f.Mobile,
-                                UserFullName = f.User != null ? f.User.FullName : null,
-                                UserMobile = f.User != null ? f.User.Mobile : null
-                            })
-                            .ToListAsync();
-                        foreach (var f in fRows)
-                        {
-                            farmerInfoMap[f.Id] = (f.FarmerCode, f.FarmName, f.Mobile, f.UserFullName, f.UserMobile);
+                                list = new List<MiddlemanPayment>();
+                                paymentMap[txnId] = list;
+                            }
+                            list.Add(new MiddlemanPayment
+                            {
+                                Id = r.GetInt64(0),
+                                MiddlemanId = r.GetInt64(1),
+                                PaymentCode = r.IsDBNull(2) ? string.Empty : r.GetString(2),
+                                LedgerId = r.IsDBNull(3) ? null : r.GetInt64(3),
+                                TransactionId = txnId,
+                                PartyCategory = r.IsDBNull(5) ? string.Empty : r.GetString(5),
+                                PartyId = r.IsDBNull(6) ? null : r.GetString(6),
+                                PartyName = r.IsDBNull(7) ? string.Empty : r.GetString(7),
+                                PaymentDirection = r.IsDBNull(8) ? "Paid" : r.GetString(8),
+                                OriginalAmount = r.IsDBNull(9) ? 0m : r.GetDecimal(9),
+                                PaymentAmount = r.IsDBNull(10) ? 0m : r.GetDecimal(10),
+                                TotalPaidAfter = r.IsDBNull(11) ? 0m : r.GetDecimal(11),
+                                BalanceAfter = r.IsDBNull(12) ? 0m : r.GetDecimal(12),
+                                PaymentMode = r.IsDBNull(13) ? "NEFT / RTGS" : r.GetString(13),
+                                ReferenceNo = r.IsDBNull(14) ? null : r.GetString(14),
+                                Status = r.IsDBNull(15) ? "Successful" : r.GetString(15),
+                                Notes = r.IsDBNull(16) ? null : r.GetString(16),
+                                PaymentDate = r.IsDBNull(17) ? DateTime.UtcNow : r.GetDateTime(17),
+                                CreatedAt = r.IsDBNull(18) ? DateTime.UtcNow : r.GetDateTime(18),
+                                UpdatedAt = r.IsDBNull(19) ? DateTime.UtcNow : r.GetDateTime(19)
+                            });
                         }
                     }
+
+                    // Result set 3a: middleman mobiles from MiddlemanProfiles
+                    if (await r.NextResultAsync())
+                    {
+                        while (await r.ReadAsync())
+                        {
+                            var norm = NormalizeMobile(r.IsDBNull(0) ? null : r.GetString(0));
+                            if (!string.IsNullOrEmpty(norm)) mmMobiles.Add(norm);
+                        }
+                    }
+
+                    // Result set 3b: middleman mobiles from Users
+                    if (await r.NextResultAsync())
+                    {
+                        while (await r.ReadAsync())
+                        {
+                            var norm = NormalizeMobile(r.IsDBNull(0) ? null : r.GetString(0));
+                            if (!string.IsNullOrEmpty(norm)) mmMobiles.Add(norm);
+                        }
+                    }
+
+                    // Result set 4: farmer_my_sales + farmer info
+                    if (await r.NextResultAsync())
+                    {
+                        while (await r.ReadAsync())
+                        {
+                            if (mmMobiles.Count == 0 && purchaseCodeSet.Count == 0) continue;
+                            var saleCode = r.IsDBNull(2) ? string.Empty : r.GetString(2);
+                            var key = saleCode.Trim();
+                            var buyerMob = r.IsDBNull(3) ? null : r.GetString(3);
+                            if (purchaseCodeSet.Contains(key) || mmMobiles.Contains(NormalizeMobile(buyerMob)))
+                            {
+                                var fId = r.GetInt64(1);
+                                farmerSalesByCode[key] = (
+                                    r.GetInt64(0),
+                                    fId,
+                                    saleCode,
+                                    buyerMob,
+                                    r.IsDBNull(4) ? string.Empty : r.GetString(4),
+                                    r.IsDBNull(5) ? null : r.GetString(5),
+                                    r.IsDBNull(6) ? null : r.GetString(6),
+                                    r.IsDBNull(7) ? 0m : r.GetDecimal(7),
+                                    r.IsDBNull(8) ? "Quintal" : r.GetString(8),
+                                    r.IsDBNull(9) ? 0m : r.GetDecimal(9),
+                                    r.IsDBNull(10) ? 0m : r.GetDecimal(10),
+                                    r.IsDBNull(11) ? DateTime.UtcNow : r.GetDateTime(11),
+                                    r.IsDBNull(12) ? (DateTime?)null : r.GetDateTime(12),
+                                    r.IsDBNull(13) ? null : r.GetString(13),
+                                    r.IsDBNull(14) ? null : r.GetString(14),
+                                    r.IsDBNull(15) ? null : r.GetString(15),
+                                    r.IsDBNull(16) ? DateTime.UtcNow : r.GetDateTime(16),
+                                    r.IsDBNull(17) ? DateTime.UtcNow : r.GetDateTime(17)
+                                );
+                                if (!farmerInfoMap.ContainsKey(fId))
+                                {
+                                    farmerInfoMap[fId] = (
+                                        r.IsDBNull(18) ? null : r.GetString(18),
+                                        r.IsDBNull(19) ? null : r.GetString(19),
+                                        r.IsDBNull(20) ? null : r.GetString(20),
+                                        r.IsDBNull(21) ? null : r.GetString(21),
+                                        r.IsDBNull(22) ? null : r.GetString(22)
+                                    );
+                                }
+                            }
+                        }
+                    }
+
+                    // Result set 5: farmer_sell_products + farmer info
+                    if (await r.NextResultAsync())
+                    {
+                        while (await r.ReadAsync())
+                        {
+                            if (mmMobiles.Count == 0 && purchaseCodeSet.Count == 0) continue;
+                            var saleCode = r.IsDBNull(2) ? string.Empty : r.GetString(2);
+                            var key = saleCode.Trim();
+                            var buyerMob = r.IsDBNull(3) ? null : r.GetString(3);
+                            if (purchaseCodeSet.Contains(key) || mmMobiles.Contains(NormalizeMobile(buyerMob)))
+                            {
+                                var fId = r.GetInt64(1);
+                                farmerSellByCode[key] = (
+                                    r.GetInt64(0),
+                                    fId,
+                                    saleCode,
+                                    buyerMob,
+                                    r.IsDBNull(4) ? string.Empty : r.GetString(4),
+                                    r.IsDBNull(5) ? null : r.GetString(5),
+                                    r.IsDBNull(6) ? null : r.GetString(6),
+                                    r.IsDBNull(7) ? 0m : r.GetDecimal(7),
+                                    r.IsDBNull(8) ? "Quintal" : r.GetString(8),
+                                    r.IsDBNull(9) ? 0m : r.GetDecimal(9),
+                                    r.IsDBNull(10) ? 0m : r.GetDecimal(10),
+                                    r.IsDBNull(11) ? null : r.GetString(11),
+                                    r.IsDBNull(12) ? (DateTime?)null : r.GetDateTime(12),
+                                    r.IsDBNull(13) ? string.Empty : r.GetString(13),
+                                    r.IsDBNull(14) ? null : r.GetString(14),
+                                    r.IsDBNull(15) ? DateTime.UtcNow : r.GetDateTime(15),
+                                    r.IsDBNull(16) ? DateTime.UtcNow : r.GetDateTime(16)
+                                );
+                                if (!farmerInfoMap.ContainsKey(fId))
+                                {
+                                    farmerInfoMap[fId] = (
+                                        r.IsDBNull(17) ? null : r.GetString(17),
+                                        r.IsDBNull(18) ? null : r.GetString(18),
+                                        r.IsDBNull(19) ? null : r.GetString(19),
+                                        r.IsDBNull(20) ? null : r.GetString(20),
+                                        r.IsDBNull(21) ? null : r.GetString(21)
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+                finally
+                {
+                    if (openedHere && conn.State == ConnectionState.Open) await conn.CloseAsync();
                 }
             }
             catch { }
@@ -273,10 +367,10 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     dto.Status = "Cancelled";
                 }
 
-                if (ledgerMap.TryGetValue(codeKey, out var led))
+                if (ledgerMap.TryGetValue(codeKey, out var settledAmount))
                 {
-                    dto.PaidAmount = led.SettledAmount;
-                    dto.OutstandingAmount = Math.Max(0, dto.TotalAmount - led.SettledAmount);
+                    dto.PaidAmount = settledAmount;
+                    dto.OutstandingAmount = Math.Max(0, dto.TotalAmount - settledAmount);
                     dto.PaymentStatus = dto.OutstandingAmount <= 0 && dto.TotalAmount > 0
                         ? "Paid"
                         : (dto.PaidAmount > 0 ? "Partially Paid" : "Unpaid");

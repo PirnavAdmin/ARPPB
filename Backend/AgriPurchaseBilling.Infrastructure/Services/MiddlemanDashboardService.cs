@@ -23,35 +23,52 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         {
             EnsureValidUserId(userId);
 
-            // Run all independent stored procedures concurrently across pooled connections
-            var profileTask = BuildProfileAsync(userId);
-            var metricsTask = GetRawDashboardMetricsAsync(userId);
-            var cropwiseTask = GetCropwiseInventoryAsync(userId);
-            var recentTask = GetRecentTransactionsAsync(userId);
-            var pendingTask = GetPendingConfirmationsAsync(userId);
-            var monthlyTask = GetPurchaseVsSalesComparisonAsync(userId);
-            var userCountsTask = _db.ProcAsync(
-                "sp_MiddlemanGetDashboardUserCounts",
-                Array.Empty<(string, object?)>(),
-                reader => RowMapper.ReadFirstAsync<MiddlemanDashboardResponseDto>(reader),
+            // Execute all 7 read-only dashboard stored procedures in a single multi-result-set WAN round-trip
+            var (profile, metrics, cropwiseInventory, recent, pending, monthly, userCounts) = await _db.QueryAsync(
+                @"CALL sp_MiddlemanGetDashboardProfile(@p_middleman_id);
+                  CALL sp_MiddlemanGetDashboardMetrics(@p_middleman_id);
+                  CALL sp_MiddlemanGetCropwiseInventory(@p_middleman_id);
+                  CALL sp_MiddlemanGetRecentTransactions(@p_middleman_id, @p_limit);
+                  CALL sp_MiddlemanGetPendingConfirmations(@p_middleman_id);
+                  CALL sp_MiddlemanGetPurchaseVsSalesComparison(@p_middleman_id);
+                  CALL sp_MiddlemanGetDashboardUserCounts();",
+                new (string, object?)[]
+                {
+                    ("p_middleman_id", userId),
+                    ("p_limit", 10)
+                },
+                async reader =>
+                {
+                    var prof = await RowMapper.ReadFirstAsync<DashboardMiddlemanProfileDto>(reader)
+                               ?? new DashboardMiddlemanProfileDto { Id = userId, UserId = userId };
+
+                    var met = await reader.NextResultAsync()
+                        ? await RowMapper.ReadFirstAsync<MiddlemanDashboardMetricsDto>(reader) ?? new MiddlemanDashboardMetricsDto()
+                        : new MiddlemanDashboardMetricsDto();
+
+                    var crops = await reader.NextResultAsync()
+                        ? await RowMapper.ReadListAsync<CropwiseInventoryItemDto>(reader)
+                        : new List<CropwiseInventoryItemDto>();
+
+                    var rec = await reader.NextResultAsync()
+                        ? await RowMapper.ReadListAsync<DashboardRecentTransactionDto>(reader)
+                        : new List<DashboardRecentTransactionDto>();
+
+                    var pend = await reader.NextResultAsync()
+                        ? await RowMapper.ReadListAsync<DashboardPendingConfirmationDto>(reader)
+                        : new List<DashboardPendingConfirmationDto>();
+
+                    var mon = await reader.NextResultAsync()
+                        ? await RowMapper.ReadListAsync<MonthlyPurchaseVsSalesDto>(reader)
+                        : new List<MonthlyPurchaseVsSalesDto>();
+
+                    var counts = await reader.NextResultAsync()
+                        ? await RowMapper.ReadFirstAsync<MiddlemanDashboardResponseDto>(reader) ?? new MiddlemanDashboardResponseDto()
+                        : new MiddlemanDashboardResponseDto();
+
+                    return (prof, met, crops, rec, pend, mon, counts);
+                },
                 CancellationToken.None);
-
-            await Task.WhenAll(
-                profileTask,
-                metricsTask,
-                cropwiseTask,
-                recentTask,
-                pendingTask,
-                monthlyTask,
-                userCountsTask);
-
-            var profile = await profileTask;
-            var metrics = await metricsTask;
-            var cropwiseInventory = await cropwiseTask;
-            var recent = await recentTask;
-            var pending = await pendingTask;
-            var monthly = await monthlyTask;
-            var userCounts = await userCountsTask ?? new MiddlemanDashboardResponseDto();
 
             EnrichDashboardMetrics(metrics, cropwiseInventory, recent, pending);
 
@@ -132,20 +149,34 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         {
             EnsureValidUserId(userId);
 
-            var metricsTask = GetRawDashboardMetricsAsync(userId);
-            var cropwiseTask = GetCropwiseInventoryAsync(userId);
-            var recentTask = GetRecentTransactionsAsync(userId);
-            var pendingTask = GetPendingConfirmationsAsync(userId);
+            var (metrics, cropwise, recent, pending) = await _db.QueryAsync(
+                @"CALL sp_MiddlemanGetDashboardMetrics(@p_middleman_id);
+                  CALL sp_MiddlemanGetCropwiseInventory(@p_middleman_id);
+                  CALL sp_MiddlemanGetRecentTransactions(@p_middleman_id, @p_limit);
+                  CALL sp_MiddlemanGetPendingConfirmations(@p_middleman_id);",
+                new (string, object?)[]
+                {
+                    ("p_middleman_id", userId),
+                    ("p_limit", 10)
+                },
+                async reader =>
+                {
+                    var met = await RowMapper.ReadFirstAsync<MiddlemanDashboardMetricsDto>(reader)
+                              ?? new MiddlemanDashboardMetricsDto();
+                    var crops = await reader.NextResultAsync()
+                        ? await RowMapper.ReadListAsync<CropwiseInventoryItemDto>(reader)
+                        : new List<CropwiseInventoryItemDto>();
+                    var rec = await reader.NextResultAsync()
+                        ? await RowMapper.ReadListAsync<DashboardRecentTransactionDto>(reader)
+                        : new List<DashboardRecentTransactionDto>();
+                    var pend = await reader.NextResultAsync()
+                        ? await RowMapper.ReadListAsync<DashboardPendingConfirmationDto>(reader)
+                        : new List<DashboardPendingConfirmationDto>();
+                    return (met, crops, rec, pend);
+                },
+                CancellationToken.None);
 
-            await Task.WhenAll(metricsTask, cropwiseTask, recentTask, pendingTask);
-
-            var metrics = await metricsTask;
-            EnrichDashboardMetrics(
-                metrics,
-                await cropwiseTask,
-                await recentTask,
-                await pendingTask);
-
+            EnrichDashboardMetrics(metrics, cropwise, recent, pending);
             return metrics;
         }
 

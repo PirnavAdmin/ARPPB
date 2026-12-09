@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Linq;
 using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs;
@@ -7,6 +8,7 @@ using AgriPurchaseBilling.Application.Interfaces;
 using AgriPurchaseBilling.Domain.Entities;
 using AgriPurchaseBilling.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace AgriPurchaseBilling.Infrastructure.Services
 {
@@ -218,40 +220,88 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var portalPendingByFarmer = new Dictionary<long, List<(string SaleCode, decimal SellingQuantity, decimal TotalAmount)>>();
             try
             {
-                var mmMobiles = await ResolveMiddlemanMobilesAsync(middlemanId);
-                if (mmMobiles.Count > 0)
+                var conn = _context.Database.GetDbConnection();
+                bool openedHere = conn.State != ConnectionState.Open;
+                if (openedHere) await conn.OpenAsync();
+                try
                 {
-                    var portalSalesRaw = await _context.FarmerMySales
-                        .AsNoTracking()
-                        .Where(s => s.IsActive && s.BuyerCategory == "Middleman")
-                        .Select(s => new { s.FarmerId, s.SaleCode, s.BuyerMobile, s.QuantityDispatched, s.TotalRevenue })
-                        .ToListAsync();
-                    foreach (var s in portalSalesRaw)
+                    await using var cmd = conn.CreateCommand();
+                    cmd.Transaction = _context.Database.CurrentTransaction?.GetDbTransaction();
+                    cmd.CommandText = @"
+                        SELECT Mobile FROM MiddlemanProfiles WHERE UserId = @mid OR Id = @mid;
+
+                        SELECT Mobile FROM Users WHERE Id = @mid;
+
+                        SELECT farmer_id, sale_code, buyer_mobile, quantity_dispatched, total_revenue
+                        FROM farmer_my_sales
+                        WHERE is_active = 1 AND buyer_category = 'Middleman';
+
+                        SELECT farmer_id, sale_code, buyer_mobile, selling_quantity, total_amount
+                        FROM farmer_sell_products
+                        WHERE is_active = 1 AND buyer_category = 'Middleman' AND otp_status = 'Pending';";
+                    var pMid = cmd.CreateParameter();
+                    pMid.ParameterName = "@mid";
+                    pMid.Value = middlemanId;
+                    cmd.Parameters.Add(pMid);
+
+                    await using var r = await cmd.ExecuteReaderAsync();
+                    var mmMobiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    while (await r.ReadAsync())
                     {
-                        if (!mmMobiles.Contains(NormalizeMobile(s.BuyerMobile))) continue;
-                        if (!portalSalesByFarmer.TryGetValue(s.FarmerId, out var lst))
-                        {
-                            lst = new List<(string, decimal, decimal)>();
-                            portalSalesByFarmer[s.FarmerId] = lst;
-                        }
-                        lst.Add((s.SaleCode, s.QuantityDispatched, s.TotalRevenue));
+                        var norm = NormalizeMobile(r.IsDBNull(0) ? null : r.GetString(0));
+                        if (!string.IsNullOrEmpty(norm)) mmMobiles.Add(norm);
                     }
 
-                    var portalPendingRaw = await _context.FarmerSellProducts
-                        .AsNoTracking()
-                        .Where(s => s.IsActive && s.BuyerCategory == "Middleman" && s.OtpStatus == "Pending")
-                        .Select(s => new { s.FarmerId, s.SaleCode, s.BuyerMobile, s.SellingQuantity, s.TotalAmount })
-                        .ToListAsync();
-                    foreach (var s in portalPendingRaw)
+                    if (await r.NextResultAsync())
                     {
-                        if (!mmMobiles.Contains(NormalizeMobile(s.BuyerMobile))) continue;
-                        if (!portalPendingByFarmer.TryGetValue(s.FarmerId, out var lst))
+                        while (await r.ReadAsync())
                         {
-                            lst = new List<(string, decimal, decimal)>();
-                            portalPendingByFarmer[s.FarmerId] = lst;
+                            var norm = NormalizeMobile(r.IsDBNull(0) ? null : r.GetString(0));
+                            if (!string.IsNullOrEmpty(norm)) mmMobiles.Add(norm);
                         }
-                        lst.Add((s.SaleCode, s.SellingQuantity, s.TotalAmount));
                     }
+
+                    if (mmMobiles.Count > 0 && await r.NextResultAsync())
+                    {
+                        while (await r.ReadAsync())
+                        {
+                            var bMob = r.IsDBNull(2) ? null : r.GetString(2);
+                            if (!mmMobiles.Contains(NormalizeMobile(bMob))) continue;
+                            var fId = r.GetInt64(0);
+                            if (!portalSalesByFarmer.TryGetValue(fId, out var lst))
+                            {
+                                lst = new List<(string, decimal, decimal)>();
+                                portalSalesByFarmer[fId] = lst;
+                            }
+                            lst.Add((
+                                r.IsDBNull(1) ? string.Empty : r.GetString(1),
+                                r.IsDBNull(3) ? 0m : r.GetDecimal(3),
+                                r.IsDBNull(4) ? 0m : r.GetDecimal(4)));
+                        }
+                    }
+
+                    if (mmMobiles.Count > 0 && await r.NextResultAsync())
+                    {
+                        while (await r.ReadAsync())
+                        {
+                            var bMob = r.IsDBNull(2) ? null : r.GetString(2);
+                            if (!mmMobiles.Contains(NormalizeMobile(bMob))) continue;
+                            var fId = r.GetInt64(0);
+                            if (!portalPendingByFarmer.TryGetValue(fId, out var lst))
+                            {
+                                lst = new List<(string, decimal, decimal)>();
+                                portalPendingByFarmer[fId] = lst;
+                            }
+                            lst.Add((
+                                r.IsDBNull(1) ? string.Empty : r.GetString(1),
+                                r.IsDBNull(3) ? 0m : r.GetDecimal(3),
+                                r.IsDBNull(4) ? 0m : r.GetDecimal(4)));
+                        }
+                    }
+                }
+                finally
+                {
+                    if (openedHere && conn.State == ConnectionState.Open) await conn.CloseAsync();
                 }
             }
             catch { }

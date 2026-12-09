@@ -177,9 +177,7 @@ export function OTPConfirmations() {
 
   const openVerifyModal = (record, rejectDirectly = false) => {
     setVerifyingId(record.id);
-    const authorizedOtp =
-      overrideDemoOtp[record.id] || record.activeOtpCode || record.demoOtpCode || '';
-    setOtpInput(authorizedOtp);
+    setOtpInput('');
     setExpirySeconds(
       record.otpStatus === 'Expired'
         ? 0
@@ -216,7 +214,7 @@ export function OTPConfirmations() {
     }
     if (verifyingId === record.id) {
       setExpirySeconds(600);
-      setOtpInput(newCode || '');
+      setOtpInput('');
       setIsRejectingMode(false);
       setFeedback({
         success: true,
@@ -277,6 +275,8 @@ export function OTPConfirmations() {
     {
       key: 'transactionId',
       label: 'Transaction ID',
+      align: 'center',
+      widthClass: 'w-[12%]',
       sortable: true,
       render: (row) => (
         <div>
@@ -290,28 +290,34 @@ export function OTPConfirmations() {
     {
       key: 'product',
       label: 'Product',
+      align: 'center',
+      widthClass: 'w-[14%]',
       sortable: true,
       render: (row) => <span className="font-medium text-[#0F172A]">{row.product}</span>,
     },
     {
       key: 'quantity',
       label: 'Quantity',
+      align: 'center',
+      widthClass: 'w-[8%]',
       render: (row) => <span className="font-semibold">{row.quantity}</span>,
     },
     {
       key: 'unitPrice',
       label: 'Unit Price',
-      align: 'right',
+      align: 'center',
+      widthClass: 'w-[9%]',
       sortable: true,
-      render: (row) => <span>{formatCurrency(row.unitPrice)}</span>,
+      render: (row) => <span className="whitespace-nowrap">{formatCurrency(row.unitPrice)}</span>,
     },
     {
       key: 'totalAmount',
       label: 'Total Amount',
-      align: 'right',
+      align: 'center',
+      widthClass: 'w-[10%]',
       sortable: true,
       render: (row) => (
-        <span className="font-bold text-[#0F766E]">
+        <span className="font-bold text-[#0F766E] whitespace-nowrap">
           {formatCurrency(row.totalAmount)}
         </span>
       ),
@@ -319,30 +325,32 @@ export function OTPConfirmations() {
     {
       key: 'requestDate',
       label: 'Request Date',
-      render: (row) => <span className="text-xs text-[#64748B]">{row.requestDate}</span>,
-    },
-    {
-      key: 'otpStatus',
-      label: 'OTP Status',
+      align: 'center',
+      widthClass: 'w-[13%]',
       render: (row) => {
-        const active = isOtpActive(row);
-        const displayOtp = active
-          ? overrideDemoOtp[row.id] || row.activeOtpCode || row.demoOtpCode
-          : '';
+        const raw = String(row.requestDate || '').trim();
+        const [datePart, ...timeParts] = raw.split(/\s+/);
+        const timePart = timeParts.join(' ');
         return (
-          <div className="space-y-1">
-            <CustomerStatusBadge status={row.otpStatus} size="xs" />
-            {active && displayOtp && (
-              <span className="block text-[10px] font-mono font-bold text-[#0F766E]">
-                Master OTP: {displayOtp}
-              </span>
-            )}
+          <div className="flex flex-col items-center justify-center gap-0.5 text-xs text-[#64748B]">
+            <span>{datePart || '—'}</span>
+            {timePart && <span className="text-[11px] opacity-85">{timePart}</span>}
           </div>
         );
       },
     },
     {
+      key: 'otpStatus',
+      label: 'OTP Status',
+      align: 'center',
+      widthClass: 'w-[10%]',
+      render: (row) => <CustomerStatusBadge status={row.otpStatus} size="xs" />,
+    },
+    {
       key: 'actions',
+      label: 'Actions',
+      align: 'center',
+      widthClass: 'w-[24%]',
       label: 'Actions',
       align: 'right',
       render: (row) => {
@@ -354,15 +362,15 @@ export function OTPConfirmations() {
         ].includes(row.otpStatus);
 
         return (
-          <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+          <div className="flex items-center justify-center gap-2">
             {isPendingOrRetryable && (
               <>
                 <button
                   type="button"
                   onClick={() => openVerifyModal(row, false)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer shrink-0"
                 >
-                  <KeyRound className="w-3.5 h-3.5" />
+                  <KeyRound className="w-3.5 h-3.5 shrink-0" />
                   <span>Enter OTP</span>
                 </button>
                 <button
@@ -370,7 +378,7 @@ export function OTPConfirmations() {
                   onClick={() => openVerifyModal(row, true)}
                   title="Reject Purchase"
                   aria-label={`Reject ${row.transactionId}`}
-                  className="p-1.5 rounded-lg border border-red-200 text-[#DC2626] hover:bg-[#FEE2E2] transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg border border-red-200 text-[#DC2626] hover:bg-[#FEE2E2] transition-colors cursor-pointer shrink-0"
                 >
                   <XCircle className="w-3.5 h-3.5" />
                 </button>
@@ -379,7 +387,7 @@ export function OTPConfirmations() {
             <button
               type="button"
               onClick={() => setDetailsId(row.id)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-[#CCFBF1] text-[#0F766E] hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-[#CCFBF1] text-[#0F766E] hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer shrink-0"
             >
               <Eye className="w-3.5 h-3.5" />
               <span>View Details</span>
@@ -393,7 +401,7 @@ export function OTPConfirmations() {
   const isCompletedModal = verifyingRecord?.otpStatus === 'Confirmed';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <CustomerPageHeader
         title="Master OTP Confirmations"
         subtitle="One Master OTP per complete customer order across Farmer, Middleman, and Vendor items. Only the receiving customer may authorize or decline pending orders."
@@ -465,29 +473,48 @@ export function OTPConfirmations() {
         })}
       </div>
 
-      {/* Search & Filters */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl p-4 space-y-4 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="w-full md:w-96">
-            <CustomerSearch
-              value={searchQuery}
-              onChange={(val) => {
-                setSearchQuery(val);
-                pagination.goToPage(1);
-              }}
-              placeholder="Search Transaction ID, Order ID, or Product..."
-            />
-          </div>
-          <div className="text-xs text-[#64748B]">
-            Showing <strong>{filteredConfirmations.length}</strong> confirmation records
-          </div>
+      {/* Compact Search & Filters Toolbar */}
+      <div className="bg-white border border-[#E2E8F0] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+        <div className="flex-1 min-w-[180px] max-w-sm">
+          <CustomerSearch
+            value={searchQuery}
+            onChange={(val) => {
+              setSearchQuery(val);
+              pagination.goToPage(1);
+            }}
+            placeholder="Search orders..."
+          />
         </div>
 
-        <CustomerFilters
-          filters={filterConfig}
-          hasExtraActive={Boolean(searchQuery.trim() || activeTab !== 'All')}
-          onReset={handleResetFilters}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="OTP Status"
+            value={otpStatusFilter}
+            onChange={(e) => {
+              setOtpStatusFilter(e.target.value);
+              pagination.goToPage(1);
+            }}
+            className="h-9 px-2.5 text-xs font-medium bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] cursor-pointer"
+          >
+            {(filterConfig[0]?.options || []).map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={handleResetFilters}
+            className="h-9 px-3 text-xs font-semibold rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC] hover:border-[#0F766E] hover:text-[#0F766E] transition-colors cursor-pointer"
+          >
+            Reset
+          </button>
+
+          <span className="h-9 inline-flex items-center px-2.5 rounded-lg text-[11px] font-semibold bg-[#CCFBF1]/60 text-[#0F766E] whitespace-nowrap">
+            {filteredConfirmations.length} Records
+          </span>
+        </div>
       </div>
 
       {/* Table */}
@@ -496,6 +523,7 @@ export function OTPConfirmations() {
           columns={columns}
           data={pagination.paginatedData}
           rowKey="id"
+          tableClassName="table-fixed min-w-[920px]"
           enablePagination={false}
           emptyTitle="No OTP Confirmations Found"
           emptyDescription="No confirmation records matched your selected tab or filter criteria."
@@ -510,6 +538,7 @@ export function OTPConfirmations() {
         isOpen={Boolean(verifyingRecord)}
         onClose={() => {
           setVerifyingId(null);
+          setOtpInput('');
           setFeedback(null);
           setIsRejectingMode(false);
         }}
@@ -573,7 +602,7 @@ export function OTPConfirmations() {
                   (overrideDemoOtp[verifyingRecord.id] || verifyingRecord.activeOtpCode || verifyingRecord.demoOtpCode) ? (
                   <div className="pt-2 border-t border-[#14B8A6]/25 flex items-center justify-between">
                     <span className="text-[#64748B] font-medium text-xs">
-                      Active Master OTP:
+                      Development OTP:
                     </span>
                     <span className="px-2.5 py-0.5 rounded-md bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 font-mono text-xs font-bold tracking-wider">
                       {overrideDemoOtp[verifyingRecord.id] || verifyingRecord.activeOtpCode || verifyingRecord.demoOtpCode}

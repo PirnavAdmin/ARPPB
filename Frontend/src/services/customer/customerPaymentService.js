@@ -93,7 +93,7 @@ export function hasVendorBankDetails(vendorOption) {
  * Returns { available: false, vendors: {}, errorMessage } gracefully if the backend
  * endpoint is not yet deployed (404 / 405 / 501).
  */
-export async function fetchCustomerCartPaymentOptions(vendorIds = []) {
+export async function fetchCustomerCartPaymentOptions(vendorIds = [], farmerIds = []) {
   const uniqueIds = Array.from(
     new Set(
       (vendorIds || [])
@@ -101,15 +101,23 @@ export async function fetchCustomerCartPaymentOptions(vendorIds = []) {
         .filter((id) => Number.isFinite(id) && id > 0)
     )
   );
+  const uniqueFarmerIds = Array.from(
+    new Set(
+      (farmerIds || [])
+        .map((id) => Number(id))
+        .filter((id) => Number.isFinite(id) && id > 0)
+    )
+  );
 
-  if (uniqueIds.length === 0) {
-    return { available: true, vendors: {}, errorMessage: '' };
+  if (uniqueIds.length === 0 && uniqueFarmerIds.length === 0) {
+    return { available: true, vendors: {}, farmers: {}, errorMessage: '' };
   }
 
   try {
-    const response = await api.get(CUSTOMER_CART_PAYMENT_OPTIONS_PATH, {
-      params: { vendorIds: uniqueIds.join(',') },
-    });
+    const params = {};
+    if (uniqueIds.length > 0) params.vendorIds = uniqueIds.join(',');
+    if (uniqueFarmerIds.length > 0) params.farmerIds = uniqueFarmerIds.join(',');
+    const response = await api.get(CUSTOMER_CART_PAYMENT_OPTIONS_PATH, { params });
     const body = response.data;
     if (body && body.success === false) {
       throw new Error(body.message || 'Failed to load vendor payment options.');
@@ -118,10 +126,23 @@ export async function fetchCustomerCartPaymentOptions(vendorIds = []) {
     const rawList = Array.isArray(body?.data?.vendors)
       ? body.data.vendors
       : Array.isArray(body?.data)
-      ? body.data
-      : [];
-
+        ? body.data
+        : [];
     const vendors = {};
+    rawList.forEach((v) => {
+      if (v && v.vendorId != null) {
+        vendors[String(v.vendorId)] = v;
+      }
+    });
+    const rawFarmers = Array.isArray(body?.data?.farmers) ? body.data.farmers : [];
+    const farmers = {};
+    rawFarmers.forEach((f) => {
+      if (f && f.farmerId != null) {
+        farmers[String(f.farmerId)] = f;
+      }
+    });
+    return { available: true, vendors, farmers, errorMessage: '' };
+
     rawList.forEach((entry) => {
       if (!entry || typeof entry !== 'object') return;
       const vid = entry.vendorId ?? entry.id;

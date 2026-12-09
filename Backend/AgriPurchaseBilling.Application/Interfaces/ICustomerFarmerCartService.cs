@@ -11,7 +11,7 @@ namespace AgriPurchaseBilling.Application.Interfaces
         Task<ApiResponse<CommonCustomerCartResponseDto>> UpdateFarmerCartQuantityAsync(long customerUserId, long farmerCropId, UpdateFarmerCartQuantityRequestDto request, CancellationToken cancellationToken = default);
         Task<ApiResponse<CommonCustomerCartResponseDto>> RemoveFarmerCartItemAsync(long customerUserId, long farmerCropId, CancellationToken cancellationToken = default);
         Task<ApiResponse<CommonCustomerCartResponseDto>> ClearFarmerCartAsync(long customerUserId, CancellationToken cancellationToken = default);
-        Task<ApiResponse<object>> CheckoutFarmerCartAsync(long customerUserId, CancellationToken cancellationToken = default);
+        Task<ApiResponse<object>> CheckoutFarmerCartAsync(long customerUserId, CustomerCheckoutRequestDto? request = null, CancellationToken cancellationToken = default);
     }
 }
 

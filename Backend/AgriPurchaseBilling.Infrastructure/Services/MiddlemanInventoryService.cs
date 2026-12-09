@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
@@ -159,12 +160,23 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             }
         }
 
+        private static readonly ConcurrentDictionary<long, DateTime> LastSyncUtcByMiddleman = new();
+        private static readonly TimeSpan SyncCooldown = TimeSpan.FromSeconds(60);
+
         private async Task SyncConfirmedPurchasesToInventoryAsync(long middlemanId)
         {
+            var now = DateTime.UtcNow;
+            if (LastSyncUtcByMiddleman.TryGetValue(middlemanId, out var lastSync) &&
+                now - lastSync < SyncCooldown)
+            {
+                return;
+            }
+
             try
             {
                 await _context.Database.ExecuteSqlInterpolatedAsync(
                     $"CALL sp_MiddlemanSyncConfirmedPurchasesToInventory({middlemanId})");
+                LastSyncUtcByMiddleman[middlemanId] = now;
             }
             catch (Exception ex)
             {

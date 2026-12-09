@@ -2448,14 +2448,22 @@ export function mapVendorPurchaseDto(dto = {}, existing = {}) {
     dueAmount: Number(dto.dueAmount ?? existing.dueAmount ?? 0),
     paidAmount: Number(dto.paidAmount ?? existing.paidAmount ?? 0),
     paymentStatus: dto.paymentStatus || existing.paymentStatus || 'Pending',
+    orderStatus: dto.orderStatus || existing.orderStatus || 'Pending',
+    rejectionReason: dto.rejectionReason || existing.rejectionReason || null,
+    decisionAt: dto.decisionAt || existing.decisionAt || null,
     otpConfirmationId: dto.otpConfirmationId ?? existing.otpConfirmationId ?? null,
     otpConfirmationCode: dto.otpConfirmationCode || existing.otpConfirmationCode || null,
     otpStatus: dto.otpStatus || existing.otpStatus || null,
     status:
-      String(dto.paymentStatus || '').toLowerCase() === 'draft'
+      String(dto.orderStatus || '').toLowerCase() === 'rejected'
+        ? 'Rejected'
+        : String(dto.paymentStatus || '').toLowerCase() === 'draft'
         ? 'Draft'
         : String(dto.paymentStatus || '').toLowerCase() === 'cancelled'
         ? 'Cancelled'
+        : String(dto.orderStatus || '').toLowerCase() === 'pending' &&
+          String(dto.supplierCategory || '').toLowerCase() === 'middleman'
+        ? 'Pending Middleman Approval'
         : dto.otpStatus && ['Sent', 'Pending'].includes(dto.otpStatus)
         ? 'Pending OTP Confirmation'
         : existing.status || 'Confirmed',

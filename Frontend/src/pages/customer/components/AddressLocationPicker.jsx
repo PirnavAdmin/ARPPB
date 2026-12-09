@@ -5,6 +5,7 @@ import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import { LocateFixed, MapPin, Loader2, AlertCircle, X } from 'lucide-react';
+import api from '../../../API/Config';
 
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: markerIcon2x,
@@ -30,6 +31,51 @@ export function AddressLocationPicker({ latitude, longitude, onChange }) {
   const [isLocating, setIsLocating] = useState(false);
   const [geoError, setGeoError] = useState('');
   const [mapError, setMapError] = useState('');
+
+  const notifyWithReverseGeocode = async (nextLat, nextLng) => {
+    try {
+      const response = await api.get('/api/v1/customer/location/reverse-geocode', {
+        params: { lat: nextLat, lng: nextLng },
+      });
+      const resolved = response?.data?.success ? response.data.data : null;
+      if (resolved) {
+        onChangeRef.current?.(nextLat, nextLng, resolved);
+        return;
+      }
+    } catch {
+      // Fall through to client-side reverse geocoding fallback
+    }
+
+    try {
+      const res = await fetch(
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(nextLat)}&longitude=${encodeURIComponent(nextLng)}&localityLanguage=en`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const locality = data?.locality || '';
+        const city = data?.city || locality || '';
+        const state = data?.principalSubdivision || '';
+        const pinCode = data?.postcode || '';
+        const address = [locality, city, state, pinCode].filter(Boolean).join(', ');
+        onChangeRef.current?.(nextLat, nextLng, {
+          address,
+          locality,
+          city,
+          district: city,
+          state,
+          pinCode,
+          latitude: nextLat,
+          longitude: nextLng,
+        });
+        return;
+      }
+    } catch {
+      // Ignore fallback error and show manual entry message
+    }
+
+    setGeoError('Location detected, but address lookup failed. Please enter address details manually.');
+    onChangeRef.current?.(nextLat, nextLng, null);
+  };
 
   const hasCoords =
     latitude !== null &&
@@ -69,7 +115,7 @@ export function AddressLocationPicker({ latitude, longitude, onChange }) {
         const nextLng = toFixedCoord(e.latlng.lng);
         if (nextLat !== null && nextLng !== null) {
           setGeoError('');
-          onChangeRef.current?.(nextLat, nextLng);
+          notifyWithReverseGeocode(nextLat, nextLng);
         }
       });
 
@@ -111,7 +157,7 @@ export function AddressLocationPicker({ latitude, longitude, onChange }) {
           const nextLng = toFixedCoord(pos.lng);
           if (nextLat !== null && nextLng !== null) {
             setGeoError('');
-            onChangeRef.current?.(nextLat, nextLng);
+            notifyWithReverseGeocode(nextLat, nextLng);
           }
         });
         markerRef.current = marker;

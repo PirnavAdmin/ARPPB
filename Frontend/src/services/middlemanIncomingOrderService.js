@@ -1,0 +1,242 @@
+import api from '../API/Config';
+import Endpoints from '../API/Endpoints';
+
+function extractErrorMessage(err, fallback) {
+  const errors = err?.response?.data?.errors;
+  if (Array.isArray(errors) && errors.length > 0) {
+    return errors[0];
+  }
+  return (
+    err?.response?.data?.message ||
+    err?.response?.data?.title ||
+    err?.response?.data?.error ||
+    err?.message ||
+    fallback
+  );
+}
+
+export function normalizeIncomingOrderStatus(status) {
+  const norm = String(status || '').trim().toLowerCase();
+  if (norm === 'accepted') return 'Accepted';
+  if (norm === 'rejected') return 'Rejected';
+  return 'Pending';
+}
+
+export function mapMiddlemanIncomingOrderDto(dto = {}, source = 'vendor') {
+  if (!dto || typeof dto !== 'object') return null;
+
+  const isCustomer = String(source).toLowerCase() === 'customer';
+  const orderId = dto.orderId ?? dto.id ?? null;
+  const orderCode = dto.orderCode || (orderId != null ? String(orderId) : '');
+  const totalAmount = Number(dto.totalAmount ?? 0);
+  const paidAmount = Number(dto.paidAmount ?? 0);
+  const dueAmount =
+    dto.dueAmount !== undefined && dto.dueAmount !== null
+      ? Number(dto.dueAmount)
+      : Math.max(0, totalAmount - paidAmount);
+
+  const normalizedOrderStatus = normalizeIncomingOrderStatus(dto.orderStatus);
+
+  return {
+    id: orderId ?? orderCode,
+    orderId,
+    orderCode,
+    saleId: orderCode || String(orderId ?? ''),
+    orderDate: dto.orderDate || null,
+    salesDate: dto.orderDate ? String(dto.orderDate).slice(0, 10) : '',
+    orderSource: dto.orderSource || (isCustomer ? 'Customer' : 'Vendor'),
+    isCustomer,
+
+    // Vendor fields (MiddlemanIncomingVendorOrderDto / DetailDto)
+    vendorNumericId: isCustomer ? null : dto.vendorId ?? null,
+    vendorId: isCustomer ? '' : dto.vendorCode || (dto.vendorId != null ? String(dto.vendorId) : ''),
+    vendorCode: dto.vendorCode || '',
+    vendorName: dto.vendorName || '',
+    businessName: dto.vendorName || '',
+    ownerName: dto.vendorContactPerson || '',
+    vendorContactPerson: dto.vendorContactPerson || '',
+    vendorEmail: dto.vendorEmail || '',
+
+    // Customer fields (MiddlemanIncomingCustomerOrderDto / DetailDto)
+    customerNumericId: isCustomer ? dto.customerId ?? null : null,
+    customerId: isCustomer ? dto.customerCode || (dto.customerId != null ? String(dto.customerId) : '') : '',
+    customerCode: dto.customerCode || '',
+    customerName: dto.customerName || '',
+    customerEmail: dto.customerEmail || '',
+
+    mobile: isCustomer ? dto.customerMobile || '' : dto.vendorMobile || '',
+    email: isCustomer ? dto.customerEmail || '' : dto.vendorEmail || '',
+
+    // Product & Pricing
+    productId: dto.productId ?? null,
+    productName: dto.productName || '',
+    cropName: dto.productName || '',
+    productDescription: dto.productDescription || '',
+    variety: dto.productDescription || 'Standard',
+    quantity: Number(dto.quantity ?? 0),
+    unit: dto.unit || 'Quintal',
+    unitPrice: Number(dto.unitPrice ?? 0),
+    rate: Number(dto.unitPrice ?? 0),
+    price: Number(dto.unitPrice ?? 0),
+    subtotal: Number(dto.quantity ?? 0) * Number(dto.unitPrice ?? 0),
+    totalAmount,
+    finalAmount: totalAmount,
+    paidAmount,
+    dueAmount,
+    outstandingAmount: dueAmount,
+
+    // Status & Decision metadata
+    paymentStatus: dto.paymentStatus || 'Pending',
+    paymentMethod: dto.paymentMethod || '',
+    orderStatus: normalizedOrderStatus,
+    decisionStatus: normalizedOrderStatus,
+    status: normalizedOrderStatus,
+    rejectionReason: dto.rejectionReason || '',
+    decisionAt: dto.decisionAt || null,
+    decisionByUserId: dto.decisionByUserId ?? null,
+    decisionByName: dto.decisionByName || '',
+
+    // Detail fields
+    billNumber: dto.billNumber || '',
+    deliveryAddress: dto.deliveryAddress || '',
+    otpStatus: dto.otpStatus || '',
+    orderNotes: dto.orderNotes || '',
+    notes: dto.orderNotes || '',
+    supportingDocuments: dto.supportingDocuments || '',
+    createdAt: dto.createdAt || null,
+  };
+}
+
+/**
+ * GET /api/v1/middleman/transaction-history/incoming/{source}
+ */
+export async function fetchMiddlemanIncomingOrdersApi(source, params = {}) {
+  const cleanSource = String(source || '').trim().toLowerCase();
+  const safePageSize = Math.min(100, Math.max(1, Number(params.pageSize) || 100));
+  const queryParams = {
+    page: params.page || 1,
+    pageSize: safePageSize,
+  };
+  if (params.status && params.status !== 'ALL') {
+    queryParams.status = params.status;
+  }
+  if (params.startDate) queryParams.startDate = params.startDate;
+  if (params.endDate) queryParams.endDate = params.endDate;
+  if (params.search) queryParams.search = params.search;
+
+  try {
+    const res = await api.get(Endpoints.MiddlemanTransactionHistory.incoming({ source: cleanSource }), {
+      params: queryParams,
+    });
+    if (res?.data?.success === false) {
+      throw new Error(res.data.message || `Failed to load incoming ${cleanSource} orders.`);
+    }
+    const pageDto = res?.data?.data ?? res?.data ?? {};
+    const rawItems = Array.isArray(pageDto.items)
+      ? pageDto.items
+      : Array.isArray(pageDto)
+      ? pageDto
+      : [];
+    return {
+      items: rawItems.map((item) => mapMiddlemanIncomingOrderDto(item, cleanSource)).filter(Boolean),
+      totalCount: Number(pageDto.totalCount ?? rawItems.length),
+      pendingCount: Number(pageDto.pendingCount ?? 0),
+      acceptedCount: Number(pageDto.acceptedCount ?? 0),
+      rejectedCount: Number(pageDto.rejectedCount ?? 0),
+      page: Number(pageDto.page ?? queryParams.page),
+      pageSize: Number(pageDto.pageSize ?? safePageSize),
+      totalPages: Number(pageDto.totalPages ?? 1),
+      hasNextPage: Boolean(pageDto.hasNextPage),
+      hasPreviousPage: Boolean(pageDto.hasPreviousPage),
+    };
+  } catch (err) {
+    throw new Error(extractErrorMessage(err, `Failed to load incoming ${cleanSource} orders.`));
+  }
+}
+
+/**
+ * GET /api/v1/middleman/transaction-history/incoming/{source}/{orderId}
+ */
+export async function fetchMiddlemanIncomingOrderByIdApi(source, orderId) {
+  const cleanSource = String(source || '').trim().toLowerCase();
+  if (!orderId && orderId !== 0) {
+    throw new Error('Order ID is required.');
+  }
+  try {
+    const res = await api.get(
+      Endpoints.MiddlemanTransactionHistory.incomingById({
+        source: cleanSource,
+        orderId: encodeURIComponent(String(orderId)),
+      })
+    );
+    if (res?.data?.success === false) {
+      throw new Error(res.data.message || 'Failed to load incoming order details.');
+    }
+    const dto = res?.data?.data ?? res?.data ?? null;
+    return dto ? mapMiddlemanIncomingOrderDto(dto, cleanSource) : null;
+  } catch (err) {
+    throw new Error(extractErrorMessage(err, 'Failed to load incoming order details.'));
+  }
+}
+
+/**
+ * POST /api/v1/middleman/transaction-history/incoming/{source}/{orderId}/accept
+ */
+export async function acceptMiddlemanIncomingOrderApi(source, orderId) {
+  const cleanSource = String(source || '').trim().toLowerCase();
+  if (!orderId && orderId !== 0) {
+    throw new Error('Order ID is required.');
+  }
+  try {
+    const res = await api.post(
+      Endpoints.MiddlemanTransactionHistory.acceptIncoming({
+        source: cleanSource,
+        orderId: encodeURIComponent(String(orderId)),
+      })
+    );
+    if (res?.data?.success === false) {
+      throw new Error(res.data.message || 'Failed to accept incoming order.');
+    }
+    const dto = res?.data?.data ?? res?.data ?? null;
+    return {
+      order: dto ? mapMiddlemanIncomingOrderDto(dto, cleanSource) : null,
+      message: res?.data?.message || 'Incoming order accepted successfully.',
+    };
+  } catch (err) {
+    throw new Error(extractErrorMessage(err, 'Failed to accept incoming order.'));
+  }
+}
+
+/**
+ * POST /api/v1/middleman/transaction-history/incoming/{source}/{orderId}/reject
+ * Body: { rejectionReason }
+ */
+export async function rejectMiddlemanIncomingOrderApi(source, orderId, rejectionReason) {
+  const cleanSource = String(source || '').trim().toLowerCase();
+  if (!orderId && orderId !== 0) {
+    throw new Error('Order ID is required.');
+  }
+  const cleanReason = String(rejectionReason ?? '').trim();
+  if (!cleanReason) {
+    throw new Error('Rejection reason is required.');
+  }
+  try {
+    const res = await api.post(
+      Endpoints.MiddlemanTransactionHistory.rejectIncoming({
+        source: cleanSource,
+        orderId: encodeURIComponent(String(orderId)),
+      }),
+      { rejectionReason: cleanReason }
+    );
+    if (res?.data?.success === false) {
+      throw new Error(res.data.message || 'Failed to reject incoming order.');
+    }
+    const dto = res?.data?.data ?? res?.data ?? null;
+    return {
+      order: dto ? mapMiddlemanIncomingOrderDto(dto, cleanSource) : null,
+      message: res?.data?.message || 'Incoming order rejected successfully.',
+    };
+  } catch (err) {
+    throw new Error(extractErrorMessage(err, 'Failed to reject incoming order.'));
+  }
+}

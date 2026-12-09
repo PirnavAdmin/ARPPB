@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   Menu,
@@ -14,7 +14,7 @@ import { MiddlemanBreadcrumb } from './MiddlemanBreadcrumb';
 import { useMiddleman } from '../../../../context/middleman';
 import { useAuth } from '../../../../hooks/useAuth';
 
-export const MiddlemanHeader = ({ onOpenMobileMenu }) => {
+export const MiddlemanHeader = React.memo(({ onOpenMobileMenu }) => {
   const navigate = useNavigate();
   const { logout } = useAuth();
   const { profile, notifications, markAllNotificationsAsRead, refreshPortalData } = useMiddleman();
@@ -25,8 +25,14 @@ export const MiddlemanHeader = ({ onOpenMobileMenu }) => {
   const notifRef = useRef(null);
   const profileRef = useRef(null);
 
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
-  const recentNotifications = notifications.slice(0, 4);
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => !n.isRead).length,
+    [notifications]
+  );
+  const recentNotifications = useMemo(
+    () => notifications.slice(0, 4),
+    [notifications]
+  );
 
   // Close popovers on click outside
   useEffect(() => {
@@ -225,6 +231,6 @@ export const MiddlemanHeader = ({ onOpenMobileMenu }) => {
       </div>
     </header>
   );
-};
+});
 
 export default MiddlemanHeader;

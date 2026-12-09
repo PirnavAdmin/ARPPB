@@ -36,6 +36,7 @@ import {
   removeCustomerCartItemApi,
   clearCustomerCartApi,
   checkoutCustomerCartApi,
+  checkoutUnifiedCustomerCart,
 } from '../../../services/customer/customerCartService';
 import {
   fetchCustomerOrders,
@@ -685,9 +686,8 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       return;
     }
 
-    // Default (/customer/dashboard): summary + marketplace + recent orders only
-    loadMarketplaceData();
-    loadOrders();
+    // Default (/customer/dashboard): summary + marketplace + recent orders in parallel
+    Promise.all([loadDashboard(), loadMarketplaceData(), loadOrders()]);
   }, [
     pathname,
     token,
@@ -1088,18 +1088,24 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
 
   // Place order from My Cart (Real backend checkout only — never fabricate orders or OTPs)
   const loadCartPaymentOptions = useCallback(
-    (vendorIds = [], options = {}) => {
-      const sortedKey = Array.from(
+    (vendorIds = [], farmerIds = [], options = {}) => {
+      const sortedVendorKey = Array.from(
         new Set((vendorIds || []).map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0))
       )
         .sort((a, b) => a - b)
         .join(',');
-      if (!token || !sortedKey) {
-        return Promise.resolve({ available: false, vendors: {}, errorMessage: '' });
+      const sortedFarmerKey = Array.from(
+        new Set((farmerIds || []).map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0))
+      )
+        .sort((a, b) => a - b)
+        .join(',');
+      const sortedKey = `${sortedVendorKey}|${sortedFarmerKey}`;
+      if (!token || (!sortedVendorKey && !sortedFarmerKey)) {
+        return Promise.resolve({ available: false, vendors: {}, farmers: {}, errorMessage: '' });
       }
       return runDeduped(
         `cart-payment-options:${sortedKey}`,
-        () => fetchCustomerCartPaymentOptions(vendorIds),
+        () => fetchCustomerCartPaymentOptions(vendorIds, farmerIds),
         options
       );
     },
@@ -1128,12 +1134,8 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
   const placeOrdersFromCart = useCallback(
     async (deliveryAddressObj, vendorPayments = null) => {
       if (cartItems.length === 0) return { success: false, error: 'Your cart is empty.', orders: [] };
-      if (cartItems.some((item) => item.sellerType === 'Farmer')) {
-        const msg = 'Farmer ordering is not yet available. Please remove Farmer items before checking out Vendor items.';
-        setCheckoutError(msg);
-        toast.error(msg);
-        return { success: false, error: msg, orders: [] };
-      }
+      const hasFarmerItems = cartItems.some((item) => item.sellerType === 'Farmer');
+      const hasVendorItems = cartItems.some((item) => item.sellerType !== 'Farmer');
       setCheckoutError('');
 
       if (!token) {
@@ -1154,22 +1156,44 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
             : `IDEM-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
       }
 
-      const resolvedPaymentTerms =
-        Array.isArray(vendorPayments) && vendorPayments.length > 0
-          ? vendorPayments.every((vp) => vp.paymentMethod === 'COD')
+      const isMixedCart = hasFarmerItems && hasVendorItems;
+      const sanitizedVendorPayments =
+        isMixedCart && Array.isArray(vendorPayments)
+          ? vendorPayments.map((vp) => ({
+              ...vp,
+              paymentMethod: 'COD',
+              transactionReference: null,
+            }))
+          : vendorPayments;
+
+      const resolvedPaymentTerms = isMixedCart
+        ? 'Cash on Delivery'
+        : Array.isArray(sanitizedVendorPayments) && sanitizedVendorPayments.length > 0
+          ? sanitizedVendorPayments.every((vp) => vp.paymentMethod === 'COD')
             ? 'Cash on Delivery'
             : 'Per-Vendor Manual Payment'
           : 'Credit - 3 Working Days';
 
       setCheckoutLoading(true);
       try {
-        const checkoutRes = await checkoutCustomerCartApi({
+        const checkoutPayload = {
           deliveryAddressId: typeof deliveryAddressObj?.id === 'number' ? deliveryAddressObj.id : null,
           deliveryAddress: formattedAddress,
           paymentTerms: resolvedPaymentTerms,
           idempotencyKey: checkoutIdempotencyKeyRef.current,
-          vendorPayments,
-        });
+          vendorPayments: sanitizedVendorPayments,
+        };
+
+        const unifiedBody = await checkoutUnifiedCustomerCart(checkoutPayload);
+        if (unifiedBody && unifiedBody.success === false) {
+          throw new Error(unifiedBody.message || 'Checkout failed.');
+        }
+        const unifiedData = unifiedBody?.data || unifiedBody || {};
+        const checkoutRes = {
+          orders: Array.isArray(unifiedData.orders) ? unifiedData.orders : [],
+          otpConfirmations: Array.isArray(unifiedData.otpConfirmations) ? unifiedData.otpConfirmations : [],
+          totalOrdersCreated: Number(unifiedData.totalOrdersCreated) || (Array.isArray(unifiedData.orders) ? unifiedData.orders.length : 0),
+        };
 
         if (checkoutRes && (checkoutRes.orders?.length > 0 || checkoutRes.totalOrdersCreated > 0)) {
           checkoutIdempotencyKeyRef.current = '';

@@ -1101,6 +1101,14 @@
   box-shadow: 0 0 0 3px rgba(35, 122, 69, 0.15);
 }
 
+.farmer-portal main :is(div, article, section, span, button, a)[class*="rounded"][class*="bg-"]:not([class*="border"]) {
+  border: 1px solid var(--farmer-border);
+}
+
+.farmer-portal main :is(button, input, select, textarea):not([class*="border"]) {
+  border: 1px solid var(--farmer-border);
+}
+
 /* Mobile Drawer Overlay */
 .farmer-drawer-backdrop {
   display: none;

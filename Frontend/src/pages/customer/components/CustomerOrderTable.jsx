@@ -15,6 +15,7 @@ export function CustomerOrderTable({
   initialPageSize = 10,
   enablePagination = true,
   onRowClick = null,
+  tableClassName = '',
 }) {
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
 
@@ -80,14 +81,19 @@ export function CustomerOrderTable({
   return (
     <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
+        <table className={`w-full text-left border-collapse ${tableClassName}`}>
+          <colgroup>
+            {columns.map((col) => (
+              <col key={col.key} className={col.widthClass || ''} />
+            ))}
+          </colgroup>
           <thead>
             <tr className="bg-[#CCFBF1]/45 border-b border-[#E2E8F0]">
               {columns.map((col) => (
                 <th
                   key={col.key}
                   onClick={() => handleSort(col)}
-                  className={`px-3.5 py-2.5 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-nowrap align-middle ${
+                  className={`px-3 py-2 text-[11px] font-bold text-[#0F766E] uppercase tracking-wider whitespace-normal break-words leading-tight align-middle ${
                     col.align === 'right'
                       ? 'text-right'
                       : col.align === 'center'
@@ -96,12 +102,12 @@ export function CustomerOrderTable({
                   } ${col.sortable ? 'cursor-pointer select-none hover:bg-[#CCFBF1]/80' : ''}`}
                 >
                   <div
-                    className={`inline-flex items-center gap-1 ${
+                    className={`flex items-center gap-1 w-full ${
                       col.align === 'right'
-                        ? 'justify-end w-full'
+                        ? 'justify-end'
                         : col.align === 'center'
-                        ? 'justify-center w-full'
-                        : ''
+                        ? 'justify-center'
+                        : 'justify-start'
                     }`}
                   >
                     <span>{col.header || col.label}</span>
@@ -139,7 +145,7 @@ export function CustomerOrderTable({
                   {columns.map((col) => (
                     <td
                       key={col.key}
-                      className={`px-3.5 py-2.5 text-[13px] leading-snug text-[#0F172A] align-middle ${
+                      className={`px-3 py-2 text-[13px] leading-tight text-[#0F766E] align-middle ${
                         col.align === 'right'
                           ? 'text-right tabular-nums'
                           : col.align === 'center'
