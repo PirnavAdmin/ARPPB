@@ -635,8 +635,8 @@ BEGIN
     -- Check if this Middleman is a registered portal user
     SELECT COALESCE(
         (SELECT vml.`MiddlemanId` FROM `vendor_middleman_links` vml WHERE vml.`VendorMiddlemanId` = p_middleman_id LIMIT 1),
-        (SELECT mp.`UserId` FROM `MiddlemanProfiles` mp WHERE (v_mm_norm_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(mp.`Mobile`, ''), '[^0-9]', ''), 10) = v_mm_norm_mob) OR (v_mid_code <> '' AND LOWER(TRIM(mp.`MiddlemanPortalId`)) = LOWER(TRIM(v_mid_code))) LIMIT 1),
-        (SELECT u.`Id` FROM `Users` u WHERE u.`Role` = 2 AND v_mm_norm_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(u.`Mobile`, ''), '[^0-9]', ''), 10) = v_mm_norm_mob LIMIT 1)
+        (SELECT mp.`UserId` FROM `MiddlemanProfiles` mp WHERE (v_mm_norm_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(mp.`Mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mm_norm_mob) OR (v_mid_code <> '' AND LOWER(TRIM(mp.`MiddlemanPortalId`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_mid_code)) COLLATE utf8mb4_unicode_ci) LIMIT 1),
+        (SELECT u.`Id` FROM `Users` u WHERE u.`Role` = 2 AND v_mm_norm_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(u.`Mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mm_norm_mob LIMIT 1)
     ) INTO v_mm_portal_user_id;
 
     IF v_mm_portal_user_id IS NOT NULL AND v_mm_portal_user_id > 0 THEN
