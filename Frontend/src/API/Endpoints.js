@@ -1,7 +1,10 @@
 // Endpoints.js
 // ARPPB - Frontend API endpoint configuration
 
-export const API_BASE_URL = "https://zodiac-excursion-rendition.ngrok-free.dev";
+export const API_BASE_URL = (
+  import.meta.env?.VITE_API_BASE_URL ||
+  "https://zodiac-excursion-rendition.ngrok-free.dev"
+).replace(/\/+$/, "");
 
 // Helper to define an endpoint that works both as an { method, path } descriptor,
 // a callable path-param function (e.g. getById(123)), and an Axios-compatible URL string.

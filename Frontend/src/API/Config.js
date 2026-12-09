@@ -5,12 +5,14 @@ export const AUTH_REFRESH_TOKEN_STORAGE_KEY = "arppb_refresh_token_v1";
 export const AUTH_SESSION_STORAGE_KEY = "arppb_auth_session_v1";
 export const ROLE_TOKENS_STORAGE_KEY = "arppb_role_tokens_v1";
 
-export const COMMON_API_BASE_URL =
+export const COMMON_API_BASE_URL = (
     import.meta.env?.VITE_API_BASE_URL ||
-    "https://zodiac-excursion-rendition.ngrok-free.dev";
-export const FARMER_CROPS_API_BASE_URL =
+    "https://zodiac-excursion-rendition.ngrok-free.dev"
+).replace(/\/+$/, "");
+export const FARMER_CROPS_API_BASE_URL = (
     import.meta.env?.VITE_FARMER_CROPS_API_BASE_URL ||
-    COMMON_API_BASE_URL;
+    COMMON_API_BASE_URL
+).replace(/\/+$/, "");
 
 export const FARMER_SALES_API_BASE_URL = COMMON_API_BASE_URL;
 export const REMOTE_API_BASE_URL = COMMON_API_BASE_URL;
@@ -61,10 +63,24 @@ export function isJwtTokenValid(token, requiredRole = null) {
     return true;
 }
 
+export function isPublicAuthEndpoint(url = "") {
+    if (!url || typeof url !== "string") return false;
+    const u = url.toLowerCase();
+    return (
+        u.includes("/api/v1/auth/login") ||
+        u.includes("/api/v1/auth/refresh") ||
+        u.includes("/api/v1/auth/logout") ||
+        u.includes("/api/v1/auth/forgot-password") ||
+        u.includes("/api/v1/auth/verify-otp") ||
+        u.includes("/api/v1/auth/reset-password") ||
+        u.includes("/api/v1/registration")
+    );
+}
+
 export function getRequiredRoleForUrl(url = "") {
     if (!url || typeof url !== "string") return null;
     const u = url.toLowerCase();
-    if (u.startsWith("/api/v1/auth") || u.startsWith("/api/v1/registration")) return null;
+    if (isPublicAuthEndpoint(u)) return null;
     if (u.startsWith("/api/v1/role-access/farmer") || u.startsWith("/api/v1/farmer/")) return "Farmer";
     if (u.startsWith("/api/v1/role-access/customer") || u.startsWith("/api/customer/") || u.startsWith("/api/v1/customer/")) return "Customer";
     if (u.startsWith("/api/v1/role-access/middleman") || u.startsWith("/api/v1/middleman") || u.startsWith("/api/v1/notifications")) return "Middleman";
@@ -360,9 +376,41 @@ function releaseRequestSlot() {
     }
 }
 
-function isRetryableRead(config) {
-    const method = String(config?.method || "get").toLowerCase();
-    return ["get", "head", "options"].includes(method);
+const MAX_TRANSIENT_RETRIES = 2;
+const RETRY_BASE_DELAY_MS = 400;
+
+function isRetryableRequest(config) {
+    if (!config) return false;
+    const method = String(config.method || "get").toLowerCase();
+    if (["get", "head", "options"].includes(method)) return true;
+    const url = String(config.url || "").toLowerCase();
+    if (
+        method === "post" &&
+        (url.includes("/api/v1/auth/login") || url.includes("/api/v1/auth/refresh"))
+    ) {
+        return true;
+    }
+    return false;
+}
+
+function isTransientNetworkOrGatewayError(error) {
+    if (!error || axios.isCancel(error) || error.code === "ERR_CANCELED") {
+        return false;
+    }
+    const status = error.response?.status;
+    // Never retry client / authentication / validation / rate-limit errors (400, 401, 403, 404, 429, etc.)
+    if (status && status >= 400 && status < 500) {
+        return false;
+    }
+    const proxyCode = error.response?.data?.code;
+    if (
+        proxyCode === "ECONNREFUSED" ||
+        proxyCode === "ENOTFOUND" ||
+        proxyCode === "EAI_AGAIN"
+    ) {
+        return false;
+    }
+    return !error.response || status === 502 || status === 503 || status === 504;
 }
 
 api.interceptors.request.use(
@@ -380,13 +428,16 @@ api.interceptors.request.use(
             config.url = config.url.replace(/^\/api\/vendor-profile/, "/api/v1/vendor/profile");
         }
 
-        const requiredRole = getRequiredRoleForUrl(config.url || "");
-        const token = getStoredAuthToken(requiredRole);
+        const isPublicAuth = isPublicAuthEndpoint(config.url || "");
+        const requiredRole = isPublicAuth ? null : getRequiredRoleForUrl(config.url || "");
+        const token = isPublicAuth ? null : getStoredAuthToken(requiredRole);
 
         await acquireRequestSlot();
         config._hasAcquiredSlot = true;
 
-        if (token && config.headers) {
+        if (isPublicAuth && config.headers) {
+            delete config.headers.Authorization;
+        } else if (token && config.headers) {
             config.headers.Authorization = `Bearer ${token}`;
         }
 
@@ -436,7 +487,7 @@ api.interceptors.response.use(
             releaseRequestSlot();
         }
         const status = error?.response?.status;
-        const retryableRead = isRetryableRead(originalConfig);
+        const canRetryRequest = isRetryableRequest(originalConfig);
 
         if (
             originalConfig &&
@@ -444,15 +495,10 @@ api.interceptors.response.use(
             (status === 401 || status === 403)
         ) {
             const urlLower = String(originalConfig.url || "").toLowerCase();
-            const isAuthRefreshOrLogout =
-                urlLower.includes("/api/v1/auth/refresh") ||
-                urlLower.includes("/api/v1/auth/logout") ||
-                urlLower.includes("/api/v1/auth/login");
-
-            if (!isAuthRefreshOrLogout) {
+            if (!isPublicAuthEndpoint(urlLower)) {
                 originalConfig._retriedWithFreshToken = true;
 
-                // 1. On 401, first try rotating the logged-in user's real refresh token via POST /api/v1/Auth/refresh
+                // On 401, rotate the logged-in user's refresh token via POST /api/v1/Auth/refresh
                 let freshToken = null;
                 if (status === 401 && getStoredRefreshToken()) {
                     freshToken = await refreshAccessToken();
@@ -466,31 +512,30 @@ api.interceptors.response.use(
             }
         }
 
-        // If a proxy request suffered a transient socket reset (502/504 or network drop), retry once directly
+        // Bounded automatic retry with exponential backoff ONLY for genuine transient network/gateway errors
         if (
             originalConfig &&
-            retryableRead &&
-            !originalConfig._retriedOnSocketReset &&
-            (!error.response || status === 502 || status === 504)
+            canRetryRequest &&
+            isTransientNetworkOrGatewayError(error)
         ) {
-            originalConfig._retriedOnSocketReset = true;
-            await new Promise((r) => setTimeout(r, 250));
-            return api.request(originalConfig);
+            const retryCount = Number(originalConfig._transientRetryCount || 0);
+            if (retryCount < MAX_TRANSIENT_RETRIES) {
+                originalConfig._transientRetryCount = retryCount + 1;
+                if (
+                    isBrowserLocalhost &&
+                    !error.response &&
+                    originalConfig.baseURL &&
+                    originalConfig.baseURL !== ""
+                ) {
+                    originalConfig._retriedViaProxy = true;
+                    originalConfig.baseURL = "";
+                }
+                const delayMs = RETRY_BASE_DELAY_MS * Math.pow(2, retryCount);
+                await new Promise((resolve) => setTimeout(resolve, delayMs));
+                return api.request(originalConfig);
+            }
         }
 
-        if (
-            isBrowserLocalhost &&
-            originalConfig &&
-            retryableRead &&
-            !originalConfig._retriedViaProxy &&
-            !error.response &&
-            originalConfig.baseURL &&
-            originalConfig.baseURL !== ""
-        ) {
-            originalConfig._retriedViaProxy = true;
-            originalConfig.baseURL = "";
-            return api.request(originalConfig);
-        }
         return Promise.reject(error);
     }
 );

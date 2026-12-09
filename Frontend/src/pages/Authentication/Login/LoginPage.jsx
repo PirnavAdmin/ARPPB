@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Phone, Lock, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { AuthLayout } from '../components/AuthLayout';
@@ -24,6 +24,7 @@ export const LoginPage = () => {
 
   const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
+  const submittingRef = useRef(false);
   const [submitError, setSubmitError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(
     location.state?.passwordReset
@@ -68,45 +69,29 @@ export const LoginPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (isLoading) return;
+    if (isLoading || submittingRef.current) return;
 
     setSubmitError(null);
     setSuccessMessage(null);
 
     if (!validate()) return;
 
+    submittingRef.current = true;
     setIsLoading(true);
 
-    // Farmer-only validation: check new/old mobile number
     const cleanPhone = String(formData.contactNumber || '').replace(/\D/g, '').slice(-10);
     const farmerAuthRaw = typeof window !== 'undefined' ? localStorage.getItem('agri_farmer_auth_v1') : null;
-    const farmerStateRaw = typeof window !== 'undefined' ? localStorage.getItem('agri-farmer-portal-state-v1') : null;
-
-    let activeFarmerPhone = '9876543210';
-    let farmerPassword = 'farmer@123';
-    let farmerName = 'Venkata Reddy';
-    let farmerId = 'AG-FARM-5021';
     let oldFarmerPhones = [];
 
     if (farmerAuthRaw) {
       try {
         const fa = JSON.parse(farmerAuthRaw);
-        if (fa.mobile) activeFarmerPhone = String(fa.mobile).replace(/\D/g, '').slice(-10);
-        if (fa.password) farmerPassword = fa.password;
-        if (fa.fullName) farmerName = fa.fullName;
-        if (fa.farmerId) farmerId = fa.farmerId;
         if (Array.isArray(fa.oldMobiles)) {
           oldFarmerPhones = fa.oldMobiles.map((m) => String(m).replace(/\D/g, '').slice(-10));
         }
-      } catch {}
-    } else if (farmerStateRaw) {
-      try {
-        const ps = JSON.parse(farmerStateRaw);
-        if (ps?.profile?.mobileNumber) activeFarmerPhone = String(ps.profile.mobileNumber).replace(/\D/g, '').slice(-10);
-        if (ps?.profile?.password) farmerPassword = ps.profile.password;
-        if (ps?.profile?.farmerName) farmerName = ps.profile.farmerName;
-        if (ps?.profile?.farmerId) farmerId = ps.profile.farmerId;
-      } catch {}
+      } catch {
+        // Ignore malformed cache
+      }
     }
 
     try {
@@ -130,6 +115,13 @@ export const LoginPage = () => {
         response?.refreshToken || backendUser?.refreshToken || null;
       const refreshTokenExpiresAt =
         response?.refreshTokenExpiresAt || backendUser?.refreshTokenExpiresAt || null;
+
+      if (!accessToken) {
+        setSubmitError(
+          'Authentication failed: no valid session token was returned by the server.'
+        );
+        return;
+      }
 
       const resolvedRole = normalizeRole(
         backendUser?.role || response?.role
@@ -163,36 +155,11 @@ export const LoginPage = () => {
         navigate(targetDashboard, { replace: true });
       }, 600);
     } catch (err) {
-      // Demo fallback if backend authentication did not succeed and local farmer demo credentials match
-      if (
-        (cleanPhone === activeFarmerPhone || oldFarmerPhones.includes(cleanPhone)) &&
-        (!err?.status || err?.status >= 500 || err?.status === 400 || err?.status === 401)
-      ) {
-        if (oldFarmerPhones.includes(cleanPhone)) {
-          setSubmitError('This mobile number is no longer active for this farmer account. Please sign in with your updated mobile number.');
-          return;
-        }
-        if (formData.password === farmerPassword) {
-          const farmerUser = {
-            userId: 5021,
-            fullName: farmerName,
-            email: 'venkata.reddy@agriconnect.in',
-            mobile: activeFarmerPhone,
-            contactNumber: activeFarmerPhone,
-            phone: activeFarmerPhone,
-            role: 'farmer',
-            entityCode: farmerId,
-          };
-          setAuthSession({
-            ...farmerUser,
-            role: 'farmer',
-          });
-          setSuccessMessage('Signed in successfully! Redirecting...');
-          setTimeout(() => {
-            navigate('/farmer', { replace: true });
-          }, 600);
-          return;
-        }
+      if (err?.status === 401 && oldFarmerPhones.includes(cleanPhone)) {
+        setSubmitError(
+          'This mobile number is no longer active for this farmer account. Please sign in with your updated mobile number.'
+        );
+        return;
       }
 
       if (err?.fieldErrors && Object.keys(err.fieldErrors).length > 0) {
@@ -206,6 +173,7 @@ export const LoginPage = () => {
           'Invalid credentials. Please verify your contact number and password.'
       );
     } finally {
+      submittingRef.current = false;
       setIsLoading(false);
     }
   };

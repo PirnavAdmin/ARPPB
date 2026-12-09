@@ -16,11 +16,11 @@ export const fetchCentralizedTransactionsApi = async (params = {}) => {
       cleanParams[key] = value;
     }
   });
-  const response = await api.get(CentralizedTransactions.list.url, { params: cleanParams });
+  const response = await api.get(CentralizedTransactions.list.path, { params: cleanParams });
   return unpack(response);
 };
 
 export const fetchCentralizedTransactionByIdApi = async (transactionId) => {
-  const response = await api.get(CentralizedTransactions.byId(transactionId).url);
+  const response = await api.get(CentralizedTransactions.byId(transactionId).path);
   return unpack(response);
 };

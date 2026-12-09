@@ -78,10 +78,25 @@ const parseAuthApiError = (error, fallbackMessage) => {
       const firstFieldErr = Object.values(fieldErrors)[0];
       message = firstFieldErr || data.message || data.title || fallbackMessage;
     } else if (data.message || data.title || data.error) {
-      message = data.message || data.title || data.error;
+      const rawMsg = String(data.message || data.title || data.error).trim();
+      if (/retrying automatically/i.test(rawMsg)) {
+        message =
+          'The authentication server is temporarily unreachable after retrying. Please verify the backend API is running and try again.';
+      } else {
+        message = rawMsg;
+      }
     }
   } else if (typeof data === 'string' && data.trim()) {
-    message = data.trim();
+    const trimmed = data.trim();
+    if (trimmed.startsWith('<!DOCTYPE') || trimmed.toLowerCase().startsWith('<html')) {
+      message =
+        'Received an unexpected HTML response instead of JSON from the API server. Verify VITE_API_BASE_URL.';
+    } else {
+      message = trimmed;
+    }
+  } else if (error?.code === 'ECONNABORTED') {
+    message =
+      'The authentication request timed out. Please check your network connection and try again.';
   } else if (!response && error?.request) {
     message =
       'Unable to reach the authentication server. Please verify the backend API is running.';
@@ -186,11 +201,24 @@ export const register = async ({
  * Endpoint: POST /api/v1/Auth/login
  * @param {Object} credentials - { contactNumber, identifier, password, rememberMe }
  */
+export const normalizeLoginIdentifier = (rawValue) => {
+  const raw = String(rawValue || '').trim();
+  if (raw.includes('@')) {
+    return raw.toLowerCase();
+  }
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) {
+    return digits.slice(2);
+  }
+  if (digits.length === 11 && digits.startsWith('0')) {
+    return digits.slice(1);
+  }
+  return digits;
+};
+
 export const login = async ({ contactNumber, identifier, password, rememberMe }) => {
   const rawIdentifier = identifier || contactNumber || '';
-  const cleanIdentifier = String(rawIdentifier).includes('@')
-    ? String(rawIdentifier).trim().toLowerCase()
-    : String(rawIdentifier).replace(/\D/g, '');
+  const cleanIdentifier = normalizeLoginIdentifier(rawIdentifier);
 
   const payload = {
     identifier: cleanIdentifier,
@@ -201,7 +229,16 @@ export const login = async ({ contactNumber, identifier, password, rememberMe })
     const response = await api.post(Endpoints.Auth.login, payload);
     const body = response.data;
 
-    if (body && body.success === false) {
+    if (!body || typeof body !== 'object') {
+      const err = new Error(
+        'Unexpected non-JSON response from authentication server. Please verify API configuration.'
+      );
+      err.status = response.status;
+      err.isNormalizedAuthError = true;
+      throw err;
+    }
+
+    if (body.success === false) {
       const err = new Error(body.message || 'Invalid login credentials.');
       err.status = response.status;
       err.data = body;
@@ -212,6 +249,16 @@ export const login = async ({ contactNumber, identifier, password, rememberMe })
     const userData = body?.data || body?.user || {};
     const accessToken =
       userData?.accessToken || body?.accessToken || body?.token || null;
+
+    if (!accessToken || typeof accessToken !== 'string') {
+      const err = new Error(
+        'Authentication server did not return a valid access token. Please try again.'
+      );
+      err.status = response.status;
+      err.data = body;
+      err.isNormalizedAuthError = true;
+      throw err;
+    }
     const tokenType = userData?.tokenType || body?.tokenType || 'Bearer';
     const expiresAt = userData?.expiresAt || body?.expiresAt || null;
     const refreshToken =

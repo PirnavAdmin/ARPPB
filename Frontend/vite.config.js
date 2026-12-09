@@ -6,13 +6,10 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
 
-  const commonApiBaseUrl =
+  const commonApiBaseUrl = (
     env.VITE_API_BASE_URL ||
     'https://zodiac-excursion-rendition.ngrok-free.dev'
-
-  const farmerCropsApiBaseUrl =
-    env.VITE_FARMER_CROPS_API_BASE_URL ||
-    commonApiBaseUrl
+  ).replace(/\/+$/, '')
 
   // Disable keepAlive on the proxy HTTPS agent to prevent Node 19+/20+/22+
   // from reusing stale/closing ngrok TLS sockets (which causes "Error: socket hang up").
@@ -21,20 +18,56 @@ export default defineConfig(({ mode }) => {
     rejectUnauthorized: false,
   })
 
+  const buildProxyErrorPayload = (err, targetUrl) => {
+    const code = err?.code || 'PROXY_ERROR'
+    if (code === 'ECONNREFUSED') {
+      return {
+        statusCode: 503,
+        body: {
+          success: false,
+          message: `Cannot connect to the backend API server (${targetUrl}). Please ensure the backend service is running.`,
+          code,
+        },
+      }
+    }
+    if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') {
+      return {
+        statusCode: 502,
+        body: {
+          success: false,
+          message: `Unable to resolve backend API host (${targetUrl}). Check your network connection and API configuration.`,
+          code,
+        },
+      }
+    }
+    if (code === 'ETIMEDOUT' || code === 'ESOCKETTIMEDOUT') {
+      return {
+        statusCode: 504,
+        body: {
+          success: false,
+          message: 'The backend API server timed out while responding. Please try again.',
+          code,
+        },
+      }
+    }
+    return {
+      statusCode: 502,
+      body: {
+        success: false,
+        message: 'Temporary connection issue with the backend API server. Please try again.',
+        code,
+      },
+    }
+  }
+
   const configureProxy = (proxy) => {
-    // Replace Vite's default noisy socket-hang-up logger with a clean JSON fallback response
     process.nextTick(() => {
       proxy.removeAllListeners('error')
       proxy.on('error', (err, _req, res) => {
         if (res && !res.headersSent && typeof res.writeHead === 'function') {
-          res.writeHead(502, { 'Content-Type': 'application/json' })
-          res.end(
-            JSON.stringify({
-              success: false,
-              message: 'Upstream API connection busy or reset. Retrying automatically.',
-              code: err?.code || 'PROXY_SOCKET_RESET',
-            })
-          )
+          const { statusCode, body } = buildProxyErrorPayload(err, commonApiBaseUrl)
+          res.writeHead(statusCode, { 'Content-Type': 'application/json' })
+          res.end(JSON.stringify(body))
         }
       })
     })
