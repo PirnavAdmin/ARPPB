@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => {
 
   const commonApiBaseUrl = (
     env.VITE_API_BASE_URL ||
-    'https://zodiac-excursion-rendition.ngrok-free.dev'
+    'http://localhost:5034'
   ).replace(/\/+$/, '')
 
   // Disable keepAlive on the proxy HTTPS agent to prevent Node 19+/20+/22+
@@ -74,6 +74,10 @@ export default defineConfig(({ mode }) => {
   }
 
   const isHttpsTarget = commonApiBaseUrl.startsWith('https://')
+  const isNgrokTarget = commonApiBaseUrl.includes('ngrok')
+  const proxyHeaders = isNgrokTarget
+    ? { 'ngrok-skip-browser-warning': 'true', Connection: 'close' }
+    : {}
 
   const apiProxyConfig = {
     '/api/vendor-profile': {
@@ -81,13 +85,10 @@ export default defineConfig(({ mode }) => {
       changeOrigin: true,
       secure: false,
       ...(isHttpsTarget ? { agent: proxyHttpsAgent } : {}),
-      timeout: 30000,
-      proxyTimeout: 30000,
+      timeout: 60000,
+      proxyTimeout: 60000,
       rewrite: (path) => path.replace(/^\/api\/vendor-profile/, '/api/v1/vendor/profile'),
-      headers: {
-        'ngrok-skip-browser-warning': 'true',
-        Connection: 'close',
-      },
+      headers: proxyHeaders,
       configure: configureProxy,
     },
     '/api': {
@@ -95,12 +96,9 @@ export default defineConfig(({ mode }) => {
       changeOrigin: true,
       secure: false,
       ...(isHttpsTarget ? { agent: proxyHttpsAgent } : {}),
-      timeout: 30000,
-      proxyTimeout: 30000,
-      headers: {
-        'ngrok-skip-browser-warning': 'true',
-        Connection: 'close',
-      },
+      timeout: 60000,
+      proxyTimeout: 60000,
+      headers: proxyHeaders,
       configure: configureProxy,
     },
   }
