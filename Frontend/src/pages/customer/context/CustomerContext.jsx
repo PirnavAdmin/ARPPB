@@ -1552,46 +1552,33 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
 
   const addDeliveryAddress = useCallback(
     async (newAddr) => {
-      if (token) {
-        try {
-          const createdDto = await createCustomerAddressApi(newAddr);
-          setProfile((prev) => {
-            const existing = prev.deliveryAddresses || [];
-            const shouldBeDefault = Boolean(createdDto?.isDefault ?? newAddr.isDefault) || existing.length === 0;
-            const nextList = shouldBeDefault
-              ? existing.map((a) => ({ ...a, isDefault: false }))
-              : [...existing];
-            const addedItem =
-              createdDto && typeof createdDto === 'object' && createdDto.id
-                ? { ...createdDto, isDefault: Boolean(createdDto.isDefault ?? shouldBeDefault) }
-                : { ...newAddr, id: `ADDR-${Date.now()}`, isDefault: shouldBeDefault };
-            return {
-              ...prev,
-              deliveryAddresses: [...nextList, addedItem],
-              addresses: [...nextList, addedItem],
-            };
-          });
-          toast.success('New delivery address added.');
-          return createdDto;
-        } catch (err) {
-          toast.error(err?.message || 'Failed to add delivery address.');
-          throw err;
-        }
+      if (!token) {
+        const error = new Error('Sign in to save a delivery address.');
+        toast.error(error.message);
+        throw error;
       }
 
-      setProfile((prev) => {
-        const existing = prev.deliveryAddresses || [];
-        const addrId = `ADDR-${String(existing.length + 1).padStart(2, '0')}-${Date.now().toString().slice(-3)}`;
-        const shouldBeDefault = Boolean(newAddr.isDefault) || existing.length === 0;
-        const nextList = shouldBeDefault
-          ? existing.map((a) => ({ ...a, isDefault: false }))
-          : [...existing];
-        return {
-          ...prev,
-          deliveryAddresses: [...nextList, { ...newAddr, id: addrId, isDefault: shouldBeDefault }],
-        };
-      });
-      toast.success('New delivery address added.');
+      try {
+        const createdDto = await createCustomerAddressApi(newAddr);
+        if (!createdDto || typeof createdDto !== 'object' || !createdDto.id) {
+          throw new Error('The server did not return the saved delivery address.');
+        }
+        setProfile((prev) => {
+          const existing = prev.deliveryAddresses || [];
+          const shouldBeDefault = Boolean(createdDto.isDefault ?? newAddr.isDefault) || existing.length === 0;
+          const nextList = shouldBeDefault
+            ? existing.map((a) => ({ ...a, isDefault: false }))
+            : [...existing];
+          const addedItem = { ...createdDto, isDefault: Boolean(createdDto.isDefault ?? shouldBeDefault) };
+          const addresses = [...nextList, addedItem];
+          return { ...prev, deliveryAddresses: addresses, addresses };
+        });
+        toast.success('New delivery address added.');
+        return createdDto;
+      } catch (err) {
+        toast.error(err?.message || 'Failed to add delivery address.');
+        throw err;
+      }
     },
     [token]
   );

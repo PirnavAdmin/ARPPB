@@ -8,6 +8,8 @@ import {
   Package,
   ShieldCheck,
   Calendar,
+  Download,
+  Loader2,
 } from 'lucide-react';
 import CustomerModal from './CustomerModal';
 import CustomerStatusBadge from './CustomerStatusBadge';
@@ -24,7 +26,13 @@ const PIPELINE_STEPS = [
   'Completed',
 ];
 
-export function CustomerOrderDetailsModal({ order, isOpen, onClose }) {
+export function CustomerOrderDetailsModal({
+  order,
+  isOpen,
+  onClose,
+  onDownloadInvoice,
+  isDownloadingInvoice = false,
+}) {
   const navigate = useNavigate();
 
   if (!order) return null;
@@ -42,7 +50,22 @@ export function CustomerOrderDetailsModal({ order, isOpen, onClose }) {
       size="xl"
       footer={
         <div className="flex flex-wrap items-center justify-between w-full gap-2">
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
+            {!['Cancelled', 'Rejected'].includes(order.orderStatus) && (
+              <button
+                type="button"
+                onClick={() => onDownloadInvoice?.(order)}
+                disabled={isDownloadingInvoice}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white disabled:opacity-60 transition-colors cursor-pointer"
+              >
+                {isDownloadingInvoice ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Download className="w-4 h-4" />
+                )}
+                <span>{isDownloadingInvoice ? 'Saving...' : 'Download Invoice'}</span>
+              </button>
+            )}
             {order.orderStatus === 'New' && (
               <button
                 type="button"

@@ -38,7 +38,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             [FromQuery] double lng,
             CancellationToken cancellationToken)
         {
-            if (lat < -90 || lat > 90 || lng < -180 || lng > 180 || (lat == 0 && lng == 0))
+            if (!double.IsFinite(lat) || !double.IsFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180 || (lat == 0 && lng == 0))
             {
                 return BadRequest(ApiResponse<CustomerReverseGeocodeDto>.Fail("Valid GPS latitude and longitude are required."));
             }
@@ -71,8 +71,8 @@ namespace AgriPurchaseBilling.Api.Controllers
                         ? (GetString(addr, "city") ?? GetString(addr, "town") ?? GetString(addr, "village") ?? GetString(addr, "county"))
                         : null;
                     string? district = addr.ValueKind == JsonValueKind.Object
-                        ? (GetString(addr, "state_district") ?? GetString(addr, "county") ?? city)
-                        : city;
+                        ? (GetString(addr, "state_district") ?? GetString(addr, "county"))
+                        : null;
                     string? state = addr.ValueKind == JsonValueKind.Object ? GetString(addr, "state") : null;
                     string? pinCode = addr.ValueKind == JsonValueKind.Object ? GetString(addr, "postcode") : null;
 
@@ -154,7 +154,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     Locality = locality ?? string.Empty,
                     Area = locality ?? string.Empty,
                     City = city ?? string.Empty,
-                    District = city ?? string.Empty,
+                    District = string.Empty,
                     State = state ?? string.Empty,
                     PinCode = pinCode ?? string.Empty,
                     Latitude = lat,

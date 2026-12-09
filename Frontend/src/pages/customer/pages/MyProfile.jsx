@@ -1520,9 +1520,7 @@ export function MyProfile() {
                   latitude: lat,
                   longitude: lng,
                   ...(resolved?.pinCode ? { pinCode: resolved.pinCode } : {}),
-                  ...(resolved?.district || resolved?.city
-                    ? { district: resolved.district || resolved.city }
-                    : {}),
+                  ...(resolved?.district ? { district: resolved.district } : {}),
                   ...(resolved?.state ? { state: resolved.state } : {}),
                   ...(resolved?.address ? { addressLine: resolved.address } : {}),
                 }));
@@ -1530,7 +1528,7 @@ export function MyProfile() {
                   setAddrErrors((errs) => {
                     const next = { ...errs };
                     if (resolved.pinCode) delete next.pinCode;
-                    if (resolved.district || resolved.city) delete next.district;
+                    if (resolved.district) delete next.district;
                     if (resolved.state) delete next.state;
                     if (resolved.address) delete next.addressLine;
                     return next;

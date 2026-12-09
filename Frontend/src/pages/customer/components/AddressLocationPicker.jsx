@@ -5,6 +5,7 @@ import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import { LocateFixed, MapPin, Loader2, AlertCircle, X } from 'lucide-react';
+import { toast } from 'sonner';
 import api from '../../../API/Config';
 
 L.Icon.Default.mergeOptions({
@@ -23,6 +24,7 @@ export function AddressLocationPicker({ latitude, longitude, onChange }) {
   const mapRef = useRef(null);
   const markerRef = useRef(null);
   const onChangeRef = useRef(onChange);
+  const geocodeRequestRef = useRef(0);
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -33,48 +35,36 @@ export function AddressLocationPicker({ latitude, longitude, onChange }) {
   const [mapError, setMapError] = useState('');
 
   const notifyWithReverseGeocode = async (nextLat, nextLng) => {
+    const requestId = ++geocodeRequestRef.current;
+    onChangeRef.current?.(nextLat, nextLng, null);
     try {
       const response = await api.get('/api/v1/customer/location/reverse-geocode', {
         params: { lat: nextLat, lng: nextLng },
       });
       const resolved = response?.data?.success ? response.data.data : null;
-      if (resolved) {
+      if (resolved && requestId === geocodeRequestRef.current) {
         onChangeRef.current?.(nextLat, nextLng, resolved);
-        return;
+        return true;
       }
-    } catch {
-      // Fall through to client-side reverse geocoding fallback
-    }
-
-    try {
-      const res = await fetch(
-        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(nextLat)}&longitude=${encodeURIComponent(nextLng)}&localityLanguage=en`
-      );
-      if (res.ok) {
-        const data = await res.json();
-        const locality = data?.locality || '';
-        const city = data?.city || locality || '';
-        const state = data?.principalSubdivision || '';
-        const pinCode = data?.postcode || '';
-        const address = [locality, city, state, pinCode].filter(Boolean).join(', ');
-        onChangeRef.current?.(nextLat, nextLng, {
-          address,
-          locality,
-          city,
-          district: city,
-          state,
-          pinCode,
-          latitude: nextLat,
-          longitude: nextLng,
-        });
-        return;
+      if (!resolved && requestId === geocodeRequestRef.current) {
+        setGeoError('Location detected, but the address service returned no address. Please enter address details manually.');
       }
-    } catch {
-      // Ignore fallback error and show manual entry message
+      return false;
+    } catch (error) {
+      if (requestId !== geocodeRequestRef.current) return;
+      const status = error?.response?.status;
+      const message = status === 401 || status === 403
+        ? 'Please sign in again to look up this address.'
+        : status === 404
+          ? 'The address lookup service is unavailable. Please enter address details manually.'
+          : status >= 500
+            ? 'The address service is temporarily unavailable. Please enter address details manually.'
+            : error?.response
+              ? 'The address lookup request was rejected. Please enter address details manually.'
+              : 'Could not connect to the address service. Please check your connection and enter address details manually.';
+      setGeoError(message);
+      return false;
     }
-
-    setGeoError('Location detected, but address lookup failed. Please enter address details manually.');
-    onChangeRef.current?.(nextLat, nextLng, null);
   };
 
   const hasCoords =
@@ -186,15 +176,20 @@ export function AddressLocationPicker({ latitude, longitude, onChange }) {
 
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        setIsLocating(false);
         const nextLat = toFixedCoord(position.coords.latitude);
         const nextLng = toFixedCoord(position.coords.longitude);
         if (nextLat !== null && nextLng !== null) {
-          onChange?.(nextLat, nextLng);
+          setGeoError('');
           if (mapRef.current) {
             mapRef.current.setView([nextLat, nextLng], 16);
           }
+          notifyWithReverseGeocode(nextLat, nextLng)
+            .then((resolved) => {
+              if (resolved) toast.success('Current location detected.');
+            })
+            .finally(() => setIsLocating(false));
         } else {
+          setIsLocating(false);
           setGeoError('Received invalid coordinates from your device.');
         }
       },

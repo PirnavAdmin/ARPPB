@@ -46,7 +46,7 @@ export function MyOrders() {
   const handleDownloadInvoice = async (row) => {
     const orderCode = row?.orderId || row?.id;
     if (!orderCode || downloadingInvoiceId) return;
-    setDownloadingInvoiceId(row.id);
+    setDownloadingInvoiceId(orderCode);
     try {
       const response = await api.get(
         `/api/v1/customer/orders/${encodeURIComponent(orderCode)}/invoice`,
@@ -333,37 +333,16 @@ export function MyOrders() {
       label: 'Action',
       align: 'center',
       widthClass: 'w-[8%]',
-      render: (row) => {
-        const isEligible = !['Cancelled', 'Rejected'].includes(row.orderStatus);
-        const isDownloading = downloadingInvoiceId === row.id;
-        return (
-          <div className="flex flex-col items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setSelectedOrderId(row.id)}
-              className="w-full max-w-[120px] h-7 inline-flex items-center justify-center gap-1 px-2 text-[11px] font-semibold rounded-lg bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
-            >
-              <Eye className="w-3 h-3" />
-              <span>Details</span>
-            </button>
-            {isEligible && (
-              <button
-                type="button"
-                onClick={() => handleDownloadInvoice(row)}
-                disabled={isDownloading}
-                className="w-full max-w-[120px] h-7 inline-flex items-center justify-center gap-1 px-2 text-[11px] font-semibold rounded-lg bg-white text-[#0F766E] border border-[#0F766E]/30 hover:bg-[#CCFBF1]/50 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                {isDownloading ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <Download className="w-3 h-3" />
-                )}
-                <span>{isDownloading ? 'Saving...' : 'Download Invoice'}</span>
-              </button>
-            )}
-          </div>
-        );
-      },
+      render: (row) => (
+        <button
+          type="button"
+          onClick={() => setSelectedOrderId(row.id)}
+          className="w-full max-w-[120px] h-7 inline-flex items-center justify-center gap-1 px-2 text-[11px] font-semibold rounded-lg bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
+        >
+          <Eye className="w-3 h-3" />
+          <span>Details</span>
+        </button>
+      ),
     },
   ];
 
@@ -535,6 +514,10 @@ export function MyOrders() {
         order={selectedOrder}
         isOpen={Boolean(selectedOrder)}
         onClose={() => setSelectedOrderId(null)}
+        onDownloadInvoice={handleDownloadInvoice}
+        isDownloadingInvoice={
+          downloadingInvoiceId === (selectedOrder?.orderId || selectedOrder?.id)
+        }
       />
     </div>
   );
