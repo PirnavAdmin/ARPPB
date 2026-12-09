@@ -70,7 +70,12 @@ BEGIN
           OR (p_otp = 'Cancelled' AND s.order_status = 'Cancelled')
           OR (p_otp NOT IN ('Pending', 'Cancelled') AND s.otp_status = REPLACE(p_otp, ' ', '') AND s.order_status <> 'Cancelled'))
      AND (p_payment IS NULL
-          OR s.payment_status = IF(p_payment = 'Pending', 'Unpaid', p_payment))
+          OR (p_payment = 'Cancelled' AND (s.payment_status = 'Cancelled' OR s.order_status = 'Cancelled'))
+          OR s.payment_status = CASE
+                                  WHEN p_payment = 'Pending' THEN 'Unpaid'
+                                  WHEN p_payment = 'Partially Paid' THEN 'Partial'
+                                  ELSE p_payment
+                                END)
      AND (p_customer IS NULL OR s.customer_user_id = p_customer)
      AND (p_product IS NULL OR EXISTS (SELECT 1 FROM vp_sale_items i WHERE i.sale_id = s.id AND i.product_name = p_product))
      AND (p_search IS NULL
