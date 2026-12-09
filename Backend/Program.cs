@@ -113,6 +113,7 @@ builder.Services.AddScoped<IOtpService>(serviceProvider =>
 builder.Services.AddScoped<IForgotPasswordService, ForgotPasswordService>();
 builder.Services.AddScoped<IEmailService, SmtpEmailService>();
 builder.Services.AddScoped<IFarmerProfileService, FarmerProfileService>();
+builder.Services.AddScoped<IFarmerOrderService, FarmerOrderService>();
 builder.Services.AddScoped<IMiddlemanProfileService, MiddlemanProfileService>();
 builder.Services.AddScoped<IVendorProfileService, VendorProfileService>();
 builder.Services.AddScoped<IVendorMobileChangeService, VendorMobileChangeService>();
