@@ -3,7 +3,7 @@
 
 export const API_BASE_URL = (
   import.meta.env?.VITE_API_BASE_URL ||
-  "https://zodiac-excursion-rendition.ngrok-free.dev"
+  "http://localhost:5034"
 ).replace(/\/+$/, "");
 
 // Helper to define an endpoint that works both as an { method, path } descriptor,

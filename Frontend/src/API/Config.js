@@ -7,7 +7,7 @@ export const ROLE_TOKENS_STORAGE_KEY = "arppb_role_tokens_v1";
 
 export const COMMON_API_BASE_URL = (
     import.meta.env?.VITE_API_BASE_URL ||
-    "https://zodiac-excursion-rendition.ngrok-free.dev"
+    "http://localhost:5034"
 ).replace(/\/+$/, "");
 export const FARMER_CROPS_API_BASE_URL = (
     import.meta.env?.VITE_FARMER_CROPS_API_BASE_URL ||
@@ -21,9 +21,10 @@ export const REMOTE_API_BASE_URL = COMMON_API_BASE_URL;
 // so requests to /api/... go through Vite's same-origin proxy in vite.config.js
 // and avoid browser CORS preflight blocks from the remote ngrok/Kestrel server.
 const isBrowserLocalhost =
-    typeof window !== "undefined" &&
-    (window.location.hostname === "localhost" ||
-        window.location.hostname === "127.0.0.1");
+    Boolean(import.meta.env?.DEV) ||
+    (typeof window !== "undefined" &&
+        (window.location.hostname === "localhost" ||
+            window.location.hostname === "127.0.0.1"));
 
 export const API_BASE_URL = isBrowserLocalhost ? "" : COMMON_API_BASE_URL;
 
@@ -345,7 +346,7 @@ export function getFarmerSalesBaseURL() {
 }
 const api = axios.create({
     baseURL: API_BASE_URL,
-    timeout: 25000,
+    timeout: 45000,
     headers: {
         "Content-Type": "application/json",
         "ngrok-skip-browser-warning": "true",

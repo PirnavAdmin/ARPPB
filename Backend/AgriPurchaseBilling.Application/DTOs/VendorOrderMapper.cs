@@ -62,7 +62,7 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
                     ("Last 7 Days", "Last 7 Days"), ("This Month", "This Month"), ("Last Month", "Last Month")),
                 Customers = customers,
                 OtpStatuses = Select(("All OTP Status", ""), ("Verified", "Verified"), ("Pending", "Pending"), ("Cancelled", "Cancelled")),
-                PaymentStatuses = Select(("All Payment Status", ""), ("Paid", "Paid"), ("Partial", "Partial"), ("Unpaid", "Unpaid"), ("Pending", "Pending"))
+                PaymentStatuses = Select(("All Payment Status", ""), ("Pending", "Pending"), ("Partially Paid", "Partially Paid"), ("Paid", "Paid"), ("Failed", "Failed"), ("Refunded", "Refunded"), ("Cancelled", "Cancelled"))
             };
 
         private static List<SelectOptionDto> Select(params (string Label, string Value)[] items) =>
@@ -290,7 +290,7 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
                 Products = products,
                 ConfirmationStatuses = Select(("All OTP Status", ""), ("Verified", "Verified"), ("Pending", "Pending"),
                     ("Not Sent", "Not Sent"), ("Failed", "Failed"), ("Expired", "Expired")),
-                PaymentStatuses = Select(("All Payment Status", ""), ("Paid", "Paid"), ("Partial", "Partial"), ("Unpaid", "Unpaid"), ("Pending", "Pending")),
+                PaymentStatuses = Select(("All Payment Status", ""), ("Pending", "Pending"), ("Partially Paid", "Partially Paid"), ("Paid", "Paid"), ("Failed", "Failed"), ("Refunded", "Refunded"), ("Cancelled", "Cancelled")),
                 SalesStatuses = new[] { new OrderTabDto { Id = "All", Label = "All Sales Status", Status = "", Count = statusCounts.Values.Sum() } }
                     .Concat(statuses.Select(s => new OrderTabDto { Id = s, Label = s, Status = s, Count = Count(s) }))
                     .ToList(),
