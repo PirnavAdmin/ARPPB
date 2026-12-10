@@ -204,7 +204,7 @@ export function CustomerSidebar({
                       type="button"
                       onClick={() => toggleGroup(group.id)}
                       aria-expanded={isExpanded}
-                      className="w-full flex items-center justify-between px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider text-[#CCFBF1]/80 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+                      className="w-full min-h-7 flex items-center justify-between px-2.5 py-1 rounded-lg text-[10px] font-semibold uppercase tracking-wider text-[#CCFBF1]/80 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
                     >
                       <span className="truncate text-left">{group.id}</span>
                       {isExpanded ? (
@@ -232,10 +232,10 @@ export function CustomerSidebar({
                                 ? `${nav.label}${badgeCount ? ` (${badgeCount})` : ''}`
                                 : undefined
                             }
-                            className={`relative group flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs sm:text-[13px] font-medium transition-all duration-150 select-none ${
+                            className={`relative group flex min-h-9 items-center gap-2.5 px-2.5 py-2 rounded-lg border-l-4 text-xs sm:text-[13px] font-medium leading-5 transition-all duration-150 select-none ${
                               isActive
-                                ? 'bg-[#CCFBF1] text-[#0F766E] font-bold shadow-sm border-l-4 border-[#14B8A6]'
-                                : 'text-white bg-transparent hover:bg-[#14B8A6]/20 hover:text-white'
+                                ? 'bg-[#CCFBF1] text-[#0F766E] font-semibold shadow-sm border-[#14B8A6]'
+                                : 'text-white bg-transparent border-transparent hover:bg-[#14B8A6]/20 hover:text-white'
                             } ${collapsed ? 'justify-center px-2' : ''}`}
                           >
                             <IconComponent
@@ -280,7 +280,7 @@ export function CustomerSidebar({
         </div>
 
         {/* Footer / Logout */}
-        <div className="p-3 border-t border-white/10 bg-[#0F766E] shrink-0">
+        <div className="px-2.5 py-2 border-t border-white/10 bg-[#0F766E] shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -289,7 +289,7 @@ export function CustomerSidebar({
               navigate('/login');
             }}
             title={collapsed ? 'Logout' : undefined}
-            className={`w-full group flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-[#CCFBF1] hover:bg-[#14B8A6]/20 hover:text-white transition-all duration-150 cursor-pointer ${
+            className={`w-full min-h-9 group flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs sm:text-[13px] font-medium leading-5 text-[#CCFBF1] hover:bg-[#14B8A6]/20 hover:text-white transition-all duration-150 cursor-pointer ${
               collapsed ? 'justify-center px-2' : ''
             }`}
           >

@@ -241,7 +241,7 @@ export function MyOrders() {
     {
       key: 'orderDate',
       label: 'Order Date',
-      align: 'left',
+      align: 'center',
       widthClass: 'w-[10%]',
       sortable: true,
       render: (row) => <span className="text-xs whitespace-nowrap">{formatDate(row.orderDate)}</span>,
@@ -340,8 +340,6 @@ export function MyOrders() {
       align: 'center',
       widthClass: 'w-[8%]',
       render: (row) => {
-        const isEligible = !['Cancelled', 'Rejected'].includes(row.orderStatus);
-        const isDownloading = downloadingInvoiceId === row.id;
         return (
           <div className="flex flex-col items-center gap-1">
             <button
@@ -486,6 +484,7 @@ export function MyOrders() {
                 pagination.goToPage(1);
               }}
               placeholder="Search orders..."
+              className="[&_input]:h-9 [&_input]:py-0"
             />
           </div>
           {filterConfig.map((f) => (
@@ -551,6 +550,8 @@ export function MyOrders() {
         order={selectedOrder}
         isOpen={Boolean(selectedOrder)}
         onClose={() => setSelectedOrderId(null)}
+        onDownloadInvoice={handleDownloadInvoice}
+        isDownloadingInvoice={downloadingInvoiceId === selectedOrder?.id}
       />
       <CustomerInvoicePreviewModal
         isOpen={Boolean(invoicePreviewOrder)}
