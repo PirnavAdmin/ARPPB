@@ -29,7 +29,7 @@ import CompactOrderId from '../components/CompactOrderId';
 import CustomerPagination from '../components/CustomerPagination';
 import CustomerStatusBadge from '../components/CustomerStatusBadge';
 import CustomerOrderDetailsModal from '../components/CustomerOrderDetailsModal';
-import CustomerInvoicePreviewModal from '../components/CustomerInvoicePreviewModal';
+import CustomerInvoicePreviewModal, { exportInvoiceElementToPdf } from '../components/CustomerInvoicePreviewModal';
 import { fetchCustomerOrderById } from '../../../services/customer/customerOrderService';
 import { mapBackendOrderToUiOrder } from '../data/customerDtoAdapter';
 
@@ -46,28 +46,24 @@ export function MyOrders() {
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState(null);
   const [isDownloadingBulk, setIsDownloadingBulk] = useState(false);
   const [invoicePreviewOrder, setInvoicePreviewOrder] = useState(null);
+  const [downloadingPdfOrder, setDownloadingPdfOrder] = useState(null);
 
   const handleDownloadInvoice = async (row) => {
     const orderCode = row?.orderId || row?.id;
     if (!orderCode || downloadingInvoiceId) return;
     setDownloadingInvoiceId(row.id);
     try {
-      const response = await api.get(
-        `/api/v1/customer/orders/${encodeURIComponent(orderCode)}/invoice`,
-        { responseType: 'blob' }
-      );
-      const blob = new Blob([response.data], { type: 'application/pdf' });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `Invoice_${orderCode}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
+      const isModalOpenForRow = invoicePreviewOrder?.id === row.id;
+      if (!isModalOpenForRow) {
+        setDownloadingPdfOrder(row);
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      const el = document.getElementById('arppb-invoice-body');
+      await exportInvoiceElementToPdf(el, `ARPPB_Invoice_${orderCode}.pdf`);
     } catch (err) {
       console.error('Failed to download invoice:', err);
     } finally {
+      setDownloadingPdfOrder(null);
       setDownloadingInvoiceId(null);
     }
   };
@@ -340,6 +336,8 @@ export function MyOrders() {
       align: 'center',
       widthClass: 'w-[8%]',
       render: (row) => {
+        const isEligible = !['Cancelled', 'Rejected'].includes(row.orderStatus);
+        const isDownloading = downloadingInvoiceId === row.id;
         return (
           <div className="flex flex-col items-center gap-1">
             <button
@@ -561,6 +559,14 @@ export function MyOrders() {
         onDownloadPdf={handleDownloadInvoice}
         isDownloading={Boolean(invoicePreviewOrder && downloadingInvoiceId === invoicePreviewOrder.id)}
       />
+      {downloadingPdfOrder && !invoicePreviewOrder && (
+        <CustomerInvoicePreviewModal
+          isOpen={true}
+          order={downloadingPdfOrder}
+          customerProfile={profile}
+          offscreen={true}
+        />
+      )}
     </div>
   );
 }

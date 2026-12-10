@@ -1,6 +1,37 @@
 import { X, Download, Printer, ShieldCheck, Sprout } from 'lucide-react';
+import { toPng } from 'html-to-image';
+import { jsPDF } from 'jspdf';
 import { formatCurrency } from '../../../utils/formatCurrency';
 import { resolveProductImage } from '../data/productImageResolver';
+
+export async function exportInvoiceElementToPdf(element, filename = 'ARPPB_Invoice.pdf') {
+  if (!element) throw new Error('Invoice element not found for PDF export.');
+  const imgData = await toPng(element, {
+    pixelRatio: 2,
+    backgroundColor: '#ffffff',
+    cacheBust: true,
+  });
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const rect = element.getBoundingClientRect();
+  const imgWidth = pageWidth;
+  const imgHeight = rect.width > 0 ? (rect.height * imgWidth) / rect.width : pageHeight;
+
+  let heightLeft = imgHeight;
+  let position = 0;
+  pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+  heightLeft -= pageHeight;
+
+  while (heightLeft > 0) {
+    position = heightLeft - imgHeight;
+    pdf.addPage();
+    pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+    heightLeft -= pageHeight;
+  }
+
+  pdf.save(filename);
+}
 
 function resolveDocumentTitle(order) {
   const sellerType = String(order?.sellerType || 'Vendor').toLowerCase();
@@ -34,6 +65,7 @@ export function CustomerInvoicePreviewModal({
   onClose,
   onDownloadPdf,
   isDownloading = false,
+  offscreen = false,
 }) {
   if (!isOpen || !order) return null;
 
@@ -63,7 +95,13 @@ export function CustomerInvoicePreviewModal({
   const subtotal = Number(order.subtotalAmount || Math.max(0, grandTotal - cgst - sgst - igst));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-3 sm:p-6 overflow-y-auto print:bg-white print:p-0">
+    <div
+      className={
+        offscreen
+          ? 'fixed -left-[99999px] top-0 w-[840px] pointer-events-none bg-white'
+          : 'fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-3 sm:p-6 overflow-y-auto print:bg-white print:p-0'
+      }
+    >
       <style>{`
         @media print {
           body * { visibility: hidden !important; }
@@ -111,7 +149,7 @@ export function CustomerInvoicePreviewModal({
         </div>
 
         {/* A4 Invoice Body */}
-        <div className="p-6 sm:p-8 space-y-6 text-[#0F172A] bg-white">
+        <div id="arppb-invoice-body" className="p-6 sm:p-8 space-y-6 text-[#0F172A] bg-white">
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b-2 border-[#14532D]">
             <div>
