@@ -234,6 +234,8 @@ export function FarmerProvider({ children }) {
   const [otpError, setOtpError] = useState(null);
   const [notifications, setNotifications] = useState(() => persistedState?.notifications ?? initialNotifications);
   const [notificationStats, setNotificationStats] = useState(null);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [notificationsError, setNotificationsError] = useState('');
 
   // Reset all user-scoped state cleanly on logout or account switch
   if ((currentStorageKey || '') !== trackedStorageKey) {
@@ -265,20 +267,35 @@ export function FarmerProvider({ children }) {
     profileRequestSeqRef.current += 1;
   }, [currentStorageKey]);
 
-  useEffect(() => {
-    let active = true;
-    Promise.allSettled([fetchFarmerNotifications(), fetchFarmerNotificationStats()]).then(([listResult, statsResult]) => {
-      if (!active) return;
+  const refreshNotifications = useCallback(async () => {
+    setNotificationsLoading(true);
+    setNotificationsError('');
+    try {
+      const [listResult, statsResult] = await Promise.allSettled([
+        fetchFarmerNotifications(),
+        fetchFarmerNotificationStats(),
+      ]);
       if (listResult.status === 'fulfilled') {
         setNotifications(unwrapList(listResult.value).map(normalizeFarmerNotification));
+      } else {
+        setNotificationsError(
+          listResult.reason?.response?.data?.message ||
+            listResult.reason?.message ||
+            'Unable to load notifications.'
+        );
       }
       if (statsResult.status === 'fulfilled') {
         const data = statsResult.value?.stats || statsResult.value;
         if (data && typeof data === 'object') setNotificationStats(data);
       }
-    });
-    return () => { active = false; };
-  }, [authKey]);
+    } finally {
+      setNotificationsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshNotifications();
+  }, [authKey, refreshNotifications]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !currentStorageKey || !currentUserId) return;
@@ -1271,6 +1288,9 @@ export function FarmerProvider({ children }) {
       // Notifications
       notifications,
       notificationStats,
+      notificationsLoading,
+      notificationsError,
+      refreshNotifications,
       unreadNotificationsCount,
       markNotificationAsRead,
       markAllNotificationsAsRead,
@@ -1329,6 +1349,9 @@ export function FarmerProvider({ children }) {
       pendingOtpCount,
       notifications,
       notificationStats,
+      notificationsLoading,
+      notificationsError,
+      refreshNotifications,
       unreadNotificationsCount,
       markNotificationAsRead,
       markAllNotificationsAsRead,

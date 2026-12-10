@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   Bell,
   BellRing,
@@ -24,6 +24,7 @@ const CATEGORY_MAP = {
   sales: { label: 'Sales & Orders', icon: ShoppingCart },
   payments: { label: 'Payments', icon: CreditCard },
   stock: { label: 'Stock & Yield', icon: Package },
+  general: { label: 'General & Orders', icon: ShoppingCart },
 };
 
 const CATEGORIES = [
@@ -39,6 +40,9 @@ export default function Notifications() {
   const {
     notifications,
     notificationStats,
+    notificationsLoading,
+    notificationsError,
+    refreshNotifications,
     markNotificationAsRead,
     markAllNotificationsAsRead,
     deleteNotification,
@@ -47,6 +51,10 @@ export default function Notifications() {
     setSelectedTransaction,
     sales,
   } = useFarmer();
+
+  useEffect(() => {
+    refreshNotifications?.();
+  }, [refreshNotifications]);
 
   const [activeCategory, setActiveCategory] = useState('All');
   const [internalSearch, setInternalSearch] = useState('');
@@ -75,6 +83,8 @@ export default function Notifications() {
           ? true
           : activeCategory === 'Unread'
           ? !item.read
+          : activeCategory === 'sales'
+          ? item.category === 'sales' || (item.category === 'general' && item.type === 'order')
           : item.category === activeCategory;
 
       return matchSearch && matchCategory;
