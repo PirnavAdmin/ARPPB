@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("AgriPurchaseBilling.Infrastructure")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+4bbbc894ae8a0ad16725a1c8349d92afdefab4aa")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+60b750c4a5081c9a519768e9393cfc63f377c272")]
 [assembly: System.Reflection.AssemblyProductAttribute("AgriPurchaseBilling.Infrastructure")]
 [assembly: System.Reflection.AssemblyTitleAttribute("AgriPurchaseBilling.Infrastructure")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

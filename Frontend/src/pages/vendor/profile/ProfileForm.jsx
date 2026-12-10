@@ -509,6 +509,7 @@ export default function ProfileForm({ vendorUser, onSaveProfile }) {
       </div>
 
       <GpsLocationPicker
+        portal="vendor"
         latitude={coords.latitude}
         longitude={coords.longitude}
         onLocationResolved={(lat, lng, resolved) => {

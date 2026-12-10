@@ -1187,6 +1187,7 @@ export default function MyProfile() {
 
         <div className="mb-4">
           <GpsLocationPicker
+            portal="farmer"
             latitude={formData.latitude ?? null}
             longitude={formData.longitude ?? null}
             disabled={!isEditing}

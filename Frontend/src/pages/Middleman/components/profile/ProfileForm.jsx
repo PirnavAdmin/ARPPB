@@ -454,6 +454,7 @@ export const ProfileForm = ({
         </h3>
 
         <GpsLocationPicker
+          portal="middleman"
           latitude={displayData.latitude ?? null}
           longitude={displayData.longitude ?? null}
           disabled={!isEditing}

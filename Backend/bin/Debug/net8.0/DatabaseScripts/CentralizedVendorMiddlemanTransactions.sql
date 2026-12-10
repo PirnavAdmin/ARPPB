@@ -215,18 +215,18 @@ BEGIN
         CASE WHEN mvs.`id` IS NOT NULL THEN mvs.`middleman_id` ELSE v.`UserId` END,
         CASE WHEN mvs.`id` IS NOT NULL THEN mvs.`middleman_id` ELSE v.`Id` END,
         CASE WHEN mvs.`id` IS NOT NULL THEN COALESCE(NULLIF(TRIM(vm.`BusinessName`), ''), vm.`FullName`)
-             ELSE COALESCE(NULLIF(TRIM(vp.`BusinessName`), ''), u_v.`FullName`, CONCAT('Vendor #', v.`Id`)) END,
+             ELSE COALESCE(NULLIF(TRIM(vp.`business_name`), ''), u_v.`FullName`, CONCAT('Vendor #', v.`Id`)) END,
         CASE WHEN mvs.`id` IS NOT NULL THEN COALESCE(mp.`MiddlemanPortalId`, vm.`MiddlemanCode`)
-             ELSE COALESCE(v.`VendorCode`, vp.`VendorCode`) END,
-        CASE WHEN mvs.`id` IS NOT NULL THEN vm.`MobileNumber` ELSE COALESCE(vp.`Mobile`, u_v.`Mobile`) END,
+             ELSE COALESCE(v.`VendorCode`, vp.`vendor_code`) END,
+        CASE WHEN mvs.`id` IS NOT NULL THEN vm.`MobileNumber` ELSE COALESCE(vp.`mobile`, u_v.`Mobile`) END,
         CASE WHEN mvs.`id` IS NOT NULL THEN 'Vendor' ELSE 'Middleman' END,
         CASE WHEN mvs.`id` IS NOT NULL THEN v.`UserId` ELSE COALESCE(u_m.`Id`, mp.`UserId`, mm.`UserId`) END,
         CASE WHEN mvs.`id` IS NOT NULL THEN v.`Id` ELSE vm.`Id` END,
-        CASE WHEN mvs.`id` IS NOT NULL THEN COALESCE(NULLIF(TRIM(vp.`BusinessName`), ''), u_v.`FullName`, CONCAT('Vendor #', v.`Id`))
+        CASE WHEN mvs.`id` IS NOT NULL THEN COALESCE(NULLIF(TRIM(vp.`business_name`), ''), u_v.`FullName`, CONCAT('Vendor #', v.`Id`))
              ELSE COALESCE(NULLIF(TRIM(vm.`BusinessName`), ''), vm.`FullName`) END,
-        CASE WHEN mvs.`id` IS NOT NULL THEN COALESCE(v.`VendorCode`, vp.`VendorCode`)
+        CASE WHEN mvs.`id` IS NOT NULL THEN COALESCE(v.`VendorCode`, vp.`vendor_code`)
              ELSE COALESCE(mp.`MiddlemanPortalId`, vm.`MiddlemanCode`) END,
-        CASE WHEN mvs.`id` IS NOT NULL THEN COALESCE(vp.`Mobile`, u_v.`Mobile`) ELSE vm.`MobileNumber` END,
+        CASE WHEN mvs.`id` IS NOT NULL THEN COALESCE(vp.`mobile`, u_v.`Mobile`) ELSE vm.`MobileNumber` END,
         p.`CropName`,
         COALESCE(NULLIF(TRIM(p.`CropVariety`), ''), 'Standard'),
         p.`Quantity`,
@@ -235,7 +235,7 @@ BEGIN
         p.`TotalAmount`,
         GREATEST(0, p.`TotalAmount` - p.`DueAmount`),
         GREATEST(0, p.`DueAmount`),
-        COALESCE(d.`order_status`, NULLIF(TRIM(p.`OrderStatus`), ''),
+        COALESCE(NULLIF(TRIM(p.`OrderStatus`), ''),
                  CASE WHEN mvs.`id` IS NOT NULL AND LOWER(COALESCE(mvs.`otp_status`, '')) IN ('verified', 'confirmed') THEN 'Accepted'
                       WHEN LOWER(COALESCE(p.`PaymentStatus`, '')) = 'cancelled' THEN 'Rejected'
                       ELSE 'Pending' END),
@@ -244,23 +244,22 @@ BEGIN
              WHEN (p.`TotalAmount` - p.`DueAmount`) > 0 THEN 'Partially Paid'
              ELSE 'Pending' END,
         COALESCE(o.`otp_status`, mvs.`otp_status`, 'Pending'),
-        COALESCE(d.`rejection_reason`, p.`RejectionReason`),
+        p.`RejectionReason`,
         p.`PurchaseDate`,
-        COALESCE(d.`decision_at`, p.`DecisionAt`),
+        p.`DecisionAt`,
         p.`CreatedAt`,
         UTC_TIMESTAMP(6)
     FROM `vendor_middleman_purchases` p
     INNER JOIN `vendor_middlemen` vm ON vm.`Id` = p.`MiddlemanId`
     INNER JOIN `Vendors` v ON v.`Id` = vm.`VendorId`
     LEFT JOIN `Users` u_v ON u_v.`Id` = v.`UserId`
-    LEFT JOIN `VendorProfiles` vp ON vp.`VendorId` = v.`Id`
-    LEFT JOIN `middleman_incoming_order_decisions` d ON d.`order_source` = 'Vendor' AND d.`source_order_id` = p.`Id`
+    LEFT JOIN `vendor_profiles` vp ON vp.`vendor_id` = v.`Id`
     LEFT JOIN `middleman_vendor_sales` mvs ON LOWER(TRIM(mvs.`sale_id`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(p.`PurchaseCode`)) COLLATE utf8mb4_unicode_ci
-    LEFT JOIN `MiddlemanProfiles` mp ON RIGHT(REGEXP_REPLACE(COALESCE(mp.`Mobile`, ''), '[^0-9]', ''), 10) = RIGHT(REGEXP_REPLACE(COALESCE(vm.`MobileNumber`, ''), '[^0-9]', ''), 10)
-    LEFT JOIN `Middleman` mm ON LOWER(TRIM(COALESCE(mm.`MiddlemanPortalId`, ''))) = LOWER(TRIM(COALESCE(vm.`MiddlemanCode`, '')))
-    LEFT JOIN `Users` u_m ON RIGHT(REGEXP_REPLACE(COALESCE(u_m.`Mobile`, ''), '[^0-9]', ''), 10) = RIGHT(REGEXP_REPLACE(COALESCE(vm.`MobileNumber`, ''), '[^0-9]', ''), 10)
+    LEFT JOIN `MiddlemanProfiles` mp ON RIGHT(REGEXP_REPLACE(COALESCE(mp.`Mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = RIGHT(REGEXP_REPLACE(COALESCE(vm.`MobileNumber`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci
+    LEFT JOIN `Middleman` mm ON LOWER(TRIM(COALESCE(mm.`MiddlemanPortalId`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(COALESCE(vm.`MiddlemanCode`, ''))) COLLATE utf8mb4_unicode_ci
+    LEFT JOIN `Users` u_m ON RIGHT(REGEXP_REPLACE(COALESCE(u_m.`Mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = RIGHT(REGEXP_REPLACE(COALESCE(vm.`MobileNumber`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci
                           AND u_m.`Role` = 2
-    LEFT JOIN `vp_otp_confirmations` o ON o.`vendor_id` = v.`Id` AND LOWER(TRIM(o.`transaction_code`)) = LOWER(TRIM(p.`PurchaseCode`))
+    LEFT JOIN `vp_otp_confirmations` o ON o.`vendor_id` = v.`Id` AND LOWER(TRIM(o.`transaction_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(p.`PurchaseCode`)) COLLATE utf8mb4_unicode_ci
     WHERE LOWER(COALESCE(p.`PaymentStatus`, '')) <> 'draft';
 END$$
 
@@ -321,33 +320,35 @@ BEGIN
     CREATE TEMPORARY TABLE tmp_vm_scoped ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci AS
     SELECT
         t.*,
-        CASE
-            WHEN LOWER(v_role) = 'vendor' AND LOWER(t.`sender_role`) = 'vendor' THEN 'Outgoing'
-            WHEN LOWER(v_role) = 'vendor' AND LOWER(t.`receiver_role`) = 'vendor' THEN 'Incoming'
-            WHEN LOWER(v_role) = 'middleman' AND LOWER(t.`sender_role`) = 'middleman' THEN 'Outgoing'
-            ELSE 'Incoming'
-        END AS `direction`
+        CAST(
+            CASE
+                WHEN LOWER(v_role) = 'vendor' AND LOWER(t.`sender_role`) = 'vendor' THEN 'Outgoing'
+                WHEN LOWER(v_role) = 'vendor' AND LOWER(t.`receiver_role`) = 'vendor' THEN 'Incoming'
+                WHEN LOWER(v_role) = 'middleman' AND LOWER(t.`sender_role`) = 'middleman' THEN 'Outgoing'
+                ELSE 'Incoming'
+            END AS CHAR(20)
+        ) COLLATE utf8mb4_unicode_ci AS `direction`
     FROM `vm_centralized_transactions` t
     WHERE (
         (LOWER(v_role) = 'vendor' AND (
-            (LOWER(t.`sender_role`) = 'vendor' AND (t.`sender_entity_id` = v_vendor_id OR t.`sender_user_id` = v_vendor_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`sender_mobile`, ''), '[^0-9]', ''), 10) = v_mob)))
-            OR (LOWER(t.`receiver_role`) = 'vendor' AND (t.`receiver_entity_id` = v_vendor_id OR t.`receiver_user_id` = v_vendor_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`receiver_mobile`, ''), '[^0-9]', ''), 10) = v_mob)))
+            (LOWER(t.`sender_role`) = 'vendor' AND (t.`sender_entity_id` = v_vendor_id OR t.`sender_user_id` = v_vendor_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`sender_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)))
+            OR (LOWER(t.`receiver_role`) = 'vendor' AND (t.`receiver_entity_id` = v_vendor_id OR t.`receiver_user_id` = v_vendor_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`receiver_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)))
         ))
         OR
         (LOWER(v_role) = 'middleman' AND (
-            (LOWER(t.`sender_role`) = 'middleman' AND (t.`sender_user_id` = p_user_id OR t.`sender_entity_id` = p_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`sender_mobile`, ''), '[^0-9]', ''), 10) = v_mob)))
-            OR (LOWER(t.`receiver_role`) = 'middleman' AND (t.`receiver_user_id` = p_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`receiver_mobile`, ''), '[^0-9]', ''), 10) = v_mob)))
+            (LOWER(t.`sender_role`) = 'middleman' AND (t.`sender_user_id` = p_user_id OR t.`sender_entity_id` = p_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`sender_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)))
+            OR (LOWER(t.`receiver_role`) = 'middleman' AND (t.`receiver_user_id` = p_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`receiver_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)))
         ))
     );
 
     -- Summary Result Set
     SELECT
         COUNT(*) AS TotalCount,
-        SUM(CASE WHEN `transaction_status` = 'Pending' THEN 1 ELSE 0 END) AS PendingCount,
-        SUM(CASE WHEN `transaction_status` = 'Accepted' THEN 1 ELSE 0 END) AS AcceptedCount,
-        SUM(CASE WHEN `transaction_status` = 'Rejected' THEN 1 ELSE 0 END) AS RejectedCount,
-        SUM(CASE WHEN `direction` = 'Incoming' THEN 1 ELSE 0 END) AS IncomingCount,
-        SUM(CASE WHEN `direction` = 'Outgoing' THEN 1 ELSE 0 END) AS OutgoingCount,
+        COALESCE(SUM(CASE WHEN `transaction_status` = 'Pending' THEN 1 ELSE 0 END), 0) AS PendingCount,
+        COALESCE(SUM(CASE WHEN `transaction_status` = 'Accepted' THEN 1 ELSE 0 END), 0) AS AcceptedCount,
+        COALESCE(SUM(CASE WHEN `transaction_status` = 'Rejected' THEN 1 ELSE 0 END), 0) AS RejectedCount,
+        COALESCE(SUM(CASE WHEN `direction` = 'Incoming' THEN 1 ELSE 0 END), 0) AS IncomingCount,
+        COALESCE(SUM(CASE WHEN `direction` = 'Outgoing' THEN 1 ELSE 0 END), 0) AS OutgoingCount,
         COALESCE(SUM(CASE WHEN `transaction_status` <> 'Rejected' AND `transaction_status` <> 'Cancelled' THEN `total_amount` ELSE 0 END), 0) AS TotalVolume,
         COALESCE(SUM(CASE WHEN `transaction_status` <> 'Rejected' AND `transaction_status` <> 'Cancelled' THEN `paid_amount` ELSE 0 END), 0) AS TotalPaid,
         COALESCE(SUM(CASE WHEN `transaction_status` <> 'Rejected' AND `transaction_status` <> 'Cancelled' THEN `outstanding_amount` ELSE 0 END), 0) AS TotalOutstanding
@@ -634,8 +635,8 @@ BEGIN
     -- Check if this Middleman is a registered portal user
     SELECT COALESCE(
         (SELECT vml.`MiddlemanId` FROM `vendor_middleman_links` vml WHERE vml.`VendorMiddlemanId` = p_middleman_id LIMIT 1),
-        (SELECT mp.`UserId` FROM `MiddlemanProfiles` mp WHERE (v_mm_norm_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(mp.`Mobile`, ''), '[^0-9]', ''), 10) = v_mm_norm_mob) OR (v_mid_code <> '' AND LOWER(TRIM(mp.`MiddlemanPortalId`)) = LOWER(TRIM(v_mid_code))) LIMIT 1),
-        (SELECT u.`Id` FROM `Users` u WHERE u.`Role` = 2 AND v_mm_norm_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(u.`Mobile`, ''), '[^0-9]', ''), 10) = v_mm_norm_mob LIMIT 1)
+        (SELECT mp.`UserId` FROM `MiddlemanProfiles` mp WHERE (v_mm_norm_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(mp.`Mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mm_norm_mob) OR (v_mid_code <> '' AND LOWER(TRIM(mp.`MiddlemanPortalId`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_mid_code)) COLLATE utf8mb4_unicode_ci) LIMIT 1),
+        (SELECT u.`Id` FROM `Users` u WHERE u.`Role` = 2 AND v_mm_norm_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(u.`Mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mm_norm_mob LIMIT 1)
     ) INTO v_mm_portal_user_id;
 
     IF v_mm_portal_user_id IS NOT NULL AND v_mm_portal_user_id > 0 THEN
@@ -706,13 +707,13 @@ BEGIN
     END IF;
 
     -- Fetch Vendor identity for centralized registry
-    SELECT v.`UserId`, COALESCE(v.`VendorCode`, vp.`VendorCode`, CONCAT('VEN-', v.`Id`)),
-           COALESCE(NULLIF(TRIM(vp.`BusinessName`), ''), u.`FullName`, 'Vendor'),
-           COALESCE(vp.`Mobile`, u.`Mobile`, '')
+    SELECT v.`UserId`, COALESCE(v.`VendorCode`, vp.`vendor_code`, CONCAT('VEN-', v.`Id`)),
+           COALESCE(NULLIF(TRIM(vp.`business_name`), ''), u.`FullName`, 'Vendor'),
+           COALESCE(vp.`mobile`, u.`Mobile`, '')
       INTO v_vendor_user_id, v_vendor_code, v_vendor_name, v_vendor_mob
       FROM `Vendors` v
       LEFT JOIN `Users` u ON u.`Id` = v.`UserId`
-      LEFT JOIN `VendorProfiles` vp ON vp.`VendorId` = v.`Id`
+      LEFT JOIN `vendor_profiles` vp ON vp.`vendor_id` = v.`Id`
      WHERE v.`Id` = p_vendor_id
      LIMIT 1;
 
@@ -784,13 +785,10 @@ BEGIN
     DECLARE v_vch_code VARCHAR(30) COLLATE utf8mb4_unicode_ci;
     DECLARE v_mm_ldg_cnt INT DEFAULT 0;
     DECLARE v_mm_ldg_code VARCHAR(50) COLLATE utf8mb4_unicode_ci;
+    DECLARE v_mm_avail DECIMAL(18,2) DEFAULT 0.00;
+    DECLARE v_now DATETIME(6);
     DECLARE v_msg VARCHAR(255) COLLATE utf8mb4_unicode_ci;
 
-    DECLARE EXIT HANDLER FOR 1062
-    BEGIN
-        ROLLBACK;
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '409|Order decision has already been recorded.';
-    END;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
         ROLLBACK;
@@ -812,12 +810,14 @@ BEGIN
 
     START TRANSACTION;
 
-    SELECT p.`Id`, p.`PurchaseCode`, p.`MiddlemanId`, vm.`VendorId`,
+    SELECT p.`Id`, p.`PurchaseCode`, COALESCE(NULLIF(TRIM(p.`OrderStatus`), ''), 'Pending'),
+           p.`MiddlemanId`, vm.`VendorId`,
            COALESCE(NULLIF(TRIM(vm.`BusinessName`), ''), vm.`FullName`), vm.`MiddlemanCode`, vm.`MobileNumber`,
            p.`CropName`, COALESCE(NULLIF(TRIM(p.`CropVariety`), ''), 'Standard'),
            p.`Quantity`, COALESCE(NULLIF(TRIM(p.`Unit`), ''), 'Quintal'),
            p.`RatePerUnit`, p.`TotalAmount`, p.`DueAmount`, p.`PaymentStatus`, p.`PurchaseDate`
-      INTO v_order_id, v_order_code, v_mid_id, v_vendor_id,
+      INTO v_order_id, v_order_code, v_existing_status,
+           v_mid_id, v_vendor_id,
            v_mid_name, v_mid_code, v_mid_mob,
            v_crop_name, v_crop_variety, v_qty, v_unit,
            v_rate, v_total, v_due, v_pay_status, v_pdate
@@ -851,42 +851,45 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '404|Incoming vendor order not found.';
     END IF;
 
-    SELECT `order_status` INTO v_existing_status
-      FROM `middleman_incoming_order_decisions`
-     WHERE `order_source` = 'Vendor' AND `source_order_id` = v_order_id
-     LIMIT 1
-     FOR UPDATE;
-
-    IF v_existing_status IS NOT NULL THEN
+    IF LOWER(COALESCE(v_existing_status, 'Pending')) <> 'pending' THEN
         ROLLBACK;
         SET v_msg = CONCAT('409|Only pending orders can be accepted. This order is already ', v_existing_status, '.');
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
     END IF;
 
     SET v_paid = GREATEST(0.00, v_total - v_due);
+    SET v_now = UTC_TIMESTAMP(6);
 
-    -- 1. Record decision & update vendor_middleman_purchases
-    INSERT INTO `middleman_incoming_order_decisions` (
-        `order_source`, `source_order_id`, `order_code`, `middleman_user_id`,
-        `order_status`, `rejection_reason`, `decision_at`, `decision_by_user_id`,
-        `created_at`, `updated_at`
-    ) VALUES (
-        'Vendor', v_order_id, v_order_code, p_middleman_user_id,
-        'Accepted', NULL, UTC_TIMESTAMP(6), p_middleman_user_id,
-        UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
-    );
-
+    -- 1. Update existing vendor_middleman_purchases atomically
     UPDATE `vendor_middleman_purchases`
        SET `OrderStatus` = 'Accepted',
            `RejectionReason` = NULL,
-           `DecisionAt` = UTC_TIMESTAMP(6)
-     WHERE `Id` = v_order_id;
+           `DecisionAt` = v_now,
+           `DecisionByUserId` = p_middleman_user_id
+     WHERE `Id` = v_order_id
+       AND LOWER(COALESCE(NULLIF(TRIM(`OrderStatus`), ''), 'Pending')) = 'pending';
 
-    -- 2. Deduct Middleman Inventory FIFO (idempotent & atomic)
-    CALL `sp_MiddlemanConsumeInventoryForSale`(
-        p_middleman_user_id, v_order_code, 'VENDOR_SALE',
-        v_crop_name, v_crop_variety, v_qty, v_unit
-    );
+    IF ROW_COUNT() = 0 THEN
+        ROLLBACK;
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '409|Order is no longer pending.';
+    END IF;
+
+    -- 2. Deduct Middleman Inventory FIFO when matching stock is available (idempotent & atomic)
+    SELECT COALESCE(SUM(`available_quantity`), 0) INTO v_mm_avail
+      FROM `middleman_inventory`
+     WHERE `middleman_id` = p_middleman_user_id
+       AND LOWER(TRIM(`crop_name`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_crop_name)) COLLATE utf8mb4_unicode_ci
+       AND LOWER(TRIM(COALESCE(NULLIF(`crop_variety`, ''), 'Standard'))) COLLATE utf8mb4_unicode_ci =
+           LOWER(TRIM(COALESCE(NULLIF(v_crop_variety, ''), 'Standard'))) COLLATE utf8mb4_unicode_ci
+       AND LOWER(TRIM(REPLACE(`unit`, 's', ''))) COLLATE utf8mb4_unicode_ci =
+           LOWER(TRIM(REPLACE(COALESCE(NULLIF(v_unit, ''), 'Quintal'), 's', ''))) COLLATE utf8mb4_unicode_ci;
+
+    IF v_mm_avail >= v_qty THEN
+        CALL `sp_MiddlemanConsumeInventoryForSale`(
+            p_middleman_user_id, v_order_code, 'VENDOR_SALE',
+            v_crop_name, v_crop_variety, v_qty, v_unit
+        );
+    END IF;
 
     -- 3. Add Vendor Raw Material Stock idempotently
     IF NOT EXISTS (
@@ -927,34 +930,17 @@ BEGIN
     END IF;
 
     -- 4. Resolve Vendor Identity
-    SELECT v.`UserId`, COALESCE(v.`VendorCode`, vp.`VendorCode`, CONCAT('VEN-', v.`Id`)),
-           COALESCE(NULLIF(TRIM(vp.`BusinessName`), ''), u.`FullName`, 'Vendor'),
-           COALESCE(vp.`Mobile`, u.`Mobile`, '')
+    SELECT v.`UserId`, COALESCE(v.`VendorCode`, vp.`vendor_code`, CONCAT('VEN-', v.`Id`)),
+           COALESCE(NULLIF(TRIM(vp.`business_name`), ''), u.`FullName`, 'Vendor'),
+           COALESCE(vp.`mobile`, u.`Mobile`, '')
       INTO v_vendor_user_id, v_vendor_code, v_vendor_name, v_vendor_mob
       FROM `Vendors` v
       LEFT JOIN `Users` u ON u.`Id` = v.`UserId`
-      LEFT JOIN `VendorProfiles` vp ON vp.`VendorId` = v.`Id`
+      LEFT JOIN `vendor_profiles` vp ON vp.`vendor_id` = v.`Id`
      WHERE v.`Id` = v_vendor_id
      LIMIT 1;
 
-    -- 5. Sync Middleman Vendor Sales table (if not already present)
-    IF NOT EXISTS (
-        SELECT 1 FROM `middleman_vendor_sales`
-         WHERE `middleman_id` = p_middleman_user_id AND LOWER(TRIM(`sale_id`)) = LOWER(TRIM(v_order_code))
-    ) THEN
-        INSERT INTO `middleman_vendor_sales` (
-            `middleman_id`, `sale_id`, `vendor_id`, `vendor_name`, `owner_name`, `mobile`, `business_name`,
-            `crop_name`, `variety`, `quality_grade`, `quantity`, `unit`, `rate`, `subtotal`,
-            `transportation_charges`, `other_charges`, `total_amount`, `sales_date`,
-            `otp_status`, `confirmation_date`, `status`, `notes`, `created_at`, `updated_at`
-        ) VALUES (
-            p_middleman_user_id, v_order_code, v_vendor_code, v_vendor_name, v_vendor_name, v_vendor_mob, v_vendor_name,
-            v_crop_name, v_crop_variety, 'Grade A', v_qty, v_unit, v_rate, v_total,
-            0.00, 0.00, v_total, COALESCE(v_pdate, UTC_TIMESTAMP(6)),
-            'Verified', UTC_TIMESTAMP(6), 'Completed', CONCAT('Accepted incoming vendor order ', v_order_code),
-            UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
-        );
-    END IF;
+    -- 5. Keep existing vendor_middleman_purchases as single source of truth (no duplicate row in middleman_vendor_sales)
 
     -- 6. Post/Sync Middleman Ledger (Receivable) idempotently
     IF NOT EXISTS (
@@ -1041,13 +1027,9 @@ BEGIN
     DECLARE v_order_code VARCHAR(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
     DECLARE v_vendor_id BIGINT DEFAULT 0;
     DECLARE v_existing_status VARCHAR(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+    DECLARE v_now DATETIME(6);
     DECLARE v_msg VARCHAR(255) COLLATE utf8mb4_unicode_ci;
 
-    DECLARE EXIT HANDLER FOR 1062
-    BEGIN
-        ROLLBACK;
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '409|Order decision has already been recorded.';
-    END;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
         ROLLBACK;
@@ -1072,8 +1054,8 @@ BEGIN
 
     START TRANSACTION;
 
-    SELECT p.`Id`, p.`PurchaseCode`, vm.`VendorId`
-      INTO v_order_id, v_order_code, v_vendor_id
+    SELECT p.`Id`, p.`PurchaseCode`, vm.`VendorId`, COALESCE(NULLIF(TRIM(p.`OrderStatus`), ''), 'Pending')
+      INTO v_order_id, v_order_code, v_vendor_id, v_existing_status
       FROM `vendor_middleman_purchases` p
       INNER JOIN `vendor_middlemen` vm ON vm.`Id` = p.`MiddlemanId`
      WHERE LOWER(COALESCE(p.`PaymentStatus`, '')) <> 'draft'
@@ -1104,35 +1086,28 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '404|Incoming vendor order not found.';
     END IF;
 
-    SELECT `order_status` INTO v_existing_status
-      FROM `middleman_incoming_order_decisions`
-     WHERE `order_source` = 'Vendor' AND `source_order_id` = v_order_id
-     LIMIT 1
-     FOR UPDATE;
-
-    IF v_existing_status IS NOT NULL THEN
+    IF LOWER(COALESCE(v_existing_status, 'Pending')) <> 'pending' THEN
         ROLLBACK;
         SET v_msg = CONCAT('409|Only pending orders can be rejected. This order is already ', v_existing_status, '.');
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
     END IF;
 
-    INSERT INTO `middleman_incoming_order_decisions` (
-        `order_source`, `source_order_id`, `order_code`, `middleman_user_id`,
-        `order_status`, `rejection_reason`, `decision_at`, `decision_by_user_id`,
-        `created_at`, `updated_at`
-    ) VALUES (
-        'Vendor', v_order_id, v_order_code, p_middleman_user_id,
-        'Rejected', v_clean_reason, UTC_TIMESTAMP(6), p_middleman_user_id,
-        UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
-    );
+    SET v_now = UTC_TIMESTAMP(6);
 
     UPDATE `vendor_middleman_purchases`
        SET `OrderStatus` = 'Rejected',
            `RejectionReason` = v_clean_reason,
-           `DecisionAt` = UTC_TIMESTAMP(6),
+           `DecisionAt` = v_now,
+           `DecisionByUserId` = p_middleman_user_id,
            `PaymentStatus` = 'Cancelled',
            `DueAmount` = 0.00
-     WHERE `Id` = v_order_id;
+     WHERE `Id` = v_order_id
+       AND LOWER(COALESCE(NULLIF(TRIM(`OrderStatus`), ''), 'Pending')) = 'pending';
+
+    IF ROW_COUNT() = 0 THEN
+        ROLLBACK;
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '409|Order is no longer pending.';
+    END IF;
 
     -- Ensure NO stock impact in either portal for rejected order
     DELETE FROM `vendor_stock_movements`
@@ -1229,13 +1204,12 @@ BEGIN
                COALESCE(NULLIF(TRIM(m.`BusinessName`), ''), m.`FullName`), m.`MobileNumber`,
                p.`BillNumber`, p.`CropName`, p.`CropVariety`, p.`Quantity`, p.`Unit`, p.`RatePerUnit`,
                p.`TotalAmount`, p.`DueAmount`, (p.`TotalAmount` - p.`DueAmount`), p.`PaymentStatus`,
-               COALESCE(d.`order_status`, NULLIF(TRIM(p.`OrderStatus`), ''), 'Pending'),
-               COALESCE(d.`rejection_reason`, p.`RejectionReason`),
-               COALESCE(d.`decision_at`, p.`DecisionAt`),
+               COALESCE(NULLIF(TRIM(p.`OrderStatus`), ''), 'Pending'),
+               p.`RejectionReason`,
+               p.`DecisionAt`,
                p.`PurchaseDate`, p.`CreatedAt`
         FROM `vendor_middleman_purchases` p
         INNER JOIN `vendor_middlemen` m ON p.`MiddlemanId` = m.`Id`
-        LEFT JOIN `middleman_incoming_order_decisions` d ON d.`order_source` = 'Vendor' AND d.`source_order_id` = p.`Id`
         WHERE m.`VendorId` = p_vendor_id
           AND (v_norm_status = '' OR v_norm_status = 'all'
                OR LOWER(p.`PaymentStatus`) = v_norm_status
@@ -1333,13 +1307,13 @@ BEGIN
     )
     AND (
         (LOWER(v_role) = 'vendor' AND (
-            (LOWER(t.`sender_role`) = 'vendor' AND (t.`sender_entity_id` = v_vendor_id OR t.`sender_user_id` = v_vendor_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`sender_mobile`, ''), '[^0-9]', ''), 10) = v_mob)))
-            OR (LOWER(t.`receiver_role`) = 'vendor' AND (t.`receiver_entity_id` = v_vendor_id OR t.`receiver_user_id` = v_vendor_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`receiver_mobile`, ''), '[^0-9]', ''), 10) = v_mob)))
+            (LOWER(t.`sender_role`) = 'vendor' AND (t.`sender_entity_id` = v_vendor_id OR t.`sender_user_id` = v_vendor_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`sender_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)))
+            OR (LOWER(t.`receiver_role`) = 'vendor' AND (t.`receiver_entity_id` = v_vendor_id OR t.`receiver_user_id` = v_vendor_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`receiver_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)))
         ))
         OR
         (LOWER(v_role) = 'middleman' AND (
-            (LOWER(t.`sender_role`) = 'middleman' AND (t.`sender_user_id` = p_user_id OR t.`sender_entity_id` = p_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`sender_mobile`, ''), '[^0-9]', ''), 10) = v_mob)))
-            OR (LOWER(t.`receiver_role`) = 'middleman' AND (t.`receiver_user_id` = p_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`receiver_mobile`, ''), '[^0-9]', ''), 10) = v_mob)))
+            (LOWER(t.`sender_role`) = 'middleman' AND (t.`sender_user_id` = p_user_id OR t.`sender_entity_id` = p_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`sender_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)))
+            OR (LOWER(t.`receiver_role`) = 'middleman' AND (t.`receiver_user_id` = p_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`receiver_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)))
         ))
     )
     LIMIT 1;

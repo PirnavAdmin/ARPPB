@@ -1,0 +1,47 @@
+using System.Threading;
+using System.Threading.Tasks;
+using AgriPurchaseBilling.Application.DTOs;
+using AgriPurchaseBilling.Application.Interfaces;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+
+namespace AgriPurchaseBilling.Api.Controllers
+{
+    [ApiController]
+    [Authorize(Roles = "Vendor")]
+    [Route("api/v1/vendor/location")]
+    [Produces("application/json")]
+    public sealed class VendorLocationController : ControllerBase
+    {
+        private readonly IReverseGeocodingService _geocodingService;
+
+        public VendorLocationController(IReverseGeocodingService geocodingService)
+        {
+            _geocodingService = geocodingService;
+        }
+
+        [HttpGet("reverse-geocode")]
+        [ProducesResponseType(typeof(ApiResponse<ReverseGeocodeDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<ReverseGeocodeDto>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ApiResponse<ReverseGeocodeDto>), StatusCodes.Status502BadGateway)]
+        public async Task<IActionResult> ReverseGeocode(
+            [FromQuery] double? lat,
+            [FromQuery] double? lng,
+            CancellationToken cancellationToken)
+        {
+            if (!lat.HasValue || !lng.HasValue ||
+                !double.IsFinite(lat.Value) || !double.IsFinite(lng.Value) ||
+                lat.Value < -90 || lat.Value > 90 ||
+                lng.Value < -180 || lng.Value > 180 ||
+                (lat.Value == 0 && lng.Value == 0))
+            {
+                return BadRequest(ApiResponse<ReverseGeocodeDto>.Fail("Valid GPS latitude and longitude are required."));
+            }
+
+            var result = await _geocodingService.ReverseGeocodeAsync(lat.Value, lng.Value, cancellationToken);
+            return result.Success ? Ok(result) : StatusCode(StatusCodes.Status502BadGateway, result);
+        }
+    }
+}
+

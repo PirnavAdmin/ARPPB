@@ -6,6 +6,7 @@ import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import { LocateFixed, MapPin, Loader2, AlertCircle, X } from 'lucide-react';
 import { toast } from 'sonner';
+import api from '../../../API/Config';
 
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: markerIcon2x,
@@ -24,6 +25,7 @@ function toFixedCoord(val) {
  * Does not depend on or modify Customer Portal endpoints.
  */
 export default function GpsLocationPicker({
+  portal = 'vendor',
   latitude,
   longitude,
   disabled = false,
@@ -58,38 +60,24 @@ export default function GpsLocationPicker({
     onResolvedRef.current?.(nextLat, nextLng, null);
 
     try {
-      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
-        nextLat
-      )}&lon=${encodeURIComponent(nextLng)}&addressdetails=1`;
-      const response = await fetch(url, {
-        headers: {
-          Accept: 'application/json',
-        },
+      const response = await api.get(`/api/v1/${portal}/location/reverse-geocode`, {
+        params: { lat: nextLat, lng: nextLng },
       });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const data = await response.json();
       if (requestId !== geocodeRequestRef.current) return false;
 
-      const addr = data?.address || {};
-      const road = addr.road || '';
-      const suburb = addr.suburb || addr.neighbourhood || addr.quarter || '';
-      const city = addr.city || addr.town || addr.village || addr.county || '';
-      const district = addr.state_district || addr.county || city || '';
-      const state = addr.state || '';
-      const pinCode = String(addr.postcode || '').replace(/\D/g, '').slice(0, 6);
-      const composedAddress =
-        data?.display_name ||
-        [road, suburb, city, state].filter(Boolean).join(', ');
+      const data = response?.data?.success ? response.data.data : null;
+      if (!data) {
+        setGeoError(
+          'Location detected, but reverse geocoding returned no address details. Please enter address fields manually.'
+        );
+        return false;
+      }
 
       const resolved = {
-        address: composedAddress,
-        district,
-        state,
-        pinCode,
+        address: data.address || '',
+        district: data.district || '',
+        state: data.state || '',
+        pinCode: String(data.pinCode || '').replace(/\D/g, '').slice(0, 6),
         latitude: nextLat,
         longitude: nextLng,
       };
@@ -107,10 +95,13 @@ export default function GpsLocationPicker({
 
       onResolvedRef.current?.(nextLat, nextLng, resolved);
       return true;
-    } catch {
+    } catch (error) {
       if (requestId !== geocodeRequestRef.current) return false;
+      const status = error?.response?.status;
       setGeoError(
-        'Coordinates captured, but address lookup failed. You can edit the address fields manually.'
+        status === 401 || status === 403
+          ? 'Please sign in again to look up this address.'
+          : 'Coordinates captured, but address lookup failed. You can edit the address fields manually.'
       );
       return false;
     }
