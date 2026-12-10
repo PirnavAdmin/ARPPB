@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import GpsLocationPicker from '../../../components/shared/location/GpsLocationPicker';
 import PROFILE_TOKENS from '../../../styles/profileDesignTokens';
 import {
   UserCheck,
@@ -1182,6 +1183,29 @@ export default function MyProfile() {
           <p className="text-xs text-[#64748B] mt-0.5">
             Geographical location, soil composition, and crop acreage for Mandi crop quota compliance
           </p>
+        </div>
+
+        <div className="mb-4">
+          <GpsLocationPicker
+            latitude={formData.latitude ?? null}
+            longitude={formData.longitude ?? null}
+            disabled={!isEditing}
+            onLocationResolved={(lat, lng, resolved) => {
+              setFormData((prev) => ({
+                ...prev,
+                latitude: lat,
+                longitude: lng,
+                ...(resolved
+                  ? {
+                      address: resolved.address || prev.address,
+                      district: resolved.district || prev.district,
+                      state: resolved.state || prev.state,
+                      pinCode: resolved.pinCode || prev.pinCode,
+                    }
+                  : {}),
+              }));
+            }}
+          />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">

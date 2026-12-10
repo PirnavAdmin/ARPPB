@@ -18,9 +18,14 @@ import { AP_DISTRICTS } from '../../../utils/constants';
 import { useOTPVerification } from '../../../hooks/useOTPVerification';
 import VendorFormField from '../VendorFormField';
 import VendorFileUpload from '../VendorFileUpload';
+import GpsLocationPicker from '../../../components/shared/location/GpsLocationPicker';
 
 export default function ProfileForm({ vendorUser, onSaveProfile }) {
   const [logoUrl, setLogoUrl] = useState(vendorUser?.logoUrl || '');
+  const [coords, setCoords] = useState({
+    latitude: vendorUser?.latitude ?? null,
+    longitude: vendorUser?.longitude ?? null,
+  });
   const [savedMobile, setSavedMobile] = useState(() =>
     String(vendorUser?.mobileNumber || '').replace(/\D/g, '')
   );
@@ -502,6 +507,28 @@ export default function ProfileForm({ vendorUser, onSaveProfile }) {
           </select>
         </VendorFormField>
       </div>
+
+      <GpsLocationPicker
+        latitude={coords.latitude}
+        longitude={coords.longitude}
+        onLocationResolved={(lat, lng, resolved) => {
+          setCoords({ latitude: lat, longitude: lng });
+          if (resolved) {
+            if (resolved.address) {
+              setValue('businessAddress', resolved.address, { shouldDirty: true });
+            }
+            if (resolved.district) {
+              setValue('district', resolved.district, { shouldDirty: true });
+            }
+            if (resolved.state) {
+              setValue('state', resolved.state, { shouldDirty: true });
+            }
+            if (resolved.pinCode) {
+              setValue('pinCode', resolved.pinCode, { shouldDirty: true });
+            }
+          }
+        }}
+      />
 
       <VendorFormField
         label="Business Address"

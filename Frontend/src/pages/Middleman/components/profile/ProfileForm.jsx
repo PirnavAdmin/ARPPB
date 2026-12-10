@@ -12,6 +12,7 @@ import { useOTPVerification } from '../../../../hooks/useOTPVerification';
 import { FormField } from '../common/FormField';
 import { BusinessLogoUpload } from './BusinessLogoUpload';
 import { BankDetails } from './BankDetails';
+import GpsLocationPicker from '../../../../components/shared/location/GpsLocationPicker';
 
 export const ProfileForm = ({
   initialProfile,
@@ -451,6 +452,27 @@ export const ProfileForm = ({
         <h3 className="text-xs sm:text-sm font-bold text-[#1F2937] uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
           3. Principal Place of Business
         </h3>
+
+        <GpsLocationPicker
+          latitude={displayData.latitude ?? null}
+          longitude={displayData.longitude ?? null}
+          disabled={!isEditing}
+          onLocationResolved={(lat, lng, resolved) => {
+            setFormData((prev) => ({
+              ...prev,
+              latitude: lat,
+              longitude: lng,
+              ...(resolved
+                ? {
+                    businessAddress: resolved.address || prev.businessAddress,
+                    district: resolved.district || prev.district,
+                    state: resolved.state || prev.state,
+                    pinCode: resolved.pinCode || prev.pinCode,
+                  }
+                : {}),
+            }));
+          }}
+        />
 
         <FormField label="Premises / Yard Address" name="businessAddress">
           <input
