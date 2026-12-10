@@ -182,62 +182,110 @@ namespace AgriPurchaseBilling.Api.Controllers
             return Ok(result);
         }
 
-        private async Task<IActionResult> RejectMiddlemanOrderAsync(
+        private async Task<string?> ResolveMiddlemanSaleCodeAsync(
             long customerUserId,
-            string saleCode,
+            string id,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(id)) return null;
+            var clean = id.Trim();
+            var db = HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+
+            var byCode = await db.MiddlemanSales
+                .AsNoTracking()
+                .Where(s => s.BuyerType == "Customer" && s.BuyerId == customerUserId.ToString() && s.SaleCode == clean)
+                .Select(s => s.SaleCode)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(byCode)) return byCode;
+
+            if (long.TryParse(clean, out long numericId))
+            {
+                return await db.MiddlemanSales
+                    .AsNoTracking()
+                    .Where(s => s.BuyerType == "Customer" && s.BuyerId == customerUserId.ToString() && s.Id == numericId)
+                    .Select(s => s.SaleCode)
+                    .FirstOrDefaultAsync(cancellationToken);
+            }
+
+            return null;
+        }
+
+        private async Task<IActionResult> ExecuteCustomerSpAsync(
+            string procedureName,
+            (string Name, object? Value)[] parameters,
+            string successOrderCode,
+            string otpStatus,
+            string successMessage,
+            string? reason,
             CancellationToken cancellationToken)
         {
             var db = HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-            var sale = await db.MiddlemanSales
-                .AsNoTracking()
-                .FirstOrDefaultAsync(s =>
-                    s.SaleCode == saleCode &&
-                    s.BuyerType == "Customer" &&
-                    s.BuyerId == customerUserId.ToString(),
-                    cancellationToken);
+            var conn = db.Database.GetDbConnection();
+            bool openedHere = conn.State != System.Data.ConnectionState.Open;
+            if (openedHere) await conn.OpenAsync(cancellationToken);
 
-            if (sale == null)
+            try
             {
-                return NotFound(ApiResponse<CustomerConfirmationDetailDto>.Fail("Order not found."));
-            }
-
-            await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
-
-            int updated = await db.MiddlemanSales
-                .Where(s =>
-                    s.Id == sale.Id &&
-                    s.Status != "Cancelled" &&
-                    s.Status != "Rejected" &&
-                    s.Status != "Confirmed")
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(s => s.Status, "Rejected")
-                    .SetProperty(s => s.OtpStatus, "Rejected"),
-                    cancellationToken);
-
-            if (updated == 0)
-            {
-                return BadRequest(ApiResponse<CustomerConfirmationDetailDto>.Fail("Order is already cancelled, rejected, or confirmed."));
-            }
-
-            if (!string.IsNullOrWhiteSpace(sale.StockBatchId) && sale.Quantity > 0)
-            {
-                await db.MiddlemanInventories
-                    .Where(m => m.MiddlemanId == sale.MiddlemanId && m.StockCode == sale.StockBatchId)
-                    .ExecuteUpdateAsync(setters => setters
-                        .SetProperty(m => m.AvailableQuantity, m => m.AvailableQuantity + sale.Quantity)
-                        .SetProperty(m => m.SoldQuantity, m => m.SoldQuantity >= sale.Quantity ? m.SoldQuantity - sale.Quantity : 0m),
-                        cancellationToken);
-            }
-
-            await tx.CommitAsync(cancellationToken);
-
-            return Ok(ApiResponse<CustomerConfirmationDetailDto>.Ok(
-                new CustomerConfirmationDetailDto
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = procedureName;
+                cmd.CommandType = System.Data.CommandType.StoredProcedure;
+                foreach (var (name, value) in parameters)
                 {
-                    OrderId = sale.SaleCode,
-                    OtpStatus = "Rejected"
+                    var p = cmd.CreateParameter();
+                    p.ParameterName = name;
+                    p.Value = value ?? DBNull.Value;
+                    cmd.Parameters.Add(p);
+                }
+
+                await cmd.ExecuteNonQueryAsync(cancellationToken);
+
+                return Ok(ApiResponse<CustomerConfirmationDetailDto>.Ok(
+                    new CustomerConfirmationDetailDto
+                    {
+                        OrderId = successOrderCode,
+                        OtpStatus = otpStatus,
+                        RejectionReason = reason,
+                        ConfirmedAt = string.Equals(otpStatus, "Verified", StringComparison.OrdinalIgnoreCase)
+                            ? DateTime.UtcNow
+                            : null
+                    },
+                    successMessage));
+            }
+            catch (MySqlConnector.MySqlException ex) when (ex.SqlState == "45000")
+            {
+                var sep = ex.Message.IndexOf('|');
+                if (sep > 0 && int.TryParse(ex.Message[..sep], out int statusCode))
+                {
+                    return StatusCode(statusCode, ApiResponse<CustomerConfirmationDetailDto>.Fail(ex.Message[(sep + 1)..]));
+                }
+                return BadRequest(ApiResponse<CustomerConfirmationDetailDto>.Fail(ex.Message));
+            }
+            finally
+            {
+                if (openedHere && conn.State == System.Data.ConnectionState.Open)
+                    await conn.CloseAsync();
+            }
+        }
+
+        private async Task<IActionResult> RejectMiddlemanOrderAsync(
+            long customerUserId,
+            string saleCode,
+            string? reason,
+            CancellationToken cancellationToken)
+        {
+            return await ExecuteCustomerSpAsync(
+                "sp_CustomerRejectMiddlemanOrder",
+                new (string, object?)[]
+                {
+                    ("p_customer_user_id", customerUserId),
+                    ("p_order_identifier", saleCode),
+                    ("p_reason", string.IsNullOrWhiteSpace(reason) ? "Declined by customer" : reason.Trim())
                 },
-                "Middleman order rejected and stock restored."));
+                saleCode,
+                "Cancelled",
+                "Middleman order rejected and inventory consistency verified.",
+                reason,
+                cancellationToken);
         }
 
         private async Task<IActionResult> VerifyMiddlemanOtpAsync(
@@ -247,34 +295,47 @@ namespace AgriPurchaseBilling.Api.Controllers
             CancellationToken cancellationToken)
         {
             var db = HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-            var sale = await db.MiddlemanSales
+            var matchingConf = await db.MiddlemanConfirmations
                 .AsNoTracking()
-                .FirstOrDefaultAsync(s =>
-                    s.SaleCode == saleCode &&
-                    s.BuyerType == "Customer" &&
-                    s.BuyerId == customerUserId.ToString(),
-                    cancellationToken);
+                .FirstOrDefaultAsync(c => c.TransactionId == saleCode, cancellationToken);
 
-            if (sale == null)
+            if (matchingConf != null)
             {
-                return NotFound(ApiResponse<CustomerConfirmationDetailDto>.Fail("Order not found."));
-            }
-
-            if (string.Equals(sale.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(sale.Status, "Confirmed", StringComparison.OrdinalIgnoreCase))
-            {
-                return BadRequest(ApiResponse<CustomerConfirmationDetailDto>.Fail("Order is already confirmed."));
-            }
-
-            return BadRequest(ApiResponse<CustomerConfirmationDetailDto>.Fail("Middleman order OTP verification is not available."));
-
-            return Ok(ApiResponse<CustomerConfirmationDetailDto>.Ok(
-                new CustomerConfirmationDetailDto
+                if (string.Equals(matchingConf.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(matchingConf.OtpStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(matchingConf.OtpStatus, "Not Required", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(matchingConf.OtpStatus, "Bypassed", StringComparison.OrdinalIgnoreCase))
                 {
-                    OrderId = sale.SaleCode,
-                    OtpStatus = "Verified"
+                    return Conflict(ApiResponse<CustomerConfirmationDetailDto>.Fail("Order is already accepted or confirmed."));
+                }
+                if (string.Equals(matchingConf.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(matchingConf.OtpStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Conflict(ApiResponse<CustomerConfirmationDetailDto>.Fail("Rejected or cancelled order cannot be verified."));
+                }
+                if (matchingConf.ExpiryDate.HasValue && matchingConf.ExpiryDate.Value < DateTime.UtcNow)
+                {
+                    return BadRequest(ApiResponse<CustomerConfirmationDetailDto>.Fail("OTP has expired. Please request a new OTP."));
+                }
+                if (!string.IsNullOrWhiteSpace(matchingConf.OtpCode) &&
+                    !string.Equals(matchingConf.OtpCode.Trim(), otpCode.Trim(), StringComparison.Ordinal))
+                {
+                    return BadRequest(ApiResponse<CustomerConfirmationDetailDto>.Fail("Invalid OTP code."));
+                }
+            }
+
+            return await ExecuteCustomerSpAsync(
+                "sp_CustomerVerifyMiddlemanOrder",
+                new (string, object?)[]
+                {
+                    ("p_customer_user_id", customerUserId),
+                    ("p_order_identifier", saleCode)
                 },
-                "Middleman order confirmed successfully."));
+                saleCode,
+                "Verified",
+                "Middleman order confirmed successfully.",
+                null,
+                cancellationToken);
         }
 
         /// <summary>
@@ -301,11 +362,6 @@ namespace AgriPurchaseBilling.Api.Controllers
                 return BadRequest(ApiResponse<CustomerConfirmationDetailDto>.Fail("Please enter a valid 6-digit numeric OTP."));
             }
 
-            if (id.StartsWith("MM-", StringComparison.OrdinalIgnoreCase))
-            {
-                return await VerifyMiddlemanOtpAsync(customerUserId, id, request.OtpCode, cancellationToken);
-            }
-
             if (id.StartsWith("FS-", StringComparison.OrdinalIgnoreCase))
             {
                 return await VerifyFarmerOtpAsync(customerUserId, id, request.OtpCode, cancellationToken);
@@ -323,12 +379,25 @@ namespace AgriPurchaseBilling.Api.Controllers
                 }
             }
 
+            var mmSaleCode = await ResolveMiddlemanSaleCodeAsync(customerUserId, id, cancellationToken);
+            if (mmSaleCode != null)
+            {
+                return await VerifyMiddlemanOtpAsync(customerUserId, mmSaleCode, request.OtpCode, cancellationToken);
+            }
+
             var result = await _otpService.VerifyOtpAsync(customerUserId, id, request, cancellationToken);
             if (!result.Success)
             {
                 if (result.Message.Contains("not found", StringComparison.OrdinalIgnoreCase))
                 {
                     return NotFound(result);
+                }
+                if (result.Message.Contains("already", StringComparison.OrdinalIgnoreCase) ||
+                    result.Message.Contains("rejected", StringComparison.OrdinalIgnoreCase) ||
+                    result.Message.Contains("cancelled", StringComparison.OrdinalIgnoreCase) ||
+                    result.Message.Contains("accepted", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Conflict(result);
                 }
                 return BadRequest(result);
             }
@@ -359,13 +428,30 @@ namespace AgriPurchaseBilling.Api.Controllers
                 return NotFound(ApiResponse<CustomerConfirmationDetailDto>.Fail("Farmer order not found."));
             }
 
-            if (string.Equals(sale.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(sale.Status, "Confirmed", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(sale.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(sale.OtpStatus, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(sale.Status, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(sale.Status, "Cancelled", StringComparison.OrdinalIgnoreCase))
             {
-                return BadRequest(ApiResponse<CustomerConfirmationDetailDto>.Fail("Order is already confirmed."));
+                return Conflict(ApiResponse<CustomerConfirmationDetailDto>.Fail("Rejected or cancelled order cannot be verified."));
             }
 
-            if (!sale.OtpExpiresAt.HasValue || sale.OtpExpiresAt.Value < DateTime.UtcNow)
+            if (string.Equals(sale.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(sale.OtpStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(sale.OtpStatus, "Not Required", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(sale.OtpStatus, "Bypassed", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(sale.Status, "Accepted", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(sale.Status, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(sale.Status, "Processing", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(sale.Status, "Packed", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(sale.Status, "Shipped", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(sale.Status, "Delivered", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(sale.Status, "Completed", StringComparison.OrdinalIgnoreCase))
+            {
+                return Conflict(ApiResponse<CustomerConfirmationDetailDto>.Fail("Order has already been accepted or confirmed."));
+            }
+
+            if (sale.OtpExpiresAt.HasValue && sale.OtpExpiresAt.Value < DateTime.UtcNow)
             {
                 return BadRequest(ApiResponse<CustomerConfirmationDetailDto>.Fail("OTP has expired. Please request a new OTP."));
             }
@@ -382,7 +468,8 @@ namespace AgriPurchaseBilling.Api.Controllers
                 await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
 
                 sale.OtpStatus = "Verified";
-                sale.Status = "Confirmed";
+                sale.OtpCode = null;
+                sale.Status = "Accepted";
                 sale.ConfirmedAt = DateTime.UtcNow;
                 sale.UpdatedAt = DateTime.UtcNow;
 
@@ -404,7 +491,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                         Unit = sale.Unit,
                         SellingRate = sale.PricePerUnit,
                         TotalRevenue = sale.TotalAmount,
-                        Status = "Confirmed",
+                        Status = "Accepted",
                         PaymentStatus = "Pending",
                         DeliveryStatus = "Scheduled",
                         PickupLocation = sale.PickupLocation,
@@ -418,6 +505,17 @@ namespace AgriPurchaseBilling.Api.Controllers
                     await db.SaveChangesAsync(cancellationToken);
                     link.FarmerMySaleId = mySale.Id;
                     link.UpdatedAt = DateTime.UtcNow;
+                }
+                else
+                {
+                    var existingMySale = await db.FarmerMySales
+                        .FirstOrDefaultAsync(m => m.Id == link.FarmerMySaleId.Value, cancellationToken);
+                    if (existingMySale != null)
+                    {
+                        existingMySale.Status = "Accepted";
+                        existingMySale.ConfirmedAt = DateTime.UtcNow;
+                        existingMySale.UpdatedAt = DateTime.UtcNow;
+                    }
                 }
 
                 await db.SaveChangesAsync(cancellationToken);
@@ -433,7 +531,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     OtpStatus = "Verified",
                     ConfirmedAt = sale.ConfirmedAt.HasValue ? DateTime.SpecifyKind(sale.ConfirmedAt.Value, DateTimeKind.Utc) : null
                 },
-                "Farmer order OTP verified and order confirmed successfully."));
+                "Farmer order OTP verified and order accepted automatically."));
         }
 
         [HttpPost("{id}/resend")]
@@ -490,12 +588,24 @@ namespace AgriPurchaseBilling.Api.Controllers
                 return await RejectFarmerOtpAsync(customerUserId, farmerSaleCode, request?.RejectionReason, cancellationToken);
             }
 
+            var mmSaleCode = await ResolveMiddlemanSaleCodeAsync(customerUserId, id, cancellationToken);
+            if (mmSaleCode != null)
+            {
+                return await RejectMiddlemanOrderAsync(customerUserId, mmSaleCode, request?.RejectionReason, cancellationToken);
+            }
+
             var result = await _otpService.RejectOtpAsync(customerUserId, id, request ?? new CustomerRejectOtpRequestDto(), cancellationToken);
             if (!result.Success)
             {
                 if (result.Message.Contains("not found", StringComparison.OrdinalIgnoreCase))
                 {
                     return NotFound(result);
+                }
+                if (result.Message.Contains("already", StringComparison.OrdinalIgnoreCase) ||
+                    result.Message.Contains("cannot reject", StringComparison.OrdinalIgnoreCase) ||
+                    result.Message.Contains("cannot be rejected", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Conflict(result);
                 }
                 return BadRequest(result);
             }
@@ -648,69 +758,19 @@ namespace AgriPurchaseBilling.Api.Controllers
             string? reason,
             CancellationToken cancellationToken)
         {
-            var db = HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-            var link = await db.CustomerFarmerOrderLinks
-                .AsNoTracking()
-                .FirstOrDefaultAsync(l => l.CustomerUserId == customerUserId && l.OrderCode == saleCode, cancellationToken);
-
-            if (link == null)
-            {
-                return NotFound(ApiResponse<CustomerConfirmationDetailDto>.Fail("Farmer order not found."));
-            }
-
-            var sale = await db.FarmerSellProducts
-                .FirstOrDefaultAsync(s => s.Id == link.FarmerSellProductId && s.IsActive, cancellationToken);
-
-            if (sale == null)
-            {
-                return NotFound(ApiResponse<CustomerConfirmationDetailDto>.Fail("Farmer order not found."));
-            }
-
-            if (string.Equals(sale.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(sale.Status, "Confirmed", StringComparison.OrdinalIgnoreCase))
-            {
-                return BadRequest(ApiResponse<CustomerConfirmationDetailDto>.Fail("Confirmed order cannot be rejected."));
-            }
-
-            var strategy = db.Database.CreateExecutionStrategy();
-            await strategy.ExecuteAsync(async () =>
-            {
-                await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
-
-                int updated = await db.FarmerSellProducts
-                    .Where(s => s.Id == sale.Id && s.Status != "Cancelled" && s.Status != "Rejected" && s.Status != "Confirmed")
-                    .ExecuteUpdateAsync(setters => setters
-                        .SetProperty(s => s.Status, "Rejected")
-                        .SetProperty(s => s.OtpStatus, "Rejected")
-                        .SetProperty(s => s.OtpCode, (string?)null)
-                        .SetProperty(s => s.Notes, string.IsNullOrWhiteSpace(reason) ? sale.Notes : reason.Trim())
-                        .SetProperty(s => s.UpdatedAt, DateTime.UtcNow),
-                        cancellationToken);
-
-                if (updated > 0)
+            return await ExecuteCustomerSpAsync(
+                "sp_CustomerRejectFarmerOrder",
+                new (string, object?)[]
                 {
-                    await db.FarmerCrops
-                        .Where(c => c.Id == sale.CropId)
-                        .ExecuteUpdateAsync(setters => setters
-                            .SetProperty(c => c.AvailableQuantity, c => c.AvailableQuantity + sale.SellingQuantity)
-                            .SetProperty(c => c.SoldQuantity, c => c.SoldQuantity >= sale.SellingQuantity ? c.SoldQuantity - sale.SellingQuantity : 0m)
-                            .SetProperty(c => c.UpdatedAt, DateTime.UtcNow),
-                            cancellationToken);
-                }
-
-                await tx.CommitAsync(cancellationToken);
-            });
-
-            return Ok(ApiResponse<CustomerConfirmationDetailDto>.Ok(
-                new CustomerConfirmationDetailDto
-                {
-                    Id = sale.Id,
-                    OrderId = sale.SaleCode,
-                    TransactionId = $"FS-{sale.Id:D4}",
-                    OtpStatus = "Rejected",
-                    RejectionReason = reason
+                    ("p_customer_user_id", customerUserId),
+                    ("p_order_identifier", saleCode),
+                    ("p_reason", string.IsNullOrWhiteSpace(reason) ? "Declined by customer" : reason.Trim())
                 },
-                "Farmer order rejected and crop stock restored."));
+                saleCode,
+                "Rejected",
+                "Farmer order rejected and crop stock restored.",
+                reason,
+                cancellationToken);
         }
 
         private bool TryGetAuthenticatedCustomerUserId(out long customerUserId)

@@ -3,6 +3,7 @@ import { Check, Printer, X, ArrowRight } from 'lucide-react';
 import { useFarmer } from '../context/FarmerContext';
 import { formatCurrency, formatDate } from '../utils/farmerHelpers';
 import {
+  acceptFarmerOrder,
   cancelFarmerOrder,
   updateFarmerOrderStatus,
 } from '../../../services/farmerOrdersService';
@@ -10,6 +11,7 @@ import StatusBadge from './StatusBadge';
 
 const ORDER_STAGES = [
   'New',
+  'Accepted',
   'Confirmed',
   'Processing',
   'Packed',
@@ -19,9 +21,10 @@ const ORDER_STAGES = [
 ];
 
 const NEXT_STAGE_MAP = {
-  new: { next: 'Confirmed', label: 'Mark as Confirmed' },
-  pending: { next: 'Confirmed', label: 'Mark as Confirmed' },
-  'pending confirmation': { next: 'Confirmed', label: 'Mark as Confirmed' },
+  new: { next: 'Accepted', label: 'Accept Order' },
+  pending: { next: 'Accepted', label: 'Accept Order' },
+  'pending confirmation': { next: 'Accepted', label: 'Accept Order' },
+  accepted: { next: 'Processing', label: 'Mark as Processing' },
   confirmed: { next: 'Processing', label: 'Mark as Processing' },
   processing: { next: 'Packed', label: 'Mark as Packed' },
   packed: { next: 'Shipped', label: 'Mark as Shipped' },
@@ -400,15 +403,13 @@ function TransactionModal({ transaction, onClose }) {
             {nextStage && (
               <button
                 type="button"
-                disabled={isActionLoading || (nextStage.next === 'Confirmed' && !isOtpVerified)}
-                title={
-                  nextStage.next === 'Confirmed' && !isOtpVerified
-                    ? 'OTP verification required before confirming'
-                    : nextStage.label
-                }
+                disabled={isActionLoading}
+                title={nextStage.label}
                 onClick={() =>
                   runOrderAction(nextStage.next, () =>
-                    updateFarmerOrderStatus(orderId, nextStage.next)
+                    nextStage.next === 'Accepted'
+                      ? acceptFarmerOrder(orderId)
+                      : updateFarmerOrderStatus(orderId, nextStage.next)
                   )
                 }
                 className="h-9 px-4 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"

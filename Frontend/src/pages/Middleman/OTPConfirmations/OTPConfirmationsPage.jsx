@@ -12,7 +12,7 @@ const MIDDLEMAN_OTP_TABS = [
   { id: 'All', label: 'All Confirmations' },
 ];
 
-const MIDDLEMAN_OTP_STATUSES = ['Pending', 'Confirmed', 'Rejected', 'Expired'];
+const MIDDLEMAN_OTP_STATUSES = ['Pending', 'Verified', 'Confirmed', 'Not Required', 'Cancelled', 'Rejected', 'Expired'];
 
 export const OTPConfirmationsPage = () => {
   const {

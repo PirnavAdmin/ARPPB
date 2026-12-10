@@ -230,8 +230,11 @@ export default function OrderDetails({ order, isOpen, onClose }) {
           </form>
         )}
 
-        {/* Quick OTP Verification Prompt if Order is New & OTP is Pending */}
-        {order.orderStatus === 'New' && order.otpStatus !== 'Verified' && (
+        {/* Quick OTP Verification Prompt if Order is New & OTP is still Pending */}
+        {order.orderStatus === 'New' &&
+          !['Verified', 'Confirmed', 'Not Required', 'Bypassed', 'Cancelled', 'Rejected'].includes(
+            order.otpStatus
+          ) && (
           <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="text-xs text-amber-950 space-y-0.5">
               <span className="font-bold flex items-center gap-1.5 text-brand-warning">

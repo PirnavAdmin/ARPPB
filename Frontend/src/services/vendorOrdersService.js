@@ -247,12 +247,8 @@ export async function acceptVendorOrderApi(order) {
     throw new Error('Invalid order identifier.');
   }
 
-  const targetStatus = order.orderStatus === 'Confirmed' ? 'Processing' : 'Confirmed';
-
   try {
-    const res = await api.put(Endpoints.VendorOrders.updateStatus(cleanId), {
-      status: targetStatus,
-    });
+    const res = await api.put(Endpoints.VendorOrders.accept(cleanId));
     const body = res?.data;
     if (body && body.success === false) {
       throw new Error(body.message || 'Failed to accept order.');
@@ -265,7 +261,7 @@ export async function acceptVendorOrderApi(order) {
 }
 
 /**
- * Reject/Cancel a pending order using POST /api/v1/vendor/orders/{id}/cancel
+ * Reject a pending order using PUT /api/v1/vendor/orders/{id}/reject
  * with exact CancelOrderRequest body: { reason }.
  */
 export async function rejectVendorOrderApi(order, reason) {
@@ -290,7 +286,7 @@ export async function rejectVendorOrderApi(order, reason) {
   }
 
   try {
-    const res = await api.post(Endpoints.VendorOrders.cancel(cleanId), {
+    const res = await api.put(Endpoints.VendorOrders.reject(cleanId), {
       reason: trimmedReason,
     });
     const body = res?.data;

@@ -813,7 +813,7 @@ export const SalesHistoryPage = () => {
                 setOtpFilter(val);
                 setCurrentPage(1);
               }}
-              options={['Confirmed', 'Pending', 'Draft', 'Rejected', 'Expired']}
+              options={['Confirmed', 'Verified', 'Not Required', 'Pending', 'Draft', 'Rejected', 'Cancelled', 'Expired']}
             />
 
             {hasActiveFilters && (

@@ -105,6 +105,7 @@ export const generateOTP = () => {
 
 export const statusClassMap = {
   // Sales / Transactions
+  'Accepted': 'success',
   'Confirmed': 'success',
   'Pending Confirmation': 'warning',
   'Awaiting OTP': 'warning',
@@ -112,6 +113,8 @@ export const statusClassMap = {
   'Rejected': 'danger',
   'Expired': 'neutral',
   'Cancelled': 'danger',
+  'Not Required': 'neutral',
+  'Bypassed': 'neutral',
 
   // Payments
   'Payment Expected': 'info',

@@ -131,11 +131,11 @@ export function OTPConfirmations() {
     const pending = confirmations.filter(
       (c) => c.otpStatus === 'Pending' || c.otpStatus === 'Sent'
     ).length;
-    const confirmed = confirmations.filter(
-      (c) => c.otpStatus === 'Confirmed' || c.otpStatus === 'Verified'
+    const confirmed = confirmations.filter((c) =>
+      ['Confirmed', 'Verified', 'Not Required', 'Bypassed'].includes(c.otpStatus)
     ).length;
     const failedOrOther = confirmations.filter((c) =>
-      ['Failed', 'Expired', 'Rejected'].includes(c.otpStatus)
+      ['Failed', 'Expired', 'Rejected', 'Cancelled'].includes(c.otpStatus)
     ).length;
     return { total, pending, confirmed, failedOrOther };
   }, [confirmations]);
@@ -146,7 +146,10 @@ export function OTPConfirmations() {
       if (activeTab === 'Pending' && !['Pending', 'Sent'].includes(c.otpStatus)) {
         return false;
       }
-      if (activeTab === 'Confirmed' && c.otpStatus !== 'Confirmed') {
+      if (
+        activeTab === 'Confirmed' &&
+        !['Confirmed', 'Verified', 'Not Required', 'Bypassed'].includes(c.otpStatus)
+      ) {
         return false;
       }
       if (
@@ -263,7 +266,10 @@ export function OTPConfirmations() {
       options: [
         { label: 'All OTP Status', value: 'All' },
         { label: 'Pending', value: 'Pending' },
+        { label: 'Verified', value: 'Verified' },
         { label: 'Confirmed', value: 'Confirmed' },
+        { label: 'Not Required', value: 'Not Required' },
+        { label: 'Cancelled', value: 'Cancelled' },
         { label: 'Expired', value: 'Expired' },
         { label: 'Failed', value: 'Failed' },
         { label: 'Rejected', value: 'Rejected' },
@@ -606,8 +612,8 @@ export function OTPConfirmations() {
                         : 'text-[#0F766E]'
                     }`}
                   >
-                    {verifyingRecord.otpStatus === 'Confirmed'
-                      ? 'Verified'
+                    {['Confirmed', 'Verified', 'Not Required', 'Bypassed'].includes(verifyingRecord.otpStatus)
+                      ? verifyingRecord.otpStatus
                       : verifyingRecord.otpStatus === 'Expired'
                       ? '00:00 (Expired)'
                       : formatCountdown(expirySeconds)}
@@ -661,7 +667,7 @@ export function OTPConfirmations() {
                   </button>
                 </div>
               </div>
-            ) : verifyingRecord.otpStatus === 'Rejected' ? (
+            ) : ['Rejected', 'Cancelled'].includes(verifyingRecord.otpStatus) ? (
               <div className="p-4 rounded-xl bg-[#FEE2E2] border border-[#DC2626]/20 text-[#DC2626] space-y-2">
                 <p className="font-bold">Purchase Rejected</p>
                 <p>{verifyingRecord.rejectionReason || 'Verification declined by customer.'}</p>

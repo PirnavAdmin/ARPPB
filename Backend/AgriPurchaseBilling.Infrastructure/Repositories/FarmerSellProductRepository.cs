@@ -23,10 +23,10 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
 
         public async Task<Farmer?> GetFarmerByUserIdAsync(long userId, CancellationToken cancellationToken = default)
         {
-            var farmer = await _context.Farmers.FirstOrDefaultAsync(f => f.UserId == userId || f.Id == userId, cancellationToken);
-            if (farmer != null) return farmer;
-
-            return await _context.Farmers.FirstOrDefaultAsync(cancellationToken);
+            if (userId <= 0) return null;
+            return await _context.Farmers
+                .AsNoTracking()
+                .FirstOrDefaultAsync(f => f.UserId == userId, cancellationToken);
         }
 
         public async Task<FarmerCrop?> GetCropByIdAsync(long cropId, long farmerId, CancellationToken cancellationToken = default)

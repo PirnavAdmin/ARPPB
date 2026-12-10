@@ -42,7 +42,7 @@ export default function OtpConfirmations({
     { id: 'Customer', label: 'Customer Confirmations' },
     { id: 'All', label: 'All Confirmations' },
   ],
-  statusOptions = ['Pending', 'Sent', 'Verified', 'Confirmed', 'Failed', 'Expired', 'Rejected'],
+  statusOptions = ['Pending', 'Sent', 'Verified', 'Confirmed', 'Not Required', 'Cancelled', 'Failed', 'Expired', 'Rejected'],
   onVerifyOtp,
   onResendOtp,
   onRejectOtp,
@@ -173,13 +173,18 @@ export default function OtpConfirmations({
       (c) => c.otpStatus === 'Pending' || c.otpStatus === 'Sent'
     ).length;
     const verified = normalizedRecords.filter(
-      (c) => c.otpStatus === 'Verified' || c.otpStatus === 'Confirmed'
+      (c) =>
+        c.otpStatus === 'Verified' ||
+        c.otpStatus === 'Confirmed' ||
+        c.otpStatus === 'Not Required' ||
+        c.otpStatus === 'Bypassed'
     ).length;
     const failedOrExpired = normalizedRecords.filter(
       (c) =>
         c.otpStatus === 'Failed' ||
         c.otpStatus === 'Expired' ||
-        c.otpStatus === 'Rejected'
+        c.otpStatus === 'Rejected' ||
+        c.otpStatus === 'Cancelled'
     ).length;
 
     const countsByTab = { All: normalizedRecords.length };
@@ -469,6 +474,8 @@ export default function OtpConfirmations({
         const isDone =
           row.otpStatus === 'Verified' ||
           row.otpStatus === 'Confirmed' ||
+          row.otpStatus === 'Not Required' ||
+          row.otpStatus === 'Bypassed' ||
           row.otpStatus === 'Cancelled' ||
           row.otpStatus === 'Rejected';
         return (

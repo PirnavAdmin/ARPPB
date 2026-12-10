@@ -34,6 +34,8 @@ export const BRAND_THEME = {
     Confirmed: 'bg-brand-light text-brand-primary border-brand-secondary/30',
     Accepted: 'bg-brand-success-light text-brand-success border-brand-success/20',
     Verified: 'bg-brand-success-light text-brand-success border-brand-success/20',
+    'Not Required': 'bg-brand-background text-brand-muted border-brand-border',
+    Bypassed: 'bg-brand-background text-brand-muted border-brand-border',
     Completed: 'bg-brand-success-light text-brand-success border-brand-success/20',
     Delivered: 'bg-brand-light text-brand-primary border-brand-secondary/30',
     Shipped: 'bg-brand-light text-brand-primary border-brand-secondary/30',

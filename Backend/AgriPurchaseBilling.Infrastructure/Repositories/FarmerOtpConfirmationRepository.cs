@@ -22,10 +22,10 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
 
         public async Task<Farmer?> GetFarmerByUserIdAsync(long userId, CancellationToken cancellationToken = default)
         {
-            var farmer = await _context.Farmers.FirstOrDefaultAsync(f => f.UserId == userId || f.Id == userId, cancellationToken);
-            if (farmer != null) return farmer;
-
-            return await _context.Farmers.FirstOrDefaultAsync(cancellationToken);
+            if (userId <= 0) return null;
+            return await _context.Farmers
+                .AsNoTracking()
+                .FirstOrDefaultAsync(f => f.UserId == userId, cancellationToken);
         }
 
         public async Task<FarmerOtpSummaryDto> GetSummaryAsync(long farmerId, CancellationToken cancellationToken = default)
@@ -290,20 +290,50 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
 
         public async Task<bool> RejectAsync(long saleId, long farmerId, string? reason, CancellationToken cancellationToken = default)
         {
-            var sale = await _context.FarmerSellProducts
-                .FirstOrDefaultAsync(s => s.Id == saleId && s.FarmerId == farmerId && s.IsActive, cancellationToken);
+            var cleanReason = string.IsNullOrWhiteSpace(reason) ? "Declined by farmer" : reason.Trim();
+            var conn = _context.Database.GetDbConnection();
+            bool openedHere = conn.State != System.Data.ConnectionState.Open;
+            if (openedHere) await conn.OpenAsync(cancellationToken);
 
-            if (sale == null) return false;
+            try
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "sp_FarmerOtpReject";
+                cmd.CommandType = System.Data.CommandType.StoredProcedure;
 
-            sale.Status = "Rejected";
-            sale.OtpStatus = "Rejected";
-            sale.Notes = string.IsNullOrWhiteSpace(sale.Notes)
-                ? $"Rejected by farmer: {reason ?? "Declined"}"
-                : $"{sale.Notes} | Rejected by farmer: {reason ?? "Declined"}";
-            sale.UpdatedAt = DateTime.UtcNow;
+                var pFarmer = cmd.CreateParameter();
+                pFarmer.ParameterName = "p_farmer_id";
+                pFarmer.Value = farmerId;
+                cmd.Parameters.Add(pFarmer);
 
-            await _context.SaveChangesAsync(cancellationToken);
-            return true;
+                var pSale = cmd.CreateParameter();
+                pSale.ParameterName = "p_sale_id";
+                pSale.Value = saleId;
+                cmd.Parameters.Add(pSale);
+
+                var pReason = cmd.CreateParameter();
+                pReason.ParameterName = "p_reason";
+                pReason.Value = cleanReason;
+                cmd.Parameters.Add(pReason);
+
+                await cmd.ExecuteNonQueryAsync(cancellationToken);
+                return true;
+            }
+            catch (MySqlConnector.MySqlException ex) when (ex.SqlState == "45000")
+            {
+                var sep = ex.Message.IndexOf('|');
+                if (sep > 0 && int.TryParse(ex.Message[..sep], out int statusCode))
+                {
+                    throw new AgriPurchaseBilling.Application.Interfaces.VendorPortal.VendorPortalException(
+                        statusCode, ex.Message[(sep + 1)..]);
+                }
+                throw new InvalidOperationException(ex.Message, ex);
+            }
+            finally
+            {
+                if (openedHere && conn.State == System.Data.ConnectionState.Open)
+                    await conn.CloseAsync();
+            }
         }
 
         public async Task<long?> ResolveSaleIdAsync(string idOrCode, long farmerId, CancellationToken cancellationToken = default)

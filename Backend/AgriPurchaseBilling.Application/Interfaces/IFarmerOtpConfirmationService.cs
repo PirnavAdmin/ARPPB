@@ -16,7 +16,7 @@ namespace AgriPurchaseBilling.Application.Interfaces
         Task<ApiResponse<SellOrderResponseDto>> VerifyOtpAsync(long userId, string idOrCode, VerifySellOtpRequestDto request, CancellationToken cancellationToken = default);
         Task<ApiResponse<SellOrderResponseDto>> ResendOtpAsync(long userId, long saleId, CancellationToken cancellationToken = default);
         Task<ApiResponse<SellOrderResponseDto>> ResendOtpAsync(long userId, string idOrCode, CancellationToken cancellationToken = default);
-        Task<ApiResponse<bool>> RejectAsync(long userId, long saleId, CancellationToken cancellationToken = default);
-        Task<ApiResponse<bool>> RejectAsync(long userId, string idOrCode, CancellationToken cancellationToken = default);
+        Task<ApiResponse<bool>> RejectAsync(long userId, long saleId, string? reason = null, CancellationToken cancellationToken = default);
+        Task<ApiResponse<bool>> RejectAsync(long userId, string idOrCode, string? reason = null, CancellationToken cancellationToken = default);
     }
 }

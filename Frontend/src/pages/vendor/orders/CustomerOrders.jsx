@@ -37,6 +37,7 @@ import {
 const TABS = ['All', ...ORDER_STATUSES];
 const NEW_ORDER_STATUSES = ['New', 'Confirmed'];
 const ACCEPTED_ORDER_STATUSES = [
+  'Accepted',
   'Processing',
   'Packed',
   'Shipped',
@@ -67,6 +68,7 @@ export default function CustomerOrders() {
 
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [selectedOrderDetail, setSelectedOrderDetail] = useState(null);
+  const [acceptingOrder, setAcceptingOrder] = useState(null);
   const [rejectingOrder, setRejectingOrder] = useState(null);
   const [processingOrderId, setProcessingOrderId] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -323,6 +325,7 @@ export default function CustomerOrders() {
         applyUpdatedOrder(result.order);
       }
       toast.success(result?.message || 'Order accepted.');
+      setAcceptingOrder(null);
       await loadOrderHistory(true);
       if (typeof refreshVendorPortalData === 'function') {
         refreshVendorPortalData(false).catch(() => {});
@@ -641,13 +644,9 @@ export default function CustomerOrders() {
                 <button
                   type="button"
                   disabled={Boolean(processingOrderId)}
-                  onClick={() => handleAcceptOrder(row)}
+                  onClick={() => setAcceptingOrder(row)}
                   className="h-8 inline-flex items-center gap-1 px-2.5 text-xs font-bold rounded-lg bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer shrink-0 disabled:opacity-50"
-                  title={
-                    row.orderStatus === 'New' && row.otpStatus !== 'Verified'
-                      ? 'Verify customer OTP to accept & confirm order'
-                      : 'Accept order into processing'
-                  }
+                  title="Accept order into processing"
                 >
                   {isRowBusy ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -671,24 +670,37 @@ export default function CustomerOrders() {
                 )}
               </>
             ) : (
-              nextStep && (
-                <button
-                  type="button"
-                  disabled={Boolean(processingOrderId)}
-                  onClick={() => handleAdvanceStatus(row, nextStep)}
-                  className="h-8 inline-flex items-center gap-1 px-2.5 text-xs font-bold rounded-lg bg-brand-primary text-white hover:bg-brand-secondary transition-colors cursor-pointer shrink-0 disabled:opacity-50"
-                  title={`Advance to ${nextStep}`}
-                >
-                  {isRowBusy ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                  ) : (
-                    <>
-                      <span>{nextStep}</span>
-                      <ArrowRight className="w-3.5 h-3.5 shrink-0 !max-w-none" />
-                    </>
-                  )}
-                </button>
-              )
+              <>
+                {ACCEPTED_ORDER_STATUSES.includes(row.orderStatus) && (
+                  <button
+                    type="button"
+                    disabled
+                    className="h-8 inline-flex items-center gap-1 px-2.5 text-xs font-bold rounded-lg bg-emerald-50 text-[#15803D] border border-emerald-200 cursor-default shrink-0"
+                    title="Order Accepted"
+                  >
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    <span>Accepted</span>
+                  </button>
+                )}
+                {nextStep && (
+                  <button
+                    type="button"
+                    disabled={Boolean(processingOrderId)}
+                    onClick={() => handleAdvanceStatus(row, nextStep)}
+                    className="h-8 inline-flex items-center gap-1 px-2.5 text-xs font-bold rounded-lg bg-brand-primary text-white hover:bg-brand-secondary transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                    title={`Advance to ${nextStep}`}
+                  >
+                    {isRowBusy ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    ) : (
+                      <>
+                        <span>{nextStep}</span>
+                        <ArrowRight className="w-3.5 h-3.5 shrink-0 !max-w-none" />
+                      </>
+                    )}
+                  </button>
+                )}
+              </>
             )}
 
             <button
@@ -838,6 +850,60 @@ export default function CustomerOrders() {
         />
         <VendorPagination {...pagination} />
       </div>
+
+      {/* Accept Order Confirmation Modal */}
+      {acceptingOrder && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white border border-[#E2E8F0] shadow-xl overflow-hidden">
+            <div className="px-5 py-3.5 bg-teal-50 border-b border-teal-100 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-[#0F766E]">
+                Accept Order {acceptingOrder.id}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setAcceptingOrder(null)}
+                className="text-slate-500 hover:text-slate-800 text-sm font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="p-5 space-y-2 text-xs text-slate-700">
+              <p>
+                Accept customer order <strong>{acceptingOrder.id}</strong> for{' '}
+                <strong>{acceptingOrder.product}</strong> ({acceptingOrder.quantity} {acceptingOrder.unit})?
+              </p>
+              <p className="text-slate-500">
+                Order status will transition to <strong>Processing</strong> and appear in the customer portal.
+              </p>
+            </div>
+            <div className="px-5 py-3 bg-slate-50 border-t border-[#E2E8F0] flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={Boolean(processingOrderId)}
+                onClick={() => setAcceptingOrder(null)}
+                className="h-9 px-3.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(processingOrderId)}
+                onClick={() => handleAcceptOrder(acceptingOrder)}
+                className="h-9 px-4 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {processingOrderId === acceptingOrder.id && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                )}
+                <span>Confirm Accept</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Reject Order Confirmation Modal */}
       <RejectOrderModal

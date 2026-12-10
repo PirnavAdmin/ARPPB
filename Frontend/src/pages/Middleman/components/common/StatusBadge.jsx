@@ -18,9 +18,12 @@ export const StatusBadge = ({ status = '', size = 'md', className = '' }) => {
   let Icon = FileText;
   let text = status || 'Unknown';
 
-  if (norm.includes('confirm') || norm === 'active' || norm === 'completed' || norm === 'paid' || norm === 'in stock') {
+  if (norm.includes('confirm') || norm === 'accepted' || norm === 'verified' || norm === 'active' || norm === 'completed' || norm === 'paid' || norm === 'in stock') {
     styles = 'bg-emerald-50 text-[#15803D] border-emerald-200/80';
     Icon = CheckCircle2;
+  } else if (norm === 'not required' || norm === 'bypassed') {
+    styles = 'bg-slate-100 text-slate-600 border-slate-200';
+    Icon = FileText;
   } else if (norm.includes('pend') || norm === 'due' || norm === 'partially paid') {
     styles = 'bg-amber-50 text-[#D97706] border-amber-200/80';
     Icon = Clock;

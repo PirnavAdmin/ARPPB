@@ -48,8 +48,8 @@ export default function OTPConfirmations() {
   // Tab counts
   const tabCounts = useMemo(() => {
     const localPending = otpRequests.filter((o) => o.otpStatus === 'Pending' && o.direction !== 'farmer_initiated').length;
-    const localConfirmed = otpRequests.filter((o) => o.otpStatus === 'Confirmed' && o.direction !== 'farmer_initiated').length;
-    const localRejected = otpRequests.filter((o) => o.otpStatus === 'Rejected' && o.direction !== 'farmer_initiated').length;
+    const localConfirmed = otpRequests.filter((o) => ['Confirmed', 'Verified', 'Not Required', 'Bypassed'].includes(o.otpStatus) && o.direction !== 'farmer_initiated').length;
+    const localRejected = otpRequests.filter((o) => ['Rejected', 'Cancelled'].includes(o.otpStatus) && o.direction !== 'farmer_initiated').length;
     const localExpired = otpRequests.filter((o) => o.otpStatus === 'Expired' && o.direction !== 'farmer_initiated').length;
 
     const pending = otpSummary?.pendingCount ?? otpSummary?.pending ?? localPending;
@@ -79,7 +79,14 @@ export default function OTPConfirmations() {
     return otpRequests.filter((item) => {
       if (item.direction === 'farmer_initiated') return false;
 
-      const matchTab = activeTab === 'All' ? true : item.otpStatus === activeTab;
+      const matchTab =
+        activeTab === 'All'
+          ? true
+          : activeTab === 'Confirmed'
+            ? ['Confirmed', 'Verified', 'Not Required', 'Bypassed'].includes(item.otpStatus)
+            : activeTab === 'Rejected'
+              ? ['Rejected', 'Cancelled'].includes(item.otpStatus)
+              : item.otpStatus === activeTab;
       const matchCategory = buyerCategoryFilter === 'All' ? true : item.buyerCategory === buyerCategoryFilter;
 
       const matchSearch =
@@ -369,8 +376,10 @@ export default function OTPConfirmations() {
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <span
                           className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                            row.otpStatus === 'Confirmed'
+                            ['Confirmed', 'Verified'].includes(row.otpStatus)
                               ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : ['Not Required', 'Bypassed'].includes(row.otpStatus)
+                              ? 'bg-slate-100 text-slate-600 border border-slate-200'
                               : row.otpStatus === 'Pending'
                               ? 'bg-amber-50 text-amber-700 border border-amber-200 animate-pulse'
                               : row.otpStatus === 'Expired'

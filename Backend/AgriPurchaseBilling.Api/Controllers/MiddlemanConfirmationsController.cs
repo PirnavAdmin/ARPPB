@@ -27,11 +27,30 @@ namespace AgriPurchaseBilling.Api.Controllers
 
         private long GetUserId()
         {
-            var value = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (long.TryParse(value, out var id)) return id;
-            if (Request.Headers.TryGetValue("X-User-Id", out var hVal) && long.TryParse(hVal.FirstOrDefault(), out var hId))
-                return hId;
-            return 57;
+            var value = User.FindFirstValue(ClaimTypes.NameIdentifier)
+                ?? User.FindFirstValue("id")
+                ?? User.FindFirstValue("userId")
+                ?? User.FindFirstValue("sub");
+            return long.TryParse(value, out var id) && id > 0 ? id : 0;
+        }
+
+        private IActionResult MapConfirmationException(Exception ex)
+        {
+            if (ex is AgriPurchaseBilling.Application.Interfaces.VendorPortal.VendorPortalException vpex)
+            {
+                return StatusCode(vpex.StatusCode, new { success = false, message = vpex.Message });
+            }
+            var msg = ex.InnerException?.Message ?? ex.Message;
+            if (msg.Contains("not found", StringComparison.OrdinalIgnoreCase))
+            {
+                return NotFound(new { success = false, message = msg });
+            }
+            if (msg.Contains("already", StringComparison.OrdinalIgnoreCase) ||
+                msg.Contains("insufficient", StringComparison.OrdinalIgnoreCase))
+            {
+                return Conflict(new { success = false, message = msg });
+            }
+            return BadRequest(new { success = false, message = msg });
         }
 
         /// <summary>
@@ -48,6 +67,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             [FromQuery] string? partyFilter = null)
         {
             var userId = GetUserId();
+            if (userId <= 0) return Unauthorized(new { success = false, message = "Invalid or missing middleman authentication claim." });
             query ??= new MiddlemanOtpQueryDto();
 
             if (!string.IsNullOrWhiteSpace(id))
@@ -89,6 +109,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         public async Task<IActionResult> GetSummary()
         {
             var userId = GetUserId();
+            if (userId <= 0) return Unauthorized(new { success = false, message = "Invalid or missing middleman authentication claim." });
             var summary = await _confirmationsService.GetSummaryAsync(userId);
             return Ok(new { success = true, data = summary });
         }
@@ -101,6 +122,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         public async Task<IActionResult> GetConfirmationById(string id)
         {
             var userId = GetUserId();
+            if (userId <= 0) return Unauthorized(new { success = false, message = "Invalid or missing middleman authentication claim." });
             var item = await _confirmationsService.GetConfirmationByIdAsync(userId, id);
             if (item == null)
             {
@@ -118,7 +140,8 @@ namespace AgriPurchaseBilling.Api.Controllers
         public async Task<IActionResult> VerifyOtp(string id, [FromBody] MiddlemanVerifyOtpRequest request)
         {
             var userId = GetUserId();
-            var code = request?.EnteredCode ?? request?.Otp ?? "488031";
+            if (userId <= 0) return Unauthorized(new { success = false, message = "Invalid or missing middleman authentication claim." });
+            var code = request?.EnteredCode ?? request?.Otp ?? string.Empty;
             try
             {
                 var verified = await _confirmationsService.VerifyOtpAsync(userId, id, code);
@@ -131,7 +154,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.InnerException?.Message ?? ex.Message });
+                return MapConfirmationException(ex);
             }
         }
 
@@ -144,6 +167,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         public async Task<IActionResult> ResendOtp(string id)
         {
             var userId = GetUserId();
+            if (userId <= 0) return Unauthorized(new { success = false, message = "Invalid or missing middleman authentication claim." });
             try
             {
                 var item = await _confirmationsService.ResendOtpAsync(userId, id);
@@ -156,7 +180,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.InnerException?.Message ?? ex.Message });
+                return MapConfirmationException(ex);
             }
         }
 
@@ -169,6 +193,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         public async Task<IActionResult> RejectOtp(string id, [FromBody] MiddlemanRejectOtpRequest request)
         {
             var userId = GetUserId();
+            if (userId <= 0) return Unauthorized(new { success = false, message = "Invalid or missing middleman authentication claim." });
             try
             {
                 var item = await _confirmationsService.RejectOtpAsync(userId, id, request?.Reason ?? "Declined by party");
@@ -181,7 +206,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.InnerException?.Message ?? ex.Message });
+                return MapConfirmationException(ex);
             }
         }
     }

@@ -118,32 +118,58 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
 
         [HttpPut("{id}/accept")]
         [ProducesResponseType(typeof(ApiResponse<FarmerOrderDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<FarmerOrderDto>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ApiResponse<FarmerOrderDto>), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ApiResponse<FarmerOrderDto>), StatusCodes.Status409Conflict)]
         public async Task<IActionResult> Accept([FromRoute] string id, CancellationToken ct = default)
         {
-            long userId = ResolveUserId(null);
+            long userId = ResolveUserId(null, allowExplicitUserId: false);
             if (userId <= 0) return Unauthorized(ApiResponse<FarmerOrderDto>.Fail("Unable to determine authenticated farmer."));
             var res = await _orderService.AcceptOrderAsync(userId, id, ct);
-            return res.Success ? Ok(res) : BadRequest(res);
+            return ToMutationResult(res);
         }
 
         [HttpPut("{id}/reject")]
         [ProducesResponseType(typeof(ApiResponse<FarmerOrderDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<FarmerOrderDto>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ApiResponse<FarmerOrderDto>), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ApiResponse<FarmerOrderDto>), StatusCodes.Status409Conflict)]
         public async Task<IActionResult> Reject([FromRoute] string id, [FromBody] FarmerOrderReasonRequestDto request, CancellationToken ct = default)
         {
-            long userId = ResolveUserId(null);
+            long userId = ResolveUserId(null, allowExplicitUserId: false);
             if (userId <= 0) return Unauthorized(ApiResponse<FarmerOrderDto>.Fail("Unable to determine authenticated farmer."));
             var res = await _orderService.RejectOrderAsync(userId, id, request.Reason, ct);
-            return res.Success ? Ok(res) : BadRequest(res);
+            return ToMutationResult(res);
         }
 
         [HttpPost("{id}/cancel")]
         [ProducesResponseType(typeof(ApiResponse<FarmerOrderDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<FarmerOrderDto>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ApiResponse<FarmerOrderDto>), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ApiResponse<FarmerOrderDto>), StatusCodes.Status409Conflict)]
         public async Task<IActionResult> Cancel([FromRoute] string id, [FromBody] FarmerOrderReasonRequestDto request, CancellationToken ct = default)
         {
-            long userId = ResolveUserId(null);
+            long userId = ResolveUserId(null, allowExplicitUserId: false);
             if (userId <= 0) return Unauthorized(ApiResponse<FarmerOrderDto>.Fail("Unable to determine authenticated farmer."));
             var res = await _orderService.CancelOrderAsync(userId, id, request.Reason, ct);
-            return res.Success ? Ok(res) : BadRequest(res);
+            return ToMutationResult(res);
+        }
+
+        private IActionResult ToMutationResult(ApiResponse<FarmerOrderDto> res)
+        {
+            if (res.Success) return Ok(res);
+            var msg = res.Message ?? string.Empty;
+            int sep = msg.IndexOf('|');
+            if (sep > 0 && int.TryParse(msg[..sep], out int statusCode))
+            {
+                var clean = ApiResponse<FarmerOrderDto>.Fail(msg[(sep + 1)..]);
+                return StatusCode(statusCode, clean);
+            }
+            if (msg.Contains("not found", StringComparison.OrdinalIgnoreCase))
+            {
+                return NotFound(res);
+            }
+            return BadRequest(res);
         }
     }
 }

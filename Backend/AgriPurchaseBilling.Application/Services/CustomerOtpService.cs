@@ -158,14 +158,24 @@ namespace AgriPurchaseBilling.Application.Services
 
             // Status checks
             if (string.Equals(entity.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(entity.OtpStatus, "Confirmed", StringComparison.OrdinalIgnoreCase))
+                string.Equals(entity.OtpStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(entity.OtpStatus, "Not Required", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(entity.OtpStatus, "Bypassed", StringComparison.OrdinalIgnoreCase))
             {
-                return ApiResponse<CustomerConfirmationDetailDto>.Fail("This transaction has already been verified and confirmed.");
+                return ApiResponse<CustomerConfirmationDetailDto>.Fail("This transaction has already been accepted or verified.");
             }
 
-            if (string.Equals(entity.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(entity.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(entity.OtpStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
             {
-                return ApiResponse<CustomerConfirmationDetailDto>.Fail("This transaction was rejected and can no longer be verified.");
+                return ApiResponse<CustomerConfirmationDetailDto>.Fail("This transaction was rejected or cancelled and can no longer be verified.");
+            }
+
+            if (entity.Sale != null &&
+                !string.Equals(entity.Sale.OrderStatus, "New", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(entity.Sale.OrderStatus, "Confirmed", StringComparison.OrdinalIgnoreCase))
+            {
+                return ApiResponse<CustomerConfirmationDetailDto>.Fail($"Order is already {entity.Sale.OrderStatus} and can no longer be verified.");
             }
 
             if (entity.Attempts >= MaxAllowedAttempts || string.Equals(entity.OtpStatus, "Failed", StringComparison.OrdinalIgnoreCase))
@@ -204,16 +214,17 @@ namespace AgriPurchaseBilling.Application.Services
             entity.ConfirmedAt = DateTime.UtcNow;
             await _repository.UpdateConfirmationAsync(entity, cancellationToken);
 
-            // Progress linked sale
+            // Progress linked sale directly to Processing (Method 2: OTP verify auto-accepts)
             if (entity.SaleId.HasValue)
             {
                 var sale = await _repository.GetSaleByIdAsync(entity.SaleId.Value, cancellationToken);
                 if (sale != null)
                 {
                     sale.OtpStatus = "Verified";
-                    if (string.Equals(sale.OrderStatus, "New", StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(sale.OrderStatus, "New", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(sale.OrderStatus, "Confirmed", StringComparison.OrdinalIgnoreCase))
                     {
-                        sale.OrderStatus = "Confirmed";
+                        sale.OrderStatus = "Processing";
                     }
                     await _repository.UpdateSaleAsync(sale, cancellationToken);
                     await _repository.SyncVendorOrderRecordsAsync(sale.Id, cancellationToken);
@@ -343,14 +354,24 @@ namespace AgriPurchaseBilling.Application.Services
             }
 
             if (string.Equals(entity.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(entity.OtpStatus, "Confirmed", StringComparison.OrdinalIgnoreCase))
+                string.Equals(entity.OtpStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(entity.OtpStatus, "Not Required", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(entity.OtpStatus, "Bypassed", StringComparison.OrdinalIgnoreCase))
             {
-                return ApiResponse<CustomerConfirmationDetailDto>.Fail("Cannot reject an order that has already been verified and confirmed.");
+                return ApiResponse<CustomerConfirmationDetailDto>.Fail("Cannot reject an order that has already been accepted or verified.");
             }
 
-            if (string.Equals(entity.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(entity.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(entity.OtpStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
             {
-                return ApiResponse<CustomerConfirmationDetailDto>.Fail("This transaction has already been rejected.");
+                return ApiResponse<CustomerConfirmationDetailDto>.Fail("This transaction has already been rejected or cancelled.");
+            }
+
+            if (entity.Sale != null &&
+                !string.Equals(entity.Sale.OrderStatus, "New", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(entity.Sale.OrderStatus, "Confirmed", StringComparison.OrdinalIgnoreCase))
+            {
+                return ApiResponse<CustomerConfirmationDetailDto>.Fail($"Cannot reject an order that is already {entity.Sale.OrderStatus}.");
             }
 
             string reason = !string.IsNullOrWhiteSpace(request?.RejectionReason)
@@ -359,7 +380,7 @@ namespace AgriPurchaseBilling.Application.Services
 
             if (entity.SaleId.HasValue)
             {
-                // Cancels the linked order, returns its stock and marks the confirmation Rejected.
+                // Cancels the linked order, returns its stock and marks the confirmation Cancelled.
                 var refusal = await _repository.RejectCustomerOrderAsync(
                     customerUserId, entity.SaleId.Value, reason, cancellationToken);
                 if (refusal != null)
@@ -369,7 +390,7 @@ namespace AgriPurchaseBilling.Application.Services
             }
             else
             {
-                entity.OtpStatus = "Rejected";
+                entity.OtpStatus = "Cancelled";
                 await _repository.UpdateConfirmationAsync(entity, cancellationToken);
             }
 

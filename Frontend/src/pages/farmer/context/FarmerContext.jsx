@@ -322,6 +322,7 @@ export function FarmerProvider({ children }) {
   // Global Modals
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const [activeOtpRequest, setActiveOtpRequest] = useState(null);
+  const [salesSyncVersion, setSalesSyncVersion] = useState(0);
   const [toast, setToast] = useState(null);
 
   const showToast = useCallback((message, type = 'success', duration = 5000) => {
@@ -966,36 +967,16 @@ export function FarmerProvider({ children }) {
 
     // Call backend API if connected
     const targetId = otpReq.backendId || otpReq.saleId || otpReq.transactionId || otpId;
-    let apiSuccess = false;
     try {
       if (otpReq.direction === 'farmer_initiated') {
         await verifyFarmerSaleOtpApi(targetId, enteredCode, user?.userId);
       } else {
         await verifyOtpConfirmationApi(targetId, enteredCode, user?.userId);
       }
-      apiSuccess = true;
     } catch (apiErr) {
-      console.warn('Backend verify OTP error, verifying locally if code matches:', apiErr?.message);
-      // If code matches local/dev code, allow verification
-      if (enteredCode === otpReq.otpCode) {
-        apiSuccess = true;
-      } else {
-        const nextAttemptsLeft = Math.max(0, Number(otpReq.attemptsLeft || 0) - 1);
-        const nextStatus = nextAttemptsLeft <= 0 ? 'Expired' : otpReq.otpStatus;
-        setOtpRequests((prev) =>
-          prev.map((o) =>
-            o.id === otpReq.id ? { ...o, otpStatus: nextStatus, attemptsLeft: nextAttemptsLeft } : o
-          )
-        );
-
-        if (nextAttemptsLeft <= 0) {
-          showToast('Maximum verification attempts exceeded. OTP expired.', 'error');
-          return false;
-        }
-
-        showToast(apiErr?.message || `Invalid OTP. ${nextAttemptsLeft} attempt(s) remaining.`, 'error');
-        return false;
-      }
+      const apiMsg = apiErr?.message || 'Verification failed. Please check the OTP code and try again.';
+      showToast(apiMsg, 'error', 6000);
+      return false;
     }
 
     // OTP IS VALID!
@@ -1075,19 +1056,27 @@ export function FarmerProvider({ children }) {
     );
 
     setActiveOtpRequest(null);
+    setSalesSyncVersion((v) => v + 1);
+    Promise.allSettled([
+      loadOtpConfirmationsFromApi(),
+      loadSalesFromApi(),
+      loadCropsFromApi(),
+    ]);
     return true;
-  }, [otpRequests, user?.userId, showToast]);
+  }, [otpRequests, user?.userId, showToast, loadOtpConfirmationsFromApi, loadSalesFromApi, loadCropsFromApi]);
 
   // Reject OTP Transaction Action
   const rejectOTP = useCallback(async (otpId, reason = 'Transaction rejected by user') => {
     const otpReq = otpRequests.find((o) => o.id === otpId || o.backendId === otpId);
-    if (!otpReq) return;
+    if (!otpReq) return false;
 
     const targetId = otpReq.backendId || otpReq.saleId || otpReq.transactionId || otpId;
     try {
       await rejectOtpConfirmationApi(targetId, reason, user?.userId);
     } catch (apiErr) {
-      console.warn('Backend reject OTP error:', apiErr?.message);
+      const msg = apiErr?.message || 'Failed to reject transaction on server.';
+      showToast(msg, 'error', 6000);
+      return false;
     }
 
     setOtpRequests((prev) =>
@@ -1154,7 +1143,14 @@ export function FarmerProvider({ children }) {
 
     showToast(`Transaction ${otpReq.transactionId} rejected. Reserved stock has been released.`, 'info');
     setActiveOtpRequest(null);
-  }, [otpRequests, user?.userId, showToast]);
+    setSalesSyncVersion((v) => v + 1);
+    Promise.allSettled([
+      loadOtpConfirmationsFromApi(),
+      loadSalesFromApi(),
+      loadCropsFromApi(),
+    ]);
+    return true;
+  }, [otpRequests, user?.userId, showToast, loadOtpConfirmationsFromApi, loadSalesFromApi, loadCropsFromApi]);
 
   // Resend OTP Action
   const resendOTP = useCallback(async (otpId) => {
@@ -1285,6 +1281,7 @@ export function FarmerProvider({ children }) {
       setSelectedTransaction,
       activeOtpRequest,
       setActiveOtpRequest,
+      salesSyncVersion,
       toast,
       showToast,
       hideToast,
@@ -1338,6 +1335,7 @@ export function FarmerProvider({ children }) {
       deleteNotification,
       selectedTransaction,
       activeOtpRequest,
+      salesSyncVersion,
       toast,
       showToast,
       hideToast,

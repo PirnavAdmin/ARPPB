@@ -215,6 +215,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     PaymentMethod = ResolvePaymentMethodFromTerms(s.PaymentTerms),
                     SellerName = sellerNameMap.TryGetValue(s.VendorId, out string? sn) ? sn : $"Vendor #{s.VendorId}",
                     OrderStatus = s.OrderStatus,
+                    OtpStatus = s.OtpStatus,
                     ExpectedDeliveryDate = s.ExpectedDeliveryDate,
                     ExpectedPaymentDate = s.ExpectedPaymentDate,
                     BatchReference = firstItem?.BatchCode
@@ -351,6 +352,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 TransactionId = string.IsNullOrWhiteSpace(sale.SaleCode) ? null : sale.SaleCode,
                 OrderDate = sale.SaleDate,
                 OrderStatus = sale.OrderStatus,
+                OtpStatus = sale.OtpStatus,
                 ExpectedDeliveryDate = sale.ExpectedDeliveryDate,
                 ExpectedPaymentDate = sale.ExpectedPaymentDate,
                 TotalAmount = sale.TotalAmount,

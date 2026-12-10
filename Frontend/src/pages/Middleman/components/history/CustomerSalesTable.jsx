@@ -12,10 +12,10 @@ function resolveCustomerDecisionStatus(sale = {}) {
   const otp = String(sale.otpStatus || '').trim().toLowerCase();
   const st = String(sale.status || '').trim().toLowerCase();
   if (otp === 'draft' || st === 'draft') return 'Draft';
-  if (otp === 'confirmed' || otp === 'verified' || st === 'completed' || st === 'confirmed' || st === 'accepted') {
+  if (otp === 'confirmed' || otp === 'verified' || otp === 'not required' || otp === 'bypassed' || st === 'completed' || st === 'confirmed' || st === 'accepted') {
     return 'Accepted';
   }
-  if (otp === 'rejected' || st === 'cancelled' || st === 'rejected') {
+  if (otp === 'rejected' || otp === 'cancelled' || st === 'cancelled' || st === 'rejected') {
     return 'Rejected';
   }
   return 'Pending';

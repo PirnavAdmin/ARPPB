@@ -64,6 +64,7 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string? PaymentMethod { get; set; }
         public string? SellerName { get; set; }
         public string OrderStatus { get; set; } = string.Empty;
+        public string OtpStatus { get; set; } = string.Empty;
         public DateTime? ExpectedDeliveryDate { get; set; }
         public DateTime? ExpectedPaymentDate { get; set; }
         public string? BatchReference { get; set; }
@@ -79,6 +80,7 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string? TransactionId { get; set; }
         public DateTime OrderDate { get; set; }
         public string OrderStatus { get; set; } = string.Empty;
+        public string OtpStatus { get; set; } = string.Empty;
         public DateTime? ExpectedDeliveryDate { get; set; }
         public DateTime? ExpectedPaymentDate { get; set; }
         public decimal TotalAmount { get; set; }

@@ -135,7 +135,7 @@ namespace AgriPurchaseBilling.Application.Services
             return await _sellProductService.ResendSellOtpAsync(userId, saleId.Value, cancellationToken);
         }
 
-        public async Task<ApiResponse<bool>> RejectAsync(long userId, long saleId, CancellationToken cancellationToken = default)
+        public async Task<ApiResponse<bool>> RejectAsync(long userId, long saleId, string? reason = null, CancellationToken cancellationToken = default)
         {
             var farmer = await _otpRepo.GetFarmerByUserIdAsync(userId, cancellationToken);
             if (farmer == null)
@@ -143,16 +143,27 @@ namespace AgriPurchaseBilling.Application.Services
                 return ApiResponse<bool>.Fail("Farmer profile not found for this user.");
             }
 
-            bool success = await _otpRepo.RejectAsync(saleId, farmer.Id, "Declined by farmer", cancellationToken);
-            if (!success)
+            try
             {
-                return ApiResponse<bool>.Fail("Authorization record not found or could not be rejected.");
-            }
+                bool success = await _otpRepo.RejectAsync(saleId, farmer.Id, reason ?? "Declined by farmer", cancellationToken);
+                if (!success)
+                {
+                    return ApiResponse<bool>.Fail("Authorization record not found or could not be rejected.");
+                }
 
-            return ApiResponse<bool>.Ok(true, "Transaction authorization has been declined/rejected successfully.");
+                return ApiResponse<bool>.Ok(true, "Transaction authorization has been declined/rejected successfully.");
+            }
+            catch (AgriPurchaseBilling.Application.Interfaces.VendorPortal.VendorPortalException ex)
+            {
+                return ApiResponse<bool>.Fail($"{ex.StatusCode}|{ex.Message}");
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ApiResponse<bool>.Fail(ex.Message);
+            }
         }
 
-        public async Task<ApiResponse<bool>> RejectAsync(long userId, string idOrCode, CancellationToken cancellationToken = default)
+        public async Task<ApiResponse<bool>> RejectAsync(long userId, string idOrCode, string? reason = null, CancellationToken cancellationToken = default)
         {
             var farmer = await _otpRepo.GetFarmerByUserIdAsync(userId, cancellationToken);
             if (farmer == null)
@@ -163,10 +174,10 @@ namespace AgriPurchaseBilling.Application.Services
             var saleId = await _otpRepo.ResolveSaleIdAsync(idOrCode, farmer.Id, cancellationToken);
             if (!saleId.HasValue || saleId.Value <= 0)
             {
-                return ApiResponse<bool>.Fail($"OTP authorization record '{idOrCode}' was not found.");
+                return ApiResponse<bool>.Fail($"404|OTP authorization record '{idOrCode}' was not found.");
             }
 
-            return await RejectAsync(userId, saleId.Value, cancellationToken);
+            return await RejectAsync(userId, saleId.Value, reason, cancellationToken);
         }
     }
 }

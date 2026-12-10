@@ -23,6 +23,7 @@ namespace AgriPurchaseBilling.Application.DTOs
     {
         public int Total { get; set; }
         public int New { get; set; }
+        public int Accepted { get; set; }
         public int Confirmed { get; set; }
         public int Processing { get; set; }
         public int Packed { get; set; }

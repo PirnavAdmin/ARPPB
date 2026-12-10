@@ -37,7 +37,8 @@ export function CustomerOrderDetailsModal({
 
   if (!order) return null;
 
-  const isCancelled = order.orderStatus === 'Cancelled';
+  const isCancelled = ['Cancelled', 'Rejected'].includes(order.orderStatus);
+  const terminalLabel = order.orderStatus === 'Rejected' ? 'Order Rejected' : 'Order Cancelled';
   const currentIdx = PIPELINE_STEPS.indexOf(order.orderStatus);
   const timeline = order.timeline || [];
 
@@ -100,7 +101,7 @@ export function CustomerOrderDetailsModal({
             {isCancelled ? (
               <span className="inline-flex items-center gap-1 text-xs font-bold text-[#DC2626]">
                 <XCircle className="w-4 h-4" />
-                Order Cancelled
+                {terminalLabel}
               </span>
             ) : (
               <span className="text-xs font-semibold text-[#0F766E]">
@@ -151,10 +152,11 @@ export function CustomerOrderDetailsModal({
             <div className="mt-3 p-3 rounded-lg bg-[#FEE2E2] border border-[#DC2626]/20 text-xs text-[#DC2626] flex items-start gap-2">
               <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <div>
-                <span className="font-bold block">Order Cancelled</span>
+                <span className="font-bold block">{terminalLabel}</span>
                 <span>
-                  {order.cancellationReason ||
-                    'This order was cancelled prior to dispatch.'}
+                  {order.rejectionReason ||
+                    order.cancellationReason ||
+                    'This order was cancelled or rejected prior to dispatch.'}
                 </span>
               </div>
             </div>

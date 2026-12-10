@@ -94,6 +94,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                         Unit = s.Unit,
                         TotalAmount = s.TotalAmount,
                         OrderStatus = s.Status,
+                        OtpStatus = s.OtpStatus ?? "Pending",
                         SellerName = $"Middleman #{s.MiddlemanId}"
                     });
                 }
@@ -134,6 +135,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                         Unit = s.Unit,
                         TotalAmount = s.TotalAmount,
                         OrderStatus = f.MySale != null ? f.MySale.Status : s.Status,
+                        OtpStatus = s.OtpStatus ?? "Pending",
                         SellerName = f.SellerName
                     });
                 }
@@ -213,6 +215,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     UnitPrice = s.PricePerUnit,
                     TotalAmount = s.TotalAmount,
                     OrderStatus = row.MySale != null ? row.MySale.Status : s.Status,
+                    OtpStatus = s.OtpStatus ?? "Pending",
                     PaymentStatus = row.MySale != null ? row.MySale.PaymentStatus : "Pending",
                     SellerName = row.SellerName,
                     DeliveryAddress = s.PickupLocation
@@ -247,6 +250,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     UnitPrice = s.PricePerUnit,
                     TotalAmount = s.TotalAmount,
                     OrderStatus = s.Status,
+                    OtpStatus = s.OtpStatus ?? "Pending",
                     PaymentStatus = "Pending",
                     SellerName = $"Middleman #{s.MiddlemanId}",
                     DeliveryAddress = s.DeliveryAddress ?? string.Empty
@@ -324,6 +328,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     UnitPrice = s.PricePerUnit,
                     TotalAmount = s.TotalAmount,
                     OrderStatus = row.MySale != null ? row.MySale.Status : s.Status,
+                    OtpStatus = s.OtpStatus ?? "Pending",
                     PaymentStatus = row.MySale != null ? row.MySale.PaymentStatus : "Pending",
                     SellerName = row.SellerName,
                     DeliveryAddress = s.PickupLocation
@@ -358,6 +363,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     UnitPrice = s.PricePerUnit,
                     TotalAmount = s.TotalAmount,
                     OrderStatus = s.Status,
+                    OtpStatus = s.OtpStatus ?? "Pending",
                     PaymentStatus = "Pending",
                     SellerName = $"Middleman #{s.MiddlemanId}",
                     DeliveryAddress = s.DeliveryAddress ?? string.Empty

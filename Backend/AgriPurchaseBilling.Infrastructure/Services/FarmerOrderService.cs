@@ -21,6 +21,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         {
             "New",
             "Pending OTP Confirmation",
+            "Accepted",
             "Confirmed",
             "Processing",
             "Packed",
@@ -74,12 +75,14 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 {
                     new() { Label = "All", Value = "All", Count = summary.Total },
                     new() { Label = "New", Value = "New", Count = summary.New },
+                    new() { Label = "Accepted", Value = "Accepted", Count = summary.Accepted },
                     new() { Label = "Confirmed", Value = "Confirmed", Count = summary.Confirmed },
                     new() { Label = "Processing", Value = "Processing", Count = summary.Processing },
                     new() { Label = "Packed", Value = "Packed", Count = summary.Packed },
                     new() { Label = "Shipped", Value = "Shipped", Count = summary.Shipped },
                     new() { Label = "Delivered", Value = "Delivered", Count = summary.Delivered },
                     new() { Label = "Completed", Value = "Completed", Count = summary.Completed },
+                    new() { Label = "Rejected", Value = "Rejected", Count = allOrders.Count(o => o.OrderStatus.Equals("Rejected", StringComparison.OrdinalIgnoreCase)) },
                     new() { Label = "Cancelled", Value = "Cancelled", Count = summary.Cancelled }
                 },
                 DateRanges = new List<FarmerOrderFilterOptionDto>
@@ -104,6 +107,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 {
                     new() { Label = "Pending", Value = "Pending" },
                     new() { Label = "Verified", Value = "Verified" },
+                    new() { Label = "Not Required", Value = "Not Required" },
                     new() { Label = "Cancelled", Value = "Cancelled" }
                 },
                 PaymentStatuses = new List<FarmerOrderFilterOptionDto>
@@ -217,36 +221,29 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var farmer = await ResolveFarmerAsync(userId, ct);
             if (farmer == null)
             {
-                return ApiResponse<FarmerOrderDto>.Fail("Farmer profile not found for this user.");
+                return ApiResponse<FarmerOrderDto>.Fail("404|Farmer profile not found for this user.");
             }
 
-            var (sale, sellProduct) = await FindOwnedEntitiesAsync(farmer.Id, idOrCode, ct);
-            if (sale == null && sellProduct == null)
+            if (string.IsNullOrWhiteSpace(idOrCode))
             {
-                return ApiResponse<FarmerOrderDto>.Fail("Order not found.");
+                return ApiResponse<FarmerOrderDto>.Fail("400|Order identifier is required.");
             }
 
-            string currentStatus = sale?.Status ?? sellProduct!.Status;
-            if (!IsPendingForDecision(currentStatus))
+            var (ok, errorMsg, resolvedCode) = await ExecuteOrderProcedureAsync(
+                "sp_FarmerOrderAccept",
+                new (string, object?)[]
+                {
+                    ("p_farmer_id", farmer.Id),
+                    ("p_order_identifier", idOrCode.Trim())
+                },
+                ct);
+
+            if (!ok)
             {
-                return ApiResponse<FarmerOrderDto>.Fail($"Only Pending orders can be accepted. Current status is '{currentStatus}'.");
+                return ApiResponse<FarmerOrderDto>.Fail(errorMsg!);
             }
 
-            if (sale != null)
-            {
-                sale.Status = "Processing";
-                sale.UpdatedAt = DateTime.UtcNow;
-            }
-            else if (sellProduct != null)
-            {
-                sellProduct.Status = sellProduct.OtpStatus.Equals("Verified", StringComparison.OrdinalIgnoreCase)
-                    ? "Processing"
-                    : "Confirmed";
-                sellProduct.UpdatedAt = DateTime.UtcNow;
-            }
-
-            await _context.SaveChangesAsync(ct);
-            return await GetOrderByIdAsync(userId, idOrCode, ct);
+            return await GetOrderByIdAsync(userId, resolvedCode ?? idOrCode, ct);
         }
 
         public Task<ApiResponse<FarmerOrderDto>> RejectOrderAsync(long userId, string idOrCode, string reason, CancellationToken ct = default)
@@ -317,81 +314,83 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         {
             if (string.IsNullOrWhiteSpace(reason))
             {
-                return ApiResponse<FarmerOrderDto>.Fail($"{targetStatus} reason is required.");
+                return ApiResponse<FarmerOrderDto>.Fail($"400|{targetStatus} reason is required.");
             }
 
             var farmer = await ResolveFarmerAsync(userId, ct);
             if (farmer == null)
             {
-                return ApiResponse<FarmerOrderDto>.Fail("Farmer profile not found for this user.");
+                return ApiResponse<FarmerOrderDto>.Fail("404|Farmer profile not found for this user.");
             }
 
-            var strategy = _context.Database.CreateExecutionStrategy();
-            var errorResponse = await strategy.ExecuteAsync<ApiResponse<FarmerOrderDto>?>(async () =>
+            if (string.IsNullOrWhiteSpace(idOrCode))
             {
-                using var tx = await _context.Database.BeginTransactionAsync(ct);
+                return ApiResponse<FarmerOrderDto>.Fail("400|Order identifier is required.");
+            }
 
-                var (sale, sellProduct) = await FindOwnedEntitiesAsync(farmer.Id, idOrCode, ct);
-                if (sale == null && sellProduct == null)
+            var (ok, errorMsg, resolvedCode) = await ExecuteOrderProcedureAsync(
+                "sp_FarmerOrderReject",
+                new (string, object?)[]
                 {
-                    return ApiResponse<FarmerOrderDto>.Fail("Order not found.");
+                    ("p_farmer_id", farmer.Id),
+                    ("p_order_identifier", idOrCode.Trim()),
+                    ("p_reason", reason.Trim()),
+                    ("p_target_status", targetStatus)
+                },
+                ct);
+
+            if (!ok)
+            {
+                return ApiResponse<FarmerOrderDto>.Fail(errorMsg!);
+            }
+
+            return await GetOrderByIdAsync(userId, resolvedCode ?? idOrCode, ct);
+        }
+
+        private async Task<(bool Ok, string? ErrorMessage, string? ResolvedCode)> ExecuteOrderProcedureAsync(
+            string procedureName,
+            (string Name, object? Value)[] parameters,
+            CancellationToken ct)
+        {
+            var conn = _context.Database.GetDbConnection();
+            bool openedHere = conn.State != System.Data.ConnectionState.Open;
+            if (openedHere) await conn.OpenAsync(ct);
+
+            try
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = procedureName;
+                cmd.CommandType = System.Data.CommandType.StoredProcedure;
+                foreach (var (name, value) in parameters)
+                {
+                    var p = cmd.CreateParameter();
+                    p.ParameterName = name;
+                    p.Value = value ?? DBNull.Value;
+                    cmd.Parameters.Add(p);
                 }
 
-                string currentStatus = sale?.Status ?? sellProduct!.Status;
-                if (targetStatus.Equals("Rejected", StringComparison.OrdinalIgnoreCase) && !IsPendingForDecision(currentStatus))
+                string? resolvedCode = null;
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                if (await reader.ReadAsync(ct))
                 {
-                    return ApiResponse<FarmerOrderDto>.Fail($"Only Pending orders can be rejected. Current status is '{currentStatus}'.");
-                }
-                if (IsTerminalStatus(currentStatus) || currentStatus.Equals("Delivered", StringComparison.OrdinalIgnoreCase))
-                {
-                    return ApiResponse<FarmerOrderDto>.Fail($"Cannot {targetStatus.ToLowerInvariant()} an order with status '{currentStatus}'.");
-                }
-
-                if (sale != null && sale.PaymentStatus.Equals("Paid", StringComparison.OrdinalIgnoreCase))
-                {
-                    return ApiResponse<FarmerOrderDto>.Fail("Paid orders cannot be cancelled or rejected.");
-                }
-
-                string cleanReason = reason.Trim();
-                if (sale != null)
-                {
-                    sale.Status = targetStatus;
-                    sale.Notes = string.IsNullOrWhiteSpace(sale.Notes)
-                        ? $"{targetStatus} Reason: {cleanReason}"
-                        : $"{sale.Notes} | {targetStatus} Reason: {cleanReason}";
-                    sale.UpdatedAt = DateTime.UtcNow;
-
-                    // Restore crop stock if it was deducted when this confirmed sale was created
-                    var crop = await _context.FarmerCrops.FirstOrDefaultAsync(c => c.Id == sale.CropId && c.FarmerId == farmer.Id, ct);
-                    if (crop != null && sale.QuantityDispatched > 0)
+                    int colIdx = Enumerable.Range(0, reader.FieldCount)
+                        .FirstOrDefault(i => string.Equals(reader.GetName(i), "SaleCode", StringComparison.OrdinalIgnoreCase), -1);
+                    if (colIdx >= 0 && !reader.IsDBNull(colIdx))
                     {
-                        crop.AvailableQuantity += sale.QuantityDispatched;
-                        crop.SoldQuantity = Math.Max(0, crop.SoldQuantity - sale.QuantityDispatched);
-                        crop.Status = crop.AvailableQuantity <= 0 ? "Out of Stock" : (crop.AvailableQuantity <= 50 ? "Low Stock" : "Ready to Sell");
-                        crop.UpdatedAt = DateTime.UtcNow;
+                        resolvedCode = reader.GetString(colIdx);
                     }
                 }
-                else if (sellProduct != null)
-                {
-                    sellProduct.Status = targetStatus;
-                    sellProduct.OtpStatus = "Cancelled";
-                    sellProduct.Notes = string.IsNullOrWhiteSpace(sellProduct.Notes)
-                        ? $"{targetStatus} Reason: {cleanReason}"
-                        : $"{sellProduct.Notes} | {targetStatus} Reason: {cleanReason}";
-                    sellProduct.UpdatedAt = DateTime.UtcNow;
-                }
-
-                await _context.SaveChangesAsync(ct);
-                await tx.CommitAsync(ct);
-                return null;
-            });
-
-            if (errorResponse != null)
-            {
-                return errorResponse;
+                return (true, null, resolvedCode);
             }
-
-            return await GetOrderByIdAsync(userId, idOrCode, ct);
+            catch (MySqlConnector.MySqlException ex) when (ex.SqlState == "45000")
+            {
+                return (false, ex.Message, null);
+            }
+            finally
+            {
+                if (openedHere && conn.State == System.Data.ConnectionState.Open)
+                    await conn.CloseAsync();
+            }
         }
 
         private async Task<Farmer?> ResolveFarmerAsync(long userId, CancellationToken ct)
@@ -500,12 +499,27 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var linkBySaleId = customerLinks.Where(l => l.FarmerMySaleId.HasValue).GroupBy(l => l.FarmerMySaleId!.Value).ToDictionary(g => g.Key, g => g.First());
             var linkBySellId = customerLinks.GroupBy(l => l.FarmerSellProductId).ToDictionary(g => g.Key, g => g.First());
 
+            var sellById = sellProducts.ToDictionary(p => p.Id);
+            var sellByCode = sellProducts
+                .Where(p => !string.IsNullOrWhiteSpace(p.SaleCode))
+                .GroupBy(p => p.SaleCode.Trim(), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
             var result = new List<FarmerOrderDto>(sales.Count + sellProducts.Count);
 
             foreach (var s in sales)
             {
                 linkBySaleId.TryGetValue(s.Id, out var link);
-                result.Add(MapSaleToOrder(s, link));
+                FarmerSellProduct? pairedSell = null;
+                if (s.SellProductId.HasValue)
+                {
+                    sellById.TryGetValue(s.SellProductId.Value, out pairedSell);
+                }
+                if (pairedSell == null && !string.IsNullOrWhiteSpace(s.SaleCode))
+                {
+                    sellByCode.TryGetValue(s.SaleCode.Trim(), out pairedSell);
+                }
+                result.Add(MapSaleToOrder(s, link, pairedSell?.OtpStatus));
             }
 
             foreach (var p in sellProducts)
@@ -518,9 +532,17 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             return result.OrderByDescending(o => o.OrderDate).ToList();
         }
 
-        private static FarmerOrderDto MapSaleToOrder(FarmerMySale s, CustomerFarmerOrderLink? link)
+        private static FarmerOrderDto MapSaleToOrder(FarmerMySale s, CustomerFarmerOrderLink? link, string? sellOtpStatus)
         {
             string orderStatus = NormalizeStatus(s.Status);
+            string otpStatus = !string.IsNullOrWhiteSpace(sellOtpStatus)
+                ? sellOtpStatus.Trim()
+                : (IsCancelledOrRejected(orderStatus) ? "Cancelled" : "Verified");
+            string acceptLabel = string.Equals(otpStatus, "Verified", StringComparison.OrdinalIgnoreCase)
+                ? "Order Accepted (OTP Verified)"
+                : (string.Equals(otpStatus, "Not Required", StringComparison.OrdinalIgnoreCase)
+                    ? "Order Accepted (Direct Accept)"
+                    : "Order Confirmed");
             decimal amountReceived = s.PaymentStatus.Equals("Paid", StringComparison.OrdinalIgnoreCase) ? s.TotalRevenue : 0m;
 
             return new FarmerOrderDto
@@ -550,7 +572,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 AmountReceived = amountReceived,
                 OrderDate = s.CreatedAt,
                 ExpectedDeliveryDate = s.ExpectedPaymentDate,
-                OtpStatus = "Verified",
+                OtpStatus = otpStatus,
                 PaymentStatus = s.PaymentStatus,
                 OrderStatus = orderStatus,
                 PickupLocation = s.PickupLocation,
@@ -572,7 +594,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 },
                 Timeline = new List<FarmerOrderTimelineEventDto>
                 {
-                    new() { Status = "Confirmed", Label = "Order Confirmed (OTP Verified)", Timestamp = s.ConfirmedAt },
+                    new() { Status = orderStatus, Label = acceptLabel, Timestamp = s.ConfirmedAt },
                     new() { Status = orderStatus, Label = $"Current Status: {orderStatus}", Timestamp = s.UpdatedAt, Note = s.Notes }
                 }
             };
@@ -614,7 +636,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 OrderStatus = orderStatus,
                 PickupLocation = p.PickupLocation,
                 CancellationReason = IsCancelledOrRejected(orderStatus) ? p.Notes : null,
-                StockAllocation = "Pending OTP",
+                StockAllocation = IsCancelledOrRejected(orderStatus) ? "Restored" : (link != null ? "Reserved" : "Pending OTP"),
                 Items = new List<FarmerOrderItemLineDto>
                 {
                     new()
@@ -647,6 +669,9 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     case "new":
                     case "pending otp confirmation":
                         summary.New++;
+                        break;
+                    case "accepted":
+                        summary.Accepted++;
                         break;
                     case "confirmed":
                         summary.Confirmed++;
@@ -709,7 +734,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         {
             string s = status.Trim();
             if (s.Equals("Pending OTP Confirmation", StringComparison.OrdinalIgnoreCase)) return "New";
-            if (s.Equals("Rejected", StringComparison.OrdinalIgnoreCase)) return "Cancelled";
+            if (s.Equals("Rejected", StringComparison.OrdinalIgnoreCase)) return "Rejected";
             return AllowedStatuses.FirstOrDefault(x => x.Equals(s, StringComparison.OrdinalIgnoreCase)) ?? s;
         }
 

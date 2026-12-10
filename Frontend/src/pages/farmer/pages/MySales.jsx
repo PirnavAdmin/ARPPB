@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { Eye } from 'lucide-react';
 import { useFarmer } from '../context/FarmerContext';
 import DataTable from '../components/DataTable';
@@ -21,8 +21,8 @@ function MySales({ initialCategory = 'All' }) {
     refreshSales,
     searchQuery,
     setSelectedTransaction,
-    setActiveOtpRequest,
-    otpRequests,
+    refreshOtpRequests,
+    salesSyncVersion,
     navigateTo,
   } = useFarmer();
 
@@ -36,41 +36,41 @@ function MySales({ initialCategory = 'All' }) {
   const [dateTo, setDateTo] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [busyOrderId, setBusyOrderId] = useState(null);
+  const [acceptModalOrder, setAcceptModalOrder] = useState(null);
   const [rejectModalOrder, setRejectModalOrder] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
   const [rejectReasonError, setRejectReasonError] = useState('');
+  const [actionFeedback, setActionFeedback] = useState(null);
   const [categoryOrders, setCategoryOrders] = useState(null);
   const [isOrdersLoading, setIsOrdersLoading] = useState(false);
   const pageSize = 6;
 
-  useEffect(() => {
-    let active = true;
-    const fetchCategoryOrders = async () => {
-      if (initialCategory === 'All') {
-        setCategoryOrders(null);
-        return;
-      }
-      setIsOrdersLoading(true);
-      try {
-        const fetcher =
-          initialCategory === 'Vendor'
-            ? getFarmerVendorOrders
-            : initialCategory === 'Middleman'
-              ? getFarmerMiddlemanOrders
-              : initialCategory === 'Customer'
-                ? getFarmerCustomerOrders
-                : getFarmerOrders;
-        const data = await fetcher();
-        const items = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
-        const normalized = items.map((o) => ({
+  const fetchCategoryOrders = useCallback(async () => {
+    setIsOrdersLoading(true);
+    try {
+      const fetcher =
+        initialCategory === 'Vendor'
+          ? getFarmerVendorOrders
+          : initialCategory === 'Middleman'
+            ? getFarmerMiddlemanOrders
+            : initialCategory === 'Customer'
+              ? getFarmerCustomerOrders
+              : getFarmerOrders;
+      const data = await fetcher();
+      const items = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+      const normalized = items.map((o) => {
+        const orderCode = o.salesId || o.orderId || o.orderCode || o.saleCode || String(o.id || '');
+        return {
           ...o,
-          id: o.id ?? o.orderId ?? o.orderCode ?? o.saleCode,
-          orderId: o.id ?? o.orderId,
-          transactionId: o.orderCode || o.saleCode || o.salesCode || o.transactionId || String(o.id || ''),
+          id: orderCode,
+          rawId: o.id,
+          orderId: orderCode,
+          salesId: o.salesId || orderCode,
+          transactionId: orderCode,
           date: o.orderDate || o.date,
           buyerName: o.buyerName || o.customerName || o.vendorName || o.middlemanName || o.businessName || '—',
           buyerMobile: o.mobileNumber || o.buyerMobile || '',
-          buyerCategory: o.buyerCategory || o.orderType || initialCategory,
+          buyerCategory: o.buyerCategory || o.orderCategory || o.orderType || (initialCategory !== 'All' ? initialCategory : 'Buyer'),
           cropName: o.cropName || o.product || o.productName || '—',
           quantity: o.quantity ?? 0,
           unit: o.unit || 'qtl',
@@ -81,19 +81,19 @@ function MySales({ initialCategory = 'All' }) {
           otpStatus: o.otpStatus || 'Pending',
           paymentStatus: o.paymentStatus || 'Pending',
           expectedPaymentDate: o.expectedDeliveryDate || o.expectedPaymentDate,
-        }));
-        if (active) setCategoryOrders(normalized);
-      } catch {
-        if (active) setCategoryOrders(null);
-      } finally {
-        if (active) setIsOrdersLoading(false);
-      }
-    };
-    fetchCategoryOrders();
-    return () => {
-      active = false;
-    };
+        };
+      });
+      setCategoryOrders(normalized);
+    } catch {
+      setCategoryOrders(null);
+    } finally {
+      setIsOrdersLoading(false);
+    }
   }, [initialCategory]);
+
+  useEffect(() => {
+    fetchCategoryOrders();
+  }, [fetchCategoryOrders, salesSyncVersion]);
 
   const activeSalesList = useMemo(() => {
     return categoryOrders !== null ? categoryOrders : sales || [];
@@ -106,18 +106,29 @@ function MySales({ initialCategory = 'All' }) {
       Vendor: list.filter((s) => s.buyerCategory === 'Vendor').length,
       Middleman: list.filter((s) => s.buyerCategory === 'Middleman').length,
       Customer: list.filter((s) => s.buyerCategory === 'Customer').length,
-      Completed: list.filter((s) => ['Confirmed', 'Completed', 'Delivered'].includes(s.orderStatus || s.transactionStatus)).length,
+      Completed: list.filter((s) => ['Accepted', 'Confirmed', 'Completed', 'Delivered'].includes(s.orderStatus || s.transactionStatus)).length,
     };
   }, [activeSalesList]);
 
-  const runTableAction = async (orderId, fn) => {
-    if (busyOrderId) return;
+  const runTableAction = async (orderId, fn, successMessage) => {
+    if (busyOrderId) return false;
     setBusyOrderId(orderId);
+    setActionFeedback(null);
     try {
       await fn();
-      await refreshSales?.();
+      await Promise.allSettled([
+        fetchCategoryOrders(),
+        refreshSales?.(),
+        refreshOtpRequests?.(),
+      ]);
+      if (successMessage) {
+        setActionFeedback({ type: 'success', text: successMessage });
+      }
+      return true;
     } catch (err) {
-      window.alert(err?.message || 'Failed to update order.');
+      const apiMsg = err?.response?.data?.message || err?.message || 'Failed to update order.';
+      setActionFeedback({ type: 'error', text: apiMsg });
+      return false;
     } finally {
       setBusyOrderId(null);
     }
@@ -136,12 +147,14 @@ function MySales({ initialCategory = 'All' }) {
   const STATUS_TABS = [
     'All',
     'New',
+    'Accepted',
     'Confirmed',
     'Processing',
     'Packed',
     'Shipped',
     'Delivered',
     'Completed',
+    'Rejected',
     'Cancelled',
   ];
 
@@ -218,12 +231,14 @@ function MySales({ initialCategory = 'All' }) {
     () =>
       salesSummary?.totalTurnover ??
       filteredSales
-        .filter((s) => s.transactionStatus === 'Confirmed')
+        .filter((s) => ['Accepted', 'Confirmed', 'Processing', 'Packed', 'Shipped', 'Delivered', 'Completed'].includes(s.orderStatus || s.transactionStatus))
         .reduce((acc, s) => acc + (Number(s.totalAmount) || 0), 0),
     [filteredSales, salesSummary]
   );
   const pendingCount = useMemo(
-    () => salesSummary?.pendingCount ?? filteredSales.filter((s) => s.transactionStatus === 'Pending Confirmation').length,
+    () =>
+      salesSummary?.pendingCount ??
+      filteredSales.filter((s) => ['New', 'Pending', 'Pending Confirmation', 'Pending OTP Confirmation'].includes(s.orderStatus || s.transactionStatus)).length,
     [filteredSales, salesSummary]
   );
 
@@ -326,36 +341,34 @@ function MySales({ initialCategory = 'All' }) {
       headerStyle: { textAlign: 'center', minWidth: 280 },
       cellStyle: { minWidth: 280, textAlign: 'center' },
       render: (_, row) => {
-        const linkedOtp = (otpRequests || []).find(
-          (o) => (o.transactionId === row.id || o.transactionId === row.transactionId) && o.otpStatus === 'Pending'
-        );
-        const orderId = row.orderId || row.id;
+        const buyerCat = String(row.buyerCategory || '').trim().toLowerCase();
+        const isCustomerOrder = buyerCat === 'customer';
+        const orderId = row.salesId || row.transactionId || row.orderId || row.id;
         const status = row.orderStatus || row.transactionStatus || 'New';
         const norm = String(status).trim().toLowerCase();
-        const isOtpVerified = String(row.otpStatus || '').toLowerCase() === 'verified';
-        const canAcceptReject = !['completed', 'cancelled', 'rejected'].includes(norm);
+        const isPendingDecision = ['new', 'pending', 'pending confirmation', 'pending otp confirmation'].includes(norm);
+        const canAcceptReject = isPendingDecision || (norm === 'confirmed' && isCustomerOrder);
+        const isAcceptedState =
+          ['accepted', 'processing', 'packed', 'shipped', 'delivered', 'completed'].includes(norm) ||
+          (norm === 'confirmed' && !isCustomerOrder);
         const isBusy = busyOrderId === orderId;
 
         return (
           <div className="flex items-center justify-center flex-nowrap gap-2 whitespace-nowrap">
-            {canAcceptReject && (
+            {canAcceptReject ? (
               <>
                 <button
                   type="button"
-                  disabled={isBusy || !isOtpVerified}
-                  title={!isOtpVerified ? 'OTP verification required before accepting' : 'Accept Order'}
-                  onClick={() => {
-                    if (window.confirm(`Accept order ${row.transactionId || row.id}?`)) {
-                      runTableAction(orderId, () => acceptFarmerOrder(orderId));
-                    }
-                  }}
+                  disabled={Boolean(busyOrderId)}
+                  title="Accept Order (No OTP Required)"
+                  onClick={() => setAcceptModalOrder(row)}
                   className="h-[34px] px-3.5 rounded-full bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
                 >
-                  {isBusy ? '...' : '✓ Accept'}
+                  {isBusy ? 'Processing...' : '✓ Accept'}
                 </button>
                 <button
                   type="button"
-                  disabled={isBusy}
+                  disabled={Boolean(busyOrderId)}
                   onClick={() => {
                     setRejectModalOrder(row);
                     setRejectReason('');
@@ -366,7 +379,16 @@ function MySales({ initialCategory = 'All' }) {
                   ✕ Reject
                 </button>
               </>
-            )}
+            ) : isAcceptedState ? (
+              <button
+                type="button"
+                disabled
+                className="h-[34px] px-3.5 rounded-full bg-emerald-50 text-[#15803D] border border-emerald-200 text-xs font-semibold whitespace-nowrap shrink-0 cursor-default"
+                title="Order Accepted"
+              >
+                ✓ Accepted
+              </button>
+            ) : null}
 
             <button
               type="button"
@@ -376,17 +398,6 @@ function MySales({ initialCategory = 'All' }) {
               <Eye className="w-3.5 h-3.5 text-[#0F766E]" />
               <span>Details</span>
             </button>
-
-            {linkedOtp && (
-              <button
-                type="button"
-                onClick={() => setActiveOtpRequest(linkedOtp)}
-                title="Verify OTP Code"
-                className="h-[34px] px-3 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                🔐 OTP
-              </button>
-            )}
           </div>
         );
       },
@@ -409,11 +420,14 @@ function MySales({ initialCategory = 'All' }) {
           <button
             type="button"
             className="farmer-btn farmer-btn-outline"
-            onClick={() => refreshSales && refreshSales()}
-            disabled={isSalesLoading}
+            onClick={() => {
+              fetchCategoryOrders();
+              refreshSales?.();
+            }}
+            disabled={isSalesLoading || isOrdersLoading}
             title="Sync sales with server"
           >
-            {isSalesLoading ? '⏳ Syncing...' : '🔄 Sync'}
+            {isSalesLoading || isOrdersLoading ? '⏳ Syncing...' : '🔄 Sync'}
           </button>
 
           <button
@@ -425,6 +439,33 @@ function MySales({ initialCategory = 'All' }) {
           </button>
         </div>
       </div>
+
+      {/* Action Feedback Banner */}
+      {actionFeedback && (
+        <div
+          style={{
+            padding: '12px 18px',
+            marginBottom: 16,
+            borderRadius: 10,
+            background: actionFeedback.type === 'error' ? '#FEF2F2' : '#ECFDF5',
+            border: actionFeedback.type === 'error' ? '1px solid #FCA5A5' : '1px solid #6EE7B7',
+            color: actionFeedback.type === 'error' ? '#991B1B' : '#065F46',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            fontSize: '0.88rem',
+          }}
+        >
+          <span>{actionFeedback.type === 'error' ? '⚠️' : '✅'} {actionFeedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setActionFeedback(null)}
+            style={{ fontWeight: 700, cursor: 'pointer', background: 'transparent', border: 'none' }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Sync Error Banner if any */}
       {salesError && (
@@ -664,6 +705,8 @@ function MySales({ initialCategory = 'All' }) {
             }}
           >
             <option value="All">All Statuses</option>
+            <option value="New">New</option>
+            <option value="Accepted">Accepted</option>
             <option value="Confirmed">Confirmed</option>
             <option value="Pending Confirmation">Pending Confirmation</option>
             <option value="Rejected">Rejected</option>
@@ -687,8 +730,11 @@ function MySales({ initialCategory = 'All' }) {
           >
             <option value="All">All OTP States</option>
             <option value="Verified">Verified</option>
+            <option value="Not Required">Not Required</option>
             <option value="Pending">Pending</option>
+            <option value="Cancelled">Cancelled</option>
             <option value="Expired">Expired</option>
+            <option value="Rejected">Rejected</option>
           </select>
         </div>
 
@@ -846,6 +892,72 @@ function MySales({ initialCategory = 'All' }) {
         </div>
       )}
 
+      {/* Accept Order Confirmation Modal */}
+      {acceptModalOrder && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="bg-teal-50 border-b border-teal-100 px-5 py-3.5 flex items-center justify-between">
+              <h4 className="text-sm font-bold text-[#0F766E]">
+                Accept Order {acceptModalOrder.transactionId || acceptModalOrder.id}
+              </h4>
+              <button
+                type="button"
+                onClick={() => setAcceptModalOrder(null)}
+                className="text-slate-500 hover:text-slate-800 text-sm font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="p-5 space-y-2 text-xs text-slate-700">
+              <p>
+                Confirm acceptance of{' '}
+                <strong>
+                  {acceptModalOrder.cropName} ({acceptModalOrder.quantity} {acceptModalOrder.unit})
+                </strong>{' '}
+                from <strong>{acceptModalOrder.buyerName}</strong>?
+              </p>
+              <p className="text-slate-500">
+                Status will be updated to <strong>Processing</strong> across sender and receiver portals.
+              </p>
+            </div>
+            <div className="bg-slate-50 border-t border-slate-200 px-5 py-3 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={Boolean(busyOrderId)}
+                onClick={() => setAcceptModalOrder(null)}
+                className="h-9 px-3.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(busyOrderId)}
+                onClick={async () => {
+                  const targetOrderId =
+                    acceptModalOrder.salesId ||
+                    acceptModalOrder.transactionId ||
+                    acceptModalOrder.orderId ||
+                    acceptModalOrder.id;
+                  const ok = await runTableAction(
+                    targetOrderId,
+                    () => acceptFarmerOrder(targetOrderId),
+                    `Order ${targetOrderId} accepted successfully.`
+                  );
+                  if (ok) setAcceptModalOrder(null);
+                }}
+                className="h-9 px-4 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {busyOrderId ? 'Accepting...' : 'Confirm Accept'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Reject Order Confirmation Modal */}
       {rejectModalOrder && (
         <div
@@ -901,11 +1013,17 @@ function MySales({ initialCategory = 'All' }) {
                     setRejectReasonError('Rejection reason is required.');
                     return;
                   }
-                  const targetOrderId = rejectModalOrder.orderId || rejectModalOrder.id;
-                  await runTableAction(targetOrderId, () =>
-                    rejectFarmerOrder(targetOrderId, rejectReason.trim())
+                  const targetOrderId =
+                    rejectModalOrder.salesId ||
+                    rejectModalOrder.transactionId ||
+                    rejectModalOrder.orderId ||
+                    rejectModalOrder.id;
+                  const ok = await runTableAction(
+                    targetOrderId,
+                    () => rejectFarmerOrder(targetOrderId, rejectReason.trim()),
+                    `Order ${targetOrderId} rejected successfully.`
                   );
-                  setRejectModalOrder(null);
+                  if (ok) setRejectModalOrder(null);
                 }}
                 className="h-9 px-4 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
               >

@@ -23,6 +23,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
     /// - Decline / Reject Action: POST /api/v1/farmer/otp-confirmations/{id}/reject (or /decline)
     /// </summary>
     [ApiController]
+    [Authorize(Roles = "Farmer")]
     [Route("api/v1/farmer/otp-confirmations")]
     [Produces("application/json")]
     public class FarmerOtpConfirmationsController : FarmerApiControllerBase
@@ -42,14 +43,13 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         /// 4. Total Protected Value (Total ₹ secured by OTP handshake)
         /// </summary>
         [HttpGet("summary")]
-        [AllowAnonymous]
         [ProducesResponseType(typeof(ApiResponse<FarmerOtpSummaryDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<FarmerOtpSummaryDto>), StatusCodes.Status401Unauthorized)]
         public async Task<IActionResult> GetSummary(
             [FromQuery] long? userId = null,
             CancellationToken cancellationToken = default)
         {
-            long resolvedUserId = ResolveUserId(userId);
+            long resolvedUserId = ResolveUserId(null, allowExplicitUserId: false);
             if (resolvedUserId <= 0)
             {
                 return Unauthorized(ApiResponse<FarmerOtpSummaryDto>.Fail("Unable to determine authenticated user. Please login or provide userId."));
@@ -68,7 +68,6 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         /// Retrieves available buyer channels for the channel filter dropdown (All Buyer Channels, Vendors Only, Middlemen Only, Retail Customers).
         /// </summary>
         [HttpGet("channels")]
-        [AllowAnonymous]
         [ProducesResponseType(typeof(ApiResponse<List<OptionItemDto>>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetChannels(CancellationToken cancellationToken = default)
         {
@@ -80,7 +79,6 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         /// Retrieves authorization records displayed in the OTP Confirmations data table with tab, channel, and search filter support.
         /// </summary>
         [HttpGet]
-        [AllowAnonymous]
         [ProducesResponseType(typeof(ApiResponse<List<FarmerOtpConfirmationItemDto>>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<List<FarmerOtpConfirmationItemDto>>), StatusCodes.Status401Unauthorized)]
         public async Task<IActionResult> GetOtpConfirmations(
@@ -92,7 +90,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             [FromQuery] long? userId = null,
             CancellationToken cancellationToken = default)
         {
-            long resolvedUserId = ResolveUserId(userId);
+            long resolvedUserId = ResolveUserId(null, allowExplicitUserId: false);
             if (resolvedUserId <= 0)
             {
                 return Unauthorized(ApiResponse<List<FarmerOtpConfirmationItemDto>>.Fail("Unable to determine authenticated user. Please login or provide userId."));
@@ -120,7 +118,6 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         /// Accepts numeric saleId, formatted OTP ID (e.g. OTP-2026-301), or transaction code (TXN-2026-0001).
         /// </summary>
         [HttpGet("{id}")]
-        [AllowAnonymous]
         [ProducesResponseType(typeof(ApiResponse<FarmerOtpConfirmationItemDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<FarmerOtpConfirmationItemDto>), StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetOtpConfirmationDetails(
@@ -128,7 +125,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             [FromQuery] long? userId = null,
             CancellationToken cancellationToken = default)
         {
-            long resolvedUserId = ResolveUserId(userId);
+            long resolvedUserId = ResolveUserId(null, allowExplicitUserId: false);
             if (resolvedUserId <= 0)
             {
                 return Unauthorized(ApiResponse<FarmerOtpConfirmationItemDto>.Fail("Unable to determine authenticated user. Please login or provide userId."));
@@ -149,7 +146,6 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         /// </summary>
         [HttpPost("{id}/verify")]
         [HttpPost("{id}/verify-otp")]
-        [AllowAnonymous]
         [ProducesResponseType(typeof(ApiResponse<SellOrderResponseDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<SellOrderResponseDto>), StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> VerifyOtp(
@@ -158,7 +154,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             [FromQuery] long? userId = null,
             CancellationToken cancellationToken = default)
         {
-            long resolvedUserId = ResolveUserId(userId);
+            long resolvedUserId = ResolveUserId(null, allowExplicitUserId: false);
             if (resolvedUserId <= 0)
             {
                 return Unauthorized(ApiResponse<SellOrderResponseDto>.Fail("Unable to determine authenticated user. Please login or provide userId."));
@@ -179,7 +175,6 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         /// </summary>
         [HttpPost("{id}/resend")]
         [HttpPost("{id}/resend-otp")]
-        [AllowAnonymous]
         [ProducesResponseType(typeof(ApiResponse<SellOrderResponseDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<SellOrderResponseDto>), StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> ResendOtp(
@@ -187,7 +182,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             [FromQuery] long? userId = null,
             CancellationToken cancellationToken = default)
         {
-            long resolvedUserId = ResolveUserId(userId);
+            long resolvedUserId = ResolveUserId(null, allowExplicitUserId: false);
             if (resolvedUserId <= 0)
             {
                 return Unauthorized(ApiResponse<SellOrderResponseDto>.Fail("Unable to determine authenticated user. Please login or provide userId."));
@@ -208,27 +203,40 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         /// </summary>
         [HttpPost("{id}/reject")]
         [HttpPost("{id}/decline")]
-        [AllowAnonymous]
         [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status409Conflict)]
         public async Task<IActionResult> RejectTransaction(
             [FromRoute] string id,
+            [FromBody] FarmerOtpRejectReasonRequest? request = null,
             [FromQuery] long? userId = null,
             CancellationToken cancellationToken = default)
         {
-            long resolvedUserId = ResolveUserId(userId);
+            long resolvedUserId = ResolveUserId(null, allowExplicitUserId: false);
             if (resolvedUserId <= 0)
             {
                 return Unauthorized(ApiResponse<bool>.Fail("Unable to determine authenticated user. Please login or provide userId."));
             }
 
-            var result = await _otpService.RejectAsync(resolvedUserId, id, cancellationToken);
+            var result = await _otpService.RejectAsync(resolvedUserId, id, request?.Reason, cancellationToken);
             if (!result.Success)
             {
+                if (result.Message.StartsWith("404|", StringComparison.Ordinal))
+                    return NotFound(ApiResponse<bool>.Fail(result.Message[4..]));
+                if (result.Message.StartsWith("409|", StringComparison.Ordinal))
+                    return Conflict(ApiResponse<bool>.Fail(result.Message[4..]));
+                if (result.Message.StartsWith("400|", StringComparison.Ordinal))
+                    return BadRequest(ApiResponse<bool>.Fail(result.Message[4..]));
                 return BadRequest(result);
             }
 
             return Ok(result);
         }
+    }
+
+    public sealed class FarmerOtpRejectReasonRequest
+    {
+        public string? Reason { get; set; }
     }
 }
