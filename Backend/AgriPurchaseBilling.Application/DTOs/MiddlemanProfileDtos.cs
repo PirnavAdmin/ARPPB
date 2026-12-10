@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace AgriPurchaseBilling.Application.DTOs
 {
@@ -19,6 +19,8 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string? District { get; set; }
         public string? State { get; set; }
         public string? PinCode { get; set; }
+        public decimal? Latitude { get; set; }
+        public decimal? Longitude { get; set; }
         public string? AccountHolderName { get; set; }
         public string? BankName { get; set; }
         public string? AccountNumber { get; set; }
@@ -69,6 +71,8 @@ namespace AgriPurchaseBilling.Application.DTOs
         [StringLength(100)] public string? State { get; set; }
         [RegularExpression(@"^[0-9]{6}$", ErrorMessage = "PIN code must contain exactly 6 digits.")]
         public string? PinCode { get; set; }
+        public decimal? Latitude { get; set; }
+        public decimal? Longitude { get; set; }
         [StringLength(150)] public string? AccountHolderName { get; set; }
         [StringLength(100)] public string? BankName { get; set; }
         [StringLength(34)] public string? AccountNumber { get; set; }

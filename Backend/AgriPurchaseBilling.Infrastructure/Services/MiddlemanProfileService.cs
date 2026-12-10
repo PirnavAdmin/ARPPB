@@ -41,6 +41,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             profile.District = Clean(request.District);
             profile.State = Clean(request.State);
             profile.PinCode = Clean(request.PinCode);
+            profile.Latitude = request.Latitude ?? profile.Latitude;
+            profile.Longitude = request.Longitude ?? profile.Longitude;
             profile.AccountHolderName = Clean(request.AccountHolderName);
             profile.BankName = Clean(request.BankName);
             profile.AccountNumber = Clean(request.AccountNumber);
@@ -86,6 +88,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             District = p.District,
             State = p.State,
             PinCode = p.PinCode,
+            Latitude = p.Latitude,
+            Longitude = p.Longitude,
             AccountHolderName = p.AccountHolderName,
             BankName = p.BankName,
             AccountNumber = p.AccountNumber,

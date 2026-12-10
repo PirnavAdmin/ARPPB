@@ -1,4 +1,4 @@
-﻿using System.Net.Mail;
+using System.Net.Mail;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using AgriPurchaseBilling.Domain.Entities;
@@ -401,6 +401,8 @@ namespace AgriPurchaseBilling.Application.Services
             District = profile.District,
             State = profile.State,
             PinCode = profile.PinCode,
+            Latitude = profile.Latitude,
+            Longitude = profile.Longitude,
             LastUpdatedAt = profile.ComplianceUpdatedAt
         };
 

@@ -203,6 +203,8 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             if (request.PinCode != null)
             {
                 farmer.PinCode = string.IsNullOrWhiteSpace(request.PinCode) ? null : request.PinCode.Trim();
+                farmer.Latitude = request.Latitude ?? farmer.Latitude;
+                farmer.Longitude = request.Longitude ?? farmer.Longitude;
             }
 
             if (request.Address != null)
@@ -373,6 +375,8 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     District = f.District,
                     State = f.State,
                     PinCode = f.PinCode,
+                    Latitude = f.Latitude,
+                    Longitude = f.Longitude,
                     Address = f.Address
                 },
                 BankDetails = bankDetailsDto
