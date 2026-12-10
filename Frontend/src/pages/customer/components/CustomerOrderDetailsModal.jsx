@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Calendar,
   Download,
+  FileText,
   Loader2,
 } from 'lucide-react';
 import CustomerModal from './CustomerModal';
@@ -30,6 +31,7 @@ export function CustomerOrderDetailsModal({
   order,
   isOpen,
   onClose,
+  onViewInvoice,
   onDownloadInvoice,
   isDownloadingInvoice = false,
 }) {
@@ -40,6 +42,7 @@ export function CustomerOrderDetailsModal({
   const isCancelled = order.orderStatus === 'Cancelled';
   const currentIdx = PIPELINE_STEPS.indexOf(order.orderStatus);
   const timeline = order.timeline || [];
+  const hasInvoiceReference = Boolean(order.orderId || order.saleCode || order.id);
 
   return (
     <CustomerModal
@@ -52,19 +55,31 @@ export function CustomerOrderDetailsModal({
         <div className="flex flex-wrap items-center justify-between w-full gap-2">
           <div className="flex flex-wrap items-center gap-2">
             {!['Cancelled', 'Rejected'].includes(order.orderStatus) && (
-              <button
-                type="button"
-                onClick={() => onDownloadInvoice?.(order)}
-                disabled={isDownloadingInvoice}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white disabled:opacity-60 transition-colors cursor-pointer"
-              >
-                {isDownloadingInvoice ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Download className="w-4 h-4" />
-                )}
-                <span>{isDownloadingInvoice ? 'Saving...' : 'Download Invoice'}</span>
-              </button>
+              <div className="flex flex-nowrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onViewInvoice?.(order)}
+                  disabled={!hasInvoiceReference}
+                  title={hasInvoiceReference ? 'View invoice' : 'Invoice unavailable for this order'}
+                  className="h-9 inline-flex items-center justify-center gap-1.5 px-1.5 sm:px-3.5 text-[11px] sm:text-xs font-bold whitespace-nowrap rounded-xl bg-white text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#CCFBF1] disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                >
+                  <FileText className="w-4 h-4" />
+                  <span>View Invoice</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDownloadInvoice?.(order)}
+                  disabled={isDownloadingInvoice}
+                  className="h-9 inline-flex items-center justify-center gap-1.5 px-1.5 sm:px-3.5 text-[11px] sm:text-xs font-bold whitespace-nowrap rounded-xl bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white disabled:opacity-60 transition-colors cursor-pointer"
+                >
+                  {isDownloadingInvoice ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Download className="w-4 h-4" />
+                  )}
+                  <span>{isDownloadingInvoice ? 'Saving...' : 'Download Invoice'}</span>
+                </button>
+              </div>
             )}
             {order.orderStatus === 'New' && (
               <button

@@ -11,7 +11,6 @@ import {
   RefreshCw,
   Loader2,
   Download,
-  FileText,
 } from 'lucide-react';
 import api from '../../../API/Config';
 import { useCustomer } from '../context/useCustomer';
@@ -336,8 +335,6 @@ export function MyOrders() {
       align: 'center',
       widthClass: 'w-[8%]',
       render: (row) => {
-        const isEligible = !['Cancelled', 'Rejected'].includes(row.orderStatus);
-        const isDownloading = downloadingInvoiceId === row.id;
         return (
           <div className="flex flex-col items-center gap-1">
             <button
@@ -348,31 +345,6 @@ export function MyOrders() {
               <Eye className="w-3 h-3" />
               <span>Details</span>
             </button>
-            {isEligible && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setInvoicePreviewOrder(row)}
-                  className="w-full max-w-[120px] h-7 inline-flex items-center justify-center gap-1 px-2 text-[11px] font-semibold rounded-lg bg-[#ECFDF5] text-[#14532D] border border-[#14532D]/25 hover:bg-[#14532D] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <FileText className="w-3 h-3" />
-                  <span>View Invoice</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDownloadInvoice(row)}
-                  disabled={isDownloading}
-                  className="w-full max-w-[120px] h-7 inline-flex items-center justify-center gap-1 px-2 text-[11px] font-semibold rounded-lg bg-white text-[#0F766E] border border-[#0F766E]/30 hover:bg-[#CCFBF1]/50 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  {isDownloading ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : (
-                    <Download className="w-3 h-3" />
-                  )}
-                  <span>{isDownloading ? 'Saving...' : 'Download Invoice'}</span>
-                </button>
-              </>
-            )}
           </div>
         );
       },
@@ -548,6 +520,7 @@ export function MyOrders() {
         order={selectedOrder}
         isOpen={Boolean(selectedOrder)}
         onClose={() => setSelectedOrderId(null)}
+        onViewInvoice={(order) => setInvoicePreviewOrder(order)}
         onDownloadInvoice={handleDownloadInvoice}
         isDownloadingInvoice={downloadingInvoiceId === selectedOrder?.id}
       />
