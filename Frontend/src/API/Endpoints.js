@@ -3,7 +3,7 @@
 
 export const API_BASE_URL = (
   import.meta.env?.VITE_API_BASE_URL ||
-  "http://localhost:5034"
+  "https://flatterer-exalted-anthem.ngrok-free.dev"
 ).replace(/\/+$/, "");
 
 // Helper to define an endpoint that works both as an { method, path } descriptor,
