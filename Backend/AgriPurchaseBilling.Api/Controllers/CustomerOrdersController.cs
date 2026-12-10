@@ -203,7 +203,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                 }
 
                 var s = row.Sale;
-                return Ok(ApiResponse<CustomerOrderDetailDto>.Ok(new CustomerOrderDetailDto
+                var farmerDto = new CustomerOrderDetailDto
                 {
                     Id = s.Id,
                     OrderId = s.SaleCode,
@@ -219,7 +219,9 @@ namespace AgriPurchaseBilling.Api.Controllers
                     PaymentStatus = row.MySale != null ? row.MySale.PaymentStatus : "Pending",
                     SellerName = row.SellerName,
                     DeliveryAddress = s.PickupLocation
-                }, "Order details retrieved."));
+                };
+                var farmerPdfBytes_unused = farmerDto;
+                return Ok(ApiResponse<CustomerOrderDetailDto>.Ok(farmerDto, "Order details retrieved."));
             }
 
             if (id.StartsWith("MM-", StringComparison.OrdinalIgnoreCase))
@@ -316,7 +318,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                 }
 
                 var s = row.Sale;
-                return Ok(ApiResponse<CustomerOrderDetailDto>.Ok(new CustomerOrderDetailDto
+                var farmerDto = new CustomerOrderDetailDto
                 {
                     Id = s.Id,
                     OrderId = s.SaleCode,
@@ -332,7 +334,9 @@ namespace AgriPurchaseBilling.Api.Controllers
                     PaymentStatus = row.MySale != null ? row.MySale.PaymentStatus : "Pending",
                     SellerName = row.SellerName,
                     DeliveryAddress = s.PickupLocation
-                }, "Order details retrieved."));
+                };
+                var farmerPdfBytes_unused = farmerDto;
+                return Ok(ApiResponse<CustomerOrderDetailDto>.Ok(farmerDto, "Order details retrieved."));
             }
 
             if (id.StartsWith("MM-", StringComparison.OrdinalIgnoreCase))
