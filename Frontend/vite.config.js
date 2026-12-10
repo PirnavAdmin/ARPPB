@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => {
 
   const commonApiBaseUrl = (
     env.VITE_API_BASE_URL ||
-    'http://localhost:5034'
+    'https://flatterer-exalted-anthem.ngrok-free.dev'
   ).replace(/\/+$/, '')
 
   // Disable keepAlive on the proxy HTTPS agent to prevent Node 19+/20+/22+
