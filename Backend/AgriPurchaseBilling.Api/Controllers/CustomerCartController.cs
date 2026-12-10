@@ -109,8 +109,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                             accountHolderName = bank.AccountHolderName,
                             bankName = bank.BankName,
                             branchName = bank.BranchName,
-                            accountNumber = rawAcc,
-                            fullAccountNumber = rawAcc,
+                            accountNumber = maskedAcc,
                             maskedAccountNumber = maskedAcc,
                             ifscCode = bank.IfscCode,
                             isPrimary = bank.IsPrimary

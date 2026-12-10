@@ -79,6 +79,17 @@ namespace AgriPurchaseBilling.Application.Services
             }
 
             var paged = await _repository.GetConfirmationsAsync(customerUserId, query, cancellationToken);
+            if (_environment.IsDevelopment() && paged?.Items != null)
+            {
+                foreach (var item in paged.Items)
+                {
+                    if (string.IsNullOrEmpty(item.DemoOtpCode) &&
+                        DevOtpMemoryStore.TryGet(item.Id, out var devOtp))
+                    {
+                        item.DemoOtpCode = devOtp;
+                    }
+                }
+            }
             return ApiResponse<CustomerConfirmationPagedDto>.Ok(paged, "Customer confirmations retrieved successfully.");
         }
 
@@ -101,6 +112,12 @@ namespace AgriPurchaseBilling.Application.Services
             if (detail == null)
             {
                 return ApiResponse<CustomerConfirmationDetailDto>.Fail("Confirmation request not found or not owned by you.");
+            }
+            if (_environment.IsDevelopment() &&
+                string.IsNullOrEmpty(detail.DemoOtpCode) &&
+                DevOtpMemoryStore.TryGet(detail.Id, out var devOtp))
+            {
+                detail.DemoOtpCode = devOtp;
             }
 
             return ApiResponse<CustomerConfirmationDetailDto>.Ok(detail, "Confirmation details retrieved successfully.");
@@ -291,6 +308,7 @@ namespace AgriPurchaseBilling.Application.Services
             var updatedDetail = await _repository.GetConfirmationByIdAsync(customerUserId, idOrCode, cancellationToken);
             if (updatedDetail != null && _environment.IsDevelopment())
             {
+                DevOtpMemoryStore.Set(entity.Id, newOtp, entity.ExpiresAt ?? DateTime.UtcNow.AddMinutes(10));
                 updatedDetail.DemoOtpCode = newOtp;
             }
 
@@ -443,6 +461,34 @@ namespace AgriPurchaseBilling.Application.Services
             try { return TimeZoneInfo.FindSystemTimeZoneById("Asia/Kolkata"); }
             catch (Exception) { }
             return TimeZoneInfo.CreateCustomTimeZone("IST_Fallback", TimeSpan.FromHours(5.5), "India Standard Time", "India Standard Time");
+        }
+    }
+
+    internal static class DevOtpMemoryStore
+    {
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, (string Otp, DateTime ExpiresAt)> _store = new();
+
+        public static void Set(long confirmationId, string otp, DateTime expiresAt)
+        {
+            if (confirmationId > 0 && !string.IsNullOrWhiteSpace(otp))
+            {
+                _store[confirmationId] = (otp, expiresAt);
+            }
+        }
+
+        public static bool TryGet(long confirmationId, out string? otp)
+        {
+            if (_store.TryGetValue(confirmationId, out var entry))
+            {
+                if (entry.ExpiresAt > DateTime.UtcNow)
+                {
+                    otp = entry.Otp;
+                    return true;
+                }
+                _store.TryRemove(confirmationId, out _);
+            }
+            otp = null;
+            return false;
         }
     }
 }

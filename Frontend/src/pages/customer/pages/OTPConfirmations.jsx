@@ -219,7 +219,7 @@ export function OTPConfirmations() {
       setFeedback({
         success: true,
         isInfo: true,
-        message: 'Fresh Master OTP generated. Timer reset to 10:00.',
+        message: 'Fresh OTP generated. Timer reset to 10:00.',
       });
     }
   };
@@ -271,18 +271,29 @@ export function OTPConfirmations() {
     },
   ];
 
+  const formatCompactQuantity = (rawQty) => {
+    const text = String(rawQty || '').trim();
+    if (!text) return '—';
+    return text
+      .replace(/\s*Kilograms?\s*\(kg\)/i, ' Kg')
+      .replace(/\s*Quintals?\s*\(qtl\)/i, ' Quintal')
+      .replace(/\s*Tonnes?\s*\(ton\)/i, ' Ton')
+      .replace(/\s*Grams?\s*\(g\)/i, ' g')
+      .replace(/\s*Lit(?:re|er)s?\s*\(l\)/i, ' L')
+      .replace(/\s*Pieces?\s*\(pcs\)/i, ' Pcs');
+  };
+
   const columns = [
     {
       key: 'transactionId',
       label: 'Transaction ID',
       align: 'center',
-      widthClass: 'w-[12%]',
+      widthClass: 'w-[11%]',
       sortable: true,
       render: (row) => (
-        <div>
-          <span className="font-bold text-[#0F766E] block">{row.transactionId}</span>
-          <span className="text-[11px] font-mono text-[#64748B]">
-            {row.orderId || row.id}
+        <div className="flex items-center justify-center">
+          <span className="font-bold text-[#0F766E] whitespace-nowrap">
+            {row.transactionId}
           </span>
         </div>
       ),
@@ -291,7 +302,7 @@ export function OTPConfirmations() {
       key: 'product',
       label: 'Product',
       align: 'center',
-      widthClass: 'w-[14%]',
+      widthClass: 'w-[15%]',
       sortable: true,
       render: (row) => <span className="font-medium text-[#0F172A]">{row.product}</span>,
     },
@@ -299,8 +310,12 @@ export function OTPConfirmations() {
       key: 'quantity',
       label: 'Quantity',
       align: 'center',
-      widthClass: 'w-[8%]',
-      render: (row) => <span className="font-semibold">{row.quantity}</span>,
+      widthClass: 'w-[9%]',
+      render: (row) => (
+        <span className="font-semibold whitespace-nowrap">
+          {formatCompactQuantity(row.quantity)}
+        </span>
+      ),
     },
     {
       key: 'unitPrice',
@@ -308,7 +323,11 @@ export function OTPConfirmations() {
       align: 'center',
       widthClass: 'w-[9%]',
       sortable: true,
-      render: (row) => <span className="whitespace-nowrap">{formatCurrency(row.unitPrice)}</span>,
+      render: (row) => (
+        <span className="whitespace-nowrap tabular-nums">
+          {formatCurrency(row.unitPrice)}
+        </span>
+      ),
     },
     {
       key: 'totalAmount',
@@ -317,7 +336,7 @@ export function OTPConfirmations() {
       widthClass: 'w-[10%]',
       sortable: true,
       render: (row) => (
-        <span className="font-bold text-[#0F766E] whitespace-nowrap">
+        <span className="font-bold text-[#0F766E] whitespace-nowrap tabular-nums">
           {formatCurrency(row.totalAmount)}
         </span>
       ),
@@ -326,7 +345,7 @@ export function OTPConfirmations() {
       key: 'requestDate',
       label: 'Request Date',
       align: 'center',
-      widthClass: 'w-[13%]',
+      widthClass: 'w-[12%]',
       render: (row) => {
         const raw = String(row.requestDate || '').trim();
         const [datePart, ...timeParts] = raw.split(/\s+/);
@@ -351,8 +370,6 @@ export function OTPConfirmations() {
       label: 'Actions',
       align: 'center',
       widthClass: 'w-[24%]',
-      label: 'Actions',
-      align: 'right',
       render: (row) => {
         const isPendingOrRetryable = [
           'Pending',
@@ -362,13 +379,13 @@ export function OTPConfirmations() {
         ].includes(row.otpStatus);
 
         return (
-          <div className="flex items-center justify-center gap-2">
+          <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
             {isPendingOrRetryable && (
               <>
                 <button
                   type="button"
                   onClick={() => openVerifyModal(row, false)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer shrink-0"
+                  className="inline-flex items-center justify-center gap-1 h-7 px-2.5 text-xs font-bold rounded-lg bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer shrink-0"
                 >
                   <KeyRound className="w-3.5 h-3.5 shrink-0" />
                   <span>Enter OTP</span>
@@ -378,7 +395,7 @@ export function OTPConfirmations() {
                   onClick={() => openVerifyModal(row, true)}
                   title="Reject Purchase"
                   aria-label={`Reject ${row.transactionId}`}
-                  className="p-1.5 rounded-lg border border-red-200 text-[#DC2626] hover:bg-[#FEE2E2] transition-colors cursor-pointer shrink-0"
+                  className="inline-flex items-center justify-center h-7 w-7 rounded-lg border border-red-200 text-[#DC2626] hover:bg-[#FEE2E2] transition-colors cursor-pointer shrink-0"
                 >
                   <XCircle className="w-3.5 h-3.5" />
                 </button>
@@ -387,9 +404,9 @@ export function OTPConfirmations() {
             <button
               type="button"
               onClick={() => setDetailsId(row.id)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-[#CCFBF1] text-[#0F766E] hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center gap-1 h-7 px-2.5 text-xs font-semibold rounded-lg bg-[#CCFBF1] text-[#0F766E] hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer shrink-0"
             >
-              <Eye className="w-3.5 h-3.5" />
+              <Eye className="w-3.5 h-3.5 shrink-0" />
               <span>View Details</span>
             </button>
           </div>
@@ -403,8 +420,8 @@ export function OTPConfirmations() {
   return (
     <div className="space-y-4">
       <CustomerPageHeader
-        title="Master OTP Confirmations"
-        subtitle="One Master OTP per complete customer order across Farmer, Middleman, and Vendor items. Only the receiving customer may authorize or decline pending orders."
+        title="OTP Confirmations"
+        subtitle="One OTP per complete customer order across Farmer, Middleman, and Vendor items. Only the receiving customer may authorize or decline pending orders."
         icon={ShieldCheck}
         badge={`${stats.pending} Pending`}
       />
@@ -523,7 +540,7 @@ export function OTPConfirmations() {
           columns={columns}
           data={pagination.paginatedData}
           rowKey="id"
-          tableClassName="table-fixed min-w-[920px]"
+          tableClassName="table-fixed min-w-[1040px]"
           enablePagination={false}
           emptyTitle="No OTP Confirmations Found"
           emptyDescription="No confirmation records matched your selected tab or filter criteria."
@@ -542,7 +559,7 @@ export function OTPConfirmations() {
           setFeedback(null);
           setIsRejectingMode(false);
         }}
-        title={`Verify Master OTP – ${verifyingRecord?.orderId || verifyingRecord?.transactionId || ''}`}
+        title={`Verify OTP – ${verifyingRecord?.orderId || verifyingRecord?.transactionId || ''}`}
         subtitle={
           verifyingRecord
             ? `Order: ${verifyingRecord.orderId || verifyingRecord.transactionId} • Seller(s): ${verifyingRecord.sellerSummary || verifyingRecord.sellerName || 'Verified Seller'} • Customer: ${profile.customerId}`
@@ -610,7 +627,7 @@ export function OTPConfirmations() {
                   </div>
                   ) : (
                     <p className="pt-2 border-t border-[#14B8A6]/25 text-xs text-[#64748B]">
-                      Enter the 6-digit Master OTP from your backend confirmation or click Resend OTP for a fresh code.
+                      Enter the 6-digit OTP from your backend confirmation or click Resend OTP for a fresh code.
                     </p>
                   )
                 )}

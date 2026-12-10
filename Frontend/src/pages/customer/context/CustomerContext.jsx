@@ -1157,18 +1157,22 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       }
 
       const isMixedCart = hasFarmerItems && hasVendorItems;
-      const sanitizedVendorPayments =
-        isMixedCart && Array.isArray(vendorPayments)
-          ? vendorPayments.map((vp) => ({
-              ...vp,
-              paymentMethod: 'COD',
-              transactionReference: null,
-            }))
-          : vendorPayments;
+      const rawVendorPayments = Array.isArray(vendorPayments)
+        ? vendorPayments
+        : vendorPayments && typeof vendorPayments === 'object'
+          ? Object.values(vendorPayments)
+          : [];
+      const sanitizedVendorPayments = isMixedCart
+        ? rawVendorPayments.map((vp) => ({
+            ...vp,
+            paymentMethod: 'COD',
+            transactionReference: null,
+          }))
+        : rawVendorPayments;
 
       const resolvedPaymentTerms = isMixedCart
         ? 'Cash on Delivery'
-        : Array.isArray(sanitizedVendorPayments) && sanitizedVendorPayments.length > 0
+        : sanitizedVendorPayments.length > 0
           ? sanitizedVendorPayments.every((vp) => vp.paymentMethod === 'COD')
             ? 'Cash on Delivery'
             : 'Per-Vendor Manual Payment'
@@ -1227,7 +1231,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
               return mapped;
             })
             .filter(Boolean);
-          const createdOtps = (checkoutRes.otps || [])
+          const createdOtps = (checkoutRes.otpConfirmations || checkoutRes.otps || [])
             .map((o) => mapBackendConfirmationToUiConfirmation(o, profile.customerId))
             .filter(Boolean);
 
@@ -1321,10 +1325,14 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
           delete domainCacheRef.current.loadedAt.purchases;
           delete domainCacheRef.current.loadedAt.confirmations;
           delete domainCacheRef.current.loadedAt.dashboard;
+          delete domainCacheRef.current.loadedAt.orders;
+          delete domainCacheRef.current.loadedAt.purchases;
 
           void Promise.allSettled([
             loadConfirmations({ force: true }),
             loadDashboard({ force: true }),
+            loadOrders({ force: true }),
+            loadPurchases({ force: true }),
           ]);
 
           toast.success(res?.message || 'Transaction Confirmed Successfully!');
@@ -1347,7 +1355,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
         message: 'Authentication required to verify OTP.',
       };
     },
-    [confirmations, profile.customerId, token, loadConfirmations, loadDashboard]
+    [confirmations, profile.customerId, token, loadConfirmations, loadDashboard, loadOrders, loadPurchases]
   );
 
   const expireOtpConfirmation = useCallback((otpId) => {
@@ -1552,33 +1560,46 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
 
   const addDeliveryAddress = useCallback(
     async (newAddr) => {
-      if (!token) {
-        const error = new Error('Sign in to save a delivery address.');
-        toast.error(error.message);
-        throw error;
+      if (token) {
+        try {
+          const createdDto = await createCustomerAddressApi(newAddr);
+          setProfile((prev) => {
+            const existing = prev.deliveryAddresses || [];
+            const shouldBeDefault = Boolean(createdDto?.isDefault ?? newAddr.isDefault) || existing.length === 0;
+            const nextList = shouldBeDefault
+              ? existing.map((a) => ({ ...a, isDefault: false }))
+              : [...existing];
+            const addedItem =
+              createdDto && typeof createdDto === 'object' && createdDto.id
+                ? { ...createdDto, isDefault: Boolean(createdDto.isDefault ?? shouldBeDefault) }
+                : { ...newAddr, id: `ADDR-${Date.now()}`, isDefault: shouldBeDefault };
+            return {
+              ...prev,
+              deliveryAddresses: [...nextList, addedItem],
+              addresses: [...nextList, addedItem],
+            };
+          });
+          toast.success('New delivery address added.');
+          return createdDto;
+        } catch (err) {
+          toast.error(err?.message || 'Failed to add delivery address.');
+          throw err;
+        }
       }
 
-      try {
-        const createdDto = await createCustomerAddressApi(newAddr);
-        if (!createdDto || typeof createdDto !== 'object' || !createdDto.id) {
-          throw new Error('The server did not return the saved delivery address.');
-        }
-        setProfile((prev) => {
-          const existing = prev.deliveryAddresses || [];
-          const shouldBeDefault = Boolean(createdDto.isDefault ?? newAddr.isDefault) || existing.length === 0;
-          const nextList = shouldBeDefault
-            ? existing.map((a) => ({ ...a, isDefault: false }))
-            : [...existing];
-          const addedItem = { ...createdDto, isDefault: Boolean(createdDto.isDefault ?? shouldBeDefault) };
-          const addresses = [...nextList, addedItem];
-          return { ...prev, deliveryAddresses: addresses, addresses };
-        });
-        toast.success('New delivery address added.');
-        return createdDto;
-      } catch (err) {
-        toast.error(err?.message || 'Failed to add delivery address.');
-        throw err;
-      }
+      setProfile((prev) => {
+        const existing = prev.deliveryAddresses || [];
+        const addrId = `ADDR-${String(existing.length + 1).padStart(2, '0')}-${Date.now().toString().slice(-3)}`;
+        const shouldBeDefault = Boolean(newAddr.isDefault) || existing.length === 0;
+        const nextList = shouldBeDefault
+          ? existing.map((a) => ({ ...a, isDefault: false }))
+          : [...existing];
+        return {
+          ...prev,
+          deliveryAddresses: [...nextList, { ...newAddr, id: addrId, isDefault: shouldBeDefault }],
+        };
+      });
+      toast.success('New delivery address added.');
     },
     [token]
   );

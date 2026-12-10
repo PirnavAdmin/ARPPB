@@ -582,6 +582,13 @@ namespace AgriPurchaseBilling.Application.Services
                 for (int i = 0; i < confirmationsToInsert.Count && i < checkoutOtpDtos.Count; i++)
                 {
                     checkoutOtpDtos[i].ConfirmationId = confirmationsToInsert[i].Id;
+                    if (_environment.IsDevelopment() && !string.IsNullOrEmpty(checkoutOtpDtos[i].DemoOtpCode))
+                    {
+                        DevOtpMemoryStore.Set(
+                            confirmationsToInsert[i].Id,
+                            checkoutOtpDtos[i].DemoOtpCode!,
+                            confirmationsToInsert[i].ExpiresAt ?? DateTime.UtcNow.AddMinutes(10));
+                    }
                 }
 
                 decimal grandTotal = orderSummaryDtos.Sum(o => o.TotalAmount);

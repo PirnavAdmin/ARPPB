@@ -24,6 +24,7 @@ import CustomerStatCard from '../components/CustomerStatCard';
 import CustomerSearch from '../components/CustomerSearch';
 import CustomerFilters from '../components/CustomerFilters';
 import CustomerOrderTable from '../components/CustomerOrderTable';
+import CompactOrderId from '../components/CompactOrderId';
 import CustomerPagination from '../components/CustomerPagination';
 import CustomerStatusBadge from '../components/CustomerStatusBadge';
 import CustomerOrderDetailsModal from '../components/CustomerOrderDetailsModal';
@@ -46,7 +47,7 @@ export function MyOrders() {
   const handleDownloadInvoice = async (row) => {
     const orderCode = row?.orderId || row?.id;
     if (!orderCode || downloadingInvoiceId) return;
-    setDownloadingInvoiceId(orderCode);
+    setDownloadingInvoiceId(row.id);
     try {
       const response = await api.get(
         `/api/v1/customer/orders/${encodeURIComponent(orderCode)}/invoice`,
@@ -223,11 +224,13 @@ export function MyOrders() {
       sortable: true,
       render: (row) => (
         <div className="min-w-0 leading-tight">
-          <span className="font-bold text-[#0F766E] block truncate" title={row.id}>{row.id}</span>
+          <CompactOrderId value={row.id} className="font-bold text-[#0F766E]" />
           {row.transactionId && (
-            <span className="text-[11px] font-mono text-[#64748B] block truncate mt-0.5" title={row.transactionId}>
-              {row.transactionId}
-            </span>
+            <CompactOrderId
+              value={row.transactionId}
+              className="text-[11px] font-mono text-[#64748B] mt-0.5"
+              showCopy={false}
+            />
           )}
         </div>
       ),
@@ -333,16 +336,37 @@ export function MyOrders() {
       label: 'Action',
       align: 'center',
       widthClass: 'w-[8%]',
-      render: (row) => (
-        <button
-          type="button"
-          onClick={() => setSelectedOrderId(row.id)}
-          className="w-full max-w-[120px] h-7 inline-flex items-center justify-center gap-1 px-2 text-[11px] font-semibold rounded-lg bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
-        >
-          <Eye className="w-3 h-3" />
-          <span>Details</span>
-        </button>
-      ),
+      render: (row) => {
+        const isEligible = !['Cancelled', 'Rejected'].includes(row.orderStatus);
+        const isDownloading = downloadingInvoiceId === row.id;
+        return (
+          <div className="flex flex-col items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setSelectedOrderId(row.id)}
+              className="w-full max-w-[120px] h-7 inline-flex items-center justify-center gap-1 px-2 text-[11px] font-semibold rounded-lg bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer"
+            >
+              <Eye className="w-3 h-3" />
+              <span>Details</span>
+            </button>
+            {isEligible && (
+              <button
+                type="button"
+                onClick={() => handleDownloadInvoice(row)}
+                disabled={isDownloading}
+                className="w-full max-w-[120px] h-7 inline-flex items-center justify-center gap-1 px-2 text-[11px] font-semibold rounded-lg bg-white text-[#0F766E] border border-[#0F766E]/30 hover:bg-[#CCFBF1]/50 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {isDownloading ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Download className="w-3 h-3" />
+                )}
+                <span>{isDownloading ? 'Saving...' : 'Download Invoice'}</span>
+              </button>
+            )}
+          </div>
+        );
+      },
     },
   ];
 
@@ -514,10 +538,6 @@ export function MyOrders() {
         order={selectedOrder}
         isOpen={Boolean(selectedOrder)}
         onClose={() => setSelectedOrderId(null)}
-        onDownloadInvoice={handleDownloadInvoice}
-        isDownloadingInvoice={
-          downloadingInvoiceId === (selectedOrder?.orderId || selectedOrder?.id)
-        }
       />
     </div>
   );
