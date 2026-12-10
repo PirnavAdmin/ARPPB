@@ -59,6 +59,8 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string District { get; set; } = string.Empty;
         public string State { get; set; } = string.Empty;
         public string PinCode { get; set; } = string.Empty;
+        public decimal? Latitude { get; set; }
+        public decimal? Longitude { get; set; }
         public DateTime? LastUpdatedAt { get; set; }
     }
 
@@ -111,6 +113,9 @@ namespace AgriPurchaseBilling.Application.DTOs
 
         [StringLength(100)]
         public string? District { get; set; }
+
+        public decimal? Latitude { get; set; }
+        public decimal? Longitude { get; set; }
 
         [StringLength(100)]
         public string? State { get; set; }

@@ -17,6 +17,8 @@ namespace AgriPurchaseBilling.Domain.Entities
         public string District { get; set; } = string.Empty;
         public string State { get; set; } = string.Empty;
         public string PinCode { get; set; } = string.Empty;
+        public decimal? Latitude { get; set; }
+        public decimal? Longitude { get; set; }
         public bool IsActive { get; set; } = true;
         public bool IsVerified { get; set; }
         public bool OtpSecurityEnabled { get; set; } = true;

@@ -13,6 +13,8 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string? District { get; set; }
         public string? State { get; set; }
         public string? PinCode { get; set; }
+        public decimal? Latitude { get; set; }
+        public decimal? Longitude { get; set; }
         public string? Address { get; set; }
     }
 
@@ -85,6 +87,9 @@ namespace AgriPurchaseBilling.Application.DTOs
 
         [StringLength(500, ErrorMessage = "Address cannot exceed 500 characters.")]
         public string? Address { get; set; }
+
+        public decimal? Latitude { get; set; }
+        public decimal? Longitude { get; set; }
     }
 
     public class UpdateBankDetailsRequestDto

@@ -1,4 +1,4 @@
-﻿namespace AgriPurchaseBilling.Domain.Entities
+namespace AgriPurchaseBilling.Domain.Entities
 {
     public class MiddlemanProfile
     {
@@ -17,6 +17,8 @@
         public string? District { get; set; }
         public string? State { get; set; }
         public string? PinCode { get; set; }
+        public decimal? Latitude { get; set; }
+        public decimal? Longitude { get; set; }
         public string? AccountHolderName { get; set; }
         public string? BankName { get; set; }
         public string? AccountNumber { get; set; }

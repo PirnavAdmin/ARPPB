@@ -990,3 +990,4 @@ C:\Users\ADMIN\Documents\ARPPB\Backend\bin\Debug\net8.0\DatabaseScripts\Centrali
 C:\Users\ADMIN\Documents\ARPPB\Backend\bin\Debug\net8.0\DatabaseScripts\MiddlemanPerformanceIndexes.sql
 c:\Users\ADMIN\Documents\ARPPB\Backend\bin\Debug\net8.0\DatabaseScripts\MiddlemanExistingTablesSalesIntegration.sql
 C:\Users\ADMIN\Documents\ARPPB\Backend\bin\Debug\net8.0\DatabaseScripts\VendorPartnersRegisteredDirectoryStoredProcedures.sql
+C:\Users\ADMIN\Documents\ARPPB\Backend\bin\Debug\net8.0\DatabaseScripts\AddProfileCoordinatesColumns.sql
