@@ -87,6 +87,10 @@ namespace AgriPurchaseBilling.Api.Controllers
                         {
                             mergedOrders.AddRange(vendorResult.Data.Orders);
                         }
+                        if (vendorResult.Data?.Otps != null)
+                        {
+                            mergedOtps.AddRange(vendorResult.Data.Otps);
+                        }
                     }
 
                     if (hasFarmerCart)

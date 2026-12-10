@@ -96,7 +96,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                             Id = s.Id,
                             ConfirmationCode = s.SaleCode,
                             OrderId = s.SaleCode,
-                            TransactionId = s.SaleCode,
+                            TransactionId = $"FS-{s.Id:D4}",
                             ProductName = s.CropName,
                             Quantity = s.SellingQuantity,
                             Unit = s.Unit,
@@ -106,7 +106,10 @@ namespace AgriPurchaseBilling.Api.Controllers
                             ExpiresAt = s.OtpExpiresAt.HasValue ? DateTime.SpecifyKind(s.OtpExpiresAt.Value, DateTimeKind.Utc) : null,
                             OtpStatus = s.OtpStatus,
                             SellerName = fl.SellerName,
-                            DemoOtpCode = isDev && string.Equals(s.OtpStatus, "Pending", StringComparison.OrdinalIgnoreCase)
+                            DemoOtpCode = isDev &&
+                                (string.Equals(s.OtpStatus, "Pending", StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(s.OtpStatus, "Sent", StringComparison.OrdinalIgnoreCase)) &&
+                                (!s.OtpExpiresAt.HasValue || s.OtpExpiresAt.Value > DateTime.UtcNow)
                                 ? s.OtpCode
                                 : null
                         });
@@ -426,7 +429,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                 {
                     Id = sale.Id,
                     OrderId = sale.SaleCode,
-                    TransactionId = sale.SaleCode,
+                    TransactionId = $"FS-{sale.Id:D4}",
                     OtpStatus = "Verified",
                     ConfirmedAt = sale.ConfirmedAt.HasValue ? DateTime.SpecifyKind(sale.ConfirmedAt.Value, DateTimeKind.Utc) : null
                 },
@@ -562,7 +565,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     Id = s.Id,
                     ConfirmationCode = s.SaleCode,
                     OrderId = s.SaleCode,
-                    TransactionId = s.SaleCode,
+                    TransactionId = $"FS-{s.Id:D4}",
                     ProductName = s.CropName,
                     Quantity = s.SellingQuantity,
                     Unit = s.Unit,
@@ -625,7 +628,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     Id = sale.Id,
                     ConfirmationCode = sale.SaleCode,
                     OrderId = sale.SaleCode,
-                    TransactionId = sale.SaleCode,
+                    TransactionId = $"FS-{sale.Id:D4}",
                     ProductName = sale.CropName,
                     Quantity = sale.SellingQuantity,
                     Unit = sale.Unit,
@@ -703,7 +706,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                 {
                     Id = sale.Id,
                     OrderId = sale.SaleCode,
-                    TransactionId = sale.SaleCode,
+                    TransactionId = $"FS-{sale.Id:D4}",
                     OtpStatus = "Rejected",
                     RejectionReason = reason
                 },
