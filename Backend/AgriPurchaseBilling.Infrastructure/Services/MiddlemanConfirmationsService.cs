@@ -1292,12 +1292,13 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     EnsureOtpVerificationAllowedOrThrow(null, vpOtp.OtpStatus);
                     ValidateEnteredOtpOrThrow(vpOtp.OtpHash, vpOtp.ExpiresAt, enteredOtp);
 
+                    // Validate stock & synchronize incoming vendor order BEFORE marking OTP as Verified
+                    await SyncVendorAndCustomerOtpAsync(vpOtp.TransactionCode, isVendor: true, isCustomer: false, newStatus: "Verified", decisionByUserId: middlemanId);
+
                     var now = DateTime.UtcNow;
                     vpOtp.OtpStatus = "Verified";
                     vpOtp.ConfirmedAt = now;
                     vpOtp.UpdatedAt = now;
-                    await _context.SaveChangesAsync();
-                    await SyncVendorAndCustomerOtpAsync(vpOtp.TransactionCode, isVendor: true, isCustomer: false, newStatus: "Verified", decisionByUserId: middlemanId);
                     await _context.SaveChangesAsync();
                     return await MapVendorOtpToDtoAsync(middlemanId, vpOtp);
                 }

@@ -128,7 +128,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<decimal> GetAvailableStockForSaleAsync(long middlemanId, string cropName, string? variety, string? unit)
         {
-            await SyncConfirmedPurchasesToInventoryAsync(middlemanId);
+            await SyncConfirmedPurchasesToInventoryAsync(middlemanId, forceSync: true);
 
             var connection = _context.Database.GetDbConnection();
             var shouldCloseConnection = connection.State != ConnectionState.Open;
@@ -163,10 +163,11 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         private static readonly ConcurrentDictionary<long, DateTime> LastSyncUtcByMiddleman = new();
         private static readonly TimeSpan SyncCooldown = TimeSpan.FromSeconds(60);
 
-        private async Task SyncConfirmedPurchasesToInventoryAsync(long middlemanId)
+        private async Task SyncConfirmedPurchasesToInventoryAsync(long middlemanId, bool forceSync = false)
         {
             var now = DateTime.UtcNow;
-            if (LastSyncUtcByMiddleman.TryGetValue(middlemanId, out var lastSync) &&
+            if (!forceSync &&
+                LastSyncUtcByMiddleman.TryGetValue(middlemanId, out var lastSync) &&
                 now - lastSync < SyncCooldown)
             {
                 return;
