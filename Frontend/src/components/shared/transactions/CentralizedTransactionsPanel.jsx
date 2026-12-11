@@ -22,6 +22,12 @@ import { formatDate } from '../../../utils/formatDate';
 const STATUS_BADGE = {
   Pending: 'bg-amber-50 text-amber-700 border-amber-200',
   Accepted: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  Confirmed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  Processing: 'bg-sky-50 text-sky-700 border-sky-200',
+  Packed: 'bg-sky-50 text-sky-700 border-sky-200',
+  Shipped: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  Delivered: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  Completed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   Rejected: 'bg-rose-50 text-rose-700 border-rose-200',
   Cancelled: 'bg-slate-100 text-slate-600 border-slate-200',
 };
@@ -173,7 +179,7 @@ export default function CentralizedTransactionsPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
             <Filter className="w-4 h-4 text-teal-600" />
-            <span>Centralized Vendor–Middleman Transaction Filters</span>
+            <span>Centralized Inter-Portal Transaction Filters ({portal} View)</span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -226,6 +232,11 @@ export default function CentralizedTransactionsPanel({
             <option value="All">Txn Status: All</option>
             <option value="Pending">Pending</option>
             <option value="Accepted">Accepted</option>
+            <option value="Processing">Processing</option>
+            <option value="Packed">Packed</option>
+            <option value="Shipped">Shipped</option>
+            <option value="Delivered">Delivered</option>
+            <option value="Completed">Completed</option>
             <option value="Rejected">Rejected</option>
             <option value="Cancelled">Cancelled</option>
           </select>
@@ -254,9 +265,11 @@ export default function CentralizedTransactionsPanel({
             onChange={(e) => handleFilterChange('senderRole', e.target.value)}
             className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
           >
-            <option value="All">Sender Role: All</option>
-            <option value="Vendor">Sender: Vendor</option>
+            <option value="All">Sender Portal: All</option>
+            <option value="Farmer">Sender: Farmer</option>
             <option value="Middleman">Sender: Middleman</option>
+            <option value="Vendor">Sender: Vendor</option>
+            <option value="Customer">Sender: Customer</option>
           </select>
 
           <select
@@ -264,9 +277,11 @@ export default function CentralizedTransactionsPanel({
             onChange={(e) => handleFilterChange('receiverRole', e.target.value)}
             className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
           >
-            <option value="All">Receiver Role: All</option>
-            <option value="Vendor">Receiver: Vendor</option>
+            <option value="All">Receiver Portal: All</option>
+            <option value="Farmer">Receiver: Farmer</option>
             <option value="Middleman">Receiver: Middleman</option>
+            <option value="Vendor">Receiver: Vendor</option>
+            <option value="Customer">Receiver: Customer</option>
           </select>
 
           <div className="flex items-center gap-1.5">
@@ -314,6 +329,7 @@ export default function CentralizedTransactionsPanel({
                 <th className="py-2.5 px-3.5 text-right">Total</th>
                 <th className="py-2.5 px-3.5 text-right">Paid / Due</th>
                 <th className="py-2.5 px-3.5 text-center">Txn Status</th>
+                <th className="py-2.5 px-3.5 text-center">OTP Status</th>
                 <th className="py-2.5 px-3.5 text-center">Payment Status</th>
                 <th className="py-2.5 px-3.5 text-center">Actions</th>
               </tr>
@@ -321,23 +337,22 @@ export default function CentralizedTransactionsPanel({
             <tbody className="divide-y divide-slate-200 text-xs text-slate-700">
               {loading && items.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-8 text-center text-slate-500">
+                  <td colSpan={12} className="py-8 text-center text-slate-500">
                     Synchronizing inter-portal transactions...
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-8 text-center text-slate-500">
-                    No centralized Vendor–Middleman transactions match the current filters.
+                  <td colSpan={12} className="py-8 text-center text-slate-500">
+                    No centralized inter-portal transactions match the current filters.
                   </td>
                 </tr>
               ) : (
                 items.map((row) => {
                   const isIncoming = row.direction === 'Incoming';
                   const canDecide =
-                    portal === 'Middleman' &&
                     isIncoming &&
-                    row.transactionStatus === 'Pending' &&
+                    String(row.transactionStatus || '').toLowerCase() === 'pending' &&
                     onAcceptOrder &&
                     onRejectOrder;
 
@@ -407,6 +422,11 @@ export default function CentralizedTransactionsPanel({
                           }`}
                         >
                           {row.transactionStatus}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3.5 text-center whitespace-nowrap">
+                        <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                          {row.otpStatus || 'Pending'}
                         </span>
                       </td>
                       <td className="py-3 px-3.5 text-center whitespace-nowrap">
@@ -545,6 +565,10 @@ export default function CentralizedTransactionsPanel({
                 <div>
                   <span className="text-slate-500">Transaction Status</span>
                   <div className="font-semibold">{selectedTxn.transactionStatus}</div>
+                </div>
+                <div>
+                  <span className="text-slate-500">OTP Status</span>
+                  <div className="font-semibold">{selectedTxn.otpStatus || 'Pending'}</div>
                 </div>
                 <div>
                   <span className="text-slate-500">Payment Status</span>

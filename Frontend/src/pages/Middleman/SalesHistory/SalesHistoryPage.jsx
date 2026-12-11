@@ -709,8 +709,58 @@ export const SalesHistoryPage = () => {
             {customerHistory.length}
           </span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('centralized');
+            setCurrentPage(1);
+          }}
+          className={`flex items-center gap-2 pb-3 px-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${
+            activeTab === 'centralized'
+              ? 'border-[#0F766E] text-[#0F766E]'
+              : 'border-transparent text-[#64748B] hover:text-[#1F2937]'
+          }`}
+        >
+          <span>Centralized All-Portal Sync (In &amp; Out)</span>
+        </button>
       </div>
 
+      {activeTab === 'centralized' ? (
+        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-2xs">
+          <CentralizedTransactionsPanel
+            portal="Middleman"
+            refreshTrigger={centralRefreshKey}
+            onAcceptOrder={(row) =>
+              handlePromptAcceptOrder({
+                ...row,
+                isCustomer: row.sourceType === 'CustomerMiddlemanOrder' || row.senderRole === 'Customer',
+                orderId: row.transactionId,
+                orderCode: row.transactionId,
+                saleId: row.transactionId,
+                orderStatus: row.transactionStatus,
+                businessName: row.senderName,
+                vendorName: row.senderName,
+                cropName: row.productName,
+              })
+            }
+            onRejectOrder={(row) =>
+              handlePromptRejectOrder({
+                ...row,
+                isCustomer: row.sourceType === 'CustomerMiddlemanOrder' || row.senderRole === 'Customer',
+                orderId: row.transactionId,
+                orderCode: row.transactionId,
+                saleId: row.transactionId,
+                orderStatus: row.transactionStatus,
+                businessName: row.senderName,
+                vendorName: row.senderName,
+                cropName: row.productName,
+              })
+            }
+          />
+        </div>
+      ) : (
+        <>
       {/* Incoming Orders Status Filter Pills (Displayed exclusively on Sales to Vendors & Sales to Customers) */}
       {activeTab !== 'farmer' && (
         <div className="bg-white border border-[#E2E8F0] rounded-xl p-2 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
@@ -974,6 +1024,8 @@ export const SalesHistoryPage = () => {
           onPageChange={setCurrentPage}
         />
       </SectionCard>
+        </>
+      )}
 
       {/* Complete Purchase Detail Modal (Tab 1 Preserved Unchanged) */}
       {selectedPurchase && (

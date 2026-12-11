@@ -497,7 +497,7 @@ export function Middlemen() {
               : 'bg-white text-[#475569] border border-[#E2E8F0] hover:bg-slate-50'
           }`}
         >
-          Centralized Vendor–Middleman Transactions
+          Centralized Inter-Portal Transactions
         </button>
       </div>
 

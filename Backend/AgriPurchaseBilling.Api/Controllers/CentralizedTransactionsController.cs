@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace AgriPurchaseBilling.Api.Controllers
 {
     [ApiController]
-    [Authorize(Roles = "Vendor,Middleman")]
+    [Authorize(Roles = "Farmer,Middleman,Vendor,Customer")]
     [Route("api/v1/centralized-transactions")]
     public sealed class CentralizedTransactionsController : ControllerBase
     {
@@ -20,10 +20,26 @@ namespace AgriPurchaseBilling.Api.Controllers
             _service = service;
         }
 
+        private static string NormalizeRole(string? role)
+        {
+            if (string.IsNullOrWhiteSpace(role)) return string.Empty;
+            var r = role.Trim();
+            if (r.Equals("Farmer", System.StringComparison.OrdinalIgnoreCase)) return "Farmer";
+            if (r.Equals("Middleman", System.StringComparison.OrdinalIgnoreCase)) return "Middleman";
+            if (r.Equals("Vendor", System.StringComparison.OrdinalIgnoreCase)) return "Vendor";
+            if (r.Equals("Customer", System.StringComparison.OrdinalIgnoreCase)) return "Customer";
+            return string.Empty;
+        }
+
         private (string Role, long UserId) GetCaller()
         {
-            var role = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-            var idClaim = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+            var rawRole = User.FindFirstValue(ClaimTypes.Role)
+                ?? User.FindFirstValue("role");
+            var role = NormalizeRole(rawRole);
+            var idClaim = User.FindFirstValue(ClaimTypes.NameIdentifier)
+                ?? User.FindFirstValue("sub")
+                ?? User.FindFirstValue("userId")
+                ?? User.FindFirstValue("id");
             long.TryParse(idClaim, out var userId);
             return (role, userId);
         }
@@ -34,7 +50,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             CancellationToken ct)
         {
             var (role, userId) = GetCaller();
-            if (userId <= 0 || (role != "Vendor" && role != "Middleman"))
+            if (userId <= 0 || string.IsNullOrEmpty(role))
             {
                 return Unauthorized(new { success = false, message = "Unauthorized portal access." });
             }
@@ -49,7 +65,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             CancellationToken ct)
         {
             var (role, userId) = GetCaller();
-            if (userId <= 0 || (role != "Vendor" && role != "Middleman"))
+            if (userId <= 0 || string.IsNullOrEmpty(role))
             {
                 return Unauthorized(new { success = false, message = "Unauthorized portal access." });
             }

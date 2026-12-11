@@ -31,6 +31,7 @@ import CustomerOrderDetailsModal from '../components/CustomerOrderDetailsModal';
 import CustomerInvoicePreviewModal, { exportInvoiceElementToPdf } from '../components/CustomerInvoicePreviewModal';
 import { fetchCustomerOrderById } from '../../../services/customer/customerOrderService';
 import { mapBackendOrderToUiOrder } from '../data/customerDtoAdapter';
+import CentralizedTransactionsPanel from '../../../components/shared/transactions/CentralizedTransactionsPanel';
 
 export function MyOrders() {
   const { orders, categories, ordersLoading, ordersError, loadOrders, profile } = useCustomer();
@@ -44,6 +45,7 @@ export function MyOrders() {
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState(null);
   const [isDownloadingBulk, setIsDownloadingBulk] = useState(false);
+  const [viewMode, setViewMode] = useState('orders'); // 'orders' | 'centralized'
   const [invoicePreviewOrder, setInvoicePreviewOrder] = useState(null);
   const [downloadingPdfOrder, setDownloadingPdfOrder] = useState(null);
 
@@ -364,6 +366,37 @@ export function MyOrders() {
         badge={`${orders.length} Total Orders`}
       />
 
+      {/* View Switcher: Orders vs Centralized All-Portal Transactions */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setViewMode('orders')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+            viewMode === 'orders'
+              ? 'bg-[#0F766E] text-white shadow-xs'
+              : 'bg-white text-[#475569] border border-[#E2E8F0] hover:bg-slate-50'
+          }`}
+        >
+          My Orders List
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode('centralized')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+            viewMode === 'centralized'
+              ? 'bg-[#0F766E] text-white shadow-xs'
+              : 'bg-white text-[#475569] border border-[#E2E8F0] hover:bg-slate-50'
+          }`}
+        >
+          Centralized Sync View (In &amp; Out)
+        </button>
+      </div>
+
+      {viewMode === 'centralized' ? (
+        <CentralizedTransactionsPanel portal="Customer" />
+      ) : (
+        <>
+
       {ordersError && (
         <div className="p-4 rounded-xl bg-[#FEE2E2] border border-[#DC2626]/20 text-xs text-[#DC2626] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <span className="inline-flex items-center gap-2 font-semibold">
@@ -515,6 +548,8 @@ export function MyOrders() {
         />
         <CustomerPagination {...pagination} pageSizeOptions={[5, 8, 15, 25]} />
       </div>
+        </>
+      )}
 
       <CustomerOrderDetailsModal
         order={selectedOrder}

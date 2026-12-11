@@ -27,6 +27,7 @@ import VendorExportMenu from '../VendorExportMenu';
 import OrderSummaryCarousel from './OrderSummaryCarousel';
 import RejectOrderModal from './RejectOrderModal';
 import OrderDetails from './OrderDetails';
+import CentralizedTransactionsPanel from '../../../components/shared/transactions/CentralizedTransactionsPanel';
 import {
   fetchVendorOrderByIdApi,
   fetchVendorOrderHistoryApi,
@@ -72,6 +73,7 @@ export default function CustomerOrders() {
   const [rejectingOrder, setRejectingOrder] = useState(null);
   const [processingOrderId, setProcessingOrderId] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [viewMode, setViewMode] = useState('orders'); // 'orders' | 'centralized'
   const actionInFlightRef = useRef(false);
 
   const loadOrderHistory = useCallback(async (silent = false) => {
@@ -763,6 +765,56 @@ export default function CustomerOrders() {
         }
       />
 
+      {/* View Switcher */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setViewMode('orders')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+            viewMode === 'orders'
+              ? 'bg-[#0F766E] text-white shadow-xs'
+              : 'bg-white text-[#475569] border border-[#E2E8F0] hover:bg-slate-50'
+          }`}
+        >
+          Orders Fulfilment Pipeline
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode('centralized')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+            viewMode === 'centralized'
+              ? 'bg-[#0F766E] text-white shadow-xs'
+              : 'bg-white text-[#475569] border border-[#E2E8F0] hover:bg-slate-50'
+          }`}
+        >
+          Centralized Sync View (All Portals)
+        </button>
+      </div>
+
+      {viewMode === 'centralized' ? (
+        <CentralizedTransactionsPanel
+          portal="Vendor"
+          onAcceptOrder={(row) => {
+            const match = uniqueOrders.find(
+              (o) =>
+                o.salesId === row.transactionId ||
+                o.id === row.orderReference ||
+                o.id === row.transactionId
+            );
+            if (match) setAcceptingOrder(match);
+          }}
+          onRejectOrder={(row) => {
+            const match = uniqueOrders.find(
+              (o) =>
+                o.salesId === row.transactionId ||
+                o.id === row.orderReference ||
+                o.id === row.transactionId
+            );
+            if (match) setRejectingOrder(match);
+          }}
+        />
+      ) : (
+        <>
       {/* Horizontal Summary Carousel: 4 Existing Containers + 3 Order Management Containers */}
       <OrderSummaryCarousel
         existingCounts={existingCarouselCounts}
@@ -850,6 +902,8 @@ export default function CustomerOrders() {
         />
         <VendorPagination {...pagination} />
       </div>
+        </>
+      )}
 
       {/* Accept Order Confirmation Modal */}
       {acceptingOrder && (

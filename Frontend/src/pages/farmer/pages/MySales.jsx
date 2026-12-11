@@ -3,6 +3,7 @@ import { Eye } from 'lucide-react';
 import { useFarmer } from '../context/FarmerContext';
 import DataTable from '../components/DataTable';
 import { formatCurrency, formatDate, buyerCategoryStyles } from '../utils/farmerHelpers';
+import CentralizedTransactionsPanel from '../../../components/shared/transactions/CentralizedTransactionsPanel';
 import {
   acceptFarmerOrder,
   rejectFarmerOrder,
@@ -43,6 +44,7 @@ function MySales({ initialCategory = 'All' }) {
   const [actionFeedback, setActionFeedback] = useState(null);
   const [categoryOrders, setCategoryOrders] = useState(null);
   const [isOrdersLoading, setIsOrdersLoading] = useState(false);
+  const [viewMode, setViewMode] = useState('orders'); // 'orders' | 'centralized'
   const pageSize = 6;
 
   const fetchCategoryOrders = useCallback(async () => {
@@ -416,6 +418,21 @@ function MySales({ initialCategory = 'All' }) {
         </div>
 
         <div className="farmer-header-actions">
+          <button
+            type="button"
+            className={`farmer-btn ${viewMode === 'orders' ? 'farmer-btn-primary' : 'farmer-btn-outline'}`}
+            onClick={() => setViewMode('orders')}
+          >
+            Sales &amp; Order List
+          </button>
+          <button
+            type="button"
+            className={`farmer-btn ${viewMode === 'centralized' ? 'farmer-btn-primary' : 'farmer-btn-outline'}`}
+            onClick={() => setViewMode('centralized')}
+          >
+            Centralized Sync View (In &amp; Out)
+          </button>
+
           {/* Refresh / Sync with Backend */}
           <button
             type="button"
@@ -495,6 +512,41 @@ function MySales({ initialCategory = 'All' }) {
         </div>
       )}
 
+      {viewMode === 'centralized' ? (
+        <div className="farmer-card" style={{ padding: '20px' }}>
+          <CentralizedTransactionsPanel
+            portal="Farmer"
+            refreshTrigger={salesSyncVersion}
+            onAcceptOrder={(row) =>
+              setAcceptModalOrder({
+                ...row,
+                id: row.transactionId,
+                salesId: row.transactionId,
+                transactionId: row.transactionId,
+                orderId: row.orderReference || row.transactionId,
+                buyerCategory: row.senderRole,
+                buyerName: row.senderName,
+                cropName: row.productName,
+              })
+            }
+            onRejectOrder={(row) => {
+              setRejectModalOrder({
+                ...row,
+                id: row.transactionId,
+                salesId: row.transactionId,
+                transactionId: row.transactionId,
+                orderId: row.orderReference || row.transactionId,
+                buyerCategory: row.senderRole,
+                buyerName: row.senderName,
+                cropName: row.productName,
+              });
+              setRejectReason('');
+              setRejectReasonError('');
+            }}
+          />
+        </div>
+      ) : (
+        <>
       {/* Summary KPI Strip */}
       <div
         style={{
@@ -890,6 +942,8 @@ function MySales({ initialCategory = 'All' }) {
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
 
       {/* Accept Order Confirmation Modal */}

@@ -192,13 +192,15 @@ BEGIN
 END$$
 
 -- ============================================================================
--- 4. Backfill Existing Vendor <-> Middleman Transactions Idempotently
+-- 4. Backfill Existing & Live Inter-Portal Transactions (All 4 Portals)
+--    Vendor <-> Middleman, Farmer <-> Middleman/Vendor/Customer,
+--    Customer <-> Middleman/Vendor
 -- ============================================================================
 DROP PROCEDURE IF EXISTS `sp_VM_BackfillCentralizedTransactions`$$
 CREATE PROCEDURE `sp_VM_BackfillCentralizedTransactions`()
 BEGIN
-    -- Backfill from vendor_middleman_purchases
-    INSERT IGNORE INTO `vm_centralized_transactions` (
+    -- A. Vendor <-> Middleman (vendor_middleman_purchases + middleman_vendor_sales)
+    INSERT INTO `vm_centralized_transactions` (
         `transaction_id`, `source_type`, `order_reference`,
         `sender_role`, `sender_user_id`, `sender_entity_id`, `sender_name`, `sender_code`, `sender_mobile`,
         `receiver_role`, `receiver_user_id`, `receiver_entity_id`, `receiver_name`, `receiver_code`, `receiver_mobile`,
@@ -255,16 +257,542 @@ BEGIN
     LEFT JOIN `Users` u_v ON u_v.`Id` = v.`UserId`
     LEFT JOIN `vendor_profiles` vp ON vp.`vendor_id` = v.`Id`
     LEFT JOIN `middleman_vendor_sales` mvs ON LOWER(TRIM(mvs.`sale_id`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(p.`PurchaseCode`)) COLLATE utf8mb4_unicode_ci
-    LEFT JOIN `MiddlemanProfiles` mp ON RIGHT(REGEXP_REPLACE(COALESCE(mp.`Mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = RIGHT(REGEXP_REPLACE(COALESCE(vm.`MobileNumber`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci
-    LEFT JOIN `Middleman` mm ON LOWER(TRIM(COALESCE(mm.`MiddlemanPortalId`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(COALESCE(vm.`MiddlemanCode`, ''))) COLLATE utf8mb4_unicode_ci
-    LEFT JOIN `Users` u_m ON RIGHT(REGEXP_REPLACE(COALESCE(u_m.`Mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = RIGHT(REGEXP_REPLACE(COALESCE(vm.`MobileNumber`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci
-                          AND u_m.`Role` = 2
-    LEFT JOIN `vp_otp_confirmations` o ON o.`vendor_id` = v.`Id` AND LOWER(TRIM(o.`transaction_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(p.`PurchaseCode`)) COLLATE utf8mb4_unicode_ci
-    WHERE LOWER(COALESCE(p.`PaymentStatus`, '')) <> 'draft';
+    LEFT JOIN `MiddlemanProfiles` mp ON mp.`Id` = (
+        SELECT mp2.`Id` FROM `MiddlemanProfiles` mp2
+        WHERE RIGHT(REGEXP_REPLACE(COALESCE(mp2.`Mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = RIGHT(REGEXP_REPLACE(COALESCE(vm.`MobileNumber`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci
+        ORDER BY mp2.`Id` LIMIT 1
+    )
+    LEFT JOIN `Middleman` mm ON mm.`Id` = (
+        SELECT mm2.`Id` FROM `Middleman` mm2
+        WHERE LOWER(TRIM(COALESCE(mm2.`MiddlemanPortalId`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(COALESCE(vm.`MiddlemanCode`, ''))) COLLATE utf8mb4_unicode_ci
+        ORDER BY mm2.`Id` LIMIT 1
+    )
+    LEFT JOIN `Users` u_m ON u_m.`Id` = (
+        SELECT u2.`Id` FROM `Users` u2
+        WHERE RIGHT(REGEXP_REPLACE(COALESCE(u2.`Mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = RIGHT(REGEXP_REPLACE(COALESCE(vm.`MobileNumber`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci
+          AND LOWER(u2.`Role`) = 'middleman'
+        ORDER BY u2.`Id` LIMIT 1
+    )
+    LEFT JOIN `vp_otp_confirmations` o ON o.`id` = (
+        SELECT o2.`id` FROM `vp_otp_confirmations` o2
+        WHERE o2.`vendor_id` = v.`Id`
+          AND LOWER(TRIM(o2.`transaction_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(p.`PurchaseCode`)) COLLATE utf8mb4_unicode_ci
+        ORDER BY o2.`id` DESC LIMIT 1
+    )
+    WHERE LOWER(COALESCE(p.`PaymentStatus`, '')) <> 'draft'
+    ON DUPLICATE KEY UPDATE
+        `sender_user_id` = COALESCE(VALUES(`sender_user_id`), `vm_centralized_transactions`.`sender_user_id`),
+        `receiver_user_id` = COALESCE(VALUES(`receiver_user_id`), `vm_centralized_transactions`.`receiver_user_id`),
+        `paid_amount` = VALUES(`paid_amount`),
+        `outstanding_amount` = VALUES(`outstanding_amount`),
+        `transaction_status` = VALUES(`transaction_status`),
+        `payment_status` = VALUES(`payment_status`),
+        `otp_status` = VALUES(`otp_status`),
+        `rejection_reason` = COALESCE(VALUES(`rejection_reason`), `vm_centralized_transactions`.`rejection_reason`),
+        `decision_at` = COALESCE(VALUES(`decision_at`), `vm_centralized_transactions`.`decision_at`),
+        `updated_at` = UTC_TIMESTAMP(6);
+
+    -- B. Middleman -> Farmer Purchases (middleman_purchases synced with farmer_sell_products/farmer_my_sales)
+    INSERT INTO `vm_centralized_transactions` (
+        `transaction_id`, `source_type`, `order_reference`,
+        `sender_role`, `sender_user_id`, `sender_entity_id`, `sender_name`, `sender_code`, `sender_mobile`,
+        `receiver_role`, `receiver_user_id`, `receiver_entity_id`, `receiver_name`, `receiver_code`, `receiver_mobile`,
+        `product_name`, `variety`, `quantity`, `unit`, `unit_price`,
+        `total_amount`, `paid_amount`, `outstanding_amount`,
+        `transaction_status`, `payment_status`, `otp_status`, `rejection_reason`,
+        `transaction_date`, `decision_at`, `created_at`, `updated_at`
+    )
+    SELECT
+        mp.`purchase_code`,
+        'MiddlemanPurchase',
+        mp.`purchase_code`,
+        'Middleman',
+        mp.`middleman_id`,
+        mp.`middleman_id`,
+        COALESCE(NULLIF(TRIM(mprof.`RegisteredBusinessName`), ''), NULLIF(TRIM(mprof.`OwnerName`), ''), u_m.`FullName`, 'Middleman'),
+        COALESCE(mprof.`MiddlemanPortalId`, CONCAT('MID-', mp.`middleman_id`)),
+        COALESCE(mprof.`Mobile`, u_m.`Mobile`),
+        'Farmer',
+        f.`UserId`,
+        f.`Id`,
+        COALESCE(NULLIF(TRIM(f.`FarmName`), ''), u_f.`FullName`, mp.`farmer_name`, 'Farmer'),
+        COALESCE(f.`FarmerCode`, mp.`farmer_id`),
+        COALESCE(u_f.`Mobile`, f.`Mobile`, mp.`farmer_mobile`),
+        mp.`crop_name`,
+        COALESCE(NULLIF(TRIM(mp.`variety`), ''), 'Standard'),
+        mp.`quantity`,
+        COALESCE(NULLIF(TRIM(mp.`unit`), ''), 'Quintal'),
+        mp.`rate`,
+        mp.`total_amount`,
+        CASE WHEN LOWER(COALESCE(fms.`payment_status`, '')) = 'paid' THEN COALESCE(fms.`total_revenue`, mp.`total_amount`) ELSE 0.00 END,
+        CASE WHEN LOWER(COALESCE(fms.`payment_status`, '')) = 'paid' THEN 0.00 ELSE mp.`total_amount` END,
+        CASE
+            WHEN LOWER(COALESCE(fms.`status`, fsp.`status`, mp.`status`, '')) IN ('accepted', 'completed', 'processing', 'packed', 'shipped', 'delivered') THEN
+                COALESCE(fms.`status`, fsp.`status`, mp.`status`)
+            WHEN LOWER(COALESCE(fsp.`status`, mp.`status`, '')) = 'confirmed'
+                 AND LOWER(COALESCE(fsp.`otp_status`, mp.`otp_status`, '')) IN ('verified', 'confirmed', 'not required', 'bypassed') THEN 'Accepted'
+            WHEN LOWER(COALESCE(fsp.`status`, mp.`status`, '')) IN ('rejected', 'cancelled') THEN
+                COALESCE(fsp.`status`, mp.`status`)
+            ELSE 'Pending'
+        END,
+        COALESCE(NULLIF(TRIM(fms.`payment_status`), ''), 'Pending'),
+        CASE
+            WHEN LOWER(COALESCE(fsp.`otp_status`, mp.`otp_status`, '')) IN ('pending otp', 'pending', '') THEN 'Pending'
+            ELSE COALESCE(fsp.`otp_status`, mp.`otp_status`)
+        END,
+        CASE WHEN LOWER(COALESCE(fsp.`status`, mp.`status`, '')) IN ('rejected', 'cancelled')
+             THEN COALESCE(NULLIF(TRIM(fsp.`notes`), ''), mp.`notes`) ELSE NULL END,
+        CAST(mp.`purchase_date` AS DATETIME(6)),
+        COALESCE(fsp.`confirmed_at`, mp.`confirmation_date`),
+        mp.`created_at`,
+        UTC_TIMESTAMP(6)
+    FROM `middleman_purchases` mp
+    LEFT JOIN `Users` u_m ON u_m.`Id` = mp.`middleman_id`
+    LEFT JOIN `MiddlemanProfiles` mprof ON mprof.`UserId` = mp.`middleman_id`
+    LEFT JOIN `farmer_sell_products` fsp ON fsp.`id` = (
+        SELECT fsp2.`id` FROM `farmer_sell_products` fsp2
+        WHERE LOWER(TRIM(fsp2.`sale_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(mp.`purchase_code`)) COLLATE utf8mb4_unicode_ci
+          AND fsp2.`is_active` = 1
+        ORDER BY fsp2.`id` DESC LIMIT 1
+    )
+    LEFT JOIN `farmer_my_sales` fms ON fms.`id` = (
+        SELECT fms2.`id` FROM `farmer_my_sales` fms2
+        WHERE LOWER(TRIM(fms2.`sale_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(mp.`purchase_code`)) COLLATE utf8mb4_unicode_ci
+          AND fms2.`is_active` = 1
+        ORDER BY fms2.`id` DESC LIMIT 1
+    )
+    LEFT JOIN `Farmers` f ON f.`Id` = COALESCE(
+        fsp.`farmer_id`,
+        fms.`farmer_id`,
+        (SELECT f2.`Id` FROM `Farmers` f2
+         WHERE LOWER(TRIM(f2.`FarmerCode`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(mp.`farmer_id`)) COLLATE utf8mb4_unicode_ci
+            OR (mp.`farmer_mobile` IS NOT NULL AND mp.`farmer_mobile` <> ''
+                AND RIGHT(REGEXP_REPLACE(COALESCE(f2.`Mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = RIGHT(REGEXP_REPLACE(mp.`farmer_mobile`, '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci)
+         ORDER BY f2.`Id` LIMIT 1)
+    )
+    LEFT JOIN `Users` u_f ON u_f.`Id` = f.`UserId`
+    WHERE LOWER(COALESCE(mp.`status`, '')) <> 'draft'
+      AND TRIM(COALESCE(mp.`purchase_code`, '')) <> ''
+    ON DUPLICATE KEY UPDATE
+        `sender_user_id` = COALESCE(VALUES(`sender_user_id`), `vm_centralized_transactions`.`sender_user_id`),
+        `receiver_user_id` = COALESCE(VALUES(`receiver_user_id`), `vm_centralized_transactions`.`receiver_user_id`),
+        `receiver_entity_id` = COALESCE(VALUES(`receiver_entity_id`), `vm_centralized_transactions`.`receiver_entity_id`),
+        `paid_amount` = VALUES(`paid_amount`),
+        `outstanding_amount` = VALUES(`outstanding_amount`),
+        `transaction_status` = VALUES(`transaction_status`),
+        `payment_status` = VALUES(`payment_status`),
+        `otp_status` = VALUES(`otp_status`),
+        `rejection_reason` = COALESCE(VALUES(`rejection_reason`), `vm_centralized_transactions`.`rejection_reason`),
+        `decision_at` = COALESCE(VALUES(`decision_at`), `vm_centralized_transactions`.`decision_at`),
+        `updated_at` = UTC_TIMESTAMP(6);
+
+    -- C. Customer -> Farmer Orders (customer_farmer_order_links + farmer_sell_products)
+    INSERT INTO `vm_centralized_transactions` (
+        `transaction_id`, `source_type`, `order_reference`,
+        `sender_role`, `sender_user_id`, `sender_entity_id`, `sender_name`, `sender_code`, `sender_mobile`,
+        `receiver_role`, `receiver_user_id`, `receiver_entity_id`, `receiver_name`, `receiver_code`, `receiver_mobile`,
+        `product_name`, `variety`, `quantity`, `unit`, `unit_price`,
+        `total_amount`, `paid_amount`, `outstanding_amount`,
+        `transaction_status`, `payment_status`, `otp_status`, `rejection_reason`,
+        `transaction_date`, `decision_at`, `created_at`, `updated_at`
+    )
+    SELECT
+        fsp.`sale_code`,
+        'CustomerFarmerOrder',
+        COALESCE(l.`order_code`, fsp.`sale_code`),
+        'Customer',
+        l.`customer_user_id`,
+        c.`Id`,
+        COALESCE(NULLIF(TRIM(u_c.`FullName`), ''), fsp.`buyer_name`, 'Customer'),
+        COALESCE(c.`CustomerCode`, CONCAT('CUST-', l.`customer_user_id`)),
+        COALESCE(u_c.`Mobile`, fsp.`buyer_mobile`),
+        'Farmer',
+        f.`UserId`,
+        f.`Id`,
+        COALESCE(NULLIF(TRIM(f.`FarmName`), ''), u_f.`FullName`, 'Farmer'),
+        f.`FarmerCode`,
+        COALESCE(u_f.`Mobile`, f.`Mobile`),
+        fsp.`crop_name`,
+        COALESCE(NULLIF(TRIM(fsp.`crop_variety`), ''), 'Standard'),
+        fsp.`selling_quantity`,
+        COALESCE(NULLIF(TRIM(fsp.`unit`), ''), 'Quintal'),
+        fsp.`price_per_unit`,
+        fsp.`total_amount`,
+        CASE WHEN LOWER(COALESCE(fms.`payment_status`, '')) = 'paid' THEN fsp.`total_amount` ELSE 0.00 END,
+        CASE WHEN LOWER(COALESCE(fms.`payment_status`, '')) = 'paid' THEN 0.00 ELSE fsp.`total_amount` END,
+        CASE
+            WHEN LOWER(COALESCE(fms.`status`, fsp.`status`, '')) IN ('new', 'pending', 'pending confirmation', 'pending otp confirmation') THEN 'Pending'
+            ELSE COALESCE(fms.`status`, fsp.`status`)
+        END,
+        COALESCE(NULLIF(TRIM(fms.`payment_status`), ''), 'Pending'),
+        COALESCE(NULLIF(TRIM(fsp.`otp_status`), ''), 'Pending'),
+        CASE WHEN LOWER(COALESCE(fms.`status`, fsp.`status`, '')) IN ('rejected', 'cancelled')
+             THEN COALESCE(NULLIF(TRIM(fms.`notes`), ''), fsp.`notes`) ELSE NULL END,
+        fsp.`created_at`,
+        COALESCE(fms.`confirmed_at`, fsp.`confirmed_at`),
+        fsp.`created_at`,
+        UTC_TIMESTAMP(6)
+    FROM `customer_farmer_order_links` l
+    INNER JOIN `farmer_sell_products` fsp ON fsp.`id` = l.`farmer_sell_product_id` AND fsp.`is_active` = 1
+    INNER JOIN `Farmers` f ON f.`Id` = fsp.`farmer_id`
+    LEFT JOIN `Users` u_f ON u_f.`Id` = f.`UserId`
+    LEFT JOIN `Users` u_c ON u_c.`Id` = l.`customer_user_id`
+    LEFT JOIN `Customers` c ON c.`UserId` = l.`customer_user_id`
+    LEFT JOIN `farmer_my_sales` fms ON fms.`id` = COALESCE(
+        l.`farmer_my_sale_id`,
+        (SELECT fms2.`id` FROM `farmer_my_sales` fms2
+         WHERE LOWER(TRIM(fms2.`sale_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(fsp.`sale_code`)) COLLATE utf8mb4_unicode_ci
+           AND fms2.`is_active` = 1
+         ORDER BY fms2.`id` DESC LIMIT 1)
+    )
+    WHERE TRIM(COALESCE(fsp.`sale_code`, '')) <> ''
+    ON DUPLICATE KEY UPDATE
+        `paid_amount` = VALUES(`paid_amount`),
+        `outstanding_amount` = VALUES(`outstanding_amount`),
+        `transaction_status` = VALUES(`transaction_status`),
+        `payment_status` = VALUES(`payment_status`),
+        `otp_status` = VALUES(`otp_status`),
+        `rejection_reason` = COALESCE(VALUES(`rejection_reason`), `vm_centralized_transactions`.`rejection_reason`),
+        `decision_at` = COALESCE(VALUES(`decision_at`), `vm_centralized_transactions`.`decision_at`),
+        `updated_at` = UTC_TIMESTAMP(6);
+
+    -- D. Vendor -> Farmer Direct Purchases (vendor_farmer_purchases not in farmer_sell_products)
+    INSERT IGNORE INTO `vm_centralized_transactions` (
+        `transaction_id`, `source_type`, `order_reference`,
+        `sender_role`, `sender_user_id`, `sender_entity_id`, `sender_name`, `sender_code`, `sender_mobile`,
+        `receiver_role`, `receiver_user_id`, `receiver_entity_id`, `receiver_name`, `receiver_code`, `receiver_mobile`,
+        `product_name`, `variety`, `quantity`, `unit`, `unit_price`,
+        `total_amount`, `paid_amount`, `outstanding_amount`,
+        `transaction_status`, `payment_status`, `otp_status`, `rejection_reason`,
+        `transaction_date`, `decision_at`, `created_at`, `updated_at`
+    )
+    SELECT
+        vfp.`PurchaseCode`,
+        'VendorFarmerPurchase',
+        COALESCE(NULLIF(TRIM(vfp.`BillNumber`), ''), vfp.`PurchaseCode`),
+        'Vendor',
+        v.`UserId`,
+        v.`Id`,
+        COALESCE(NULLIF(TRIM(vp.`business_name`), ''), u_v.`FullName`, CONCAT('Vendor #', v.`Id`)),
+        COALESCE(v.`VendorCode`, vp.`vendor_code`),
+        COALESCE(vp.`mobile`, u_v.`Mobile`),
+        'Farmer',
+        f.`UserId`,
+        COALESCE(f.`Id`, vf.`Id`),
+        COALESCE(NULLIF(TRIM(f.`FarmName`), ''), vf.`FullName`, 'Farmer'),
+        COALESCE(f.`FarmerCode`, vf.`FarmerCode`),
+        vf.`MobileNumber`,
+        vfp.`CropName`,
+        COALESCE(NULLIF(TRIM(vfp.`CropVariety`), ''), 'Standard'),
+        vfp.`Quantity`,
+        COALESCE(NULLIF(TRIM(vfp.`Unit`), ''), 'Quintal'),
+        vfp.`RatePerUnit`,
+        vfp.`TotalAmount`,
+        GREATEST(0, vfp.`TotalAmount` - vfp.`DueAmount`),
+        GREATEST(0, vfp.`DueAmount`),
+        CASE WHEN LOWER(COALESCE(vfp.`PaymentStatus`, '')) = 'cancelled' THEN 'Rejected' ELSE 'Accepted' END,
+        CASE WHEN LOWER(COALESCE(vfp.`PaymentStatus`, '')) = 'cancelled' THEN 'Cancelled'
+             WHEN vfp.`DueAmount` <= 0.001 AND vfp.`TotalAmount` > 0 THEN 'Paid'
+             WHEN (vfp.`TotalAmount` - vfp.`DueAmount`) > 0 THEN 'Partially Paid'
+             ELSE 'Pending' END,
+        'Not Required',
+        NULL,
+        vfp.`PurchaseDate`,
+        vfp.`PurchaseDate`,
+        vfp.`CreatedAt`,
+        UTC_TIMESTAMP(6)
+    FROM `vendor_farmer_purchases` vfp
+    INNER JOIN `vendor_farmers` vf ON vf.`Id` = vfp.`FarmerId`
+    INNER JOIN `Vendors` v ON v.`Id` = vf.`VendorId`
+    LEFT JOIN `Users` u_v ON u_v.`Id` = v.`UserId`
+    LEFT JOIN `vendor_profiles` vp ON vp.`vendor_id` = v.`Id`
+    LEFT JOIN `Farmers` f ON f.`Id` = (
+        SELECT f2.`Id` FROM `Farmers` f2
+        LEFT JOIN `Users` uf2 ON uf2.`Id` = f2.`UserId`
+        WHERE RIGHT(REGEXP_REPLACE(COALESCE(uf2.`Mobile`, f2.`Mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci =
+              RIGHT(REGEXP_REPLACE(COALESCE(vf.`MobileNumber`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci
+        ORDER BY f2.`Id` LIMIT 1
+    )
+    WHERE LOWER(COALESCE(vfp.`PaymentStatus`, '')) <> 'draft'
+      AND TRIM(COALESCE(vfp.`PurchaseCode`, '')) <> ''
+      AND NOT EXISTS (
+          SELECT 1 FROM `vm_centralized_transactions` existing
+          WHERE LOWER(TRIM(existing.`transaction_id`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(vfp.`PurchaseCode`)) COLLATE utf8mb4_unicode_ci
+      );
+
+    -- E. Farmer-Initiated Direct Sell Orders (farmer_sell_products not in B/C)
+    INSERT INTO `vm_centralized_transactions` (
+        `transaction_id`, `source_type`, `order_reference`,
+        `sender_role`, `sender_user_id`, `sender_entity_id`, `sender_name`, `sender_code`, `sender_mobile`,
+        `receiver_role`, `receiver_user_id`, `receiver_entity_id`, `receiver_name`, `receiver_code`, `receiver_mobile`,
+        `product_name`, `variety`, `quantity`, `unit`, `unit_price`,
+        `total_amount`, `paid_amount`, `outstanding_amount`,
+        `transaction_status`, `payment_status`, `otp_status`, `rejection_reason`,
+        `transaction_date`, `decision_at`, `created_at`, `updated_at`
+    )
+    SELECT
+        fsp.`sale_code`,
+        'FarmerSale',
+        fsp.`sale_code`,
+        'Farmer',
+        f.`UserId`,
+        f.`Id`,
+        COALESCE(NULLIF(TRIM(f.`FarmName`), ''), u_f.`FullName`, 'Farmer'),
+        f.`FarmerCode`,
+        COALESCE(u_f.`Mobile`, f.`Mobile`),
+        CASE WHEN LOWER(fsp.`buyer_category`) = 'vendor' THEN 'Vendor'
+             WHEN LOWER(fsp.`buyer_category`) = 'customer' THEN 'Customer'
+             ELSE 'Middleman' END,
+        u_rec.`Id`,
+        CASE WHEN LOWER(fsp.`buyer_category`) = 'vendor' THEN v_rec.`Id`
+             WHEN LOWER(fsp.`buyer_category`) = 'customer' THEN c_rec.`Id`
+             ELSE u_rec.`Id` END,
+        fsp.`buyer_name`,
+        CASE WHEN LOWER(fsp.`buyer_category`) = 'vendor' THEN v_rec.`VendorCode`
+             WHEN LOWER(fsp.`buyer_category`) = 'customer' THEN c_rec.`CustomerCode`
+             ELSE mp_rec.`MiddlemanPortalId` END,
+        fsp.`buyer_mobile`,
+        fsp.`crop_name`,
+        COALESCE(NULLIF(TRIM(fsp.`crop_variety`), ''), 'Standard'),
+        fsp.`selling_quantity`,
+        COALESCE(NULLIF(TRIM(fsp.`unit`), ''), 'Quintal'),
+        fsp.`price_per_unit`,
+        fsp.`total_amount`,
+        CASE WHEN LOWER(COALESCE(fms.`payment_status`, '')) = 'paid' THEN fsp.`total_amount` ELSE 0.00 END,
+        CASE WHEN LOWER(COALESCE(fms.`payment_status`, '')) = 'paid' THEN 0.00 ELSE fsp.`total_amount` END,
+        CASE
+            WHEN LOWER(COALESCE(fms.`status`, fsp.`status`, '')) IN ('new', 'pending', 'pending confirmation', 'pending otp confirmation') THEN 'Pending'
+            WHEN LOWER(COALESCE(fsp.`status`, '')) = 'confirmed' AND LOWER(COALESCE(fsp.`otp_status`, '')) IN ('pending', '') THEN 'Pending'
+            WHEN LOWER(COALESCE(fsp.`status`, '')) = 'confirmed' THEN 'Accepted'
+            ELSE COALESCE(fms.`status`, fsp.`status`)
+        END,
+        COALESCE(NULLIF(TRIM(fms.`payment_status`), ''), 'Pending'),
+        COALESCE(NULLIF(TRIM(fsp.`otp_status`), ''), 'Pending'),
+        CASE WHEN LOWER(COALESCE(fms.`status`, fsp.`status`, '')) IN ('rejected', 'cancelled')
+             THEN COALESCE(NULLIF(TRIM(fms.`notes`), ''), fsp.`notes`) ELSE NULL END,
+        fsp.`created_at`,
+        COALESCE(fms.`confirmed_at`, fsp.`confirmed_at`),
+        fsp.`created_at`,
+        UTC_TIMESTAMP(6)
+    FROM `farmer_sell_products` fsp
+    INNER JOIN `Farmers` f ON f.`Id` = fsp.`farmer_id`
+    LEFT JOIN `Users` u_f ON u_f.`Id` = f.`UserId`
+    LEFT JOIN `farmer_my_sales` fms ON fms.`id` = (
+        SELECT fms2.`id` FROM `farmer_my_sales` fms2
+        WHERE (fms2.`sell_product_id` = fsp.`id`
+               OR LOWER(TRIM(fms2.`sale_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(fsp.`sale_code`)) COLLATE utf8mb4_unicode_ci)
+          AND fms2.`is_active` = 1
+        ORDER BY fms2.`id` DESC LIMIT 1
+    )
+    LEFT JOIN `Users` u_rec ON u_rec.`Id` = (
+        SELECT u2.`Id` FROM `Users` u2
+        WHERE LOWER(u2.`Role`) = CASE WHEN LOWER(fsp.`buyer_category`) = 'vendor' THEN 'vendor'
+                                      WHEN LOWER(fsp.`buyer_category`) = 'customer' THEN 'customer'
+                                      ELSE 'middleman' END
+          AND RIGHT(REGEXP_REPLACE(COALESCE(u2.`Mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci =
+              RIGHT(REGEXP_REPLACE(COALESCE(fsp.`buyer_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci
+        ORDER BY u2.`Id` LIMIT 1
+    )
+    LEFT JOIN `Vendors` v_rec ON v_rec.`UserId` = u_rec.`Id`
+    LEFT JOIN `Customers` c_rec ON c_rec.`UserId` = u_rec.`Id`
+    LEFT JOIN `MiddlemanProfiles` mp_rec ON mp_rec.`UserId` = u_rec.`Id`
+    WHERE fsp.`is_active` = 1
+      AND TRIM(COALESCE(fsp.`sale_code`, '')) <> ''
+      AND NOT EXISTS (
+          SELECT 1 FROM `middleman_purchases` mp_ex
+          WHERE LOWER(TRIM(mp_ex.`purchase_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(fsp.`sale_code`)) COLLATE utf8mb4_unicode_ci
+      )
+      AND NOT EXISTS (
+          SELECT 1 FROM `customer_farmer_order_links` cfol_ex
+          WHERE cfol_ex.`farmer_sell_product_id` = fsp.`id`
+      )
+      AND NOT EXISTS (
+          SELECT 1 FROM `vendor_farmer_purchases` vfp_ex
+          WHERE LOWER(TRIM(vfp_ex.`PurchaseCode`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(fsp.`sale_code`)) COLLATE utf8mb4_unicode_ci
+      )
+    ON DUPLICATE KEY UPDATE
+        `receiver_user_id` = COALESCE(VALUES(`receiver_user_id`), `vm_centralized_transactions`.`receiver_user_id`),
+        `paid_amount` = VALUES(`paid_amount`),
+        `outstanding_amount` = VALUES(`outstanding_amount`),
+        `transaction_status` = VALUES(`transaction_status`),
+        `payment_status` = VALUES(`payment_status`),
+        `otp_status` = VALUES(`otp_status`),
+        `rejection_reason` = COALESCE(VALUES(`rejection_reason`), `vm_centralized_transactions`.`rejection_reason`),
+        `decision_at` = COALESCE(VALUES(`decision_at`), `vm_centralized_transactions`.`decision_at`),
+        `updated_at` = UTC_TIMESTAMP(6);
+
+    -- F. Customer <-> Middleman (middleman_sales where buyer_type = 'Customer')
+    INSERT INTO `vm_centralized_transactions` (
+        `transaction_id`, `source_type`, `order_reference`,
+        `sender_role`, `sender_user_id`, `sender_entity_id`, `sender_name`, `sender_code`, `sender_mobile`,
+        `receiver_role`, `receiver_user_id`, `receiver_entity_id`, `receiver_name`, `receiver_code`, `receiver_mobile`,
+        `product_name`, `variety`, `quantity`, `unit`, `unit_price`,
+        `total_amount`, `paid_amount`, `outstanding_amount`,
+        `transaction_status`, `payment_status`, `otp_status`, `rejection_reason`,
+        `transaction_date`, `decision_at`, `created_at`, `updated_at`
+    )
+    SELECT
+        ms.`sale_code`,
+        CASE WHEN LOWER(COALESCE(ms.`order_source`, '')) = 'customer portal' THEN 'CustomerMiddlemanOrder' ELSE 'MiddlemanCustomerSale' END,
+        ms.`sale_code`,
+        CASE WHEN LOWER(COALESCE(ms.`order_source`, '')) = 'customer portal' THEN 'Customer' ELSE 'Middleman' END,
+        CASE WHEN LOWER(COALESCE(ms.`order_source`, '')) = 'customer portal' THEN COALESCE(u_c.`Id`, CASE WHEN ms.`buyer_id` REGEXP '^[0-9]+$' THEN CAST(ms.`buyer_id` AS UNSIGNED) ELSE NULL END) ELSE ms.`middleman_id` END,
+        CASE WHEN LOWER(COALESCE(ms.`order_source`, '')) = 'customer portal' THEN c.`Id` ELSE ms.`middleman_id` END,
+        CASE WHEN LOWER(COALESCE(ms.`order_source`, '')) = 'customer portal' THEN COALESCE(NULLIF(TRIM(u_c.`FullName`), ''), ms.`buyer_name`, 'Customer') ELSE COALESCE(NULLIF(TRIM(mprof.`RegisteredBusinessName`), ''), NULLIF(TRIM(mprof.`OwnerName`), ''), u_m.`FullName`, 'Middleman') END,
+        CASE WHEN LOWER(COALESCE(ms.`order_source`, '')) = 'customer portal' THEN COALESCE(c.`CustomerCode`, CONCAT('CUST-', COALESCE(u_c.`Id`, ms.`buyer_id`))) ELSE COALESCE(mprof.`MiddlemanPortalId`, CONCAT('MID-', ms.`middleman_id`)) END,
+        CASE WHEN LOWER(COALESCE(ms.`order_source`, '')) = 'customer portal' THEN COALESCE(u_c.`Mobile`, ms.`buyer_mobile`) ELSE COALESCE(mprof.`Mobile`, u_m.`Mobile`) END,
+        CASE WHEN LOWER(COALESCE(ms.`order_source`, '')) = 'customer portal' THEN 'Middleman' ELSE 'Customer' END,
+        CASE WHEN LOWER(COALESCE(ms.`order_source`, '')) = 'customer portal' THEN ms.`middleman_id` ELSE COALESCE(u_c.`Id`, CASE WHEN ms.`buyer_id` REGEXP '^[0-9]+$' THEN CAST(ms.`buyer_id` AS UNSIGNED) ELSE NULL END) END,
+        CASE WHEN LOWER(COALESCE(ms.`order_source`, '')) = 'customer portal' THEN ms.`middleman_id` ELSE c.`Id` END,
+        CASE WHEN LOWER(COALESCE(ms.`order_source`, '')) = 'customer portal' THEN COALESCE(NULLIF(TRIM(mprof.`RegisteredBusinessName`), ''), NULLIF(TRIM(mprof.`OwnerName`), ''), u_m.`FullName`, 'Middleman') ELSE COALESCE(NULLIF(TRIM(u_c.`FullName`), ''), ms.`buyer_name`, 'Customer') END,
+        CASE WHEN LOWER(COALESCE(ms.`order_source`, '')) = 'customer portal' THEN COALESCE(mprof.`MiddlemanPortalId`, CONCAT('MID-', ms.`middleman_id`)) ELSE COALESCE(c.`CustomerCode`, CONCAT('CUST-', COALESCE(u_c.`Id`, ms.`buyer_id`))) END,
+        CASE WHEN LOWER(COALESCE(ms.`order_source`, '')) = 'customer portal' THEN COALESCE(mprof.`Mobile`, u_m.`Mobile`) ELSE COALESCE(u_c.`Mobile`, ms.`buyer_mobile`) END,
+        ms.`crop_name`,
+        COALESCE(NULLIF(TRIM(ms.`variety`), ''), 'Standard'),
+        ms.`quantity`,
+        COALESCE(NULLIF(TRIM(ms.`unit`), ''), 'Quintal'),
+        ms.`price_per_unit`,
+        ms.`total_amount`,
+        CASE WHEN LOWER(COALESCE(ms.`status`, '')) IN ('completed', 'accepted', 'confirmed') THEN ms.`total_amount` ELSE 0.00 END,
+        CASE WHEN LOWER(COALESCE(ms.`status`, '')) IN ('completed', 'accepted', 'confirmed') THEN 0.00 ELSE ms.`total_amount` END,
+        CASE
+            WHEN LOWER(COALESCE(ms.`status`, '')) IN ('pending', 'pending confirmation', 'pending otp confirmation', 'new') THEN 'Pending'
+            WHEN LOWER(COALESCE(ms.`status`, '')) = 'confirmed' THEN 'Accepted'
+            ELSE ms.`status`
+        END,
+        CASE WHEN LOWER(COALESCE(ms.`status`, '')) IN ('rejected', 'cancelled') THEN 'Cancelled'
+             WHEN LOWER(COALESCE(ms.`status`, '')) IN ('completed', 'accepted', 'confirmed') THEN 'Paid'
+             ELSE 'Pending' END,
+        COALESCE(NULLIF(TRIM(mc.`otp_status`), ''), ms.`otp_status`, 'Pending'),
+        ms.`rejection_reason`,
+        CAST(ms.`sale_date` AS DATETIME(6)),
+        COALESCE(ms.`decision_at`, ms.`confirmation_date`),
+        ms.`created_at`,
+        UTC_TIMESTAMP(6)
+    FROM `middleman_sales` ms
+    LEFT JOIN `Users` u_m ON u_m.`Id` = ms.`middleman_id`
+    LEFT JOIN `MiddlemanProfiles` mprof ON mprof.`UserId` = ms.`middleman_id`
+    LEFT JOIN `Users` u_c ON u_c.`Id` = (
+        CASE WHEN ms.`buyer_id` REGEXP '^[0-9]+$' THEN CAST(ms.`buyer_id` AS UNSIGNED)
+             ELSE (SELECT u2.`Id` FROM `Users` u2
+                   WHERE LOWER(u2.`Role`) = 'customer'
+                     AND ms.`buyer_mobile` IS NOT NULL AND ms.`buyer_mobile` <> ''
+                     AND RIGHT(REGEXP_REPLACE(COALESCE(u2.`Mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci =
+                         RIGHT(REGEXP_REPLACE(ms.`buyer_mobile`, '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci
+                   ORDER BY u2.`Id` LIMIT 1)
+        END
+    )
+    LEFT JOIN `Customers` c ON c.`UserId` = u_c.`Id`
+    LEFT JOIN `middleman_confirmations` mc ON mc.`id` = (
+        SELECT mc2.`id` FROM `middleman_confirmations` mc2
+        WHERE LOWER(TRIM(mc2.`transaction_id`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(ms.`sale_code`)) COLLATE utf8mb4_unicode_ci
+        ORDER BY mc2.`id` DESC LIMIT 1
+    )
+    WHERE LOWER(COALESCE(ms.`buyer_type`, '')) = 'customer'
+      AND LOWER(COALESCE(ms.`status`, '')) <> 'draft'
+      AND TRIM(COALESCE(ms.`sale_code`, '')) <> ''
+    ON DUPLICATE KEY UPDATE
+        `transaction_status` = VALUES(`transaction_status`),
+        `payment_status` = VALUES(`payment_status`),
+        `otp_status` = VALUES(`otp_status`),
+        `rejection_reason` = COALESCE(VALUES(`rejection_reason`), `vm_centralized_transactions`.`rejection_reason`),
+        `decision_at` = COALESCE(VALUES(`decision_at`), `vm_centralized_transactions`.`decision_at`),
+        `updated_at` = UTC_TIMESTAMP(6);
+
+    -- G. Customer -> Vendor Orders (vp_sales + vp_sale_items + vp_otp_confirmations)
+    INSERT INTO `vm_centralized_transactions` (
+        `transaction_id`, `source_type`, `order_reference`,
+        `sender_role`, `sender_user_id`, `sender_entity_id`, `sender_name`, `sender_code`, `sender_mobile`,
+        `receiver_role`, `receiver_user_id`, `receiver_entity_id`, `receiver_name`, `receiver_code`, `receiver_mobile`,
+        `product_name`, `variety`, `quantity`, `unit`, `unit_price`,
+        `total_amount`, `paid_amount`, `outstanding_amount`,
+        `transaction_status`, `payment_status`, `otp_status`, `rejection_reason`,
+        `transaction_date`, `decision_at`, `created_at`, `updated_at`
+    )
+    SELECT
+        COALESCE(NULLIF(TRIM(s.`sale_code`), ''), s.`order_code`),
+        'CustomerVendorOrder',
+        s.`order_code`,
+        'Customer',
+        s.`customer_user_id`,
+        c.`Id`,
+        COALESCE(NULLIF(TRIM(s.`customer_name`), ''), u_c.`FullName`, 'Customer'),
+        COALESCE(c.`CustomerCode`, s.`customer_code`, CONCAT('CUST-', s.`customer_user_id`)),
+        COALESCE(NULLIF(TRIM(s.`customer_mobile`), ''), u_c.`Mobile`),
+        'Vendor',
+        v.`UserId`,
+        v.`Id`,
+        COALESCE(NULLIF(TRIM(vp.`business_name`), ''), u_v.`FullName`, CONCAT('Vendor #', v.`Id`)),
+        COALESCE(v.`VendorCode`, vp.`vendor_code`),
+        COALESCE(vp.`mobile`, u_v.`Mobile`),
+        COALESCE(it.`product_name`, 'Processed Commodity'),
+        COALESCE(it.`batch_code`, 'Standard'),
+        COALESCE(it.`qty`, 1.00),
+        COALESCE(it.`unit`, 'Quintal'),
+        CASE WHEN COALESCE(it.`qty`, 0) > 0 THEN ROUND(s.`total_amount` / it.`qty`, 2) ELSE COALESCE(it.`unit_price`, s.`total_amount`) END,
+        s.`total_amount`,
+        s.`amount_received`,
+        GREATEST(0, s.`total_amount` - s.`amount_received`),
+        CASE
+            WHEN LOWER(COALESCE(s.`order_status`, '')) = 'new' THEN 'Pending'
+            WHEN LOWER(COALESCE(s.`order_status`, '')) = 'confirmed' AND LOWER(COALESCE(o.`otp_status`, s.`otp_status`, '')) = 'verified' THEN 'Accepted'
+            WHEN LOWER(COALESCE(s.`order_status`, '')) = 'confirmed' THEN 'Pending'
+            WHEN LOWER(COALESCE(s.`order_status`, '')) = 'processing' THEN 'Accepted'
+            ELSE s.`order_status`
+        END,
+        CASE
+            WHEN LOWER(COALESCE(s.`order_status`, '')) IN ('cancelled', 'rejected') THEN 'Cancelled'
+            WHEN LOWER(COALESCE(s.`payment_status`, '')) = 'paid' OR (s.`total_amount` > 0 AND s.`amount_received` >= s.`total_amount`) THEN 'Paid'
+            WHEN s.`amount_received` > 0 OR LOWER(COALESCE(s.`payment_status`, '')) IN ('partial', 'partially paid') THEN 'Partially Paid'
+            ELSE 'Pending'
+        END,
+        CASE
+            WHEN LOWER(COALESCE(o.`otp_status`, s.`otp_status`, '')) IN ('notsent', 'not sent', '') THEN 'Pending'
+            ELSE COALESCE(o.`otp_status`, s.`otp_status`)
+        END,
+        s.`cancel_reason`,
+        CAST(s.`sale_date` AS DATETIME(6)),
+        COALESCE(o.`confirmed_at`, CASE WHEN LOWER(COALESCE(s.`order_status`, '')) <> 'new' THEN s.`updated_at` ELSE NULL END),
+        s.`created_at`,
+        UTC_TIMESTAMP(6)
+    FROM `vp_sales` s
+    INNER JOIN `Vendors` v ON v.`Id` = s.`vendor_id`
+    LEFT JOIN `Users` u_v ON u_v.`Id` = v.`UserId`
+    LEFT JOIN `vendor_profiles` vp ON vp.`vendor_id` = v.`Id`
+    LEFT JOIN `Users` u_c ON u_c.`Id` = s.`customer_user_id`
+    LEFT JOIN `Customers` c ON c.`UserId` = s.`customer_user_id`
+    LEFT JOIN `vp_otp_confirmations` o ON o.`id` = (
+        SELECT o2.`id` FROM `vp_otp_confirmations` o2
+        WHERE o2.`sale_id` = s.`id`
+        ORDER BY o2.`id` DESC LIMIT 1
+    )
+    LEFT JOIN (
+        SELECT
+            si.`sale_id`,
+            CASE WHEN COUNT(*) > 1 THEN CONCAT(MIN(si.`product_name`), ' (+', COUNT(*) - 1, ' more)') ELSE MIN(si.`product_name`) END AS `product_name`,
+            MIN(NULLIF(TRIM(si.`batch_code`), '')) AS `batch_code`,
+            SUM(si.`quantity`) AS `qty`,
+            MIN(si.`unit`) AS `unit`,
+            MIN(si.`price_per_unit`) AS `unit_price`
+        FROM `vp_sale_items` si
+        GROUP BY si.`sale_id`
+    ) it ON it.`sale_id` = s.`id`
+    WHERE LOWER(COALESCE(s.`order_status`, '')) <> 'draft'
+      AND s.`customer_user_id` > 0
+      AND TRIM(COALESCE(NULLIF(TRIM(s.`sale_code`), ''), s.`order_code`, '')) <> ''
+    ON DUPLICATE KEY UPDATE
+        `paid_amount` = VALUES(`paid_amount`),
+        `outstanding_amount` = VALUES(`outstanding_amount`),
+        `transaction_status` = VALUES(`transaction_status`),
+        `payment_status` = VALUES(`payment_status`),
+        `otp_status` = VALUES(`otp_status`),
+        `rejection_reason` = COALESCE(VALUES(`rejection_reason`), `vm_centralized_transactions`.`rejection_reason`),
+        `decision_at` = COALESCE(VALUES(`decision_at`), `vm_centralized_transactions`.`decision_at`),
+        `updated_at` = UTC_TIMESTAMP(6);
 END$$
 
 -- ============================================================================
--- 5. Unified Query for Vendor & Middleman Portals
+-- 5. Unified Query Across All 4 Portals (Vendor, Middleman, Farmer, Customer)
 -- ============================================================================
 DROP PROCEDURE IF EXISTS `sp_VM_GetTransactions`$$
 CREATE PROCEDURE `sp_VM_GetTransactions`(
@@ -283,9 +811,9 @@ CREATE PROCEDURE `sp_VM_GetTransactions`(
     IN p_page_size INT
 )
 BEGIN
-    DECLARE v_role VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT TRIM(COALESCE(p_portal_role, ''));
-    DECLARE v_vendor_id BIGINT DEFAULT 0;
-    DECLARE v_vendor_user_id BIGINT DEFAULT 0;
+    DECLARE v_role VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT LOWER(TRIM(COALESCE(p_portal_role, '')));
+    DECLARE v_entity_id BIGINT DEFAULT 0;
+    DECLARE v_resolved_user_id BIGINT DEFAULT p_user_id;
     DECLARE v_mob VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT '';
     DECLARE v_dir VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT LOWER(TRIM(COALESCE(p_direction, 'all')));
     DECLARE v_txn_st VARCHAR(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT LOWER(TRIM(COALESCE(p_transaction_status, 'all')));
@@ -303,17 +831,44 @@ BEGIN
 
     CALL `sp_VM_BackfillCentralizedTransactions`();
 
-    IF LOWER(v_role) = 'vendor' THEN
-        SELECT `Id`, `UserId` INTO v_vendor_id, v_vendor_user_id
+    IF v_role = 'vendor' THEN
+        SELECT `Id`, `UserId` INTO v_entity_id, v_resolved_user_id
           FROM `Vendors` WHERE `Id` = p_user_id OR `UserId` = p_user_id LIMIT 1;
-        IF v_vendor_user_id IS NULL OR v_vendor_user_id = 0 THEN
-            SET v_vendor_user_id = p_user_id;
+        IF v_resolved_user_id IS NULL OR v_resolved_user_id = 0 THEN
+            SET v_resolved_user_id = p_user_id;
         END IF;
-        SELECT RIGHT(REGEXP_REPLACE(COALESCE(`Mobile`, ''), '[^0-9]', ''), 10)
-          INTO v_mob FROM `Users` WHERE `Id` = v_vendor_user_id LIMIT 1;
+        SELECT RIGHT(REGEXP_REPLACE(COALESCE(u.`Mobile` COLLATE utf8mb4_unicode_ci, vp.`mobile` COLLATE utf8mb4_unicode_ci, ''), '[^0-9]', ''), 10)
+          INTO v_mob
+          FROM `Users` u
+          LEFT JOIN `vendor_profiles` vp ON vp.`vendor_id` = v_entity_id
+         WHERE u.`Id` = v_resolved_user_id LIMIT 1;
+    ELSEIF v_role = 'farmer' THEN
+        SELECT `Id`, `UserId` INTO v_entity_id, v_resolved_user_id
+          FROM `Farmers` WHERE `UserId` = p_user_id OR `Id` = p_user_id LIMIT 1;
+        IF v_resolved_user_id IS NULL OR v_resolved_user_id = 0 THEN
+            SET v_resolved_user_id = p_user_id;
+        END IF;
+        SELECT RIGHT(REGEXP_REPLACE(COALESCE(u.`Mobile` COLLATE utf8mb4_unicode_ci, f.`Mobile` COLLATE utf8mb4_unicode_ci, ''), '[^0-9]', ''), 10)
+          INTO v_mob
+          FROM `Users` u
+          LEFT JOIN `Farmers` f ON f.`Id` = v_entity_id
+         WHERE u.`Id` = v_resolved_user_id LIMIT 1;
+    ELSEIF v_role = 'customer' THEN
+        SELECT `Id`, `UserId` INTO v_entity_id, v_resolved_user_id
+          FROM `Customers` WHERE `UserId` = p_user_id OR `Id` = p_user_id LIMIT 1;
+        IF v_resolved_user_id IS NULL OR v_resolved_user_id = 0 THEN
+            SET v_resolved_user_id = p_user_id;
+        END IF;
+        SELECT RIGHT(REGEXP_REPLACE(COALESCE(`Mobile` COLLATE utf8mb4_unicode_ci, ''), '[^0-9]', ''), 10)
+          INTO v_mob FROM `Users` WHERE `Id` = v_resolved_user_id LIMIT 1;
     ELSE
-        SELECT RIGHT(REGEXP_REPLACE(COALESCE(`Mobile`, ''), '[^0-9]', ''), 10)
-          INTO v_mob FROM `Users` WHERE `Id` = p_user_id LIMIT 1;
+        SELECT `Id` INTO v_entity_id FROM `MiddlemanProfiles` WHERE `UserId` = p_user_id LIMIT 1;
+        SET v_resolved_user_id = p_user_id;
+        SELECT RIGHT(REGEXP_REPLACE(COALESCE(u.`Mobile` COLLATE utf8mb4_unicode_ci, mp.`Mobile` COLLATE utf8mb4_unicode_ci, ''), '[^0-9]', ''), 10)
+          INTO v_mob
+          FROM `Users` u
+          LEFT JOIN `MiddlemanProfiles` mp ON mp.`UserId` = u.`Id`
+         WHERE u.`Id` = p_user_id LIMIT 1;
     END IF;
 
     DROP TEMPORARY TABLE IF EXISTS tmp_vm_scoped;
@@ -322,36 +877,38 @@ BEGIN
         t.*,
         CAST(
             CASE
-                WHEN LOWER(v_role) = 'vendor' AND LOWER(t.`sender_role`) = 'vendor' THEN 'Outgoing'
-                WHEN LOWER(v_role) = 'vendor' AND LOWER(t.`receiver_role`) = 'vendor' THEN 'Incoming'
-                WHEN LOWER(v_role) = 'middleman' AND LOWER(t.`sender_role`) = 'middleman' THEN 'Outgoing'
+                WHEN LOWER(t.`sender_role`) = v_role THEN 'Outgoing'
                 ELSE 'Incoming'
             END AS CHAR(20)
         ) COLLATE utf8mb4_unicode_ci AS `direction`
     FROM `vm_centralized_transactions` t
     WHERE (
-        (LOWER(v_role) = 'vendor' AND (
-            (LOWER(t.`sender_role`) = 'vendor' AND (t.`sender_entity_id` = v_vendor_id OR t.`sender_user_id` = v_vendor_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`sender_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)))
-            OR (LOWER(t.`receiver_role`) = 'vendor' AND (t.`receiver_entity_id` = v_vendor_id OR t.`receiver_user_id` = v_vendor_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`receiver_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)))
+        (LOWER(t.`sender_role`) = v_role AND (
+            t.`sender_user_id` = v_resolved_user_id
+            OR t.`sender_user_id` = p_user_id
+            OR (v_entity_id > 0 AND t.`sender_entity_id` = v_entity_id)
+            OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`sender_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)
         ))
         OR
-        (LOWER(v_role) = 'middleman' AND (
-            (LOWER(t.`sender_role`) = 'middleman' AND (t.`sender_user_id` = p_user_id OR t.`sender_entity_id` = p_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`sender_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)))
-            OR (LOWER(t.`receiver_role`) = 'middleman' AND (t.`receiver_user_id` = p_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`receiver_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)))
+        (LOWER(t.`receiver_role`) = v_role AND (
+            t.`receiver_user_id` = v_resolved_user_id
+            OR t.`receiver_user_id` = p_user_id
+            OR (v_entity_id > 0 AND t.`receiver_entity_id` = v_entity_id)
+            OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`receiver_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)
         ))
     );
 
     -- Summary Result Set
     SELECT
         COUNT(*) AS TotalCount,
-        COALESCE(SUM(CASE WHEN `transaction_status` = 'Pending' THEN 1 ELSE 0 END), 0) AS PendingCount,
-        COALESCE(SUM(CASE WHEN `transaction_status` = 'Accepted' THEN 1 ELSE 0 END), 0) AS AcceptedCount,
-        COALESCE(SUM(CASE WHEN `transaction_status` = 'Rejected' THEN 1 ELSE 0 END), 0) AS RejectedCount,
+        COALESCE(SUM(CASE WHEN LOWER(`transaction_status`) IN ('pending', 'new', 'pending confirmation', 'pending otp confirmation') THEN 1 ELSE 0 END), 0) AS PendingCount,
+        COALESCE(SUM(CASE WHEN LOWER(`transaction_status`) IN ('accepted', 'confirmed', 'processing', 'packed', 'shipped', 'delivered', 'completed') THEN 1 ELSE 0 END), 0) AS AcceptedCount,
+        COALESCE(SUM(CASE WHEN LOWER(`transaction_status`) IN ('rejected', 'cancelled') THEN 1 ELSE 0 END), 0) AS RejectedCount,
         COALESCE(SUM(CASE WHEN `direction` = 'Incoming' THEN 1 ELSE 0 END), 0) AS IncomingCount,
         COALESCE(SUM(CASE WHEN `direction` = 'Outgoing' THEN 1 ELSE 0 END), 0) AS OutgoingCount,
-        COALESCE(SUM(CASE WHEN `transaction_status` <> 'Rejected' AND `transaction_status` <> 'Cancelled' THEN `total_amount` ELSE 0 END), 0) AS TotalVolume,
-        COALESCE(SUM(CASE WHEN `transaction_status` <> 'Rejected' AND `transaction_status` <> 'Cancelled' THEN `paid_amount` ELSE 0 END), 0) AS TotalPaid,
-        COALESCE(SUM(CASE WHEN `transaction_status` <> 'Rejected' AND `transaction_status` <> 'Cancelled' THEN `outstanding_amount` ELSE 0 END), 0) AS TotalOutstanding
+        COALESCE(SUM(CASE WHEN LOWER(`transaction_status`) NOT IN ('rejected', 'cancelled') THEN `total_amount` ELSE 0 END), 0) AS TotalVolume,
+        COALESCE(SUM(CASE WHEN LOWER(`transaction_status`) NOT IN ('rejected', 'cancelled') THEN `paid_amount` ELSE 0 END), 0) AS TotalPaid,
+        COALESCE(SUM(CASE WHEN LOWER(`transaction_status`) NOT IN ('rejected', 'cancelled') THEN `outstanding_amount` ELSE 0 END), 0) AS TotalOutstanding
     FROM tmp_vm_scoped;
 
     -- Filtered Items Result Set
@@ -1242,25 +1799,52 @@ CREATE PROCEDURE `sp_VM_GetTransactionById`(
     IN p_transaction_id VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
 )
 BEGIN
-    DECLARE v_role VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT TRIM(COALESCE(p_portal_role, ''));
-    DECLARE v_vendor_id BIGINT DEFAULT 0;
-    DECLARE v_vendor_user_id BIGINT DEFAULT 0;
+    DECLARE v_role VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT LOWER(TRIM(COALESCE(p_portal_role, '')));
+    DECLARE v_entity_id BIGINT DEFAULT 0;
+    DECLARE v_resolved_user_id BIGINT DEFAULT p_user_id;
     DECLARE v_mob VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT '';
     DECLARE v_clean_id VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT TRIM(COALESCE(p_transaction_id, ''));
 
     CALL `sp_VM_BackfillCentralizedTransactions`();
 
-    IF LOWER(v_role) = 'vendor' THEN
-        SELECT `Id`, `UserId` INTO v_vendor_id, v_vendor_user_id
+    IF v_role = 'vendor' THEN
+        SELECT `Id`, `UserId` INTO v_entity_id, v_resolved_user_id
           FROM `Vendors` WHERE `Id` = p_user_id OR `UserId` = p_user_id LIMIT 1;
-        IF v_vendor_user_id IS NULL OR v_vendor_user_id = 0 THEN
-            SET v_vendor_user_id = p_user_id;
+        IF v_resolved_user_id IS NULL OR v_resolved_user_id = 0 THEN
+            SET v_resolved_user_id = p_user_id;
         END IF;
-        SELECT RIGHT(REGEXP_REPLACE(COALESCE(`Mobile`, ''), '[^0-9]', ''), 10)
-          INTO v_mob FROM `Users` WHERE `Id` = v_vendor_user_id LIMIT 1;
+        SELECT RIGHT(REGEXP_REPLACE(COALESCE(u.`Mobile` COLLATE utf8mb4_unicode_ci, vp.`mobile` COLLATE utf8mb4_unicode_ci, ''), '[^0-9]', ''), 10)
+          INTO v_mob
+          FROM `Users` u
+          LEFT JOIN `vendor_profiles` vp ON vp.`vendor_id` = v_entity_id
+         WHERE u.`Id` = v_resolved_user_id LIMIT 1;
+    ELSEIF v_role = 'farmer' THEN
+        SELECT `Id`, `UserId` INTO v_entity_id, v_resolved_user_id
+          FROM `Farmers` WHERE `UserId` = p_user_id OR `Id` = p_user_id LIMIT 1;
+        IF v_resolved_user_id IS NULL OR v_resolved_user_id = 0 THEN
+            SET v_resolved_user_id = p_user_id;
+        END IF;
+        SELECT RIGHT(REGEXP_REPLACE(COALESCE(u.`Mobile` COLLATE utf8mb4_unicode_ci, f.`Mobile` COLLATE utf8mb4_unicode_ci, ''), '[^0-9]', ''), 10)
+          INTO v_mob
+          FROM `Users` u
+          LEFT JOIN `Farmers` f ON f.`Id` = v_entity_id
+         WHERE u.`Id` = v_resolved_user_id LIMIT 1;
+    ELSEIF v_role = 'customer' THEN
+        SELECT `Id`, `UserId` INTO v_entity_id, v_resolved_user_id
+          FROM `Customers` WHERE `UserId` = p_user_id OR `Id` = p_user_id LIMIT 1;
+        IF v_resolved_user_id IS NULL OR v_resolved_user_id = 0 THEN
+            SET v_resolved_user_id = p_user_id;
+        END IF;
+        SELECT RIGHT(REGEXP_REPLACE(COALESCE(`Mobile` COLLATE utf8mb4_unicode_ci, ''), '[^0-9]', ''), 10)
+          INTO v_mob FROM `Users` WHERE `Id` = v_resolved_user_id LIMIT 1;
     ELSE
-        SELECT RIGHT(REGEXP_REPLACE(COALESCE(`Mobile`, ''), '[^0-9]', ''), 10)
-          INTO v_mob FROM `Users` WHERE `Id` = p_user_id LIMIT 1;
+        SELECT `Id` INTO v_entity_id FROM `MiddlemanProfiles` WHERE `UserId` = p_user_id LIMIT 1;
+        SET v_resolved_user_id = p_user_id;
+        SELECT RIGHT(REGEXP_REPLACE(COALESCE(u.`Mobile` COLLATE utf8mb4_unicode_ci, mp.`Mobile` COLLATE utf8mb4_unicode_ci, ''), '[^0-9]', ''), 10)
+          INTO v_mob
+          FROM `Users` u
+          LEFT JOIN `MiddlemanProfiles` mp ON mp.`UserId` = u.`Id`
+         WHERE u.`Id` = p_user_id LIMIT 1;
     END IF;
 
     SELECT
@@ -1269,9 +1853,7 @@ BEGIN
         t.`source_type` AS SourceType,
         t.`order_reference` AS OrderReference,
         CASE
-            WHEN LOWER(v_role) = 'vendor' AND LOWER(t.`sender_role`) = 'vendor' THEN 'Outgoing'
-            WHEN LOWER(v_role) = 'vendor' AND LOWER(t.`receiver_role`) = 'vendor' THEN 'Incoming'
-            WHEN LOWER(v_role) = 'middleman' AND LOWER(t.`sender_role`) = 'middleman' THEN 'Outgoing'
+            WHEN LOWER(t.`sender_role`) = v_role THEN 'Outgoing'
             ELSE 'Incoming'
         END AS Direction,
         t.`sender_role` AS SenderRole,
@@ -1304,16 +1886,21 @@ BEGIN
     WHERE (
         (v_clean_id REGEXP '^[0-9]+$' AND t.`id` = CAST(v_clean_id AS UNSIGNED))
         OR LOWER(TRIM(t.`transaction_id`)) = LOWER(v_clean_id)
+        OR LOWER(TRIM(COALESCE(t.`order_reference`, ''))) = LOWER(v_clean_id)
     )
     AND (
-        (LOWER(v_role) = 'vendor' AND (
-            (LOWER(t.`sender_role`) = 'vendor' AND (t.`sender_entity_id` = v_vendor_id OR t.`sender_user_id` = v_vendor_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`sender_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)))
-            OR (LOWER(t.`receiver_role`) = 'vendor' AND (t.`receiver_entity_id` = v_vendor_id OR t.`receiver_user_id` = v_vendor_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`receiver_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)))
+        (LOWER(t.`sender_role`) = v_role AND (
+            t.`sender_user_id` = v_resolved_user_id
+            OR t.`sender_user_id` = p_user_id
+            OR (v_entity_id > 0 AND t.`sender_entity_id` = v_entity_id)
+            OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`sender_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)
         ))
         OR
-        (LOWER(v_role) = 'middleman' AND (
-            (LOWER(t.`sender_role`) = 'middleman' AND (t.`sender_user_id` = p_user_id OR t.`sender_entity_id` = p_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`sender_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)))
-            OR (LOWER(t.`receiver_role`) = 'middleman' AND (t.`receiver_user_id` = p_user_id OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`receiver_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)))
+        (LOWER(t.`receiver_role`) = v_role AND (
+            t.`receiver_user_id` = v_resolved_user_id
+            OR t.`receiver_user_id` = p_user_id
+            OR (v_entity_id > 0 AND t.`receiver_entity_id` = v_entity_id)
+            OR (v_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(t.`receiver_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mob)
         ))
     )
     LIMIT 1;
