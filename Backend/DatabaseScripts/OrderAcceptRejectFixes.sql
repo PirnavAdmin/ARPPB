@@ -1128,12 +1128,27 @@ BEGIN
 
         IF v_has_cust_link = 0
            AND LOWER(COALESCE(v_otp_status, '')) NOT IN ('verified', 'confirmed')
-           AND v_crop_id IS NOT NULL AND v_qty > 0 THEN
-            SELECT `available_quantity` INTO v_crop_stock
-              FROM `farmer_crops`
-             WHERE `id` = v_crop_id AND `farmer_id` = p_farmer_id
-             LIMIT 1
-             FOR UPDATE;
+           AND v_qty > 0 THEN
+            SET v_crop_stock = NULL;
+
+            IF v_crop_id IS NOT NULL AND v_crop_id > 0 THEN
+                SELECT `available_quantity` INTO v_crop_stock
+                  FROM `farmer_crops`
+                 WHERE `id` = v_crop_id AND `farmer_id` = p_farmer_id
+                 LIMIT 1
+                 FOR UPDATE;
+            END IF;
+
+            IF v_crop_stock IS NULL AND v_crop_name IS NOT NULL AND TRIM(v_crop_name) <> '' THEN
+                SELECT `id`, `available_quantity`
+                  INTO v_crop_id, v_crop_stock
+                  FROM `farmer_crops`
+                 WHERE `farmer_id` = p_farmer_id
+                   AND LOWER(TRIM(`crop_name`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_crop_name)) COLLATE utf8mb4_unicode_ci
+                 ORDER BY `available_quantity` DESC, `id` DESC
+                 LIMIT 1
+                 FOR UPDATE;
+            END IF;
 
             IF v_crop_stock IS NULL OR v_crop_stock < v_qty THEN
                 ROLLBACK;
