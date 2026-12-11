@@ -529,10 +529,13 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 result.Add(MapSellProductToOrder(p, link));
             }
 
-            // Enrich Middleman orders missing PickupLocation from MiddlemanProfiles
+            // Enrich Middleman orders missing PickupLocation (or containing only punctuation like ",") from MiddlemanProfiles
+            static bool HasMeaningfulAddress(string? value) =>
+                !string.IsNullOrWhiteSpace(value) && value.Any(char.IsLetterOrDigit);
+
             var middlemanOrdersMissingAddress = result
                 .Where(o => string.Equals(o.OrderCategory, "Middleman", StringComparison.OrdinalIgnoreCase)
-                         && string.IsNullOrWhiteSpace(o.PickupLocation))
+                         && !HasMeaningfulAddress(o.PickupLocation))
                 .ToList();
 
             if (middlemanOrdersMissingAddress.Count > 0)
