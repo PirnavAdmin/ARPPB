@@ -47,18 +47,40 @@ export const PurchaseForm = ({
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    setFormData((prev) => {
+      const next = { ...prev, [name]: value };
+      if (name === 'cropName' && selectedFarmer) {
+        const regMatch = (selectedFarmer.registeredCrops || []).find(
+          (c) => String(c.cropName || '').trim().toLowerCase() === String(value || '').trim().toLowerCase()
+        );
+        if (regMatch) {
+          next.variety = regMatch.cropVariety || '';
+          if (regMatch.qualityGrade) next.quality = regMatch.qualityGrade;
+          if (regMatch.expectedPrice > 0 && !prev.rate) next.rate = String(regMatch.expectedPrice);
+        } else {
+          next.variety = '';
+        }
+      }
+      return next;
+    });
     if (errors[name]) setErrors((prev) => ({ ...prev, [name]: null }));
   };
 
   const handleFarmerSelect = (farmerId) => {
     const farmer = farmers.find((f) => f.farmerId === farmerId);
+    const regCrops = Array.isArray(farmer?.registeredCrops) ? farmer.registeredCrops : [];
+    const fallbackCrops = Array.isArray(farmer?.crops) ? farmer.crops : [];
+    const singleCrop = regCrops.length === 1 ? regCrops[0] : null;
+    const autoCropName = singleCrop?.cropName || (regCrops.length === 0 && fallbackCrops.length === 1 ? fallbackCrops[0] : '');
+
     setFormData((prev) => ({
       ...prev,
       farmerId,
+      cropName: autoCropName,
+      variety: singleCrop?.cropVariety || '',
       pickupLocation: farmer ? `${farmer.village}, ${farmer.district}` : '',
     }));
-    if (errors.farmerId) setErrors((prev) => ({ ...prev, farmerId: null }));
+    setErrors((prev) => ({ ...prev, farmerId: null, cropName: null }));
   };
 
   // Live Calculations
@@ -129,6 +151,7 @@ export const PurchaseForm = ({
         <PurchaseProductDetails
           formData={formData}
           onChange={handleChange}
+          selectedFarmer={selectedFarmer}
           subtotal={totals.subtotal}
           errors={errors}
         />

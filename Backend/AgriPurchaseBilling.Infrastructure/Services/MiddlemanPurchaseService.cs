@@ -598,6 +598,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             }
 
             var portalFarmer = await ResolvePortalFarmerAsync(farmerIdCode, farmerMobile);
+            long matchedFarmerCropId = 0;
             if (portalFarmer != null)
             {
                 if (string.IsNullOrWhiteSpace(farmerName)) farmerName = portalFarmer.User?.FullName ?? portalFarmer.FarmName ?? string.Empty;
@@ -608,6 +609,49 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     resolvedLocation = !string.IsNullOrWhiteSpace(portalFarmer.Address)
                         ? portalFarmer.Address
                         : string.Join(", ", new[] { portalFarmer.Village, portalFarmer.Mandal, portalFarmer.District }.Where(v => !string.IsNullOrWhiteSpace(v)));
+                }
+
+                // Validate selected crop against farmer's registered crops (NO farmer stock limit enforced)
+                if (!request.IsDraft)
+                {
+                    if (request.Quantity <= 0)
+                    {
+                        throw new ArgumentException("Order quantity must be greater than zero.");
+                    }
+
+                    var unitTrimmed = string.IsNullOrWhiteSpace(request.Unit) ? "Quintal" : request.Unit.Trim();
+                    var validUnits = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        "Kg", "Kilogram", "Kilograms", "Kilograms (kg)", "kg", "kgs",
+                        "Quintal", "Quintals", "Quintals (qtl)", "Qtl", "qtl",
+                        "Ton", "Tons", "Tonne", "Tonnes", "Metric Ton", "MT", "mt",
+                        "Bag", "Bags"
+                    };
+                    if (!validUnits.Contains(unitTrimmed))
+                    {
+                        throw new ArgumentException($"Invalid quantity unit '{unitTrimmed}'. Supported units: Kg, Quintal, Ton, Bags.");
+                    }
+
+                    var activeFarmerCrops = await _context.FarmerCrops
+                        .AsNoTracking()
+                        .Where(c => c.FarmerId == portalFarmer.Id && c.IsActive && !string.IsNullOrWhiteSpace(c.CropName))
+                        .ToListAsync();
+
+                    if (activeFarmerCrops.Count > 0)
+                    {
+                        var requestedCropTrimmed = (request.CropName ?? string.Empty).Trim();
+                        var matched = activeFarmerCrops.FirstOrDefault(c =>
+                            string.Equals(c.CropName.Trim(), requestedCropTrimmed, StringComparison.OrdinalIgnoreCase) ||
+                            NormalizeCropKey(c.CropName) == NormalizeCropKey(requestedCropTrimmed));
+
+                        if (matched == null)
+                        {
+                            throw new InvalidOperationException(
+                                $"Crop '{requestedCropTrimmed}' is not registered by the selected farmer.");
+                        }
+
+                        matchedFarmerCropId = matched.Id;
+                    }
                 }
             }
 
@@ -755,14 +799,19 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         if (!alreadySynced)
                         {
                             var (mmName, mmMobile, _) = await ResolveMiddlemanIdentityAsync(middlemanId);
-                            var matchedCrop = await _context.FarmerCrops
-                                .AsNoTracking()
-                                .Where(c => c.FarmerId == portalFarmer.Id && c.IsActive)
-                                .ToListAsync();
-                            var cropId = matchedCrop
-                                .FirstOrDefault(c => string.Equals(c.CropName, purchase.CropName, StringComparison.OrdinalIgnoreCase))?.Id
-                                ?? matchedCrop.FirstOrDefault()?.Id
-                                ?? 0;
+                            var cropId = matchedFarmerCropId;
+                            if (cropId == 0)
+                            {
+                                var matchedCrop = await _context.FarmerCrops
+                                    .AsNoTracking()
+                                    .Where(c => c.FarmerId == portalFarmer.Id && c.IsActive)
+                                    .ToListAsync();
+                                cropId = matchedCrop
+                                    .FirstOrDefault(c =>
+                                        string.Equals(c.CropName.Trim(), purchase.CropName.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                                        NormalizeCropKey(c.CropName) == NormalizeCropKey(purchase.CropName))?.Id
+                                    ?? 0;
+                            }
 
                             var farmerSellOrder = new FarmerSellProduct
                             {
@@ -963,6 +1012,16 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             await _context.MiddlemanPurchases.AddRangeAsync(seeds);
             await _context.SaveChangesAsync();
+        }
+
+        private static string NormalizeCropKey(string? cropName)
+        {
+            if (string.IsNullOrWhiteSpace(cropName)) return string.Empty;
+            var cleaned = System.Text.RegularExpressions.Regex.Replace(cropName.Trim().ToLowerInvariant(), @"[^a-z0-9]", "");
+            if (cleaned is "termeric" or "tumeric" or "turmaric" or "haldi") return "turmeric";
+            if (cleaned is "chilly" or "chilli" or "chillies" or "redchilli" or "redchilly" or "mirchi") return "chilli";
+            if (cleaned is "groundnuts" or "peanut" or "peanuts") return "groundnut";
+            return cleaned;
         }
     }
 }

@@ -46,6 +46,7 @@ export default function SalesForm({ preselectedProductId = '', preselectedCustom
       products.filter(
         (p) =>
           p.status === 'Active' &&
+          safeNumber(p.availableQuantity, 0) > 0 &&
           (!p.expiryDate || !dayjs(p.expiryDate).isBefore(dayjs(), 'day'))
       ),
     [products]
@@ -282,10 +283,11 @@ export default function SalesForm({ preselectedProductId = '', preselectedCustom
     });
   };
 
-  // Validate stock constraints (including combined quantity across duplicate lines)
+  // Validate stock constraints (including combined quantity across duplicate lines & batches)
   const stockErrors = useMemo(() => {
     const errs = [];
     const totalsByProd = new Map();
+    const totalsByBatch = new Map();
     lineItems.forEach((item, idx) => {
       const prod = products.find((p) => p.id === item.productId);
       if (!prod) {
@@ -302,14 +304,22 @@ export default function SalesForm({ preselectedProductId = '', preselectedCustom
       const batchLimit = safeNumber(item.availableStock, prod.availableQuantity);
       if (qty > batchLimit) {
         errs.push(
-          `${prod.productName}: Selling quantity (${qty} ${item.unit}) exceeds available stock (${batchLimit} ${item.unit}).`
+          `${prod.productName}: Insufficient available stock. Only ${batchLimit} ${item.unit} are available.`
+        );
+      }
+      const batchKey = `${prod.id}::${item.batchId || item.batchNumber || 'default'}`;
+      const combinedBatch = (totalsByBatch.get(batchKey) || 0) + qty;
+      totalsByBatch.set(batchKey, combinedBatch);
+      if (combinedBatch > batchLimit && qty <= batchLimit) {
+        errs.push(
+          `${prod.productName}: Insufficient available stock. Only ${batchLimit} ${item.unit} are available.`
         );
       }
       const combined = (totalsByProd.get(prod.id) || 0) + qty;
       totalsByProd.set(prod.id, combined);
-      if (combined > safeNumber(prod.availableQuantity, 0) && qty <= batchLimit) {
+      if (combined > safeNumber(prod.availableQuantity, 0) && qty <= batchLimit && combinedBatch <= batchLimit) {
         errs.push(
-          `${prod.productName}: Combined quantity (${combined} ${item.unit}) across lines exceeds total available stock (${prod.availableQuantity} ${prod.unit}).`
+          `${prod.productName}: Insufficient available stock. Only ${prod.availableQuantity} ${item.unit} are available.`
         );
       }
     });
@@ -650,8 +660,9 @@ export default function SalesForm({ preselectedProductId = '', preselectedCustom
                       </label>
                       <input
                         type="number"
-                        min="0.1"
-                        step="0.5"
+                        min="0.01"
+                        max={safeNumber(item.availableStock, 0) > 0 ? safeNumber(item.availableStock, 0) : undefined}
+                        step="0.01"
                         value={item.sellingQuantity}
                         onChange={(e) =>
                           handleItemFieldChange(idx, 'sellingQuantity', e.target.value)

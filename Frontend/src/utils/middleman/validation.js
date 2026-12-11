@@ -169,7 +169,7 @@ export const validateSalesForm = (data, availableStock = 0, isCustomer = false) 
   if (!qty || qty <= 0) {
     errors.quantity = 'Selling quantity must be greater than 0';
   } else if (qty > availableStock) {
-    errors.quantity = `Quantity exceeds available stock (${availableStock})`;
+    errors.quantity = `Insufficient available stock. Only ${availableStock} ${data.unit || 'Quintal'} are available.`;
   }
 
   const price = Number(data.rate);

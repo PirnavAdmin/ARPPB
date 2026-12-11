@@ -51,6 +51,36 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 })
                 .ToListAsync();
 
+            // Fetch active registered crops for all portal farmers in one batch query
+            var portalFarmerEntityIds = portalFarmers
+                .Where(u => u.FarmerEntityId.HasValue)
+                .Select(u => u.FarmerEntityId!.Value)
+                .Distinct()
+                .ToList();
+
+            var registeredCropsByFarmerId = portalFarmerEntityIds.Count > 0
+                ? (await _context.FarmerCrops
+                    .AsNoTracking()
+                    .Where(c => portalFarmerEntityIds.Contains(c.FarmerId) && c.IsActive && !string.IsNullOrWhiteSpace(c.CropName))
+                    .OrderBy(c => c.CropName)
+                    .Select(c => new
+                    {
+                        c.FarmerId,
+                        Dto = new RegisteredFarmerCropDto
+                        {
+                            CropId = c.Id,
+                            CropName = c.CropName.Trim(),
+                            CropVariety = c.CropVariety,
+                            QualityGrade = c.QualityGrade,
+                            Unit = string.IsNullOrWhiteSpace(c.Unit) ? "Quintal" : c.Unit.Trim(),
+                            ExpectedPrice = c.ExpectedSellingPrice
+                        }
+                    })
+                    .ToListAsync())
+                    .GroupBy(x => x.FarmerId)
+                    .ToDictionary(g => g.Key, g => g.Select(x => x.Dto).ToList())
+                : new Dictionary<long, List<RegisteredFarmerCropDto>>();
+
             // Fetch offline Middleman farmers
             var offlineFarmers = await _context.MiddlemanFarmers
                 .AsNoTracking()
@@ -70,9 +100,33 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     portalFarmerIdByUser[u.Id] = u.FarmerEntityId.Value;
                 }
 
-                var cropsList = !string.IsNullOrWhiteSpace(u.PrimaryCrops)
-                    ? u.PrimaryCrops.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(c => c.Trim()).ToList()
-                    : new List<string> { "Paddy", "Chilli" };
+                List<RegisteredFarmerCropDto> regCropDtos = u.FarmerEntityId.HasValue &&
+                    registeredCropsByFarmerId.TryGetValue(u.FarmerEntityId.Value, out var foundCrops)
+                    ? foundCrops
+                    : new List<RegisteredFarmerCropDto>();
+
+                List<string> cropsList;
+                if (regCropDtos.Count > 0)
+                {
+                    cropsList = regCropDtos
+                        .Select(c => c.CropName)
+                        .Where(n => !string.IsNullOrWhiteSpace(n))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                }
+                else if (!string.IsNullOrWhiteSpace(u.PrimaryCrops))
+                {
+                    cropsList = u.PrimaryCrops
+                        .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                        .Select(c => c.Trim())
+                        .Where(c => !string.IsNullOrWhiteSpace(c))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                }
+                else
+                {
+                    cropsList = new List<string>();
+                }
 
                 list.Add(new MiddlemanFarmerDto
                 {
@@ -89,6 +143,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     PinCode = u.PinCode,
                     CompleteAddress = u.Address ?? $"{u.Village}, {u.Mandal}, {u.District}",
                     Crops = cropsList,
+                    RegisteredCrops = regCropDtos,
                     Notes = u.FarmerEntityId.HasValue && !string.IsNullOrWhiteSpace(u.FarmName) ? $"Farm: {u.FarmName}, Land: {u.TotalLandArea}" : null,
                     TotalPurchases = 0,
                     TotalQuantityPurchased = 0m,
@@ -383,73 +438,70 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         {
 
             // 1. Check in Portal Farmers
+            AgriPurchaseBilling.Domain.Entities.User? portalUser = null;
             if (long.TryParse(farmerId, out var uid))
             {
-                var portalUser = await _context.Users
+                portalUser = await _context.Users
                     .AsNoTracking()
                     .Include(u => u.Farmer)
                     .FirstOrDefaultAsync(u => u.Role == AgriPurchaseBilling.Domain.Enums.UserRole.Farmer && (u.Id == uid || (u.Farmer != null && u.Farmer.FarmerCode == farmerId)));
-                if (portalUser != null)
-                {
-                    return new MiddlemanFarmerDto
-                    {
-                        Id = portalUser.Id,
-                        MiddlemanId = middlemanId,
-                        FarmerId = portalUser.Farmer?.FarmerCode ?? $"FAR-{portalUser.Id:D4}",
-                        Name = portalUser.FullName,
-                        Mobile = portalUser.Mobile,
-                        Email = portalUser.Email,
-                        Village = portalUser.Farmer?.Village ?? string.Empty,
-                        Mandal = portalUser.Farmer?.Mandal,
-                        District = portalUser.Farmer?.District ?? string.Empty,
-                        State = portalUser.Farmer?.State ?? "Andhra Pradesh",
-                        PinCode = portalUser.Farmer?.PinCode,
-                        CompleteAddress = portalUser.Farmer?.Address ?? $"{portalUser.Farmer?.Village}, {portalUser.Farmer?.Mandal}, {portalUser.Farmer?.District}",
-                        Crops = !string.IsNullOrWhiteSpace(portalUser.Farmer?.PrimaryCrops)
-                            ? portalUser.Farmer.PrimaryCrops.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(c => c.Trim()).ToList()
-                            : new List<string> { "Paddy", "Chilli" },
-                        Status = portalUser.IsActive ? "Active" : "Inactive",
-                        Role = "Farmer",
-                        UserType = "Farmer",
-                        SourcePortal = "Farmer Portal",
-                        CreatedAt = portalUser.CreatedAt,
-                        UpdatedAt = portalUser.UpdatedAt
-                    };
-                }
             }
             else
             {
-                var portalUser = await _context.Users
+                portalUser = await _context.Users
                     .AsNoTracking()
                     .Include(u => u.Farmer)
                     .FirstOrDefaultAsync(u => u.Role == AgriPurchaseBilling.Domain.Enums.UserRole.Farmer && u.Farmer != null && u.Farmer.FarmerCode == farmerId);
-                if (portalUser != null)
+            }
+
+            if (portalUser != null)
+            {
+                var regCropDtos = portalUser.Farmer != null
+                    ? await _context.FarmerCrops
+                        .AsNoTracking()
+                        .Where(c => c.FarmerId == portalUser.Farmer.Id && c.IsActive && !string.IsNullOrWhiteSpace(c.CropName))
+                        .OrderBy(c => c.CropName)
+                        .Select(c => new RegisteredFarmerCropDto
+                        {
+                            CropId = c.Id,
+                            CropName = c.CropName.Trim(),
+                            CropVariety = c.CropVariety,
+                            QualityGrade = c.QualityGrade,
+                            Unit = string.IsNullOrWhiteSpace(c.Unit) ? "Quintal" : c.Unit.Trim(),
+                            ExpectedPrice = c.ExpectedSellingPrice
+                        })
+                        .ToListAsync()
+                    : new List<RegisteredFarmerCropDto>();
+
+                var cropsList = regCropDtos.Count > 0
+                    ? regCropDtos.Select(c => c.CropName).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                    : (!string.IsNullOrWhiteSpace(portalUser.Farmer?.PrimaryCrops)
+                        ? portalUser.Farmer.PrimaryCrops.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(c => c.Trim()).Where(c => !string.IsNullOrWhiteSpace(c)).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                        : new List<string>());
+
+                return new MiddlemanFarmerDto
                 {
-                    return new MiddlemanFarmerDto
-                    {
-                        Id = portalUser.Id,
-                        MiddlemanId = middlemanId,
-                        FarmerId = portalUser.Farmer?.FarmerCode ?? $"FAR-{portalUser.Id:D4}",
-                        Name = portalUser.FullName,
-                        Mobile = portalUser.Mobile,
-                        Email = portalUser.Email,
-                        Village = portalUser.Farmer?.Village ?? string.Empty,
-                        Mandal = portalUser.Farmer?.Mandal,
-                        District = portalUser.Farmer?.District ?? string.Empty,
-                        State = portalUser.Farmer?.State ?? "Andhra Pradesh",
-                        PinCode = portalUser.Farmer?.PinCode,
-                        CompleteAddress = portalUser.Farmer?.Address ?? $"{portalUser.Farmer?.Village}, {portalUser.Farmer?.Mandal}, {portalUser.Farmer?.District}",
-                        Crops = !string.IsNullOrWhiteSpace(portalUser.Farmer?.PrimaryCrops)
-                            ? portalUser.Farmer.PrimaryCrops.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(c => c.Trim()).ToList()
-                            : new List<string> { "Paddy", "Chilli" },
-                        Status = portalUser.IsActive ? "Active" : "Inactive",
-                        Role = "Farmer",
-                        UserType = "Farmer",
-                        SourcePortal = "Farmer Portal",
-                        CreatedAt = portalUser.CreatedAt,
-                        UpdatedAt = portalUser.UpdatedAt
-                    };
-                }
+                    Id = portalUser.Id,
+                    MiddlemanId = middlemanId,
+                    FarmerId = portalUser.Farmer?.FarmerCode ?? $"FAR-{portalUser.Id:D4}",
+                    Name = portalUser.FullName,
+                    Mobile = portalUser.Mobile,
+                    Email = portalUser.Email,
+                    Village = portalUser.Farmer?.Village ?? string.Empty,
+                    Mandal = portalUser.Farmer?.Mandal,
+                    District = portalUser.Farmer?.District ?? string.Empty,
+                    State = portalUser.Farmer?.State ?? "Andhra Pradesh",
+                    PinCode = portalUser.Farmer?.PinCode,
+                    CompleteAddress = portalUser.Farmer?.Address ?? $"{portalUser.Farmer?.Village}, {portalUser.Farmer?.Mandal}, {portalUser.Farmer?.District}",
+                    Crops = cropsList,
+                    RegisteredCrops = regCropDtos,
+                    Status = portalUser.IsActive ? "Active" : "Inactive",
+                    Role = "Farmer",
+                    UserType = "Farmer",
+                    SourcePortal = "Farmer Portal",
+                    CreatedAt = portalUser.CreatedAt,
+                    UpdatedAt = portalUser.UpdatedAt
+                };
             }
 
             // 2. Check offline Middleman farmers

@@ -17,19 +17,18 @@ import VendorFormField, { INPUT_CLASSES } from '../VendorFormField';
 import VendorModal from '../VendorModal';
 import PurchaseSummary from './PurchaseSummary';
 import {
-  CROP_OPTIONS,
   CROP_VARIETIES,
-  UNITS,
   QUALITY_GRADES,
 } from '../../../utils/constants';
+import { fetchVendorMiddlemanByIdApi } from '../../../services/vendorApiService';
 import { calculatePurchaseTotals } from '../../../utils/calculations';
 import { formatCurrency, formatNumber, maskMobileNumber } from '../../../utils/formatCurrency';
 import { getTodayISO, addDaysISO } from '../../../utils/formatDate';
 
 const EMPTY_ITEM = {
   id: 'item-1',
-  cropName: 'Paddy',
-  cropVariety: 'BPT 5204 (Sona Masoori)',
+  cropName: '',
+  cropVariety: 'Standard',
   availableQuantity: 0,
   purchasedQuantity: '',
   unit: 'Quintal',
@@ -96,8 +95,135 @@ export function PurchaseForm({
     });
   }, [suppliersList, supplierSearch, isFarmer]);
 
+  // Live Middleman inventory loaded from existing GET /api/v1/vendor/partners/middlemen/{id}
+  const [liveMiddlemanProducts, setLiveMiddlemanProducts] = useState([]);
+  const [loadingMiddlemanStock, setLoadingMiddlemanStock] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (isFarmer || !selectedSupplier) {
+      setLiveMiddlemanProducts([]);
+      setLoadingMiddlemanStock(false);
+      return;
+    }
+
+    const summaryProducts = Array.isArray(selectedSupplier.availableProducts)
+      ? selectedSupplier.availableProducts.filter((p) => Number(p.availableQuantity) > 0)
+      : [];
+    setLiveMiddlemanProducts(summaryProducts);
+
+    const lookupId = selectedSupplier.middlemanCode || selectedSupplier.id || selectedSupplier.rawId;
+    if (!lookupId) return;
+
+    setLoadingMiddlemanStock(true);
+    fetchVendorMiddlemanByIdApi(lookupId)
+      .then((detail) => {
+        if (cancelled) return;
+        const fresh = Array.isArray(detail?.availableProducts)
+          ? detail.availableProducts.filter((p) => Number(p.availableQuantity) > 0)
+          : summaryProducts;
+        setLiveMiddlemanProducts(fresh);
+      })
+      .catch(() => {
+        if (!cancelled) setLiveMiddlemanProducts(summaryProducts);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingMiddlemanStock(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isFarmer, selectedSupplier]);
+
+  // Eligible crops/products strictly derived from the selected seller
+  const farmerRegisteredCrops = useMemo(() => {
+    if (!isFarmer || !selectedSupplier) return [];
+    const details = Array.isArray(selectedSupplier.registeredCropDetails)
+      ? selectedSupplier.registeredCropDetails
+      : [];
+    if (details.length > 0) {
+      const seen = new Set();
+      return details.filter((c) => {
+        const key = String(c.cropName || '').trim().toLowerCase();
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    }
+    const rawNames = Array.isArray(selectedSupplier.availableCrops) ? selectedSupplier.availableCrops : [];
+    const seen = new Set();
+    return rawNames
+      .map((name) => String(name || '').trim())
+      .filter((name) => {
+        const key = name.toLowerCase();
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .map((cropName) => ({
+        cropName,
+        cropVariety: CROP_VARIETIES[cropName]?.[0] || 'Standard',
+        unit: 'Quintal',
+        expectedPrice: 0,
+        qualityGrade: 'Grade A (Export / Premium)',
+      }));
+  }, [isFarmer, selectedSupplier]);
+
+  const buildDefaultLineItem = (suffix = '1') => {
+    if (isFarmer) {
+      const firstCrop = farmerRegisteredCrops.length === 1 ? farmerRegisteredCrops[0] : null;
+      return {
+        ...EMPTY_ITEM,
+        id: `item-${suffix}`,
+        cropName: firstCrop?.cropName || '',
+        cropVariety: firstCrop?.cropVariety || 'Standard',
+        availableQuantity: 0,
+        unit: firstCrop?.unit || 'Quintal',
+        pricePerUnit: firstCrop?.expectedPrice > 0 ? String(firstCrop.expectedPrice) : '',
+      };
+    }
+    const firstProd = liveMiddlemanProducts.length === 1 ? liveMiddlemanProducts[0] : null;
+    return {
+      ...EMPTY_ITEM,
+      id: `item-${suffix}`,
+      cropName: firstProd?.cropName || '',
+      cropVariety: firstProd?.cropVariety || 'Standard',
+      availableQuantity: firstProd ? Number(firstProd.availableQuantity) : 0,
+      unit: firstProd?.unit || 'Quintal',
+      pricePerUnit: firstProd?.averageRate > 0 ? String(firstProd.averageRate) : '',
+    };
+  };
+
   // Line Items State
   const [items, setItems] = useState([{ ...EMPTY_ITEM }]);
+
+  // Reset line items whenever supplier changes so stale products from previous seller never leak
+  useEffect(() => {
+    setItems([buildDefaultLineItem(String(Date.now()))]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSupplierId, supplierCategory]);
+
+  // Keep auto-filled availableQuantity synced when fresh Middleman stock loads
+  useEffect(() => {
+    if (isFarmer) return;
+    setItems((prev) =>
+      prev.map((item) => {
+        if (!item.cropName) return item;
+        const matched = liveMiddlemanProducts.find(
+          (p) => p.cropName.trim().toLowerCase() === item.cropName.trim().toLowerCase()
+        );
+        if (!matched) {
+          return { ...item, cropName: '', availableQuantity: 0 };
+        }
+        return {
+          ...item,
+          availableQuantity: Number(matched.availableQuantity) || 0,
+          unit: matched.unit || item.unit || 'Quintal',
+        };
+      })
+    );
+  }, [isFarmer, liveMiddlemanProducts]);
 
   // Additional Charges State
   const [charges, setCharges] = useState({
@@ -139,8 +265,33 @@ export function PurchaseForm({
         if (idx !== index) return item;
         const updated = { ...item, [field]: value };
         if (field === 'cropName') {
-          const varieties = CROP_VARIETIES[value] || ['Standard Variety'];
-          updated.cropVariety = varieties[0];
+          if (isFarmer) {
+            const reg = farmerRegisteredCrops.find(
+              (c) => c.cropName.trim().toLowerCase() === String(value || '').trim().toLowerCase()
+            );
+            const varieties = CROP_VARIETIES[value] || [];
+            updated.cropVariety = reg?.cropVariety || varieties[0] || 'Standard';
+            updated.availableQuantity = 0;
+            if (reg?.unit) updated.unit = reg.unit;
+            if (reg?.expectedPrice > 0 && !item.pricePerUnit) {
+              updated.pricePerUnit = String(reg.expectedPrice);
+            }
+          } else {
+            const stockItem = liveMiddlemanProducts.find(
+              (p) => p.cropName.trim().toLowerCase() === String(value || '').trim().toLowerCase()
+            );
+            if (stockItem) {
+              updated.cropVariety = stockItem.cropVariety || 'Standard';
+              updated.availableQuantity = Number(stockItem.availableQuantity) || 0;
+              updated.unit = stockItem.unit || 'Quintal';
+              if (stockItem.averageRate > 0) {
+                updated.pricePerUnit = String(stockItem.averageRate);
+              }
+            } else {
+              updated.cropVariety = 'Standard';
+              updated.availableQuantity = 0;
+            }
+          }
         }
         return updated;
       })
@@ -148,15 +299,7 @@ export function PurchaseForm({
   };
 
   const addLineItem = () => {
-    setItems((prev) => [
-      ...prev,
-      {
-        ...EMPTY_ITEM,
-        id: `item-${Date.now()}`,
-        cropName: selectedSupplier?.availableCrops?.[0] || 'Groundnut',
-        cropVariety: CROP_VARIETIES[selectedSupplier?.availableCrops?.[0] || 'Groundnut']?.[0] || 'K-6 (Kadiri-6)',
-      },
-    ]);
+    setItems((prev) => [...prev, buildDefaultLineItem(String(Date.now()))]);
   };
 
   const removeLineItem = (index) => {
@@ -191,25 +334,37 @@ export function PurchaseForm({
       return null;
     }
 
+    const combinedMiddlemanQtyByCrop = new Map();
     for (const item of calc.lineItems) {
       if (!item.cropName) {
-        toast.error('Crop Name is required for all line items.');
-        return null;
-      }
-      if (item.purchasedQuantity <= 0) {
-        toast.error(`Purchased Quantity for ${item.cropName} must be greater than zero.`);
-        return null;
-      }
-      if (
-        item.availableQuantity > 0 &&
-        item.purchasedQuantity > Number(item.availableQuantity)
-      ) {
         toast.error(
-          `Purchased quantity (${item.purchasedQuantity}) cannot exceed supplier's available quantity (${item.availableQuantity}) for ${item.cropName}.`
+          isFarmer
+            ? 'Please select a registered crop from the farmer.'
+            : 'Please select an available product from the middleman.'
         );
         return null;
       }
-      if (item.pricePerUnit <= 0) {
+      const qty = Number(item.purchasedQuantity);
+      if (!Number.isFinite(qty) || qty <= 0) {
+        toast.error(`Order Quantity for ${item.cropName} must be greater than zero.`);
+        return null;
+      }
+      if (!isFarmer) {
+        const matchedProd = liveMiddlemanProducts.find(
+          (p) => p.cropName.trim().toLowerCase() === item.cropName.trim().toLowerCase()
+        );
+        const avail = matchedProd ? Number(matchedProd.availableQuantity) : Number(item.availableQuantity || 0);
+        const unitLabel = matchedProd?.unit || item.unit || 'Quintal';
+        const cropKey = item.cropName.trim().toLowerCase();
+        const totalForCrop = (combinedMiddlemanQtyByCrop.get(cropKey) || 0) + qty;
+        combinedMiddlemanQtyByCrop.set(cropKey, totalForCrop);
+
+        if (avail <= 0 || totalForCrop > avail) {
+          toast.error(`Insufficient available stock. Only ${avail} ${unitLabel} are available.`);
+          return null;
+        }
+      }
+      if (Number(item.pricePerUnit) <= 0) {
         toast.error(`Price per Unit for ${item.cropName} must be greater than zero.`);
         return null;
       }
@@ -547,7 +702,26 @@ export function PurchaseForm({
 
           <div className="space-y-4">
             {calc.lineItems.map((item, idx) => {
-              const varieties = CROP_VARIETIES[item.cropName] || ['Standard Variety'];
+              const eligibleNames = isFarmer
+                ? farmerRegisteredCrops.map((c) => c.cropName)
+                : liveMiddlemanProducts.map((p) => p.cropName);
+              const matchedStock = !isFarmer
+                ? liveMiddlemanProducts.find(
+                    (p) => p.cropName.trim().toLowerCase() === String(item.cropName || '').trim().toLowerCase()
+                  )
+                : null;
+              const liveAvail = matchedStock ? Number(matchedStock.availableQuantity) : Number(item.availableQuantity || 0);
+              const qtyNum = Number(item.purchasedQuantity || 0);
+              const isOverMiddlemanStock = !isFarmer && item.cropName && qtyNum > liveAvail;
+              const varieties = [
+                ...new Set(
+                  [
+                    item.cropVariety,
+                    ...(CROP_VARIETIES[item.cropName] || []),
+                    'Standard',
+                  ].filter(Boolean)
+                ),
+              ];
               return (
                 <div
                   key={item.id || idx}
@@ -570,18 +744,41 @@ export function PurchaseForm({
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    <VendorFormField label="Crop Name" id={`crop-${idx}`} required>
+                    <VendorFormField
+                      label={isFarmer ? 'Registered Crop' : 'Available Product'}
+                      id={`crop-${idx}`}
+                      required
+                    >
                       <select
                         id={`crop-${idx}`}
                         value={item.cropName}
+                        disabled={eligibleNames.length === 0 || (!isFarmer && loadingMiddlemanStock)}
                         onChange={(e) => handleItemChange(idx, 'cropName', e.target.value)}
                         className={INPUT_CLASSES}
                       >
-                        {CROP_OPTIONS.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
+                        <option value="">
+                          {!isFarmer && loadingMiddlemanStock
+                            ? 'Loading middleman inventory...'
+                            : eligibleNames.length === 0
+                            ? isFarmer
+                              ? 'No registered crops for this farmer'
+                              : 'No available stock in middleman inventory'
+                            : isFarmer
+                            ? '-- Select Registered Crop --'
+                            : '-- Select Available Product --'}
+                        </option>
+                        {eligibleNames.map((c) => {
+                          const stockInfo = !isFarmer
+                            ? liveMiddlemanProducts.find((p) => p.cropName === c)
+                            : null;
+                          return (
+                            <option key={c} value={c}>
+                              {stockInfo
+                                ? `${c} (${formatNumber(stockInfo.availableQuantity)} ${stockInfo.unit})`
+                                : c}
+                            </option>
+                          );
+                        })}
                       </select>
                     </VendorFormField>
 
@@ -600,22 +797,26 @@ export function PurchaseForm({
                       </select>
                     </VendorFormField>
 
-                    <VendorFormField label="Available Quantity" id={`avail-${idx}`}>
-                      <input
-                        id={`avail-${idx}`}
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={item.availableQuantity}
-                        onChange={(e) =>
-                          handleItemChange(idx, 'availableQuantity', e.target.value)
-                        }
-                        className={INPUT_CLASSES}
-                      />
-                    </VendorFormField>
+                    {/* Available Quantity: Auto-populated read-only for Middleman; omitted for Farmer */}
+                    {!isFarmer && (
+                      <VendorFormField label="Available Stock (Auto-filled)" id={`avail-${idx}`}>
+                        <input
+                          id={`avail-${idx}`}
+                          type="text"
+                          readOnly
+                          disabled
+                          value={
+                            item.cropName
+                              ? `${formatNumber(liveAvail)} ${matchedStock?.unit || item.unit || 'Quintal'}`
+                              : 'Select a product'
+                          }
+                          className={`${INPUT_CLASSES} font-bold text-brand-primary bg-brand-light/40`}
+                        />
+                      </VendorFormField>
+                    )}
 
                     <VendorFormField
-                      label="Purchased Quantity"
+                      label="Order Quantity"
                       id={`qty-${idx}`}
                       required
                     >
@@ -623,20 +824,31 @@ export function PurchaseForm({
                         id={`qty-${idx}`}
                         type="number"
                         min="0.01"
+                        max={!isFarmer && liveAvail > 0 ? liveAvail : undefined}
                         step="0.01"
                         required
                         value={item.purchasedQuantity}
                         onChange={(e) =>
                           handleItemChange(idx, 'purchasedQuantity', e.target.value)
                         }
-                        className={INPUT_CLASSES}
+                        placeholder="Enter quantity"
+                        className={`${INPUT_CLASSES} ${
+                          isOverMiddlemanStock ? 'border-brand-error ring-1 ring-brand-error' : ''
+                        }`}
                       />
+                      {isOverMiddlemanStock && (
+                        <p className="text-[11px] font-semibold text-brand-error mt-1">
+                          Insufficient available stock. Only {formatNumber(liveAvail)}{' '}
+                          {matchedStock?.unit || item.unit || 'Quintal'} are available.
+                        </p>
+                      )}
                     </VendorFormField>
 
                     <VendorFormField label="Unit" id={`unit-${idx}`}>
                       <select
                         id={`unit-${idx}`}
                         value={item.unit}
+                        disabled={!isFarmer && Boolean(matchedStock?.unit)}
                         onChange={(e) => handleItemChange(idx, 'unit', e.target.value)}
                         className={INPUT_CLASSES}
                       >

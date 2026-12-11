@@ -240,9 +240,10 @@ export const MiddlemanProvider = ({ children }) => {
   const inFlightRef = useRef({});
   const loadedRef = useRef({});
   const lastFetchedAtRef = useRef({});
+  // Use authoritative backend inventory balances directly (never overwrite with client-side sales math)
   const inventoryWithSales = useMemo(
-    () => deriveInventoryFromSales(inventory, [...vendorSales, ...customerSales]),
-    [inventory, vendorSales, customerSales]
+    () => (Array.isArray(inventory) ? inventory : []),
+    [inventory]
   );
 
   if (authKey !== trackedAuthKey) {
@@ -913,7 +914,9 @@ export const MiddlemanProvider = ({ children }) => {
         );
       }
     } catch (err) {
-      console.warn('Syncing purchase to backend API had non-blocking issue:', err);
+      setPurchases((prev) => prev.filter((p) => p.purchaseId !== tempId));
+      const msg = err?.response?.data?.message || err?.message || 'Failed to create purchase.';
+      throw new Error(msg);
     }
 
     if (!isDraft) {

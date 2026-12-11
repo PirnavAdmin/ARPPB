@@ -223,6 +223,8 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 VendorId = row.VendorId,
                 SellerType = row.SellerType,
                 FarmerCropId = row.FarmerCropId,
+                MiddlemanInventoryId = row.MiddlemanInventoryId,
+                MiddlemanUserId = row.MiddlemanUserId,
                 VendorBusinessName = ResolveVendorBusinessName(row.ProfileBusinessName, row.UserFullName),
                 District = string.IsNullOrWhiteSpace(row.District) ? null : row.District,
                 State = string.IsNullOrWhiteSpace(row.State) ? null : row.State,
@@ -281,7 +283,9 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                                   District = vp != null ? vp.District : null,
                                   State = vp != null ? vp.State : null,
                                   SellerType = "Vendor",
-                                  FarmerCropId = null
+                                  FarmerCropId = null,
+                                  MiddlemanInventoryId = null,
+                                  MiddlemanUserId = null
                               };
 
             var farmerQuery = from fc in _context.FarmerCrops.AsNoTracking()
@@ -322,10 +326,54 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                                   District = f.District,
                                   State = f.State,
                                   SellerType = "Farmer",
-                                  FarmerCropId = fc.Id
+                                  FarmerCropId = fc.Id,
+                                  MiddlemanInventoryId = null,
+                                  MiddlemanUserId = null
                               };
 
-            return vendorQuery.Concat(farmerQuery);
+            var middlemanQuery = from mi in _context.MiddlemanInventories.AsNoTracking()
+                                 join u in _context.Users.AsNoTracking() on mi.MiddlemanId equals u.Id
+                                 join mp in _context.MiddlemanProfiles.AsNoTracking() on u.Id equals mp.UserId into mpGroup
+                                 from mp in mpGroup.DefaultIfEmpty()
+                                 where u.Role == UserRole.Middleman
+                                    && u.IsActive
+                                    && mi.AvailableQuantity > 0m
+                                    && mi.CropName != null && mi.CropName.Trim().Length > 0
+                                    && (mi.AverageCost > 0m || mi.PurchaseRate > 0m)
+                                 select new MarketplaceProductProjection
+                                 {
+                                     ProductId = mi.Id,
+                                     ProductCode = EF.Functions.Collate(mi.StockCode, "utf8mb4_unicode_ci"),
+                                     ProductName = EF.Functions.Collate(mi.CropName, "utf8mb4_unicode_ci"),
+                                     Category = "Agricultural Produce",
+                                     SourceRawMaterial = EF.Functions.Collate(mi.CropVariety ?? "Standard", "utf8mb4_unicode_ci"),
+                                     BrandName = EF.Functions.Collate(mp != null && mp.RegisteredBusinessName != null && mp.RegisteredBusinessName != "" ? mp.RegisteredBusinessName : u.FullName, "utf8mb4_unicode_ci"),
+                                     Packaging = EF.Functions.Collate(mi.QualityGrade ?? "Grade A", "utf8mb4_unicode_ci"),
+                                     AvailableQuantity = mi.AvailableQuantity,
+                                     SoldQuantity = mi.SoldQuantity,
+                                     Unit = EF.Functions.Collate(mi.Unit, "utf8mb4_unicode_ci"),
+                                     SellingPrice = mi.AverageCost > 0m ? mi.AverageCost : mi.PurchaseRate,
+                                     Status = EF.Functions.Collate(mi.Status, "utf8mb4_unicode_ci"),
+                                     MfgDate = mi.PurchaseDate,
+                                     ExpiryDate = (DateTime?)null,
+                                     ImageUrl = null,
+                                     CreatedAt = mi.CreatedAt,
+                                     UpdatedAt = mi.UpdatedAt,
+                                     VendorId = 0L,
+                                     VendorUserId = u.Id,
+                                     VendorCode = EF.Functions.Collate(mp != null && mp.MiddlemanPortalId != null ? mp.MiddlemanPortalId : ("MID-" + u.Id), "utf8mb4_unicode_ci"),
+                                     UserFullName = EF.Functions.Collate(u.FullName, "utf8mb4_unicode_ci"),
+                                     ProfileBusinessName = mp != null ? EF.Functions.Collate(mp.RegisteredBusinessName, "utf8mb4_unicode_ci") : null,
+                                     VendorIsVerified = true,
+                                     District = mp != null ? EF.Functions.Collate(mp.District ?? mp.VillageArea, "utf8mb4_unicode_ci") : null,
+                                     State = mp != null ? EF.Functions.Collate(mp.State, "utf8mb4_unicode_ci") : null,
+                                     SellerType = "Middleman",
+                                     FarmerCropId = null,
+                                     MiddlemanInventoryId = mi.Id,
+                                     MiddlemanUserId = u.Id
+                                 };
+
+            return vendorQuery.Concat(farmerQuery).Concat(middlemanQuery);
         }
 
         private static CustomerMarketplaceProductDto MapToProductDto(MarketplaceProductProjection row)
@@ -344,6 +392,8 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 VendorId = row.VendorId,
                 SellerType = row.SellerType,
                 FarmerCropId = row.FarmerCropId,
+                MiddlemanInventoryId = row.MiddlemanInventoryId,
+                MiddlemanUserId = row.MiddlemanUserId,
                 VendorBusinessName = ResolveVendorBusinessName(row.ProfileBusinessName, row.UserFullName),
                 District = string.IsNullOrWhiteSpace(row.District) ? null : row.District,
                 State = string.IsNullOrWhiteSpace(row.State) ? null : row.State,
@@ -425,6 +475,8 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             public string? State { get; set; }
             public string SellerType { get; set; } = "Vendor";
             public long? FarmerCropId { get; set; }
+            public long? MiddlemanInventoryId { get; set; }
+            public long? MiddlemanUserId { get; set; }
         }
     }
 }

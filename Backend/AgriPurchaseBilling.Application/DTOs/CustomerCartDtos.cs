@@ -146,6 +146,18 @@ namespace AgriPurchaseBilling.Application.DTOs
         /// </summary>
         [MaxLength(100, ErrorMessage = "Idempotency key cannot exceed 100 characters.")]
         public string? IdempotencyKey { get; set; }
+
+        /// <summary>
+        /// Optional list of Middleman inventory items for direct Customer -> Middleman checkout
+        /// using the existing checkout endpoint without creating new endpoints or tables.
+        /// </summary>
+        public List<MiddlemanCheckoutItemDto>? MiddlemanItems { get; set; }
+    }
+
+    public class MiddlemanCheckoutItemDto
+    {
+        public long MiddlemanInventoryId { get; set; }
+        public decimal Quantity { get; set; }
     }
 
     /// <summary>

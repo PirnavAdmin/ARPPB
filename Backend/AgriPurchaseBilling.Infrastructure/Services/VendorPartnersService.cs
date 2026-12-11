@@ -99,7 +99,9 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     Status = SafeString(reader["Status"])
                 });
             }
+            await reader.CloseAsync();
 
+            await EnrichFarmersRegisteredCropsAsync(conn, list, cancellationToken);
             return list;
         }
 
@@ -111,8 +113,18 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             AddParam(cmd, "@p_vendor_id", vendorId);
             AddParam(cmd, "@p_farmer_id_or_code", farmerCodeOrId.Trim());
 
-            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-            return await ReadFarmerDetailFromResultSetsAsync(reader, cancellationToken);
+            VendorFarmerDetailDto? detail;
+            await using (var reader = await cmd.ExecuteReaderAsync(cancellationToken))
+            {
+                detail = await ReadFarmerDetailFromResultSetsAsync(reader, cancellationToken);
+            }
+
+            if (detail != null)
+            {
+                await EnrichFarmerDetailRegisteredCropsAsync(conn, detail, cancellationToken);
+            }
+
+            return detail;
         }
 
         public async Task<VendorFarmerDetailDto> CreateFarmerAsync(long vendorId, CreateVendorFarmerRequest request, CancellationToken cancellationToken = default)
@@ -436,7 +448,9 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     Status = SafeString(reader["Status"])
                 });
             }
+            await reader.CloseAsync();
 
+            await EnrichMiddlemenInventoryAsync(conn, vendorId, list, cancellationToken);
             return list;
         }
 
@@ -448,8 +462,18 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             AddParam(cmd, "@p_vendor_id", vendorId);
             AddParam(cmd, "@p_middleman_id_or_code", middlemanCodeOrId.Trim());
 
-            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-            return await ReadMiddlemanDetailFromResultSetsAsync(reader, cancellationToken);
+            VendorMiddlemanDetailDto? detail;
+            await using (var reader = await cmd.ExecuteReaderAsync(cancellationToken))
+            {
+                detail = await ReadMiddlemanDetailFromResultSetsAsync(reader, cancellationToken);
+            }
+
+            if (detail != null)
+            {
+                await EnrichMiddlemanDetailInventoryAsync(conn, vendorId, detail, cancellationToken);
+            }
+
+            return detail;
         }
 
         public async Task<VendorMiddlemanDetailDto> CreateMiddlemanAsync(long vendorId, CreateVendorMiddlemanRequest request, CancellationToken cancellationToken = default)
@@ -929,6 +953,369 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             detail.Orders = orders;
 
             return detail;
+        }
+
+        private static string NormalizeLast10Digits(string? mobile)
+        {
+            if (string.IsNullOrWhiteSpace(mobile)) return string.Empty;
+            var digits = new string(mobile.Where(char.IsDigit).ToArray());
+            return digits.Length > 10 ? digits[^10..] : digits;
+        }
+
+        private static string NormalizeCropKey(string? cropName)
+        {
+            if (string.IsNullOrWhiteSpace(cropName)) return string.Empty;
+            var sb = new StringBuilder(cropName.Length);
+            foreach (var ch in cropName.Trim().ToLowerInvariant())
+            {
+                if (char.IsLetterOrDigit(ch)) sb.Append(ch);
+            }
+            var key = sb.ToString();
+            if (key is "termeric" or "tumeric" or "turmaric" or "haldi") return "turmeric";
+            if (key is "chilly" or "chilli" or "chillies" or "redchilli" or "redchilly" or "mirchi") return "chilli";
+            if (key is "groundnuts" or "peanut" or "peanuts") return "groundnut";
+            return key;
+        }
+
+        private static decimal UnitToKgFactor(string? unit)
+        {
+            var u = (unit ?? string.Empty).Trim().ToLowerInvariant();
+            if (u.StartsWith("ton") || u is "mt" or "metric ton" or "t") return 1000m;
+            if (u.StartsWith("quin") || u.StartsWith("qtl")) return 100m;
+            if (u.StartsWith("bag")) return 50m;
+            return 1m;
+        }
+
+        private static string CanonicalUnitName(string? unit)
+        {
+            var u = (unit ?? string.Empty).Trim().ToLowerInvariant();
+            if (u.StartsWith("ton") || u is "mt" or "metric ton" or "t") return "Ton";
+            if (u.StartsWith("quin") || u.StartsWith("qtl")) return "Quintal";
+            if (u.StartsWith("bag")) return "Bags";
+            if (u.StartsWith("kg") || u.StartsWith("kilo")) return "Kg";
+            return string.IsNullOrWhiteSpace(unit) ? "Quintal" : unit.Trim();
+        }
+
+        private async Task EnrichFarmersRegisteredCropsAsync(DbConnection conn, List<VendorFarmerSummaryDto> farmers, CancellationToken cancellationToken)
+        {
+            if (farmers.Count == 0) return;
+
+            var cropsByCode = new Dictionary<string, List<VendorFarmerCropDto>>(StringComparer.OrdinalIgnoreCase);
+            var cropsByMobile = new Dictionary<string, List<VendorFarmerCropDto>>(StringComparer.OrdinalIgnoreCase);
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                SELECT fc.`id`, fc.`crop_name`, fc.`crop_variety`, fc.`quality_grade`, fc.`unit`, fc.`expected_selling_price`,
+                       COALESCE(NULLIF(TRIM(f.`FarmerCode`), ''), CONCAT('FAR-', YEAR(u.`CreatedAt`), '-', LPAD(u.`Id`, 4, '0'))) AS `FarmerCode`,
+                       COALESCE(NULLIF(TRIM(u.`Mobile`), ''), COALESCE(f.`Mobile`, '')) AS `Mobile`
+                FROM `farmer_crops` fc
+                INNER JOIN `Farmers` f ON f.`Id` = fc.`farmer_id`
+                INNER JOIN `Users` u ON u.`Id` = f.`UserId` AND u.`Role` = 'Farmer'
+                WHERE fc.`is_active` = 1 AND NULLIF(TRIM(fc.`crop_name`), '') IS NOT NULL
+                ORDER BY fc.`crop_name` ASC, fc.`id` DESC;";
+
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var dto = new VendorFarmerCropDto
+                {
+                    CropId = SafeLong(reader["id"]),
+                    CropName = SafeString(reader["crop_name"]).Trim(),
+                    CropVariety = SafeNullableString(reader["crop_variety"]),
+                    QualityGrade = SafeNullableString(reader["quality_grade"]),
+                    Unit = CanonicalUnitName(SafeString(reader["unit"])),
+                    ExpectedPrice = SafeDecimal(reader["expected_selling_price"])
+                };
+
+                var code = SafeString(reader["FarmerCode"]).Trim();
+                var mob = NormalizeLast10Digits(SafeString(reader["Mobile"]));
+
+                if (!string.IsNullOrEmpty(code))
+                {
+                    if (!cropsByCode.TryGetValue(code, out var listByCode))
+                    {
+                        listByCode = new List<VendorFarmerCropDto>();
+                        cropsByCode[code] = listByCode;
+                    }
+                    listByCode.Add(dto);
+                }
+
+                if (!string.IsNullOrEmpty(mob))
+                {
+                    if (!cropsByMobile.TryGetValue(mob, out var listByMob))
+                    {
+                        listByMob = new List<VendorFarmerCropDto>();
+                        cropsByMobile[mob] = listByMob;
+                    }
+                    listByMob.Add(dto);
+                }
+            }
+
+            foreach (var farmer in farmers)
+            {
+                List<VendorFarmerCropDto>? matched = null;
+                if (!string.IsNullOrWhiteSpace(farmer.FarmerCode) && cropsByCode.TryGetValue(farmer.FarmerCode.Trim(), out var byCode))
+                {
+                    matched = byCode;
+                }
+                else
+                {
+                    var mob = NormalizeLast10Digits(farmer.MobileNumber);
+                    if (!string.IsNullOrEmpty(mob) && cropsByMobile.TryGetValue(mob, out var byMob))
+                    {
+                        matched = byMob;
+                    }
+                }
+
+                if (matched != null && matched.Count > 0)
+                {
+                    farmer.RegisteredCropDetails = matched;
+                    farmer.RegisteredCrops = string.Join(", ", matched.Select(c => c.CropName).Distinct(StringComparer.OrdinalIgnoreCase));
+                }
+            }
+        }
+
+        private async Task EnrichFarmerDetailRegisteredCropsAsync(DbConnection conn, VendorFarmerDetailDto detail, CancellationToken cancellationToken)
+        {
+            var tmp = new List<VendorFarmerSummaryDto>
+            {
+                new()
+                {
+                    Id = detail.Id,
+                    FarmerCode = detail.FarmerCode,
+                    MobileNumber = detail.MobileNumber,
+                    RegisteredCrops = detail.RegisteredCrops
+                }
+            };
+            await EnrichFarmersRegisteredCropsAsync(conn, tmp, cancellationToken);
+            detail.RegisteredCropDetails = tmp[0].RegisteredCropDetails;
+            if (!string.IsNullOrWhiteSpace(tmp[0].RegisteredCrops))
+            {
+                detail.RegisteredCrops = tmp[0].RegisteredCrops;
+            }
+        }
+
+        private async Task<Dictionary<long, List<VendorMiddlemanAvailableProductDto>>> LoadMiddlemanInventoryByUserIdsAsync(
+            DbConnection conn, IEnumerable<long> middlemanUserIds, bool syncBeforeRead, CancellationToken cancellationToken)
+        {
+            var ids = middlemanUserIds.Where(id => id > 0).Distinct().ToList();
+            var result = new Dictionary<long, List<VendorMiddlemanAvailableProductDto>>();
+            if (ids.Count == 0) return result;
+
+            if (syncBeforeRead)
+            {
+                foreach (var mmUserId in ids)
+                {
+                    try
+                    {
+                        await using var syncCmd = conn.CreateCommand();
+                        syncCmd.CommandText = "CALL sp_MiddlemanSyncConfirmedPurchasesToInventory(@p_mid);";
+                        AddParam(syncCmd, "@p_mid", mmUserId);
+                        await syncCmd.ExecuteNonQueryAsync(cancellationToken);
+                    }
+                    catch
+                    {
+                        // Non-fatal: continue reading existing inventory rows
+                    }
+                }
+            }
+
+            var rawRows = new List<(long MiddlemanId, long Id, string CropName, string CropVariety, decimal AvailableQty, string Unit, decimal AvgRate, string QualityGrade)>();
+            await using (var cmd = conn.CreateCommand())
+            {
+                var paramNames = new List<string>(ids.Count);
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    var pName = $"@m{i}";
+                    paramNames.Add(pName);
+                    AddParam(cmd, pName, ids[i]);
+                }
+
+                cmd.CommandText = $@"
+                    SELECT `id`, `middleman_id`, `crop_name`, `crop_variety`, `available_quantity`, `unit`,
+                           CASE WHEN `average_cost` > 0 THEN `average_cost` ELSE `purchase_rate` END AS `rate`,
+                           COALESCE(NULLIF(TRIM(`quality_grade`), ''), 'Grade A') AS `quality_grade`
+                    FROM `middleman_inventory`
+                    WHERE `middleman_id` IN ({string.Join(",", paramNames)})
+                      AND `available_quantity` > 0
+                      AND NULLIF(TRIM(`crop_name`), '') IS NOT NULL
+                    ORDER BY `crop_name` ASC, `id` ASC;";
+
+                await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    rawRows.Add((
+                        SafeLong(reader["middleman_id"]),
+                        SafeLong(reader["id"]),
+                        SafeString(reader["crop_name"]).Trim(),
+                        string.IsNullOrWhiteSpace(SafeNullableString(reader["crop_variety"])) ? "Standard" : SafeString(reader["crop_variety"]).Trim(),
+                        SafeDecimal(reader["available_quantity"]),
+                        CanonicalUnitName(SafeString(reader["unit"])),
+                        SafeDecimal(reader["rate"]),
+                        SafeString(reader["quality_grade"]).Trim()
+                    ));
+                }
+            }
+
+            foreach (var byUser in rawRows.GroupBy(r => r.MiddlemanId))
+            {
+                var aggregated = new List<VendorMiddlemanAvailableProductDto>();
+                foreach (var cropGroup in byUser.GroupBy(r => NormalizeCropKey(r.CropName)))
+                {
+                    var rows = cropGroup.ToList();
+                    var primaryRow = rows.OrderByDescending(r => r.AvailableQty * UnitToKgFactor(r.Unit)).First();
+                    var targetUnit = primaryRow.Unit;
+                    var targetFactor = UnitToKgFactor(targetUnit);
+
+                    decimal totalKg = 0m;
+                    decimal weightedRateSum = 0m;
+                    foreach (var r in rows)
+                    {
+                        var rowKg = r.AvailableQty * UnitToKgFactor(r.Unit);
+                        totalKg += rowKg;
+                        var ratePerTargetUnit = r.AvgRate * (targetFactor / UnitToKgFactor(r.Unit));
+                        weightedRateSum += ratePerTargetUnit * rowKg;
+                    }
+
+                    var totalQtyInTargetUnit = Math.Round(totalKg / targetFactor, 2, MidpointRounding.AwayFromZero);
+                    if (totalQtyInTargetUnit <= 0m) continue;
+
+                    var avgRate = totalKg > 0m ? Math.Round(weightedRateSum / totalKg, 2, MidpointRounding.AwayFromZero) : primaryRow.AvgRate;
+                    aggregated.Add(new VendorMiddlemanAvailableProductDto
+                    {
+                        InventoryId = primaryRow.Id,
+                        CropName = primaryRow.CropName,
+                        CropVariety = primaryRow.CropVariety,
+                        AvailableQuantity = totalQtyInTargetUnit,
+                        Unit = targetUnit,
+                        AverageRate = avgRate,
+                        QualityGrade = primaryRow.QualityGrade,
+                        Status = totalQtyInTargetUnit <= 10m ? "Low Stock" : "In Stock"
+                    });
+                }
+
+                result[byUser.Key] = aggregated.OrderBy(p => p.CropName, StringComparer.OrdinalIgnoreCase).ToList();
+            }
+
+            return result;
+        }
+
+        private async Task<Dictionary<long, long>> ResolveMiddlemanPortalUserIdsAsync(
+            DbConnection conn, long vendorId, List<(long Id, string Code, string Mobile)> middlemen, CancellationToken cancellationToken)
+        {
+            var resolved = new Dictionary<long, long>();
+            if (middlemen.Count == 0) return resolved;
+
+            var byLink = new Dictionary<long, long>();
+            var byCode = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            var byMobile = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            var activePortalUserIds = new HashSet<long>();
+
+            await using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = @"
+                    SELECT vml.`VendorMiddlemanId`, vml.`MiddlemanId`
+                    FROM `vendor_middleman_links` vml
+                    INNER JOIN `vendor_middlemen` vm ON vm.`Id` = vml.`VendorMiddlemanId`
+                    WHERE vm.`VendorId` = @p_vid;";
+                AddParam(cmd, "@p_vid", vendorId);
+                await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    byLink[SafeLong(reader["VendorMiddlemanId"])] = SafeLong(reader["MiddlemanId"]);
+                }
+            }
+
+            await using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = @"
+                    SELECT u.`Id`,
+                           COALESCE(NULLIF(TRIM(mp.`MiddlemanPortalId`), ''), CONCAT('MID-', YEAR(u.`CreatedAt`), '-', LPAD(u.`Id`, 4, '0'))) AS `PortalCode`,
+                           COALESCE(NULLIF(TRIM(u.`Mobile`), ''), COALESCE(mp.`Mobile`, '')) AS `Mobile`
+                    FROM `Users` u
+                    LEFT JOIN `MiddlemanProfiles` mp ON mp.`UserId` = u.`Id`
+                    WHERE u.`Role` IN ('Middleman', '2') AND u.`IsActive` = 1;";
+                await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    var uid = SafeLong(reader["Id"]);
+                    activePortalUserIds.Add(uid);
+                    var code = SafeString(reader["PortalCode"]).Trim();
+                    var mob = NormalizeLast10Digits(SafeString(reader["Mobile"]));
+                    if (!string.IsNullOrEmpty(code) && !byCode.ContainsKey(code)) byCode[code] = uid;
+                    if (!string.IsNullOrEmpty(mob) && !byMobile.ContainsKey(mob)) byMobile[mob] = uid;
+                }
+            }
+
+            foreach (var m in middlemen)
+            {
+                if (byLink.TryGetValue(m.Id, out var linkedUid) && linkedUid > 0)
+                {
+                    resolved[m.Id] = linkedUid;
+                }
+                else if (!string.IsNullOrWhiteSpace(m.Code) && byCode.TryGetValue(m.Code.Trim(), out var codeUid))
+                {
+                    resolved[m.Id] = codeUid;
+                }
+                else
+                {
+                    var mob = NormalizeLast10Digits(m.Mobile);
+                    if (!string.IsNullOrEmpty(mob) && byMobile.TryGetValue(mob, out var mobUid))
+                    {
+                        resolved[m.Id] = mobUid;
+                    }
+                    else if (activePortalUserIds.Contains(m.Id))
+                    {
+                        resolved[m.Id] = m.Id;
+                    }
+                }
+            }
+
+            return resolved;
+        }
+
+        private async Task EnrichMiddlemenInventoryAsync(DbConnection conn, long vendorId, List<VendorMiddlemanSummaryDto> middlemen, CancellationToken cancellationToken)
+        {
+            if (middlemen.Count == 0) return;
+
+            var idMap = await ResolveMiddlemanPortalUserIdsAsync(
+                conn,
+                vendorId,
+                middlemen.Select(m => (m.Id, m.MiddlemanCode, m.MobileNumber)).ToList(),
+                cancellationToken);
+
+            var invByUser = await LoadMiddlemanInventoryByUserIdsAsync(conn, idMap.Values, syncBeforeRead: false, cancellationToken);
+
+            foreach (var m in middlemen)
+            {
+                if (idMap.TryGetValue(m.Id, out var portalUid))
+                {
+                    m.MiddlemanPortalUserId = portalUid;
+                    if (invByUser.TryGetValue(portalUid, out var products))
+                    {
+                        m.AvailableProducts = products;
+                    }
+                }
+            }
+        }
+
+        private async Task EnrichMiddlemanDetailInventoryAsync(DbConnection conn, long vendorId, VendorMiddlemanDetailDto detail, CancellationToken cancellationToken)
+        {
+            var idMap = await ResolveMiddlemanPortalUserIdsAsync(
+                conn,
+                vendorId,
+                new List<(long, string, string)> { (detail.Id, detail.MiddlemanCode, detail.MobileNumber) },
+                cancellationToken);
+
+            if (idMap.TryGetValue(detail.Id, out var portalUid))
+            {
+                detail.MiddlemanPortalUserId = portalUid;
+                var invByUser = await LoadMiddlemanInventoryByUserIdsAsync(conn, new[] { portalUid }, syncBeforeRead: true, cancellationToken);
+                if (invByUser.TryGetValue(portalUid, out var products))
+                {
+                    detail.AvailableProducts = products;
+                }
+            }
         }
 
         private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

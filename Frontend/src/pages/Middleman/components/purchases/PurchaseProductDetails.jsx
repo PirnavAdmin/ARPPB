@@ -11,24 +11,60 @@ import { formatINR } from '../../../../utils/middleman/formatters';
 export const PurchaseProductDetails = ({
   formData,
   onChange,
+  selectedFarmer = null,
   subtotal = 0,
   errors = {},
 }) => {
-  const availableVarieties = formData.cropName ? CROP_VARIETIES[formData.cropName] || [] : [];
+  const registeredCrops = Array.isArray(selectedFarmer?.registeredCrops)
+    ? selectedFarmer.registeredCrops
+    : [];
+
+  const eligibleCropNames = React.useMemo(() => {
+    if (!selectedFarmer) return [];
+    const fromDetails = registeredCrops.map((c) => String(c.cropName || '').trim()).filter(Boolean);
+    const fromStrings = Array.isArray(selectedFarmer.crops)
+      ? selectedFarmer.crops.map((c) => String(c || '').trim()).filter(Boolean)
+      : [];
+    const combined = fromDetails.length > 0 ? fromDetails : fromStrings;
+    const seen = new Set();
+    return combined.filter((name) => {
+      const key = name.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [selectedFarmer, registeredCrops]);
+
+  const registeredVarietiesForCrop = React.useMemo(() => {
+    if (!formData.cropName) return [];
+    const fromFarmer = registeredCrops
+      .filter((c) => String(c.cropName || '').trim().toLowerCase() === String(formData.cropName).trim().toLowerCase())
+      .map((c) => String(c.cropVariety || '').trim())
+      .filter(Boolean);
+    const fallback = CROP_VARIETIES[formData.cropName] || [];
+    return [...new Set([...fromFarmer, ...fallback])];
+  }, [formData.cropName, registeredCrops]);
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-        {/* Crop Name */}
+        {/* Crop Name — strictly filtered to selected farmer's registered crops */}
         <FormField label="Crop Name" name="cropName" required error={errors.cropName}>
           <select
             name="cropName"
             value={formData.cropName}
+            disabled={!selectedFarmer || eligibleCropNames.length === 0}
             onChange={onChange}
-            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none bg-white font-medium cursor-pointer"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none bg-white font-medium cursor-pointer disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed"
           >
-            <option value="">Select Crop</option>
-            {CROP_LIST.map((crop) => (
+            <option value="">
+              {!selectedFarmer
+                ? 'Select a farmer first'
+                : eligibleCropNames.length === 0
+                ? 'No registered crops for this farmer'
+                : 'Select Registered Crop'}
+            </option>
+            {eligibleCropNames.map((crop) => (
               <option key={crop} value={crop}>
                 {crop}
               </option>
@@ -48,7 +84,7 @@ export const PurchaseProductDetails = ({
             className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
           />
           <datalist id="variety-list">
-            {availableVarieties.map((v) => (
+            {registeredVarietiesForCrop.map((v) => (
               <option key={v} value={v} />
             ))}
           </datalist>
@@ -72,16 +108,16 @@ export const PurchaseProductDetails = ({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5 items-end">
-        {/* Purchased Quantity */}
+        {/* Purchased Quantity — manually entered by buyer (no farmer stock cap) */}
         <FormField label="Purchased Quantity" name="quantity" required error={errors.quantity}>
           <input
             type="number"
             name="quantity"
-            min="1"
+            min="0.01"
             step="any"
             value={formData.quantity}
             onChange={onChange}
-            placeholder="e.g. 100"
+            placeholder="Enter quantity"
             className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none font-bold"
           />
         </FormField>

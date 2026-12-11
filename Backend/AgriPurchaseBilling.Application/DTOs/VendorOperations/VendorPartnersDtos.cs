@@ -7,6 +7,28 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorOperations
     // 1. FARMERS DIRECTORY & PROFILE DTOS
     // ==========================================
 
+    public class VendorFarmerCropDto
+    {
+        public long CropId { get; set; }
+        public string CropName { get; set; } = string.Empty;
+        public string? CropVariety { get; set; }
+        public string? QualityGrade { get; set; }
+        public string Unit { get; set; } = "Quintal";
+        public decimal ExpectedPrice { get; set; }
+    }
+
+    public class VendorMiddlemanAvailableProductDto
+    {
+        public long InventoryId { get; set; }
+        public string CropName { get; set; } = string.Empty;
+        public string CropVariety { get; set; } = "Standard";
+        public decimal AvailableQuantity { get; set; }
+        public string Unit { get; set; } = "Quintal";
+        public decimal AverageRate { get; set; }
+        public string QualityGrade { get; set; } = "Grade A";
+        public string Status { get; set; } = "In Stock";
+    }
+
     public class VendorFarmersOverviewDto
     {
         public int TotalFarmers { get; set; }
@@ -26,6 +48,7 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorOperations
         public string FarmerName { get; set; } = string.Empty;
         public string? FatherOrSpouseName { get; set; }
         public string RegisteredCrops { get; set; } = string.Empty;
+        public List<VendorFarmerCropDto> RegisteredCropDetails { get; set; } = new();
         public string MobileNumber { get; set; } = string.Empty;
         public string Village { get; set; } = string.Empty;
         public string District { get; set; } = string.Empty;
@@ -52,6 +75,7 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorOperations
         public string? PinCode { get; set; }
         public decimal LandAcres { get; set; }
         public string RegisteredCrops { get; set; } = string.Empty;
+        public List<VendorFarmerCropDto> RegisteredCropDetails { get; set; } = new();
         public string? BankAccountNumber { get; set; }
         public string? IfscCode { get; set; }
         public string? BankName { get; set; }
@@ -196,6 +220,8 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorOperations
         public decimal TotalTransactionAmount { get; set; }
         public decimal DueAmount { get; set; }
         public string Status { get; set; } = "Active";
+        public long? MiddlemanPortalUserId { get; set; }
+        public List<VendorMiddlemanAvailableProductDto> AvailableProducts { get; set; } = new();
     }
 
     public class VendorMiddlemanDetailDto
@@ -220,6 +246,8 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorOperations
         public string? BranchName { get; set; }
         public string Status { get; set; } = "Active";
         public DateTime RegisteredAt { get; set; }
+        public long? MiddlemanPortalUserId { get; set; }
+        public List<VendorMiddlemanAvailableProductDto> AvailableProducts { get; set; } = new();
 
         // KPI metrics
         public int TotalTransactionsCount { get; set; }

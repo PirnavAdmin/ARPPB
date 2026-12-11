@@ -45,7 +45,7 @@ export function CustomerProductDetailsModal({
       footer={
         <div className="flex flex-wrap items-center justify-between w-full gap-3">
           <div className="text-xs text-[#64748B]">
-            {(product.sellerType || 'Vendor') !== 'Vendor' ? (
+            {!['Vendor', 'Farmer', 'Middleman'].includes(product.sellerType || 'Vendor') ? (
               <span className="font-semibold text-amber-700">
                 Direct ordering from {product.sellerType}s is currently unavailable.
               </span>
@@ -68,7 +68,7 @@ export function CustomerProductDetailsModal({
             </button>
             <button
               type="button"
-              disabled={isOutOfStock || !['Vendor', 'Farmer'].includes(product.sellerType || 'Vendor')}
+              disabled={isOutOfStock || !['Vendor', 'Farmer', 'Middleman'].includes(product.sellerType || 'Vendor')}
               onClick={() => {
                 onAddToCart?.(product, qty);
                 onClose();
@@ -77,7 +77,7 @@ export function CustomerProductDetailsModal({
             >
               <ShoppingCart className="w-4 h-4" />
               <span>
-                {!['Vendor', 'Farmer'].includes(product.sellerType || 'Vendor')
+                {!['Vendor', 'Farmer', 'Middleman'].includes(product.sellerType || 'Vendor')
                   ? 'Ordering Unavailable'
                   : `Add to Cart (${qty} ${product.unit})`}
               </span>
@@ -166,7 +166,7 @@ export function CustomerProductDetailsModal({
               </div>
             </div>
 
-            {!isOutOfStock && (product.sellerType || 'Vendor') === 'Vendor' && (
+            {!isOutOfStock && ['Vendor', 'Farmer', 'Middleman'].includes(product.sellerType || 'Vendor') && (
               <div className="flex items-center gap-2.5 bg-white px-3 py-1.5 rounded-xl border border-[#E2E8F0]">
                 <span className="text-xs font-semibold text-[#64748B]">Quantity:</span>
                 <button

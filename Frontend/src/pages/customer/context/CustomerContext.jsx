@@ -338,7 +338,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
           try {
             const [catsRes, prodsRes] = await Promise.allSettled([
               fetchMarketplaceCategories(),
-              fetchMarketplaceProducts({ page: 1, pageSize: 50 }),
+              fetchMarketplaceProducts({ page: 1, pageSize: 100 }),
             ]);
 
             if (catsRes.status === 'fulfilled' && Array.isArray(catsRes.value) && catsRes.value.length > 0) {
@@ -465,10 +465,14 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
                 },
               };
             });
-            const combinedCart = [...mappedCart, ...mappedFarmerCart];
-            setCart(combinedCart);
+            let mergedResult = [...mappedCart, ...mappedFarmerCart];
+            setCart((prev) => {
+              const existingMiddlemanItems = prev.filter((item) => item.sellerType === 'Middleman');
+              mergedResult = [...mappedCart, ...mappedFarmerCart, ...existingMiddlemanItems];
+              return mergedResult;
+            });
             setCartLoaded(true);
-            return combinedCart;
+            return mergedResult;
           } catch (e) {
             setCartError(e?.message || 'Failed to load shopping cart.');
             return false;
@@ -719,7 +723,12 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
                 String(p.sellerProductId ?? p.id) === String(entryProductId))
           ) || entry.product;
         if (!product) return null;
-        const safeQty = Math.max(1, Math.min(Number(entry.quantity) || 1, Math.max(1, product.availableQuantity || 9999)));
+        const availQty = Number.isFinite(Number(product.availableQuantity))
+          ? Math.max(0, Number(product.availableQuantity))
+          : 0;
+        const safeQty = availQty > 0
+          ? Math.max(1, Math.min(Number(entry.quantity) || 1, availQty))
+          : Math.max(1, Number(entry.quantity) || 1);
         return {
           cartItemId: entry.cartItemId,
           cartKey: entryKey,
@@ -855,6 +864,46 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
           }
           return false;
         }
+        if (resolvedSellerType === 'Middleman') {
+          const avail = Number(product.availableQuantity) || 0;
+          const existingMm = cart.find(
+            (item) =>
+              item.cartKey === resolvedCartKey ||
+              (item.sellerType === 'Middleman' && String(item.sellerProductId ?? item.productId) === String(resolvedProductId))
+          );
+          const nextCombinedQty = (existingMm?.quantity || 0) + qtyToAdd;
+          if (avail <= 0 || nextCombinedQty > avail) {
+            const msg = `Insufficient available stock. Only ${avail} ${product.unit || 'Quintal'} are available.`;
+            setCartError(msg);
+            toast.error(msg);
+            return false;
+          }
+          setCart((prev) => {
+            if (existingMm) {
+              return prev.map((item) =>
+                item.cartKey === resolvedCartKey ||
+                (item.sellerType === 'Middleman' && String(item.sellerProductId ?? item.productId) === String(resolvedProductId))
+                  ? { ...item, quantity: nextCombinedQty, product }
+                  : item
+              );
+            }
+            return [
+              ...prev,
+              {
+                cartItemId: `middleman-${resolvedProductId}`,
+                cartKey: resolvedCartKey,
+                sellerType: 'Middleman',
+                sellerProductId: resolvedProductId,
+                productId: resolvedProductId,
+                quantity: qtyToAdd,
+                product,
+              },
+            ];
+          });
+          setCartLoaded(true);
+          toast.success(`Added ${qtyToAdd} ${product.unit} of ${product.name} to My Cart.`);
+          return true;
+        }
         if (resolvedSellerType !== 'Vendor') {
           const msg = `${resolvedSellerType} cart integration is not supported.`;
           setCartError(msg);
@@ -937,28 +986,44 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
         ) || existingCartEntry.product;
 
       if (!product) return;
-      const clamped = Math.max(1, Math.min(Number(nextQty) || 1, product.availableQuantity));
+      const reqQtyNum = Number(nextQty) || 0;
+      if (reqQtyNum <= 0) {
+        toast.error('Order quantity must be greater than zero.');
+        return;
+      }
+      if (product.availableQuantity > 0 && reqQtyNum > product.availableQuantity) {
+        const msg = `Insufficient available stock. Only ${product.availableQuantity} ${product.unit || 'Unit'} are available.`;
+        setCartError(msg);
+        toast.error(msg);
+        return;
+      }
+      const clamped = Math.max(1, Math.min(reqQtyNum, Math.max(1, product.availableQuantity)));
 
       checkoutIdempotencyKeyRef.current = '';
       setCartError('');
 
+      if (existingCartEntry?.sellerType === 'Middleman') {
+        setCart((prev) =>
+          prev.map((item) =>
+            item.cartKey === existingCartEntry.cartKey ? { ...item, quantity: clamped } : item
+          )
+        );
+        return;
+      }
+
       if (token && existingCartEntry?.sellerType === 'Farmer') {
-        const lockKey = existingCartEntry.cartKey || `Farmer:${existingCartEntry.productId}`;
-        if (removingCartKeysRef.current.has(lockKey)) return;
-        removingCartKeysRef.current.add(lockKey);
         try {
-          await customerFarmerCartService.removeFarmerCartItem(Number(existingCartEntry.productId));
-          setCart((prev) => prev.filter((item) => item.cartKey !== existingCartEntry.cartKey));
-          loadDashboard({ force: true }).catch(() => {});
-          toast.info('Removed Farmer item from My Cart.');
+          await customerFarmerCartService.updateFarmerCartQuantity(Number(existingCartEntry.productId), clamped);
+          await Promise.allSettled([
+            loadCart({ force: true }),
+            loadDashboard({ force: true }),
+          ]);
           return;
         } catch (err) {
-          const errMsg = err?.message || 'Failed to remove Farmer item from cart.';
+          const errMsg = err?.response?.data?.message || err?.message || 'Failed to update Farmer cart item quantity.';
           setCartError(errMsg);
           toast.error(errMsg);
           return;
-        } finally {
-          removingCartKeysRef.current.delete(lockKey);
         }
       }
 
@@ -1001,6 +1066,12 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
 
       checkoutIdempotencyKeyRef.current = '';
       setCartError('');
+
+      if (existingCartEntry?.sellerType === 'Middleman') {
+        setCart((prev) => prev.filter((item) => item.cartKey !== existingCartEntry.cartKey));
+        toast.info('Removed Middleman item from My Cart.');
+        return;
+      }
 
       if (token && existingCartEntry?.sellerType === 'Farmer') {
         const lockKey = existingCartEntry.cartKey || `Farmer:${existingCartEntry.productId}`;
@@ -1059,8 +1130,9 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
     checkoutIdempotencyKeyRef.current = '';
     setCartError('');
     if (token) {
-      const hasVendor = cart.some((item) => item.sellerType !== 'Farmer');
+      const hasVendor = cart.some((item) => item.sellerType === 'Vendor' || (!item.sellerType && item.cartItemId));
       const hasFarmer = cart.some((item) => item.sellerType === 'Farmer');
+      setCart((prev) => prev.filter((item) => item.sellerType !== 'Middleman'));
       const [vendorClear, farmerClear] = await Promise.allSettled([
         hasVendor ? clearCustomerCartApi() : Promise.resolve(),
         hasFarmer ? customerFarmerCartService.clearFarmerCart() : Promise.resolve(),
@@ -1135,7 +1207,17 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
     async (deliveryAddressObj, vendorPayments = null) => {
       if (cartItems.length === 0) return { success: false, error: 'Your cart is empty.', orders: [] };
       const hasFarmerItems = cartItems.some((item) => item.sellerType === 'Farmer');
-      const hasVendorItems = cartItems.some((item) => item.sellerType !== 'Farmer');
+      const hasMiddlemanItems = cartItems.some((item) => item.sellerType === 'Middleman');
+      const hasVendorItems = cartItems.some((item) => item.sellerType === 'Vendor');
+      const middlemanCheckoutItems = cartItems
+        .filter((item) => item.sellerType === 'Middleman')
+        .map((item) => ({
+          middlemanInventoryId: Number(
+            item.product?.middlemanInventoryId ?? item.sellerProductId ?? item.productId
+          ),
+          quantity: Number(item.quantity),
+        }))
+        .filter((item) => item.middlemanInventoryId > 0 && item.quantity > 0);
       setCheckoutError('');
 
       if (!token) {
@@ -1186,6 +1268,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
           paymentTerms: resolvedPaymentTerms,
           idempotencyKey: checkoutIdempotencyKeyRef.current,
           vendorPayments: sanitizedVendorPayments,
+          ...(hasMiddlemanItems ? { middlemanItems: middlemanCheckoutItems } : {}),
         };
 
         const unifiedBody = await checkoutUnifiedCustomerCart(checkoutPayload);
@@ -1201,6 +1284,9 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
 
         if (checkoutRes && (checkoutRes.orders?.length > 0 || checkoutRes.totalOrdersCreated > 0)) {
           checkoutIdempotencyKeyRef.current = '';
+          if (hasMiddlemanItems) {
+            setCart((prev) => prev.filter((item) => item.sellerType !== 'Middleman'));
+          }
           await Promise.allSettled([
             loadOrders({ force: true }),
             loadConfirmations({ force: true }),

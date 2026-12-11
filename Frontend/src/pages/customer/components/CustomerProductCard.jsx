@@ -182,7 +182,7 @@ export const CustomerProductCard = memo(function CustomerProductCard({
 
         {/* Quantity Selector + Actions */}
         <div className={`mt-auto flex flex-col ${compact ? 'pt-1 gap-1.5' : 'pt-2 gap-2'}`}>
-          {!isOutOfStock && (product.sellerType || 'Vendor') === 'Vendor' && (
+          {!isOutOfStock && ['Vendor', 'Farmer', 'Middleman'].includes(product.sellerType || 'Vendor') && (
             <div
               className={`flex items-center justify-between gap-2 bg-[#F8FAFC] border border-[#E2E8F0] ${
                 compact ? 'px-2 py-0.5 rounded-lg' : 'px-2.5 py-1.5 rounded-xl'
@@ -233,7 +233,7 @@ export const CustomerProductCard = memo(function CustomerProductCard({
               <span>View Details</span>
             </button>
 
-            {!['Vendor', 'Farmer'].includes(product.sellerType || 'Vendor') ? (
+            {!['Vendor', 'Farmer', 'Middleman'].includes(product.sellerType || 'Vendor') ? (
               <button
                 type="button"
                 disabled

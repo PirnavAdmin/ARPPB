@@ -82,6 +82,8 @@ namespace AgriPurchaseBilling.Application.DTOs
         public long VendorId { get; set; }
         public string SellerType { get; set; } = "Vendor";
         public long? FarmerCropId { get; set; }
+        public long? MiddlemanInventoryId { get; set; }
+        public long? MiddlemanUserId { get; set; }
 
         [JsonPropertyName("sellerName")]
         public string VendorBusinessName { get; set; } = string.Empty;

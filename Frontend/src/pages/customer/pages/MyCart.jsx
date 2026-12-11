@@ -69,7 +69,7 @@ export function MyCart() {
           sellerType: sType,
           sellerName: sName,
           sellerId: vId,
-          vendorId: sType === 'Farmer' ? null : vId,
+          vendorId: sType === 'Vendor' ? vId : null,
           items: [],
           subtotal: 0,
         };
@@ -82,7 +82,7 @@ export function MyCart() {
 
   const isMixedCart = useMemo(() => {
     const hasFarmer = sellerGroups.some((g) => g.sellerType === 'Farmer');
-    const hasVendor = sellerGroups.some((g) => g.sellerType !== 'Farmer');
+    const hasVendor = sellerGroups.some((g) => g.sellerType === 'Vendor');
     return hasFarmer && hasVendor;
   }, [sellerGroups]);
 
@@ -97,7 +97,7 @@ export function MyCart() {
     const vendorIds = Array.from(
       new Set(
         sellerGroups
-          .filter((g) => g.sellerType !== 'Farmer')
+          .filter((g) => g.sellerType === 'Vendor')
           .map((g) => g.vendorId)
           .filter((id) => id !== null && id !== undefined && Number(id) > 0)
       )

@@ -54,7 +54,11 @@ export const SalesProductSelector = ({
             value={selectedProductKey}
             onChange={(event) => {
               const product = products.find((item) => item.key === event.target.value);
-              if (product) onProductSelect(product);
+              if (product) {
+                onProductSelect(product);
+              } else {
+                onProductSelect({ cropName: '', variety: '', unit: 'Quintal', availableQuantity: 0 });
+              }
             }}
             className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none bg-white font-medium cursor-pointer"
           >
@@ -105,12 +109,17 @@ export const SalesProductSelector = ({
           label={`Selling Quantity (${formData.unit || 'Qtl'})`}
           name="quantity"
           required
-          error={errors.quantity || (isOverStock ? `Exceeds available stock (${availableStock})` : null)}
+          error={
+            errors.quantity ||
+            (isOverStock
+              ? `Insufficient available stock. Only ${formatIndianNumber(availableStock)} ${formData.unit || 'Quintal'} are available.`
+              : null)
+          }
         >
           <input
             type="number"
             name="quantity"
-            min="1"
+            min="0.01"
             max={availableStock || undefined}
             step="any"
             value={formData.quantity}

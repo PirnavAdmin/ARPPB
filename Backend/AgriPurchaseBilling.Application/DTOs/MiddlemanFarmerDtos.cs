@@ -24,6 +24,7 @@ namespace AgriPurchaseBilling.Application.DTOs
 
         public List<string> Crops { get; set; } = new();
         public List<string> AvailableCrops => Crops;
+        public List<RegisteredFarmerCropDto> RegisteredCrops { get; set; } = new();
 
         public string? Notes { get; set; }
 
@@ -46,6 +47,16 @@ namespace AgriPurchaseBilling.Application.DTOs
 
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
+    }
+
+    public class RegisteredFarmerCropDto
+    {
+        public long CropId { get; set; }
+        public string CropName { get; set; } = string.Empty;
+        public string? CropVariety { get; set; }
+        public string? QualityGrade { get; set; }
+        public string Unit { get; set; } = "Quintal";
+        public decimal ExpectedPrice { get; set; }
     }
 
     public class MiddlemanFarmerQueryDto

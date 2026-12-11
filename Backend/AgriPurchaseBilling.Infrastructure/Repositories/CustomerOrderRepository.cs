@@ -161,7 +161,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     .ToDictionaryAsync(p => p.Id, p => p.Category, cancellationToken)
                 : new Dictionary<long, string>();
 
-            var vendorIds = sales.Select(s => s.VendorId).Distinct().ToList();
+            var vendorIds = sales.Where(s => s.VendorId > 0).Select(s => s.VendorId).Distinct().ToList();
             var vendorProfiles = vendorIds.Count > 0
                 ? await _context.VendorProfiles.AsNoTracking()
                     .Where(vp => vp.VendorId.HasValue && vendorIds.Contains(vp.VendorId.Value))
@@ -179,6 +179,38 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                         if (!string.IsNullOrWhiteSpace(vp.OwnerName) && vp.OwnerName != "string") return vp.OwnerName;
                         return $"Vendor #{vp.VendorId}";
                     });
+
+            var middlemanIds = sales
+                .Where(s => s.VendorId == 0 && s.MiddlemanId.HasValue && s.MiddlemanId.Value > 0)
+                .Select(s => s.MiddlemanId!.Value)
+                .Distinct()
+                .ToList();
+            var middlemanNameMap = new Dictionary<long, string>();
+            if (middlemanIds.Count > 0)
+            {
+                var mmProfiles = await _context.MiddlemanProfiles.AsNoTracking()
+                    .Where(mp => middlemanIds.Contains(mp.UserId))
+                    .Select(mp => new { mp.UserId, mp.RegisteredBusinessName, mp.OwnerName })
+                    .ToListAsync(cancellationToken);
+                foreach (var mp in mmProfiles)
+                {
+                    if (!string.IsNullOrWhiteSpace(mp.RegisteredBusinessName)) middlemanNameMap[mp.UserId] = mp.RegisteredBusinessName;
+                    else if (!string.IsNullOrWhiteSpace(mp.OwnerName)) middlemanNameMap[mp.UserId] = mp.OwnerName;
+                }
+
+                var missingMmIds = middlemanIds.Where(id => !middlemanNameMap.ContainsKey(id)).ToList();
+                if (missingMmIds.Count > 0)
+                {
+                    var mmUsers = await _context.Users.AsNoTracking()
+                        .Where(u => missingMmIds.Contains(u.Id))
+                        .Select(u => new { u.Id, u.FullName })
+                        .ToListAsync(cancellationToken);
+                    foreach (var u in mmUsers)
+                    {
+                        if (!string.IsNullOrWhiteSpace(u.FullName)) middlemanNameMap[u.Id] = u.FullName;
+                    }
+                }
+            }
 
             var items = sales.Select(s =>
             {
@@ -213,7 +245,9 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     RemainingBalance = Math.Max(0m, s.TotalAmount - s.AmountReceived),
                     PaymentStatus = string.IsNullOrWhiteSpace(s.PaymentStatus) ? "Unpaid" : s.PaymentStatus,
                     PaymentMethod = ResolvePaymentMethodFromTerms(s.PaymentTerms),
-                    SellerName = sellerNameMap.TryGetValue(s.VendorId, out string? sn) ? sn : $"Vendor #{s.VendorId}",
+                    SellerName = s.VendorId == 0 && s.MiddlemanId.HasValue && s.MiddlemanId.Value > 0
+                        ? (middlemanNameMap.TryGetValue(s.MiddlemanId.Value, out string? mn) ? mn : $"Middleman #{s.MiddlemanId.Value}")
+                        : (sellerNameMap.TryGetValue(s.VendorId, out string? sn) ? sn : $"Vendor #{s.VendorId}"),
                     OrderStatus = s.OrderStatus,
                     OtpStatus = s.OtpStatus,
                     ExpectedDeliveryDate = s.ExpectedDeliveryDate,

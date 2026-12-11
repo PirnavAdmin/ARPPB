@@ -22,7 +22,21 @@ export function mapMiddlemanFarmerDto(dto = {}, existing = {}) {
       ? `FAR-${String(rawId).padStart(4, '0')}`
       : existing.farmerId || 'FAR-0001');
 
-  const rawCrops = dto.crops ?? dto.cultivatedCrops ?? dto.primaryCrops ?? existing.crops ?? [];
+  const registeredCrops = Array.isArray(dto.registeredCrops)
+    ? dto.registeredCrops.map((c) => ({
+        cropId: c.cropId ?? c.id ?? 0,
+        cropName: String(c.cropName || '').trim(),
+        cropVariety: c.cropVariety || c.variety || '',
+        qualityGrade: c.qualityGrade || 'Grade A',
+        unit: c.unit || 'Quintal',
+        expectedPrice: Number(c.expectedPrice ?? 0),
+      })).filter((c) => c.cropName)
+    : existing.registeredCrops ?? [];
+
+  const rawCrops =
+    registeredCrops.length > 0
+      ? [...new Set(registeredCrops.map((c) => c.cropName))]
+      : dto.crops ?? dto.cultivatedCrops ?? dto.primaryCrops ?? existing.crops ?? [];
   const crops = Array.isArray(rawCrops)
     ? rawCrops
     : typeof rawCrops === 'string'
@@ -46,6 +60,7 @@ export function mapMiddlemanFarmerDto(dto = {}, existing = {}) {
     pinCode: dto.pinCode ?? existing.pinCode ?? '',
     completeAddress: dto.completeAddress || dto.address || existing.completeAddress || '',
     crops,
+    registeredCrops,
     totalPurchases: Number(dto.totalPurchases ?? existing.totalPurchases ?? 0),
     totalQuantityPurchased: Number(
       dto.totalQuantityPurchased ?? dto.totalQuantity ?? existing.totalQuantityPurchased ?? 0

@@ -104,13 +104,24 @@ namespace AgriPurchaseBilling.Api.Controllers
             }
 
             var userId = GetUserId();
-            var purchase = await _purchaseService.CreatePurchaseAsync(userId, request);
+            try
+            {
+                var purchase = await _purchaseService.CreatePurchaseAsync(userId, request);
 
-            var message = request.IsDraft
-                ? "Purchase draft saved successfully."
-                : "Purchase transaction created successfully. Pending farmer OTP confirmation.";
+                var message = request.IsDraft
+                    ? "Purchase draft saved successfully."
+                    : "Purchase transaction created successfully. Pending farmer OTP confirmation.";
 
-            return Ok(new { success = true, message, data = purchase });
+                return Ok(new { success = true, message, data = purchase });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
         }
     }
 }

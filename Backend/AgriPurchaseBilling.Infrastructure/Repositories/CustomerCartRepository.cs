@@ -292,24 +292,64 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             Dictionary<long, decimal> stockDeltas,
             CancellationToken cancellationToken)
         {
-            // 1. Decrement product stock in vendor_finished_products
+            // 1. Atomically decrement product stock in vendor_finished_products (prevents concurrent overselling / negative inventory)
             var productIds = stockDeltas.Keys.ToList();
             var products = await _context.VendorFinishedProducts
+                .AsNoTracking()
                 .Where(p => productIds.Contains(p.Id))
-                .ToListAsync(cancellationToken);
+                .ToDictionaryAsync(p => p.Id, cancellationToken);
 
-            foreach (var product in products)
+            var utcNow = DateTime.UtcNow;
+            bool isRelational = _context.Database.IsRelational();
+
+            foreach (var kvp in stockDeltas)
             {
-                if (stockDeltas.TryGetValue(product.Id, out decimal qtyDeduction))
+                long prodId = kvp.Key;
+                decimal qtyDeduction = kvp.Value;
+
+                if (!products.TryGetValue(prodId, out var product))
                 {
-                    if (product.AvailableQuantity < qtyDeduction)
+                    throw new InvalidOperationException($"Product #{prodId} is no longer available.");
+                }
+
+                if (qtyDeduction <= 0m)
+                {
+                    throw new InvalidOperationException($"Order quantity for '{product.ProductName}' must be greater than zero.");
+                }
+
+                if (isRelational)
+                {
+                    int affected = await _context.Database.ExecuteSqlInterpolatedAsync($@"
+                        UPDATE `vendor_finished_products`
+                           SET `AvailableQuantity` = `AvailableQuantity` - {qtyDeduction},
+                               `SoldQuantity` = `SoldQuantity` + {qtyDeduction},
+                               `UpdatedAt` = {utcNow}
+                         WHERE `Id` = {prodId}
+                           AND `AvailableQuantity` >= {qtyDeduction};", cancellationToken);
+
+                    if (affected == 0)
+                    {
+                        var latestAvail = await _context.VendorFinishedProducts
+                            .AsNoTracking()
+                            .Where(p => p.Id == prodId)
+                            .Select(p => (decimal?)p.AvailableQuantity)
+                            .FirstOrDefaultAsync(cancellationToken) ?? 0m;
+
+                        throw new InvalidOperationException(
+                            $"Insufficient available stock. Only {latestAvail:0.##} {product.Unit} are available.");
+                    }
+                }
+                else
+                {
+                    var tracked = await _context.VendorFinishedProducts.FirstOrDefaultAsync(p => p.Id == prodId, cancellationToken);
+                    if (tracked == null || tracked.AvailableQuantity < qtyDeduction)
                     {
                         throw new InvalidOperationException(
-                            $"Insufficient stock for product '{product.ProductName}'. Available: {product.AvailableQuantity} {product.Unit}, Requested: {qtyDeduction} {product.Unit}.");
+                            $"Insufficient available stock. Only {(tracked?.AvailableQuantity ?? 0m):0.##} {product.Unit} are available.");
                     }
-                    product.AvailableQuantity -= qtyDeduction;
-                    product.SoldQuantity += qtyDeduction;
-                    product.UpdatedAt = DateTime.UtcNow;
+                    tracked.AvailableQuantity -= qtyDeduction;
+                    tracked.SoldQuantity += qtyDeduction;
+                    tracked.UpdatedAt = utcNow;
                 }
             }
 

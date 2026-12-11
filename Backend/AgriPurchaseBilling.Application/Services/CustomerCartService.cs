@@ -306,7 +306,7 @@ namespace AgriPurchaseBilling.Application.Services
                     if (item.Quantity > product.AvailableQuantity)
                     {
                         return ApiResponse<CustomerCheckoutResultDto>.Fail(
-                            $"Insufficient stock for product '{product.ProductName}'. Available: {product.AvailableQuantity} {product.Unit}, Requested: {item.Quantity} {product.Unit}.");
+                            $"Insufficient available stock. Only {product.AvailableQuantity:0.##} {product.Unit} are available.");
                     }
                 }
 

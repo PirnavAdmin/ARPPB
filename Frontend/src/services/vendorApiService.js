@@ -95,13 +95,28 @@ export function mapVendorFarmerDto(dto = {}, existing = {}) {
       ? `FARM-${String(rawId).padStart(4, '0')}`
       : existing.id || 'FARM-0001');
 
+  const registeredCropDetails = Array.isArray(dto.registeredCropDetails)
+    ? dto.registeredCropDetails
+        .map((c) => ({
+          cropId: c.cropId ?? c.id ?? 0,
+          cropName: String(c.cropName || '').trim(),
+          cropVariety: c.cropVariety || c.variety || 'Standard',
+          qualityGrade: c.qualityGrade || 'Grade A (Export / Premium)',
+          unit: c.unit || 'Quintal',
+          expectedPrice: Number(c.expectedPrice ?? 0),
+        }))
+        .filter((c) => c.cropName)
+    : existing.registeredCropDetails ?? [];
+
   const rawCrops =
-    dto.availableCrops ??
-    dto.registeredCrops ??
-    dto.crops ??
-    dto.primaryCrops ??
-    existing.availableCrops ??
-    [];
+    registeredCropDetails.length > 0
+      ? [...new Set(registeredCropDetails.map((c) => c.cropName))]
+      : dto.availableCrops ??
+        dto.registeredCrops ??
+        dto.crops ??
+        dto.primaryCrops ??
+        existing.availableCrops ??
+        [];
   const availableCrops = Array.isArray(rawCrops)
     ? rawCrops
     : typeof rawCrops === 'string'
@@ -127,6 +142,7 @@ export function mapVendorFarmerDto(dto = {}, existing = {}) {
     pinCode: dto.pinCode ?? existing.pinCode ?? '',
     landAcres: Number(dto.landAcres ?? existing.landAcres ?? 0),
     availableCrops,
+    registeredCropDetails,
     address: dto.address || dto.completeAddress || existing.address || '',
     aadhaarId: dto.aadhaarId || dto.aadhaarNumber || existing.aadhaarId || '',
     bankName: dto.bankName || dto.bankDetails?.bankName || existing.bankName || '',
@@ -254,6 +270,21 @@ export function mapVendorMiddlemanDto(dto = {}, existing = {}) {
     pendingPayables: Number(
       dto.dueAmount ?? dto.pendingPayables ?? existing.pendingPayables ?? 0
     ),
+    middlemanPortalUserId: dto.middlemanPortalUserId ?? existing.middlemanPortalUserId ?? null,
+    availableProducts: Array.isArray(dto.availableProducts)
+      ? dto.availableProducts
+          .map((p) => ({
+            inventoryId: p.inventoryId ?? p.id ?? 0,
+            cropName: String(p.cropName || '').trim(),
+            cropVariety: p.cropVariety || p.variety || 'Standard',
+            availableQuantity: Number(p.availableQuantity ?? 0),
+            unit: p.unit || 'Quintal',
+            averageRate: Number(p.averageRate ?? p.rate ?? 0),
+            qualityGrade: p.qualityGrade || 'Grade A (Export / Premium)',
+            status: p.status || 'In Stock',
+          }))
+          .filter((p) => p.cropName && p.availableQuantity > 0)
+      : existing.availableProducts ?? [],
     totalPaid: Number(
       dto.paymentsSettled ??
         dto.totalPaid ??

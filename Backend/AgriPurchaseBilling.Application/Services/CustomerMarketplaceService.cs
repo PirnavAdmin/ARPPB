@@ -7,7 +7,7 @@ namespace AgriPurchaseBilling.Application.Services
     {
         private const int DefaultPage = 1;
         private const int DefaultPageSize = 12;
-        private const int MaxPageSize = 100;
+        private const int MaxPageSize = 200;
 
         private static readonly HashSet<string> AllowedSortOptions = new(StringComparer.OrdinalIgnoreCase)
         {
