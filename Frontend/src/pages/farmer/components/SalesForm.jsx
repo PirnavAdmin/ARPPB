@@ -161,7 +161,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
       setFormData((prev) => ({
         ...prev,
         cropId: selectedCrop.id,
-        rate: prev.rate || selectedCrop.expectedSellingPrice || '',
+        rate: selectedCrop.expectedSellingPrice || '',
         qualityGrade: prev.qualityGrade || selectedCrop.qualityGrade || 'Grade A',
       }));
     }

@@ -321,8 +321,8 @@ function CropForm({ initialData = null, onSave, onCancel }) {
                 placeholder="Quantity"
                 value={formData.availableQuantity}
                 onChange={handleChange}
-                disabled={Boolean(initialData) || isSubmitting}
-                style={{ flex: 1, ...(initialData ? { background: '#F1F5F9' } : {}) }}
+                disabled={isSubmitting}
+                style={{ flex: 1 }}
               />
               <select
                 name="unit"
