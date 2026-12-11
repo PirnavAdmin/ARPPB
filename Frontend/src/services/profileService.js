@@ -1036,6 +1036,7 @@ export function mapFarmerDtoToProfile(dto = {}, existingProfile = {}) {
       (dto.farmerId ? `AG-FARM-${dto.farmerId}` : ''),
     farmerName: dto.fullName ?? '',
     profilePhoto:
+      dto.profilePicture ??
       dto.profilePhoto ??
       dto.photoUrl ??
       (isSameUser ? existingProfile.profilePhoto || '' : ''),
@@ -1163,6 +1164,9 @@ export async function updateFarmerProfileApi(profileData = {}, userId = null) {
     state: String(profileData.state || '').trim(),
     pinCode: /^[1-9][0-9]{5}$/.test(cleanPin) ? cleanPin : null,
     address: String(profileData.completeAddress || profileData.address || '').trim(),
+    ...(profileData.profilePhoto !== undefined || profileData.profilePicture !== undefined
+      ? { profilePicture: String(profileData.profilePhoto ?? profileData.profilePicture ?? '') }
+      : {}),
   };
 
   try {

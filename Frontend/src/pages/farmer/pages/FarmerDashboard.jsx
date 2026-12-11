@@ -28,7 +28,12 @@ import { fetchFarmerMarketPricesApi } from '../../../services/farmerMarketPriceS
 const formatQuantitiesByUnit = (crops, field) => {
   const totals = new Map();
   crops.forEach((crop) => {
-    const unit = crop.unit || 'Quintals';
+    const rawUnit = crop.unit || 'Quintals';
+    const unit = /^quintal/i.test(rawUnit)
+      ? 'qtl'
+      : /^kilogram/i.test(rawUnit)
+        ? 'kg'
+        : rawUnit;
     totals.set(unit, (totals.get(unit) || 0) + (Number(crop[field]) || 0));
   });
   if (!totals.size) return '0';

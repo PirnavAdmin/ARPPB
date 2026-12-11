@@ -659,14 +659,26 @@ export default function MyProfile() {
     reader.readAsDataURL(file);
   };
 
-  const handleSavePhoto = () => {
+  const handleSavePhoto = async () => {
     if (!pendingPhoto) return;
-    updateProfile({ profilePhoto: pendingPhoto }, { silent: true });
-    setFormData((prev) => ({ ...prev, profilePhoto: pendingPhoto }));
-    setPendingPhoto('');
-    setPendingPhotoMeta(null);
-    setPhotoError('');
-    toast.success('Profile photo updated for this session (no backend photo upload API is available for permanent storage).');
+    try {
+      const updatedDto = await updateFarmerProfileApi({
+        ...profile,
+        ...formData,
+        profilePhoto: pendingPhoto,
+      });
+      const savedUrl = updatedDto?.profilePicture ?? pendingPhoto;
+      updateProfile({ profilePhoto: savedUrl }, { silent: true });
+      setFormData((prev) => ({ ...prev, profilePhoto: savedUrl }));
+      setPendingPhoto('');
+      setPendingPhotoMeta(null);
+      setPhotoError('');
+      toast.success('Profile photo saved successfully.');
+    } catch (err) {
+      const msg = err?.message || 'Failed to save profile photo.';
+      setPhotoError(msg);
+      toast.error(msg);
+    }
   };
 
   const handleCancelPhotoPreview = () => {
@@ -675,13 +687,24 @@ export default function MyProfile() {
     setPhotoError('');
   };
 
-  const handleRemovePhoto = () => {
+  const handleRemovePhoto = async () => {
     setPendingPhoto('');
     setPendingPhotoMeta(null);
     setPhotoError('');
-    updateProfile({ profilePhoto: '' }, { silent: true });
-    setFormData((prev) => ({ ...prev, profilePhoto: '' }));
-    toast.info('Profile photo removed.');
+    try {
+      await updateFarmerProfileApi({
+        ...profile,
+        ...formData,
+        profilePhoto: '',
+      });
+      updateProfile({ profilePhoto: '' }, { silent: true });
+      setFormData((prev) => ({ ...prev, profilePhoto: '' }));
+      toast.info('Profile photo removed.');
+    } catch (err) {
+      const msg = err?.message || 'Failed to remove profile photo.';
+      setPhotoError(msg);
+      toast.error(msg);
+    }
   };
 
   const handlePhotoRenderError = () => {
@@ -847,7 +870,7 @@ export default function MyProfile() {
               />
 
               {/* Profile Photo Action Controls */}
-              {!pendingPhoto && (
+              {isEditing && !pendingPhoto && (
                 <div className="pt-2 flex flex-wrap items-center gap-2">
                   {!savedPhoto ? (
                     <button
@@ -894,11 +917,6 @@ export default function MyProfile() {
                 </div>
               )}
 
-              {savedPhoto && !pendingPhoto && (
-                <p className="text-[11px] text-[#64748B]">
-                  Displayed for the current session (server photo upload API is not available for permanent storage).
-                </p>
-              )}
 
               {photoError && (
                 <div className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
