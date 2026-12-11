@@ -746,6 +746,22 @@ BEGIN
             );
             SET v_resolved_farmer_id = LAST_INSERT_ID();
         END IF;
+    ELSE
+        SELECT f.`Id`
+          INTO v_reg_farmer_id
+          FROM `vendor_farmers` vf
+          INNER JOIN `Farmers` f ON (
+              (vf.`FarmerCode` IS NOT NULL AND vf.`FarmerCode` <> '' AND f.`FarmerCode` COLLATE utf8mb4_unicode_ci = vf.`FarmerCode` COLLATE utf8mb4_unicode_ci)
+              OR EXISTS (
+                  SELECT 1 FROM `Users` u
+                  WHERE u.`Id` = f.`UserId`
+                    AND u.`IsActive` = 1
+                    AND vf.`MobileNumber` IS NOT NULL AND vf.`MobileNumber` <> ''
+                    AND RIGHT(REGEXP_REPLACE(COALESCE(u.`Mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = RIGHT(REGEXP_REPLACE(vf.`MobileNumber`, '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci
+              )
+          )
+         WHERE vf.`Id` = v_resolved_farmer_id
+         LIMIT 1;
     END IF;
 
     SET p_farmer_id = v_resolved_farmer_id;
