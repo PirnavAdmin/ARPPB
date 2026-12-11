@@ -683,6 +683,16 @@ BEGIN
     DECLARE v_clean_due DECIMAL(14,2) DEFAULT 0.00;
     DECLARE v_clean_status VARCHAR(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
     DECLARE v_next_stock_seq BIGINT DEFAULT 1;
+    DECLARE v_resolved_farmer_id BIGINT DEFAULT NULL;
+    DECLARE v_reg_farmer_id BIGINT DEFAULT NULL;
+    DECLARE v_reg_code VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    DECLARE v_reg_name VARCHAR(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    DECLARE v_reg_email VARCHAR(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    DECLARE v_reg_mobile VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    DECLARE v_reg_village VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    DECLARE v_reg_district VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    DECLARE v_reg_state VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    DECLARE v_reg_pin VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
 
     IF p_quantity IS NULL OR p_quantity <= 0 THEN
@@ -695,9 +705,50 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '400|Total amount cannot be negative.';
     END IF;
 
-    IF NOT EXISTS (SELECT 1 FROM `vendor_farmers` WHERE `Id` = p_farmer_id AND `VendorId` = p_vendor_id) THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '404|Farmer not found for this vendor.';
+    SELECT `Id` INTO v_resolved_farmer_id
+      FROM `vendor_farmers`
+     WHERE `Id` = p_farmer_id AND `VendorId` = p_vendor_id
+     LIMIT 1;
+
+    IF v_resolved_farmer_id IS NULL THEN
+        SELECT f.`Id`, f.`FarmerCode`, u.`FullName`, u.`Email`, u.`Mobile`,
+               f.`Village`, f.`District`, f.`State`, f.`PinCode`
+          INTO v_reg_farmer_id, v_reg_code, v_reg_name, v_reg_email, v_reg_mobile,
+               v_reg_village, v_reg_district, v_reg_state, v_reg_pin
+          FROM `Farmers` f
+          INNER JOIN `Users` u ON u.`Id` = f.`UserId`
+         WHERE (f.`Id` = p_farmer_id OR f.`UserId` = p_farmer_id)
+           AND u.`IsActive` = 1
+         LIMIT 1;
+
+        IF v_reg_farmer_id IS NULL THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '404|Farmer not found for this vendor.';
+        END IF;
+
+        SELECT `Id` INTO v_resolved_farmer_id
+          FROM `vendor_farmers`
+         WHERE `VendorId` = p_vendor_id
+           AND (
+               (`FarmerCode` COLLATE utf8mb4_unicode_ci = v_reg_code COLLATE utf8mb4_unicode_ci)
+               OR (v_reg_mobile IS NOT NULL AND v_reg_mobile <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(`MobileNumber`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = RIGHT(REGEXP_REPLACE(v_reg_mobile, '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci)
+           )
+         LIMIT 1;
+
+        IF v_resolved_farmer_id IS NULL THEN
+            INSERT INTO `vendor_farmers` (
+                `VendorId`, `FarmerCode`, `FullName`, `Email`, `MobileNumber`,
+                `Village`, `District`, `State`, `PinCode`,
+                `Status`, `RegisteredAt`, `CreatedAt`, `UpdatedAt`
+            ) VALUES (
+                p_vendor_id, v_reg_code, COALESCE(v_reg_name, 'Farmer'), v_reg_email, COALESCE(v_reg_mobile, ''),
+                COALESCE(v_reg_village, ''), COALESCE(v_reg_district, ''), COALESCE(v_reg_state, 'Andhra Pradesh'), v_reg_pin,
+                'Active', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
+            );
+            SET v_resolved_farmer_id = LAST_INSERT_ID();
+        END IF;
     END IF;
+
+    SET p_farmer_id = v_resolved_farmer_id;
 
     IF p_purchase_date IS NULL THEN
         SET p_purchase_date = UTC_TIMESTAMP(6);
@@ -834,6 +885,43 @@ BEGIN
     END IF;
 
     COMMIT;
+
+    -- Route order to the specific registered Farmer's Farmer Portal -> Vendor Orders
+    IF v_reg_farmer_id IS NOT NULL AND v_clean_status <> 'Draft' THEN
+        INSERT IGNORE INTO `farmer_sell_products` (
+            `sale_code`, `farmer_id`, `crop_id`, `buyer_category`, `buyer_name`, `buyer_mobile`,
+            `crop_name`, `crop_variety`, `quality_grade`, `selling_quantity`, `unit`,
+            `price_per_unit`, `total_amount`, `pickup_location`, `expected_pickup_date`,
+            `notes`, `status`, `otp_status`, `is_active`, `created_at`, `updated_at`
+        )
+        SELECT
+            p_purchase_code,
+            v_reg_farmer_id,
+            0,
+            'Vendor',
+            COALESCE(NULLIF(TRIM(vp.`business_name`), ''), u_v.`FullName`, 'Vendor'),
+            COALESCE(vp.`mobile`, u_v.`Mobile`, ''),
+            p_crop_name,
+            COALESCE(p_crop_variety, 'Standard'),
+            'Standard',
+            p_quantity,
+            COALESCE(p_unit, 'Quintal'),
+            p_rate_per_unit,
+            p_total_amount,
+            COALESCE(NULLIF(TRIM(vp.`business_address`), ''), 'Vendor Warehouse'),
+            p_purchase_date,
+            CONCAT('Vendor purchase order ', p_purchase_code),
+            'Pending OTP Confirmation',
+            'Pending',
+            1,
+            UTC_TIMESTAMP(6),
+            UTC_TIMESTAMP(6)
+        FROM `Vendors` v
+        LEFT JOIN `Users` u_v ON u_v.`Id` = v.`UserId`
+        LEFT JOIN `vendor_profiles` vp ON vp.`vendor_id` = v.`Id`
+        WHERE v.`Id` = p_vendor_id
+        LIMIT 1;
+    END IF;
 
     SELECT
         p.`Id`, p.`PurchaseCode`, 'Farmer' AS SupplierCategory,

@@ -529,6 +529,63 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 result.Add(MapSellProductToOrder(p, link));
             }
 
+            // Enrich Middleman orders missing PickupLocation from MiddlemanProfiles
+            var middlemanOrdersMissingAddress = result
+                .Where(o => string.Equals(o.OrderCategory, "Middleman", StringComparison.OrdinalIgnoreCase)
+                         && string.IsNullOrWhiteSpace(o.PickupLocation))
+                .ToList();
+
+            if (middlemanOrdersMissingAddress.Count > 0)
+            {
+                var middlemanProfiles = await _context.MiddlemanProfiles
+                    .AsNoTracking()
+                    .Select(mp => new
+                    {
+                        mp.Mobile,
+                        mp.RegisteredBusinessName,
+                        mp.OwnerName,
+                        mp.PremisesAddress,
+                        mp.VillageArea,
+                        mp.District,
+                        mp.State,
+                        mp.PinCode
+                    })
+                    .ToListAsync(ct);
+
+                foreach (var order in middlemanOrdersMissingAddress)
+                {
+                    var mobile = order.BuyerMobile?.Trim();
+                    var name = order.BuyerName?.Trim();
+
+                    var profile = middlemanProfiles.FirstOrDefault(mp =>
+                        (!string.IsNullOrWhiteSpace(mobile) && string.Equals(mp.Mobile?.Trim(), mobile, StringComparison.OrdinalIgnoreCase)) ||
+                        (!string.IsNullOrWhiteSpace(name) && (
+                            string.Equals(mp.RegisteredBusinessName?.Trim(), name, StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(mp.OwnerName?.Trim(), name, StringComparison.OrdinalIgnoreCase)
+                        )));
+
+                    if (profile != null)
+                    {
+                        var parts = new[]
+                        {
+                            profile.PremisesAddress,
+                            profile.VillageArea,
+                            profile.District,
+                            profile.State,
+                            profile.PinCode
+                        }
+                        .Where(x => !string.IsNullOrWhiteSpace(x))
+                        .Select(x => x!.Trim());
+
+                        var formatted = string.Join(", ", parts);
+                        if (!string.IsNullOrWhiteSpace(formatted))
+                        {
+                            order.PickupLocation = formatted;
+                        }
+                    }
+                }
+            }
+
             return result.OrderByDescending(o => o.OrderDate).ToList();
         }
 
