@@ -26,12 +26,15 @@ namespace AgriPurchaseBilling.Application.DTOs
         }
         public DateTime? ReadAt { get; set; }
         public DateTime CreatedAt { get; set; }
-        public string Timestamp => CreatedAt.ToString("yyyy-MM-ddTHH:mm:ss");
+        public string Timestamp => DateTime.SpecifyKind(CreatedAt, DateTimeKind.Utc).ToString("yyyy-MM-ddTHH:mm:ssZ");
         public string Time => FormatRelativeTime(CreatedAt);
 
         public static string FormatRelativeTime(DateTime dateTime)
         {
-            var span = DateTime.UtcNow - dateTime.ToUniversalTime();
+            var utc = dateTime.Kind == DateTimeKind.Unspecified
+                ? DateTime.SpecifyKind(dateTime, DateTimeKind.Utc)
+                : dateTime.ToUniversalTime();
+            var span = DateTime.UtcNow - utc;
             if (span.TotalMinutes < 1) return "Just now";
             if (span.TotalMinutes < 60) return $"{(int)span.TotalMinutes} mins ago";
             if (span.TotalHours < 2) return "1 hour ago";

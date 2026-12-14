@@ -12,10 +12,14 @@ namespace AgriPurchaseBilling.Application.Services
     public class FarmerCropService : IFarmerCropService
     {
         private readonly IFarmerCropRepository _cropRepository;
+        private readonly IFarmerNotificationService? _notificationService;
 
-        public FarmerCropService(IFarmerCropRepository cropRepository)
+        public FarmerCropService(
+            IFarmerCropRepository cropRepository,
+            IFarmerNotificationService? notificationService = null)
         {
             _cropRepository = cropRepository;
+            _notificationService = notificationService;
         }
 
         public async Task<ApiResponse<List<CropResponseDto>>> GetFarmerCropsAsync(
@@ -135,6 +139,7 @@ namespace AgriPurchaseBilling.Application.Services
                 };
 
                 var created = await _cropRepository.AddCropAsync(crop, cancellationToken);
+                await NotifyAsync(userId, "New Crop Added", $"New crop '{created.CropName}' ({created.CropVariety}) added successfully.", "crops", "success", "crops", created.CropCode, cancellationToken);
                 return ApiResponse<CropResponseDto>.Ok(MapToDto(created), "New crop registered successfully.");
             }
             catch (Exception ex)
@@ -207,6 +212,7 @@ namespace AgriPurchaseBilling.Application.Services
                     return ApiResponse<CropResponseDto>.Fail("Failed to update crop details.");
                 }
 
+                await NotifyAsync(userId, "Crop Updated", $"Crop '{crop.CropName}' details updated successfully.", "crops", "success", "crops", crop.CropCode, cancellationToken);
                 return ApiResponse<CropResponseDto>.Ok(MapToDto(crop), "Crop details updated successfully.");
             }
             catch (Exception ex)
@@ -236,6 +242,7 @@ namespace AgriPurchaseBilling.Application.Services
                 }
 
                 var updatedCrop = await _cropRepository.GetCropByIdAsync(cropId, farmer.Id, cancellationToken);
+                await NotifyAsync(userId, "Stock Updated", $"Added {request.AdditionalQuantity} {updatedCrop!.Unit} stock to '{updatedCrop.CropName}'.", "crops", "success", "crops", updatedCrop.CropCode, cancellationToken);
                 return ApiResponse<CropResponseDto>.Ok(MapToDto(updatedCrop!), "Stock yield added successfully.");
             }
             catch (Exception ex)
@@ -263,6 +270,7 @@ namespace AgriPurchaseBilling.Application.Services
                     return ApiResponse<bool>.Fail("Crop not found or could not be deleted.");
                 }
 
+                await NotifyAsync(userId, "Crop Deleted", "Crop deleted successfully.", "crops", "info", "crops", cropId.ToString(), cancellationToken);
                 return ApiResponse<bool>.Ok(true, "Crop deleted successfully.");
             }
             catch (Exception ex)
@@ -415,6 +423,37 @@ namespace AgriPurchaseBilling.Application.Services
                 CreatedAt = c.CreatedAt,
                 UpdatedAt = c.UpdatedAt
             };
+        }
+        private async Task NotifyAsync(
+            long userId,
+            string title,
+            string detail,
+            string category,
+            string type,
+            string? targetPage,
+            string? targetId,
+            CancellationToken ct)
+        {
+            if (_notificationService == null) return;
+            try
+            {
+                await _notificationService.CreateNotificationAsync(
+                    userId,
+                    new CreateFarmerNotificationRequestDto
+                    {
+                        Title = title,
+                        Detail = detail,
+                        Category = category,
+                        Type = type,
+                        TargetPage = targetPage,
+                        TargetId = targetId
+                    },
+                    ct);
+            }
+            catch
+            {
+                // Non-blocking notification
+            }
         }
     }
 }

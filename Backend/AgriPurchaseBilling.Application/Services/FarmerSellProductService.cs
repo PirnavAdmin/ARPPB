@@ -11,10 +11,14 @@ namespace AgriPurchaseBilling.Application.Services
     public class FarmerSellProductService : IFarmerSellProductService
     {
         private readonly IFarmerSellProductRepository _sellRepository;
+        private readonly IFarmerNotificationService? _notificationService;
 
-        public FarmerSellProductService(IFarmerSellProductRepository sellRepository)
+        public FarmerSellProductService(
+            IFarmerSellProductRepository sellRepository,
+            IFarmerNotificationService? notificationService = null)
         {
             _sellRepository = sellRepository;
+            _notificationService = notificationService;
         }
 
         public async Task<ApiResponse<SellProductOptionsDto>> GetSellOptionsAsync(long userId, CancellationToken cancellationToken = default)
@@ -96,6 +100,7 @@ namespace AgriPurchaseBilling.Application.Services
             };
 
             var createdSale = await _sellRepository.CreateSellOrderAsync(newSale, cancellationToken);
+            await NotifyAsync(userId, "Sale Order Created", $"Sale {createdSale.SaleCode} for {createdSale.CropName} ({createdSale.SellingQuantity} {createdSale.Unit}) created. Pending OTP confirmation.", "sales", "info", "otp", createdSale.SaleCode, cancellationToken);
 
             var responseDto = MapToResponse(createdSale);
             var apiResp = ApiResponse<SellOrderResponseDto>.Ok(responseDto, "Sale order created successfully. Verification OTP generated.");
@@ -121,6 +126,7 @@ namespace AgriPurchaseBilling.Application.Services
             try
             {
                 var updatedSale = await _sellRepository.VerifySellOtpAndDeductStockAsync(saleId, farmer.Id, otpToVerify, cancellationToken);
+                await NotifyAsync(userId, "Sale Confirmed", $"OTP verified for {updatedSale.SaleCode}. Sale confirmed and stock deducted.", "otp", "success", "sales", updatedSale.SaleCode, cancellationToken);
                 return ApiResponse<SellOrderResponseDto>.Ok(MapToResponse(updatedSale), "OTP verified successfully. Sale confirmed and crop stock deducted.");
             }
             catch (Exception ex)
@@ -215,6 +221,37 @@ namespace AgriPurchaseBilling.Application.Services
                 ConfirmedAt = sale.ConfirmedAt,
                 CreatedAt = sale.CreatedAt
             };
+        }
+        private async Task NotifyAsync(
+            long userId,
+            string title,
+            string detail,
+            string category,
+            string type,
+            string? targetPage,
+            string? targetId,
+            CancellationToken ct)
+        {
+            if (_notificationService == null) return;
+            try
+            {
+                await _notificationService.CreateNotificationAsync(
+                    userId,
+                    new CreateFarmerNotificationRequestDto
+                    {
+                        Title = title,
+                        Detail = detail,
+                        Category = category,
+                        Type = type,
+                        TargetPage = targetPage,
+                        TargetId = targetId
+                    },
+                    ct);
+            }
+            catch
+            {
+                // Non-blocking notification
+            }
         }
     }
 }

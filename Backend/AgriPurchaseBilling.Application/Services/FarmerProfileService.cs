@@ -14,6 +14,7 @@ namespace AgriPurchaseBilling.Application.Services
         private readonly IUserRepository _userRepository;
         private readonly IPasswordHasher _passwordHasher;
         private readonly IEmailService _emailService;
+        private readonly IFarmerNotificationService? _notificationService;
         private readonly bool _isDevelopment;
 
         public FarmerProfileService(
@@ -22,7 +23,8 @@ namespace AgriPurchaseBilling.Application.Services
             IOtpRepository otpRepository,
             IUserRepository userRepository,
             IPasswordHasher passwordHasher,
-            IEmailService emailService)
+            IEmailService emailService,
+            IFarmerNotificationService? notificationService = null)
         {
             _repository = repository;
             _otpService = otpService;
@@ -30,6 +32,7 @@ namespace AgriPurchaseBilling.Application.Services
             _userRepository = userRepository;
             _passwordHasher = passwordHasher;
             _emailService = emailService;
+            _notificationService = notificationService;
             _isDevelopment = string.Equals(
                 Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"),
                 "Development",
@@ -126,6 +129,7 @@ namespace AgriPurchaseBilling.Application.Services
                 }
 
                 var updatedProfile = await _repository.GetProfileByUserIdAsync(userId, cancellationToken);
+                await NotifyAsync(userId, "Profile Updated", "Your Farmer profile has been updated successfully.", "profile", "success", "profile", cancellationToken);
                 return ApiResponse<FarmerProfileResponseDto>.Ok(
                     updatedProfile!,
                     "Farmer profile details updated successfully.");
@@ -227,6 +231,7 @@ namespace AgriPurchaseBilling.Application.Services
                 }
 
                 var bankDto = await _repository.GetBankDetailsByUserIdAsync(userId, reveal: false, cancellationToken);
+                await NotifyAsync(userId, "Bank Details Updated", "Your Farmer bank settlement details have been updated successfully.", "profile", "success", "profile", cancellationToken);
                 return ApiResponse<BankDetailsDto>.Ok(bankDto!, "Bank details updated successfully.");
             }
             catch (Exception ex)
@@ -313,6 +318,8 @@ namespace AgriPurchaseBilling.Application.Services
             await _otpService.ConsumeMobileChangeOtpAsync(
                 userId, newMobile, cancellationToken);
 
+            await NotifyAsync(userId, "Mobile Number Updated", "Your registered mobile number has been updated successfully.", "security", "success", "profile", cancellationToken);
+
             return ApiResponse<string>.Ok(
                 newMobile,
                 "Mobile number updated successfully. Please use your new mobile number for future logins.");
@@ -373,7 +380,38 @@ namespace AgriPurchaseBilling.Application.Services
                 return ApiResponse<string>.Fail("Failed to update password.");
             }
 
+            await NotifyAsync(userId, "Password Changed", "Your account password has been changed successfully.", "security", "success", "profile", cancellationToken);
+
             return ApiResponse<string>.Ok(string.Empty, "Password changed successfully.");
+        }
+        private async Task NotifyAsync(
+            long userId,
+            string title,
+            string detail,
+            string category,
+            string type,
+            string? targetPage,
+            CancellationToken ct)
+        {
+            if (_notificationService == null) return;
+            try
+            {
+                await _notificationService.CreateNotificationAsync(
+                    userId,
+                    new CreateFarmerNotificationRequestDto
+                    {
+                        Title = title,
+                        Detail = detail,
+                        Category = category,
+                        Type = type,
+                        TargetPage = targetPage
+                    },
+                    ct);
+            }
+            catch
+            {
+                // Non-blocking notification
+            }
         }
     }
 }

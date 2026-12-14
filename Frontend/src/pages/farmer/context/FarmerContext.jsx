@@ -686,6 +686,7 @@ export function FarmerProvider({ children }) {
     if (isBackendId) {
       try {
         updatedCrop = await updateCropApi(Number(id), updatedFields, user?.userId, profile);
+        refreshNotifications();
       } catch (apiError) {
         console.warn('Backend update crop failed:', apiError);
         showToast(apiError?.message || 'Failed to update crop on server.', 'error', 6000);
@@ -722,6 +723,7 @@ export function FarmerProvider({ children }) {
     if (isBackendId) {
       try {
         await deleteCropApi(Number(id), user?.userId);
+        refreshNotifications();
       } catch (apiError) {
         console.warn('Backend delete crop failed:', apiError);
         showToast(apiError?.message || 'Failed to delete crop from server.', 'error', 6000);
@@ -751,6 +753,7 @@ export function FarmerProvider({ children }) {
     if (isBackendId) {
       try {
         updatedCropFromApi = await addCropYieldApi(Number(cropId), qty, user?.userId);
+        refreshNotifications();
       } catch (apiError) {
         console.warn('Backend add yield stock failed:', apiError);
         showToast(apiError?.message || 'Failed to add harvest yield to server.', 'error', 6000);

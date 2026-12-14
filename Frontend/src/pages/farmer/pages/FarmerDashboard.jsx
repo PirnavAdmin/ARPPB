@@ -36,10 +36,13 @@ const formatQuantitiesByUnit = (crops, field) => {
         : rawUnit;
     totals.set(unit, (totals.get(unit) || 0) + (Number(crop[field]) || 0));
   });
-  if (!totals.size) return '0';
-  return Array.from(totals, ([unit, quantity]) =>
-    `${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(quantity)} ${unit}`
-  ).join(' · ');
+  const nonZero = Array.from(totals).filter(([, quantity]) => quantity > 0);
+  if (!nonZero.length) return '0';
+  return nonZero
+    .map(([unit, quantity]) =>
+      `${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(quantity)} ${unit}`
+    )
+    .join(', ');
 };
 
 export default function FarmerDashboard() {

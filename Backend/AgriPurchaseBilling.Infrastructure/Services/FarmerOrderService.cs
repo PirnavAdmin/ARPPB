@@ -33,10 +33,14 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         };
 
         private readonly AppDbContext _context;
+        private readonly IFarmerNotificationService? _notificationService;
 
-        public FarmerOrderService(AppDbContext context)
+        public FarmerOrderService(
+            AppDbContext context,
+            IFarmerNotificationService? notificationService = null)
         {
             _context = context;
+            _notificationService = notificationService;
         }
 
         public async Task<ApiResponse<FarmerOrderSummaryDto>> GetSummaryAsync(long userId, string? orderType = "All", CancellationToken ct = default)
@@ -213,6 +217,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             }
 
             await _context.SaveChangesAsync(ct);
+            await NotifyAsync(userId, "Order Status Updated", $"Order {idOrCode} status updated to {normalizedStatus}.", "orders", "info", "orders", idOrCode, ct);
             return await GetOrderByIdAsync(userId, idOrCode, ct);
         }
 
@@ -243,7 +248,9 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 return ApiResponse<FarmerOrderDto>.Fail(errorMsg!);
             }
 
-            return await GetOrderByIdAsync(userId, resolvedCode ?? idOrCode, ct);
+            var orderCode = resolvedCode ?? idOrCode;
+            await NotifyAsync(userId, "Order Accepted", $"You accepted Order {orderCode}.", "orders", "success", "orders", orderCode, ct);
+            return await GetOrderByIdAsync(userId, orderCode, ct);
         }
 
         public Task<ApiResponse<FarmerOrderDto>> RejectOrderAsync(long userId, string idOrCode, string reason, CancellationToken ct = default)
@@ -254,6 +261,38 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         public Task<ApiResponse<FarmerOrderDto>> CancelOrderAsync(long userId, string idOrCode, string reason, CancellationToken ct = default)
         {
             return CancelOrRejectAsync(userId, idOrCode, reason, "Cancelled", ct);
+        }
+
+        private async Task NotifyAsync(
+            long userId,
+            string title,
+            string detail,
+            string category,
+            string type,
+            string? targetPage,
+            string? targetId,
+            CancellationToken ct)
+        {
+            if (_notificationService == null) return;
+            try
+            {
+                await _notificationService.CreateNotificationAsync(
+                    userId,
+                    new CreateFarmerNotificationRequestDto
+                    {
+                        Title = title,
+                        Detail = detail,
+                        Category = category,
+                        Type = type,
+                        TargetPage = targetPage,
+                        TargetId = targetId
+                    },
+                    ct);
+            }
+            catch
+            {
+                // Non-blocking notification
+            }
         }
 
         public async Task<byte[]> ExportOrdersCsvAsync(long userId, FarmerOrderQueryDto query, CancellationToken ct = default)
@@ -344,7 +383,9 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 return ApiResponse<FarmerOrderDto>.Fail(errorMsg!);
             }
 
-            return await GetOrderByIdAsync(userId, resolvedCode ?? idOrCode, ct);
+            var orderCode = resolvedCode ?? idOrCode;
+            await NotifyAsync(userId, "Order Accepted", $"You accepted Order {orderCode}.", "orders", "success", "orders", orderCode, ct);
+            return await GetOrderByIdAsync(userId, orderCode, ct);
         }
 
         private async Task<(bool Ok, string? ErrorMessage, string? ResolvedCode)> ExecuteOrderProcedureAsync(

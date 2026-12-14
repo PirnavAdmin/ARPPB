@@ -45,7 +45,7 @@ function formatPhotoSize(bytes = 0) {
 }
 
 export default function MyProfile() {
-  const { profile, updateProfile, refreshProfile, isProfileLoading } = useFarmer();
+  const { profile, updateProfile, refreshProfile, refreshNotifications, isProfileLoading } = useFarmer();
   const { user, updateUserMobile } = useAuth();
 
   const [isLoadingProfile, setIsLoadingProfile] = useState(false);
@@ -674,6 +674,7 @@ export default function MyProfile() {
       setPendingPhotoMeta(null);
       setPhotoError('');
       toast.success('Profile photo saved successfully.');
+      refreshNotifications?.();
     } catch (err) {
       const msg = err?.message || 'Failed to save profile photo.';
       setPhotoError(msg);
@@ -700,6 +701,7 @@ export default function MyProfile() {
       updateProfile({ profilePhoto: '' }, { silent: true });
       setFormData((prev) => ({ ...prev, profilePhoto: '' }));
       toast.info('Profile photo removed.');
+      refreshNotifications?.();
     } catch (err) {
       const msg = err?.message || 'Failed to remove profile photo.';
       setPhotoError(msg);
