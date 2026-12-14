@@ -181,10 +181,13 @@ export function OTPConfirmations() {
   const openVerifyModal = (record, rejectDirectly = false) => {
     setVerifyingId(record.id);
     setOtpInput('');
+    const remainingFromServer = record.expiresAt
+      ? Math.max(0, Math.floor((new Date(record.expiresAt).getTime() - Date.now()) / 1000))
+      : Math.max(0, Number(record.expirySecondsRemaining) || 0);
     setExpirySeconds(
-      record.otpStatus === 'Expired'
+      ['Expired', 'Confirmed', 'Verified'].includes(record.otpStatus)
         ? 0
-        : Math.max(30, Number(record.expirySecondsRemaining) || 240)
+        : remainingFromServer
     );
     setResendCooldown(0);
     setFeedback(null);

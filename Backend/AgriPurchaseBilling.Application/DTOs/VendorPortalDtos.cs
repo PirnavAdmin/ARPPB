@@ -114,6 +114,7 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
         public DateTime? ExpectedDeliveryDate { get; set; }
         public DateTime? ExpectedPaymentDate { get; set; }
         public string? PaymentTerms { get; set; }
+        public string? UtrNumber { get; set; }
         public string? Notes { get; set; }
         public string OtpStatus { get; set; } = string.Empty;
         public string PaymentStatus { get; set; } = string.Empty;
@@ -391,6 +392,7 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
         public DateTime? ExpectedDeliveryDate { get; set; }
         public DateTime? ExpectedPaymentDate { get; set; }
         public string? PaymentTerms { get; set; }
+        public string? UtrNumber { get; set; }
         public string? Notes { get; set; }
 
         /// <summary>OTP confirmation code of this order (e.g. OTP-0001).</summary>

@@ -204,7 +204,7 @@ export function Notifications() {
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <SlidersHorizontal className="w-4 h-4 text-[#0F766E] shrink-0" aria-hidden="true" />
           {filterConfig.map((f) => (
             <select
@@ -212,7 +212,7 @@ export function Notifications() {
               aria-label={f.label}
               value={f.value}
               onChange={(e) => f.onChange(e.target.value)}
-              className="h-10 px-2.5 text-xs font-medium bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] cursor-pointer"
+              className="h-10 px-3 text-xs font-medium bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] w-full sm:w-auto sm:min-w-[130px] sm:max-w-[165px] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] cursor-pointer"
             >
               {f.options.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -223,7 +223,7 @@ export function Notifications() {
           ))}
         </div>
 
-        <div className="text-xs text-[#64748B] whitespace-nowrap ml-auto">
+        <div className="text-xs text-[#64748B] whitespace-nowrap lg:ml-auto">
           Showing <strong>{filteredNotifications.length}</strong> notifications
         </div>
       </div>

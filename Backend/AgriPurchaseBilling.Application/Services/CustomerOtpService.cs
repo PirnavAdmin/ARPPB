@@ -162,7 +162,10 @@ namespace AgriPurchaseBilling.Application.Services
                 string.Equals(entity.OtpStatus, "Not Required", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(entity.OtpStatus, "Bypassed", StringComparison.OrdinalIgnoreCase))
             {
-                return ApiResponse<CustomerConfirmationDetailDto>.Fail("This transaction has already been accepted or verified.");
+                var existingDetail = await _repository.GetConfirmationByIdAsync(customerUserId, idOrCode, cancellationToken);
+                return ApiResponse<CustomerConfirmationDetailDto>.Ok(
+                    existingDetail!,
+                    "This transaction is already confirmed.");
             }
 
             if (string.Equals(entity.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase) ||

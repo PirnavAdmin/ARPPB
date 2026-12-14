@@ -142,6 +142,10 @@ namespace AgriPurchaseBilling.Api.Controllers
             else
             {
                 var result = await _service.AcceptCustomerOrderAsync(middlemanUserId, orderId, cancellationToken);
+                if (result.StatusCode >= 200 && result.StatusCode < 300)
+                {
+                    await TryNotifyCustomerMiddlemanOrderAsync(orderId, "Confirmed", cancellationToken);
+                }
                 return ToActionResult(result);
             }
         }
@@ -181,6 +185,10 @@ namespace AgriPurchaseBilling.Api.Controllers
             else
             {
                 var result = await _service.RejectCustomerOrderAsync(middlemanUserId, orderId, request, cancellationToken);
+                if (result.StatusCode >= 200 && result.StatusCode < 300)
+                {
+                    await TryNotifyCustomerMiddlemanOrderAsync(orderId, "Rejected", cancellationToken);
+                }
                 return ToActionResult(result);
             }
         }
@@ -212,5 +220,44 @@ namespace AgriPurchaseBilling.Api.Controllers
 
         private IActionResult ToActionResult<T>(IncomingOrderOperationResult<T> result) =>
             StatusCode(result.StatusCode, result.Response);
+        private async Task TryNotifyCustomerMiddlemanOrderAsync(string orderId, string status, CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(orderId)) return;
+            try
+            {
+                var db = HttpContext.RequestServices.GetService<AgriPurchaseBilling.Infrastructure.Data.AppDbContext>();
+                var notifRepo = HttpContext.RequestServices.GetService<AgriPurchaseBilling.Application.Interfaces.ICustomerNotificationRepository>();
+                if (db == null || notifRepo == null) return;
+
+                var sale = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+                    Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AsNoTracking(db.MiddlemanSales),
+                    s => s.SaleCode == orderId || s.Id.ToString() == orderId,
+                    ct);
+                if (sale == null ||
+                    !string.Equals(sale.BuyerType, "Customer", StringComparison.OrdinalIgnoreCase) ||
+                    !long.TryParse(sale.BuyerId, out long customerUserId) ||
+                    customerUserId <= 0)
+                {
+                    return;
+                }
+
+                await notifRepo.AddAsync(new AgriPurchaseBilling.Domain.Entities.CustomerNotification
+                {
+                    CustomerUserId = customerUserId,
+                    Title = $"Order {sale.SaleCode} {status}",
+                    Message = $"Your order {sale.SaleCode} status has been updated to {status}.",
+                    Type = "Order Status",
+                    Priority = "Medium",
+                    OrderCode = sale.SaleCode,
+                    TransactionCode = sale.SaleCode,
+                    IsRead = false,
+                    CreatedAt = DateTime.UtcNow
+                }, ct);
+            }
+            catch
+            {
+                // Non-blocking notification
+            }
+        }
     }
 }

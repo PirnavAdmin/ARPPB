@@ -613,7 +613,10 @@ export function MyCart() {
             onChangeSelection={(groupKey, nextVal) => {
               setPaymentSelections((prev) => ({
                 ...prev,
-                [groupKey]: nextVal,
+                [groupKey]: {
+                  ...(prev[groupKey] || {}),
+                  ...nextVal,
+                },
               }));
               setPaymentErrors((prev) => {
                 if (!prev[groupKey]) return prev;

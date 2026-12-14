@@ -1,6 +1,7 @@
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using AgriPurchaseBilling.Application.Security;
+using AgriPurchaseBilling.Domain.Entities;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System.Text.RegularExpressions;
@@ -12,15 +13,45 @@ namespace AgriPurchaseBilling.Application.Services
         private readonly ICustomerProfileRepository _repository;
         private readonly ILogger<CustomerProfileService> _logger;
         private readonly IHostEnvironment _environment;
+        private readonly ICustomerNotificationRepository? _notificationRepository;
 
         public CustomerProfileService(
             ICustomerProfileRepository repository,
             ILogger<CustomerProfileService> logger,
-            IHostEnvironment environment)
+            IHostEnvironment environment,
+            ICustomerNotificationRepository? notificationRepository = null)
         {
             _repository = repository;
             _logger = logger;
             _environment = environment;
+            _notificationRepository = notificationRepository;
+        }
+
+        private async Task TryNotifyAsync(
+            long customerId,
+            string title,
+            string message,
+            string type,
+            CancellationToken cancellationToken)
+        {
+            if (_notificationRepository == null || customerId <= 0) return;
+            try
+            {
+                await _notificationRepository.AddAsync(new CustomerNotification
+                {
+                    CustomerUserId = customerId,
+                    Title = title,
+                    Message = message,
+                    Type = type,
+                    Priority = "Low",
+                    IsRead = false,
+                    CreatedAt = DateTime.UtcNow
+                }, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to create customer notification ({Type}) for CustomerId {CustomerId}", type, customerId);
+            }
         }
 
         public async Task<CustomerProfileDto?> GetProfileAsync(long customerId, CancellationToken cancellationToken = default)
@@ -35,6 +66,12 @@ namespace AgriPurchaseBilling.Application.Services
             if (profile != null)
             {
                 profile.Addresses = await _repository.GetDeliveryAddressesAsync(customerId, cancellationToken);
+                await TryNotifyAsync(
+                    customerId,
+                    "Profile Updated",
+                    "Your customer profile details were updated.",
+                    "Profile Updated",
+                    cancellationToken);
             }
             return profile;
         }
@@ -63,6 +100,12 @@ namespace AgriPurchaseBilling.Application.Services
             if (profile != null)
             {
                 profile.Addresses = await _repository.GetDeliveryAddressesAsync(customerId, cancellationToken);
+                await TryNotifyAsync(
+                    customerId,
+                    "Profile Updated",
+                    "Your customer profile details were updated.",
+                    "Profile Updated",
+                    cancellationToken);
             }
             return profile;
         }
@@ -90,7 +133,12 @@ namespace AgriPurchaseBilling.Application.Services
             ValidateAddressDto(dto.Label, dto.RecipientName, dto.ContactNumber, dto.AddressLine, dto.District, dto.State, dto.PinCode, dto.Latitude, dto.Longitude);
 
             _logger.LogInformation("Service: Adding delivery address for CustomerId: {CustomerId}", customerId);
-            return await _repository.AddDeliveryAddressAsync(customerId, dto, cancellationToken);
+            var added = await _repository.AddDeliveryAddressAsync(customerId, dto, cancellationToken);
+            if (added != null)
+            {
+                await TryNotifyAsync(customerId, "Address Added", $"Delivery address '{added.Label}' was added.", "Address Added", cancellationToken);
+            }
+            return added;
         }
 
         public async Task<CustomerDeliveryAddressDto?> UpdateDeliveryAddressAsync(long addressId, long customerId, UpdateCustomerDeliveryAddressDto dto, CancellationToken cancellationToken = default)
@@ -110,7 +158,12 @@ namespace AgriPurchaseBilling.Application.Services
             ValidateAddressDto(dto.Label, dto.RecipientName, dto.ContactNumber, dto.AddressLine, dto.District, dto.State, dto.PinCode, dto.Latitude, dto.Longitude);
 
             _logger.LogInformation("Service: Updating delivery address {AddressId} for CustomerId: {CustomerId}", addressId, customerId);
-            return await _repository.UpdateDeliveryAddressAsync(addressId, customerId, dto, cancellationToken);
+            var updated = await _repository.UpdateDeliveryAddressAsync(addressId, customerId, dto, cancellationToken);
+            if (updated != null)
+            {
+                await TryNotifyAsync(customerId, "Address Updated", $"Delivery address '{updated.Label}' was updated.", "Address Updated", cancellationToken);
+            }
+            return updated;
         }
 
         public async Task<bool> DeleteDeliveryAddressAsync(long addressId, long customerId, CancellationToken cancellationToken = default)
@@ -126,7 +179,12 @@ namespace AgriPurchaseBilling.Application.Services
             }
 
             _logger.LogInformation("Service: Deleting delivery address {AddressId} for CustomerId: {CustomerId}", addressId, customerId);
-            return await _repository.DeleteDeliveryAddressAsync(addressId, customerId, cancellationToken);
+            var deleted = await _repository.DeleteDeliveryAddressAsync(addressId, customerId, cancellationToken);
+            if (deleted)
+            {
+                await TryNotifyAsync(customerId, "Address Deleted", "A delivery address was removed from your profile.", "Address Deleted", cancellationToken);
+            }
+            return deleted;
         }
 
         public async Task<CustomerDeliveryAddressDto?> SetDefaultDeliveryAddressAsync(long addressId, long customerId, CancellationToken cancellationToken = default)
@@ -142,7 +200,12 @@ namespace AgriPurchaseBilling.Application.Services
             }
 
             _logger.LogInformation("Service: Setting default delivery address {AddressId} for CustomerId: {CustomerId}", addressId, customerId);
-            return await _repository.SetDefaultDeliveryAddressAsync(addressId, customerId, cancellationToken);
+            var updatedDefault = await _repository.SetDefaultDeliveryAddressAsync(addressId, customerId, cancellationToken);
+            if (updatedDefault != null)
+            {
+                await TryNotifyAsync(customerId, "Default Address Changed", $"'{updatedDefault.Label}' is now your default delivery address.", "Default Address Changed", cancellationToken);
+            }
+            return updatedDefault;
         }
 
         public async Task<MobileChangeOtpResponseDto> SendMobileChangeOtpAsync(long customerId, SendMobileChangeOtpDto dto, CancellationToken cancellationToken = default)

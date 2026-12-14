@@ -113,6 +113,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             long userId = ResolveUserId(null);
             if (userId <= 0) return Unauthorized(ApiResponse<FarmerOrderDto>.Fail("Unable to determine authenticated farmer."));
             var res = await _orderService.UpdateOrderStatusAsync(userId, id, request.Status, ct);
+            if (res.Success && res.Data != null) await TryNotifyCustomerFarmerOrderAsync(res.Data, ct);
             return res.Success ? Ok(res) : BadRequest(res);
         }
 
@@ -126,6 +127,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             long userId = ResolveUserId(null, allowExplicitUserId: false);
             if (userId <= 0) return Unauthorized(ApiResponse<FarmerOrderDto>.Fail("Unable to determine authenticated farmer."));
             var res = await _orderService.AcceptOrderAsync(userId, id, ct);
+            if (res.Success && res.Data != null) await TryNotifyCustomerFarmerOrderAsync(res.Data, ct);
             return ToMutationResult(res);
         }
 
@@ -139,6 +141,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             long userId = ResolveUserId(null, allowExplicitUserId: false);
             if (userId <= 0) return Unauthorized(ApiResponse<FarmerOrderDto>.Fail("Unable to determine authenticated farmer."));
             var res = await _orderService.RejectOrderAsync(userId, id, request.Reason, ct);
+            if (res.Success && res.Data != null) await TryNotifyCustomerFarmerOrderAsync(res.Data, ct);
             return ToMutationResult(res);
         }
 
@@ -152,6 +155,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             long userId = ResolveUserId(null, allowExplicitUserId: false);
             if (userId <= 0) return Unauthorized(ApiResponse<FarmerOrderDto>.Fail("Unable to determine authenticated farmer."));
             var res = await _orderService.CancelOrderAsync(userId, id, request.Reason, ct);
+            if (res.Success && res.Data != null) await TryNotifyCustomerFarmerOrderAsync(res.Data, ct);
             return ToMutationResult(res);
         }
 
@@ -170,6 +174,45 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
                 return NotFound(res);
             }
             return BadRequest(res);
+        }
+        private async Task TryNotifyCustomerFarmerOrderAsync(FarmerOrderDto order, CancellationToken ct)
+        {
+            if (order == null || order.Id <= 0)
+            {
+                return;
+            }
+
+            try
+            {
+                var db = HttpContext.RequestServices.GetService<global::AgriPurchaseBilling.Infrastructure.Data.AppDbContext>();
+                var notifRepo = HttpContext.RequestServices.GetService<global::AgriPurchaseBilling.Application.Interfaces.ICustomerNotificationRepository>();
+                if (db == null || notifRepo == null) return;
+
+                var link = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+                    Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AsNoTracking(db.CustomerFarmerOrderLinks),
+                    l => l.FarmerSellProductId == order.Id,
+                    ct);
+                if (link == null || link.CustomerUserId <= 0) return;
+
+                var orderCode = link.OrderCode ?? $"FS-{order.Id:D4}";
+                var status = order.OrderStatus ?? "Updated";
+                await notifRepo.AddAsync(new global::AgriPurchaseBilling.Domain.Entities.CustomerNotification
+                {
+                    CustomerUserId = link.CustomerUserId,
+                    Title = $"Order {orderCode} {status}",
+                    Message = $"Your order {orderCode} status has been updated to {status}.",
+                    Type = "Order Status",
+                    Priority = "Medium",
+                    OrderCode = orderCode,
+                    TransactionCode = orderCode,
+                    IsRead = false,
+                    CreatedAt = DateTime.UtcNow
+                }, ct);
+            }
+            catch
+            {
+                // Non-blocking notification
+            }
         }
     }
 }

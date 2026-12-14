@@ -28,6 +28,10 @@ namespace AgriPurchaseBilling.Application.Interfaces
             long customerUserId,
             long notificationId,
             CancellationToken cancellationToken = default);
+
+        Task AddAsync(
+            AgriPurchaseBilling.Domain.Entities.CustomerNotification notification,
+            CancellationToken cancellationToken = default);
     }
 }
 

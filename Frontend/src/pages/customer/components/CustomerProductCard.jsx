@@ -221,12 +221,12 @@ export const CustomerProductCard = memo(function CustomerProductCard({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => onViewDetails?.(product)}
-              className={`inline-flex items-center justify-center gap-1 font-semibold bg-[#CCFBF1]/70 text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#CCFBF1] transition-colors cursor-pointer ${
-                compact ? 'h-12 px-2 rounded-lg text-[11px] leading-tight' : 'px-3 py-2 rounded-xl text-xs'
+              className={`inline-flex items-center justify-center gap-1.5 h-10 font-semibold bg-[#F0FDFA] text-[#0F766E] border border-[#0F766E]/35 hover:bg-[#CCFBF1]/70 hover:border-[#0F766E] transition-colors cursor-pointer whitespace-nowrap rounded-xl ${
+                compact ? 'px-2 text-[11px]' : 'px-3 text-xs'
               }`}
             >
               <Eye className="w-3.5 h-3.5 shrink-0" />
@@ -238,12 +238,12 @@ export const CustomerProductCard = memo(function CustomerProductCard({
                 type="button"
                 disabled
                 title="Direct ordering from Farmers is not available yet."
-                className={`inline-flex items-center justify-center gap-1 font-bold bg-slate-200 text-slate-600 cursor-not-allowed ${
-                  compact ? 'h-12 px-2 rounded-lg text-[11px] leading-tight' : 'px-3 py-2 rounded-xl text-xs'
+                className={`inline-flex items-center justify-center gap-1.5 h-10 font-bold bg-slate-200 text-slate-600 cursor-not-allowed whitespace-nowrap rounded-xl ${
+                  compact ? 'px-2 text-[11px]' : 'px-3 text-xs'
                 }`}
               >
                 <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
-                <span>Ordering Unavailable</span>
+                <span>Unavailable</span>
               </button>
             ) : (
               <button
@@ -253,8 +253,8 @@ export const CustomerProductCard = memo(function CustomerProductCard({
                   onAddToCart?.(product, qty);
                   setQty(1);
                 }}
-                className={`inline-flex items-center justify-center gap-1 font-bold bg-[#0F766E] text-white hover:bg-[#115E59] disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-2xs ${
-                  compact ? 'h-12 px-2 rounded-lg text-[11px] leading-tight' : 'px-3 py-2 rounded-xl text-xs'
+                className={`inline-flex items-center justify-center gap-1.5 h-10 font-bold bg-[#0F766E] text-white hover:bg-[#115E59] disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-xs whitespace-nowrap rounded-xl ${
+                  compact ? 'px-2 text-[11px]' : 'px-3 text-xs'
                 }`}
               >
                 <ShoppingCart className="w-3.5 h-3.5 shrink-0" />

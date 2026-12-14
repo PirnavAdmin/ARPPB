@@ -1,7 +1,9 @@
 using AgriPurchaseBilling.Application.DTOs.VendorPortal;
 using AgriPurchaseBilling.Application.Interfaces.VendorPortal;
+using AgriPurchaseBilling.Infrastructure.Data;
 using Microsoft.AspNetCore.Mvc;
 using MySqlConnector;
+using Microsoft.EntityFrameworkCore;
 
 namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
 {
@@ -18,17 +20,20 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         private readonly IVendorOrdersRepository _orders;
         private readonly IVendorSalesRepository _sales;
         private readonly string _connectionString;
+        private readonly AppDbContext _db;
 
         public VendorOrdersController(
             IVendorResolver resolver,
             IVendorOrdersRepository orders,
             IVendorSalesRepository sales,
-            IConfiguration configuration) : base(resolver)
+            IConfiguration configuration,
+            AppDbContext db) : base(resolver)
         {
             _orders = orders;
             _sales = sales;
             _connectionString = configuration.GetConnectionString("DefaultConnection")
                 ?? throw new InvalidOperationException("DefaultConnection is not configured.");
+            _db = db;
         }
 
         /// <summary>Pipeline KPI cards and status-tab counts.</summary>
@@ -64,12 +69,15 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             var timeline = await _orders.GetTimelineAsync(vendorId, page.Items.Select(s => s.Id), ct);
             var byOrder = timeline.ToLookup(t => t.OrderId);
 
+            var items = page.Items.Select(s => VendorOrderMapper.ToOrder(s, byOrder[s.Id])).ToList();
+            await AttachUtrNumbersAsync(vendorId, items, ct);
+
             return Success(new PagedResult<OrderDto>
             {
                 Total = page.Total,
                 Page = page.Page,
                 PageSize = page.PageSize,
-                Items = page.Items.Select(s => VendorOrderMapper.ToOrder(s, byOrder[s.Id])).ToList()
+                Items = items
             });
         }
 
@@ -107,12 +115,15 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             var timeline = await _orders.GetTimelineAsync(vendorId, page.Items.Select(s => s.Id), ct);
             var byOrder = timeline.ToLookup(t => t.OrderId);
 
+            var items = page.Items.Select(s => VendorOrderMapper.ToOrder(s, byOrder[s.Id])).ToList();
+            await AttachUtrNumbersAsync(vendorId, items, ct);
+
             return Success(new PagedResult<OrderDto>
             {
                 Total = page.Total,
                 Page = page.Page,
                 PageSize = page.PageSize,
-                Items = page.Items.Select(s => VendorOrderMapper.ToOrder(s, byOrder[s.Id])).ToList()
+                Items = items
             });
         }
 
@@ -122,6 +133,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         {
             var vendorId = await VendorIdAsync(ct);
             var sale = await _orders.AcceptAsync(vendorId, ParseNumericId(id), ct);
+            await TryNotifyCustomerOrderStatusAsync(sale, ct);
             return Success(await ToOrderAsync(vendorId, sale, ct), "Order accepted.");
         }
 
@@ -131,6 +143,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         {
             var vendorId = await VendorIdAsync(ct);
             var sale = await _orders.RejectAsync(vendorId, ParseNumericId(id), request.Reason, ct);
+            await TryNotifyCustomerOrderStatusAsync(sale, ct);
             return Success(await ToOrderAsync(vendorId, sale, ct), "Order rejected.");
         }
 
@@ -154,6 +167,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
             var sale = await _orders.UpdateStatusAsync(vendorId, numericId, request.Status, ct);
+            await TryNotifyCustomerOrderStatusAsync(sale, ct);
             return Success(await ToOrderAsync(vendorId, sale, ct), "Order status updated.");
         }
 
@@ -202,8 +216,51 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             throw new VendorPortalException(404, "Order not found.");
         }
 
-        private async Task<OrderDto> ToOrderAsync(long vendorId, SaleDto sale, CancellationToken ct) =>
-            VendorOrderMapper.ToOrder(sale, await _orders.GetTimelineAsync(vendorId, new[] { sale.Id }, ct));
+        private async Task<OrderDto> ToOrderAsync(long vendorId, SaleDto sale, CancellationToken ct)
+        {
+            var dto = VendorOrderMapper.ToOrder(sale, await _orders.GetTimelineAsync(vendorId, new[] { sale.Id }, ct));
+            await AttachUtrNumbersAsync(vendorId, new[] { dto }, ct);
+            return dto;
+        }
+
+        private async Task AttachUtrNumbersAsync(long vendorId, IReadOnlyList<OrderDto> orders, CancellationToken ct)
+        {
+            if (orders.Count == 0) return;
+            var saleIds = orders.Select(o => o.Id).Where(id => id > 0).Distinct().ToList();
+            if (saleIds.Count == 0) return;
+
+            var rows = await _db.CustomerPayments
+                .AsNoTracking()
+                .Where(p => p.SellerType == "Vendor"
+                         && p.SellerId == vendorId
+                         && p.SaleId.HasValue
+                         && saleIds.Contains(p.SaleId.Value)
+                         && p.LatestTransactionReference != null
+                         && p.LatestTransactionReference != "")
+                .OrderByDescending(p => p.UpdatedAt)
+                .ThenByDescending(p => p.Id)
+                .Select(p => new { SaleId = p.SaleId!.Value, p.LatestTransactionReference })
+                .ToListAsync(ct);
+
+            if (rows.Count == 0) return;
+
+            var utrBySaleId = new Dictionary<long, string>();
+            foreach (var row in rows)
+            {
+                if (!utrBySaleId.ContainsKey(row.SaleId) && !string.IsNullOrWhiteSpace(row.LatestTransactionReference))
+                {
+                    utrBySaleId[row.SaleId] = row.LatestTransactionReference;
+                }
+            }
+
+            foreach (var order in orders)
+            {
+                if (utrBySaleId.TryGetValue(order.Id, out var utr))
+                {
+                    order.UtrNumber = utr;
+                }
+            }
+        }
 
         [HttpGet("{id}/dispatch")]
         public async Task<IActionResult> GetDispatch(string id, CancellationToken ct)
@@ -374,6 +431,37 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         public sealed class UpdateOrderDispatchStatusRequest
         {
             public string Status { get; set; } = string.Empty;
+        }
+
+        private async Task TryNotifyCustomerOrderStatusAsync(AgriPurchaseBilling.Application.DTOs.VendorPortal.SaleDto? sale, CancellationToken ct)
+        {
+            if (sale == null || sale.CustomerUserId <= 0)
+            {
+                return;
+            }
+
+            try
+            {
+                var notifRepo = HttpContext.RequestServices.GetService<AgriPurchaseBilling.Application.Interfaces.ICustomerNotificationRepository>();
+                if (notifRepo == null) return;
+
+                await notifRepo.AddAsync(new AgriPurchaseBilling.Domain.Entities.CustomerNotification
+                {
+                    CustomerUserId = sale.CustomerUserId,
+                    Title = $"Order {sale.OrderCode} {sale.OrderStatus}",
+                    Message = $"Your order {sale.OrderCode} status has been updated to {sale.OrderStatus}.",
+                    Type = "Order Status",
+                    Priority = "Medium",
+                    OrderCode = sale.OrderCode,
+                    TransactionCode = sale.SaleCode,
+                    IsRead = false,
+                    CreatedAt = DateTime.UtcNow
+                }, ct);
+            }
+            catch
+            {
+                // Non-blocking notification
+            }
         }
     }
 }

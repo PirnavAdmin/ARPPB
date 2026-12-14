@@ -174,6 +174,14 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             return unread.Count;
         }
 
+        public async Task AddAsync(
+            AgriPurchaseBilling.Domain.Entities.CustomerNotification notification,
+            CancellationToken cancellationToken = default)
+        {
+            _context.CustomerNotifications.Add(notification);
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
         public async Task<bool> DeleteAsync(
             long customerUserId,
             long notificationId,
