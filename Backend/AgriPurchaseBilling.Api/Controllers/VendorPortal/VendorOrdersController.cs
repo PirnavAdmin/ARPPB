@@ -1,6 +1,7 @@
 using AgriPurchaseBilling.Application.DTOs.VendorPortal;
 using AgriPurchaseBilling.Application.Interfaces.VendorPortal;
 using Microsoft.AspNetCore.Mvc;
+using MySqlConnector;
 
 namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
 {
@@ -16,14 +17,18 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
 
         private readonly IVendorOrdersRepository _orders;
         private readonly IVendorSalesRepository _sales;
+        private readonly string _connectionString;
 
         public VendorOrdersController(
             IVendorResolver resolver,
             IVendorOrdersRepository orders,
-            IVendorSalesRepository sales) : base(resolver)
+            IVendorSalesRepository sales,
+            IConfiguration configuration) : base(resolver)
         {
             _orders = orders;
             _sales = sales;
+            _connectionString = configuration.GetConnectionString("DefaultConnection")
+                ?? throw new InvalidOperationException("DefaultConnection is not configured.");
         }
 
         /// <summary>Pipeline KPI cards and status-tab counts.</summary>
@@ -199,5 +204,176 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
 
         private async Task<OrderDto> ToOrderAsync(long vendorId, SaleDto sale, CancellationToken ct) =>
             VendorOrderMapper.ToOrder(sale, await _orders.GetTimelineAsync(vendorId, new[] { sale.Id }, ct));
+
+        [HttpGet("{id}/dispatch")]
+        public async Task<IActionResult> GetDispatch(string id, CancellationToken ct)
+        {
+            var vendorId = await VendorIdAsync(ct);
+            var numericId = ParseNumericId(id);
+
+            await using var conn = new MySqlConnection(_connectionString);
+            await conn.OpenAsync(ct);
+            await using var cmd = new MySqlCommand("CALL sp_vp_order_dispatch_get(@p_vendor, @p_order_id);", conn);
+            cmd.Parameters.AddWithValue("@p_vendor", vendorId);
+            cmd.Parameters.AddWithValue("@p_order_id", numericId);
+
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct))
+            {
+                return Success<OrderDispatchDto?>(null);
+            }
+
+            return Success<OrderDispatchDto?>(ReadDispatchDto(reader));
+        }
+
+        [HttpPut("{id}/dispatch")]
+        public async Task<IActionResult> SaveDispatch(string id, [FromBody] UpsertOrderDispatchRequest request, CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(request.TransporterName))
+                throw new VendorPortalException(400, "Transporter / Company Name is required.");
+            if (string.IsNullOrWhiteSpace(request.VehicleNumber))
+                throw new VendorPortalException(400, "Lorry / Vehicle Number is required.");
+            if (string.IsNullOrWhiteSpace(request.DriverName))
+                throw new VendorPortalException(400, "Driver Name is required.");
+            if (string.IsNullOrWhiteSpace(request.DriverContact) || request.DriverContact.Trim().Length < 10)
+                throw new VendorPortalException(400, "Valid Driver Contact Number is required.");
+            if (string.IsNullOrWhiteSpace(request.LrNumber))
+                throw new VendorPortalException(400, "LR / Consignment Number is required.");
+            if (request.DispatchDate == default || request.ExpectedDeliveryDate == default)
+                throw new VendorPortalException(400, "Dispatch Date and Expected Delivery Date are required.");
+            if (request.ExpectedDeliveryDate.Date < request.DispatchDate.Date)
+                throw new VendorPortalException(400, "Expected Delivery Date cannot be earlier than Dispatch Date.");
+            if (request.TransportCharges < 0)
+                throw new VendorPortalException(400, "Transport Charges cannot be negative.");
+
+            var vendorId = await VendorIdAsync(ct);
+            var numericId = ParseNumericId(id);
+
+            await using var conn = new MySqlConnection(_connectionString);
+            await conn.OpenAsync(ct);
+            await using var cmd = new MySqlCommand(
+                "CALL sp_vp_order_dispatch_upsert(@p_vendor, @p_order_id, @p_transporter, @p_vehicle, @p_driver, @p_contact, @p_lr, @p_dispatch_date, @p_expected_date, @p_charges, @p_notes);",
+                conn);
+            cmd.Parameters.AddWithValue("@p_vendor", vendorId);
+            cmd.Parameters.AddWithValue("@p_order_id", numericId);
+            cmd.Parameters.AddWithValue("@p_transporter", request.TransporterName.Trim());
+            cmd.Parameters.AddWithValue("@p_vehicle", request.VehicleNumber.Trim());
+            cmd.Parameters.AddWithValue("@p_driver", request.DriverName.Trim());
+            cmd.Parameters.AddWithValue("@p_contact", request.DriverContact.Trim());
+            cmd.Parameters.AddWithValue("@p_lr", request.LrNumber.Trim());
+            cmd.Parameters.AddWithValue("@p_dispatch_date", request.DispatchDate.Date);
+            cmd.Parameters.AddWithValue("@p_expected_date", request.ExpectedDeliveryDate.Date);
+            cmd.Parameters.AddWithValue("@p_charges", request.TransportCharges);
+            cmd.Parameters.AddWithValue("@p_notes", (object?)request.Notes?.Trim() ?? DBNull.Value);
+
+            try
+            {
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                if (!await reader.ReadAsync(ct))
+                    throw new VendorPortalException(500, "Failed to save dispatch details.");
+                return Success(ReadDispatchDto(reader), "Transport details saved successfully.");
+            }
+            catch (MySqlException ex) when (ex.SqlState == "45000")
+            {
+                throw ParseSpException(ex.Message);
+            }
+        }
+
+        [HttpPut("{id}/dispatch/status")]
+        public async Task<IActionResult> UpdateDispatchStatus(string id, [FromBody] UpdateOrderDispatchStatusRequest request, CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(request.Status))
+                throw new VendorPortalException(400, "Shipment status is required.");
+
+            var vendorId = await VendorIdAsync(ct);
+            var numericId = ParseNumericId(id);
+
+            await using var conn = new MySqlConnection(_connectionString);
+            await conn.OpenAsync(ct);
+            await using var cmd = new MySqlCommand("CALL sp_vp_order_dispatch_update_status(@p_vendor, @p_order_id, @p_status);", conn);
+            cmd.Parameters.AddWithValue("@p_vendor", vendorId);
+            cmd.Parameters.AddWithValue("@p_order_id", numericId);
+            cmd.Parameters.AddWithValue("@p_status", request.Status.Trim());
+
+            try
+            {
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                if (!await reader.ReadAsync(ct))
+                    throw new VendorPortalException(500, "Failed to update shipment status.");
+                return Success(ReadDispatchDto(reader), $"Order marked as {request.Status.Trim()}.");
+            }
+            catch (MySqlException ex) when (ex.SqlState == "45000")
+            {
+                throw ParseSpException(ex.Message);
+            }
+        }
+
+        private static VendorPortalException ParseSpException(string message)
+        {
+            var parts = message.Split('|', 2);
+            if (parts.Length == 2 && int.TryParse(parts[0], out var code))
+                return new VendorPortalException(code, parts[1]);
+            return new VendorPortalException(400, message);
+        }
+
+        private static OrderDispatchDto ReadDispatchDto(MySqlDataReader reader) => new()
+        {
+            Id = reader.GetInt64("id"),
+            OrderId = reader.GetInt64("order_id"),
+            VendorId = reader.GetInt64("vendor_id"),
+            TransporterName = reader.GetString("transporter_name"),
+            VehicleNumber = reader.GetString("vehicle_number"),
+            DriverName = reader.GetString("driver_name"),
+            DriverContact = reader.GetString("driver_contact"),
+            LrNumber = reader.GetString("lr_number"),
+            DispatchDate = reader.GetDateTime("dispatch_date").ToString("yyyy-MM-dd"),
+            ExpectedDeliveryDate = reader.GetDateTime("expected_delivery_date").ToString("yyyy-MM-dd"),
+            TransportCharges = reader.GetDecimal("transport_charges"),
+            Notes = reader.IsDBNull(reader.GetOrdinal("notes")) ? null : reader.GetString("notes"),
+            ShipmentStatus = reader.GetString("shipment_status"),
+            DetailsSavedAt = reader.IsDBNull(reader.GetOrdinal("details_saved_at")) ? null : reader.GetDateTime("details_saved_at"),
+            DispatchedAt = reader.IsDBNull(reader.GetOrdinal("dispatched_at")) ? null : reader.GetDateTime("dispatched_at"),
+            DeliveredAt = reader.IsDBNull(reader.GetOrdinal("delivered_at")) ? null : reader.GetDateTime("delivered_at"),
+            UpdatedAt = reader.GetDateTime("updated_at")
+        };
+
+        public sealed class OrderDispatchDto
+        {
+            public long Id { get; set; }
+            public long OrderId { get; set; }
+            public long VendorId { get; set; }
+            public string TransporterName { get; set; } = string.Empty;
+            public string VehicleNumber { get; set; } = string.Empty;
+            public string DriverName { get; set; } = string.Empty;
+            public string DriverContact { get; set; } = string.Empty;
+            public string LrNumber { get; set; } = string.Empty;
+            public string DispatchDate { get; set; } = string.Empty;
+            public string ExpectedDeliveryDate { get; set; } = string.Empty;
+            public decimal TransportCharges { get; set; }
+            public string? Notes { get; set; }
+            public string ShipmentStatus { get; set; } = string.Empty;
+            public DateTime? DetailsSavedAt { get; set; }
+            public DateTime? DispatchedAt { get; set; }
+            public DateTime? DeliveredAt { get; set; }
+            public DateTime UpdatedAt { get; set; }
+        }
+
+        public sealed class UpsertOrderDispatchRequest
+        {
+            public string TransporterName { get; set; } = string.Empty;
+            public string VehicleNumber { get; set; } = string.Empty;
+            public string DriverName { get; set; } = string.Empty;
+            public string DriverContact { get; set; } = string.Empty;
+            public string LrNumber { get; set; } = string.Empty;
+            public DateTime DispatchDate { get; set; }
+            public DateTime ExpectedDeliveryDate { get; set; }
+            public decimal TransportCharges { get; set; }
+            public string? Notes { get; set; }
+        }
+
+        public sealed class UpdateOrderDispatchStatusRequest
+        {
+            public string Status { get; set; } = string.Empty;
+        }
     }
 }

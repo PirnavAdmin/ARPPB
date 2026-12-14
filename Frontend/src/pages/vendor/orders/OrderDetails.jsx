@@ -18,6 +18,7 @@ import { printDocumentSummary } from '../../../utils/exportUtils';
 import VendorModal from '../VendorModal';
 import VendorStatusBadge from '../VendorStatusBadge';
 import OrderStatusTimeline from './OrderStatusTimeline';
+import DispatchTransportSection from './DispatchTransportSection';
 
 export default function OrderDetails({ order, isOpen, onClose }) {
   const navigate = useNavigate();
@@ -283,6 +284,9 @@ export default function OrderDetails({ order, isOpen, onClose }) {
           timeline={order.timeline || []}
           cancellationReason={order.cancellationReason || order.cancelReason || ''}
         />
+
+        {/* Dispatch & Transport Details (for Accepted orders) */}
+        <DispatchTransportSection order={order} />
 
         {/* Customer, Product & Financial Grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">

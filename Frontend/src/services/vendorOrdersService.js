@@ -299,3 +299,54 @@ export async function rejectVendorOrderApi(order, reason) {
     throw buildApiError(err, `Failed to reject order ${order.id}.`);
   }
 }
+
+export async function fetchVendorOrderDispatch(orderOrId) {
+  const cleanId = resolveBackendOrderId(orderOrId);
+  if (!cleanId) {
+    throw new Error('Invalid order identifier.');
+  }
+  try {
+    const res = await api.get(Endpoints.VendorOrders.getDispatch(cleanId));
+    const body = res?.data;
+    if (body && body.success === false) {
+      throw new Error(body.message || 'Failed to fetch dispatch details.');
+    }
+    return body?.data ?? null;
+  } catch (err) {
+    throw buildApiError(err, 'Failed to fetch dispatch details.');
+  }
+}
+
+export async function saveVendorOrderDispatch(orderOrId, payload) {
+  const cleanId = resolveBackendOrderId(orderOrId);
+  if (!cleanId) {
+    throw new Error('Invalid order identifier.');
+  }
+  try {
+    const res = await api.put(Endpoints.VendorOrders.saveDispatch(cleanId), payload);
+    const body = res?.data;
+    if (body && body.success === false) {
+      throw new Error(body.message || 'Failed to save dispatch details.');
+    }
+    return body?.data ?? body;
+  } catch (err) {
+    throw buildApiError(err, 'Failed to save dispatch details.');
+  }
+}
+
+export async function updateVendorOrderDispatchStatus(orderOrId, status) {
+  const cleanId = resolveBackendOrderId(orderOrId);
+  if (!cleanId) {
+    throw new Error('Invalid order identifier.');
+  }
+  try {
+    const res = await api.put(Endpoints.VendorOrders.updateDispatchStatus(cleanId), { status });
+    const body = res?.data;
+    if (body && body.success === false) {
+      throw new Error(body.message || 'Failed to update shipment status.');
+    }
+    return body?.data ?? body;
+  } catch (err) {
+    throw buildApiError(err, 'Failed to update shipment status.');
+  }
+}

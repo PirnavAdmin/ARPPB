@@ -445,6 +445,9 @@ export const VendorOrders = {
   reject: endpoint("PUT", "/api/v1/vendor/orders/{id}/reject"),
   updateStatus: endpoint("PUT", "/api/v1/vendor/orders/{id}/status"),
   cancel: endpoint("POST", "/api/v1/vendor/orders/{id}/cancel"),
+  getDispatch: endpoint("GET", "/api/v1/vendor/orders/{id}/dispatch"),
+  saveDispatch: endpoint("PUT", "/api/v1/vendor/orders/{id}/dispatch"),
+  updateDispatchStatus: endpoint("PUT", "/api/v1/vendor/orders/{id}/dispatch/status"),
 };
 
 // --------------------------------------------------
