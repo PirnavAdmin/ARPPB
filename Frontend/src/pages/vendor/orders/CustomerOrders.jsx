@@ -36,7 +36,7 @@ import {
 } from '../../../services/vendorApiService';
 
 const TABS = ['All', ...ORDER_STATUSES];
-const NEW_ORDER_STATUSES = ['New', 'Confirmed'];
+const NEW_ORDER_STATUSES = ['New', 'Pending', 'Confirmed'];
 const ACCEPTED_ORDER_STATUSES = [
   'Accepted',
   'Processing',

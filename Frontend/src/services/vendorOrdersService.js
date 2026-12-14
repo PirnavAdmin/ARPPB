@@ -17,7 +17,7 @@ import api from '../API/Config';
 import Endpoints from '../API/Endpoints';
 import { mapVendorOrderDto } from './vendorApiService';
 
-export const NEW_ORDER_STATUSES = ['New', 'Confirmed'];
+export const NEW_ORDER_STATUSES = ['New', 'Pending', 'Confirmed'];
 export const ACCEPTED_ORDER_STATUSES = [
   'Processing',
   'Packed',
