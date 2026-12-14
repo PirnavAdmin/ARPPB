@@ -21,10 +21,12 @@ namespace AgriPurchaseBilling.Api.Controllers
     public sealed class CustomerOrdersController : ControllerBase
     {
         private readonly ICustomerOrderService _orderService;
+        private readonly AppDbContext _dbContext;
 
-        public CustomerOrdersController(ICustomerOrderService orderService)
+        public CustomerOrdersController(ICustomerOrderService orderService, AppDbContext dbContext)
         {
             _orderService = orderService;
+            _dbContext = dbContext;
         }
 
         /// <summary>
@@ -479,6 +481,121 @@ namespace AgriPurchaseBilling.Api.Controllers
             }
 
             return Ok(result);
+        }
+
+        [HttpGet("{id}/tracking")]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetOrderTracking(string id, CancellationToken cancellationToken)
+        {
+            if (!TryGetAuthenticatedCustomerUserId(out long customerUserId))
+            {
+                return Unauthorized(ApiResponse<object>.Fail("Invalid or missing customer authentication claim."));
+            }
+
+            string trimmed = (id ?? string.Empty).Trim();
+            long.TryParse(trimmed, out long numericId);
+
+            var sale = await _dbContext.VpSales
+                .AsNoTracking()
+                .Where(s => s.CustomerUserId == customerUserId
+                         && (s.Id == numericId || s.OrderCode == trimmed || s.SaleCode == trimmed))
+                .Select(s => new
+                {
+                    s.Id,
+                    s.VendorId,
+                    s.OrderCode,
+                    s.SaleCode,
+                    s.OrderStatus,
+                    s.ExpectedDeliveryDate,
+                    s.CreatedAt,
+                    s.UpdatedAt
+                })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (sale == null)
+            {
+                return NotFound(ApiResponse<object>.Fail("Order not found."));
+            }
+
+            string? transporterName = null;
+            string? vehicleNumber = null;
+            string? driverName = null;
+            string? driverContact = null;
+            string? lrNumber = null;
+            string? dispatchDate = null;
+            string? expectedDeliveryDate = sale.ExpectedDeliveryDate?.ToString("yyyy-MM-dd");
+            string? shipmentStatus = null;
+            DateTime? detailsSavedAt = null;
+            DateTime? dispatchedAt = null;
+            DateTime? deliveredAt = null;
+
+            var connStr = _dbContext.Database.GetConnectionString();
+            if (!string.IsNullOrWhiteSpace(connStr))
+            {
+                await using var conn = new MySqlConnector.MySqlConnection(connStr);
+                await conn.OpenAsync(cancellationToken);
+                await using var cmd = new MySqlConnector.MySqlCommand("CALL sp_vp_order_dispatch_get(@p_vendor, @p_order_id);", conn);
+                cmd.Parameters.AddWithValue("@p_vendor", sale.VendorId);
+                cmd.Parameters.AddWithValue("@p_order_id", sale.Id);
+
+                await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+                if (await reader.ReadAsync(cancellationToken))
+                {
+                    transporterName = reader.IsDBNull(reader.GetOrdinal("transporter_name")) ? null : reader.GetString("transporter_name");
+                    vehicleNumber = reader.IsDBNull(reader.GetOrdinal("vehicle_number")) ? null : reader.GetString("vehicle_number");
+                    driverName = reader.IsDBNull(reader.GetOrdinal("driver_name")) ? null : reader.GetString("driver_name");
+                    driverContact = reader.IsDBNull(reader.GetOrdinal("driver_contact")) ? null : reader.GetString("driver_contact");
+                    lrNumber = reader.IsDBNull(reader.GetOrdinal("lr_number")) ? null : reader.GetString("lr_number");
+                    dispatchDate = reader.IsDBNull(reader.GetOrdinal("dispatch_date")) ? null : reader.GetDateTime("dispatch_date").ToString("yyyy-MM-dd");
+                    if (!reader.IsDBNull(reader.GetOrdinal("expected_delivery_date")))
+                    {
+                        expectedDeliveryDate = reader.GetDateTime("expected_delivery_date").ToString("yyyy-MM-dd");
+                    }
+                    shipmentStatus = reader.IsDBNull(reader.GetOrdinal("shipment_status")) ? null : reader.GetString("shipment_status");
+                    detailsSavedAt = reader.IsDBNull(reader.GetOrdinal("details_saved_at")) ? null : DateTime.SpecifyKind(reader.GetDateTime("details_saved_at"), DateTimeKind.Utc);
+                    dispatchedAt = reader.IsDBNull(reader.GetOrdinal("dispatched_at")) ? null : DateTime.SpecifyKind(reader.GetDateTime("dispatched_at"), DateTimeKind.Utc);
+                    deliveredAt = reader.IsDBNull(reader.GetOrdinal("delivered_at")) ? null : DateTime.SpecifyKind(reader.GetDateTime("delivered_at"), DateTimeKind.Utc);
+                }
+            }
+
+            var acceptedStatuses = new[] { "Confirmed", "Processing", "Packed", "Shipped", "Delivered", "Completed" };
+            bool isAccepted = acceptedStatuses.Contains(sale.OrderStatus, StringComparer.OrdinalIgnoreCase);
+            bool hasTransportDetails = detailsSavedAt.HasValue;
+            bool isDispatched = dispatchedAt.HasValue
+                || string.Equals(sale.OrderStatus, "Shipped", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(sale.OrderStatus, "Delivered", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(sale.OrderStatus, "Completed", StringComparison.OrdinalIgnoreCase);
+            bool isDelivered = deliveredAt.HasValue
+                || string.Equals(sale.OrderStatus, "Delivered", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(sale.OrderStatus, "Completed", StringComparison.OrdinalIgnoreCase);
+
+            var milestones = new[]
+            {
+                new { key = "accepted", label = "Order Accepted", completed = isAccepted, timestamp = isAccepted ? DateTime.SpecifyKind(sale.UpdatedAt, DateTimeKind.Utc) : (DateTime?)null },
+                new { key = "transport_added", label = "Transport Details Added", completed = hasTransportDetails, timestamp = detailsSavedAt },
+                new { key = "dispatched", label = "Dispatched", completed = isDispatched, timestamp = dispatchedAt },
+                new { key = "delivered", label = "Delivered", completed = isDelivered, timestamp = deliveredAt }
+            };
+
+            return Ok(ApiResponse<object>.Ok(new
+            {
+                orderId = sale.Id,
+                orderCode = sale.OrderCode,
+                saleCode = sale.SaleCode,
+                orderStatus = sale.OrderStatus,
+                shipmentStatus,
+                transporterName,
+                vehicleNumber,
+                driverName,
+                driverContact,
+                lrNumber,
+                dispatchDate,
+                expectedDeliveryDate,
+                actualDeliveryDate = deliveredAt,
+                milestones
+            }));
         }
 
         private bool TryGetAuthenticatedCustomerUserId(out long customerUserId)

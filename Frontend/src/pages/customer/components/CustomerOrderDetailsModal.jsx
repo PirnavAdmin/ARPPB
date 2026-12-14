@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -11,11 +12,13 @@ import {
   Download,
   FileText,
   Loader2,
+  Truck,
 } from 'lucide-react';
 import CustomerModal from './CustomerModal';
 import CustomerStatusBadge from './CustomerStatusBadge';
 import { formatCurrency } from '../../../utils/formatCurrency';
 import { formatDate } from '../../../utils/formatDate';
+import { API_BASE_URL, getStoredAuthToken } from '../../../API/Config';
 
 const PIPELINE_STEPS = [
   'New',
@@ -36,6 +39,40 @@ export function CustomerOrderDetailsModal({
   isDownloadingInvoice = false,
 }) {
   const navigate = useNavigate();
+  const [tracking, setTracking] = useState(null);
+  const [trackingLoading, setTrackingLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || !order) {
+      setTracking(null);
+      return;
+    }
+    const orderKey = order.rawId || order.id || order.orderId;
+    if (!orderKey) return;
+
+    let cancelled = false;
+    setTrackingLoading(true);
+    const token = getStoredAuthToken('Customer') || '';
+    fetch(`${API_BASE_URL}/api/v1/customer/orders/${encodeURIComponent(orderKey)}/tracking`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!cancelled) {
+          setTracking(json?.data || null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setTracking(null);
+      })
+      .finally(() => {
+        if (!cancelled) setTrackingLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, order]);
 
   if (!order) return null;
 
@@ -331,6 +368,89 @@ export function CustomerOrderDetailsModal({
             </div>
           </div>
         )}
+
+        {/* Delivery Tracking (Read-Only) */}
+        <div className="p-4 rounded-xl border border-[#E2E8F0] bg-white space-y-3">
+          <div className="flex items-center justify-between">
+            <h4 className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
+              <Truck className="w-3.5 h-3.5 text-[#0F766E]" />
+              Delivery Tracking
+            </h4>
+            {trackingLoading && (
+              <span className="text-[11px] text-[#64748B] flex items-center gap-1">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                Loading...
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {(tracking?.milestones || [
+              { key: 'accepted', label: 'Order Accepted', completed: false, timestamp: null },
+              { key: 'transport_added', label: 'Transport Details Added', completed: false, timestamp: null },
+              { key: 'dispatched', label: 'Dispatched', completed: false, timestamp: null },
+              { key: 'delivered', label: 'Delivered', completed: false, timestamp: null },
+            ]).map((step) => (
+              <div
+                key={step.key}
+                className={`p-2.5 rounded-lg border text-xs ${
+                  step.completed
+                    ? 'border-[#14B8A6] bg-[#F0FDFA] text-[#0F766E]'
+                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 font-semibold">
+                  {step.completed ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[#0F766E]" />
+                  ) : (
+                    <Circle className="w-3.5 h-3.5 shrink-0 text-[#94A3B8]" />
+                  )}
+                  <span>{step.label}</span>
+                </div>
+                <div className="mt-1 text-[10px] font-mono">
+                  {step.timestamp ? formatDate(step.timestamp) : 'Pending'}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5 pt-1 text-xs">
+            <div className="p-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+              <span className="text-[10px] text-[#64748B] block">Transporter Name</span>
+              <span className="font-semibold text-[#0F172A]">{tracking?.transporterName || 'Pending'}</span>
+            </div>
+            <div className="p-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+              <span className="text-[10px] text-[#64748B] block">Vehicle Number</span>
+              <span className="font-semibold text-[#0F172A]">{tracking?.vehicleNumber || 'Pending'}</span>
+            </div>
+            <div className="p-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+              <span className="text-[10px] text-[#64748B] block">Driver Name</span>
+              <span className="font-semibold text-[#0F172A]">{tracking?.driverName || 'Pending'}</span>
+            </div>
+            <div className="p-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+              <span className="text-[10px] text-[#64748B] block">Driver Contact</span>
+              <span className="font-semibold text-[#0F172A]">{tracking?.driverContact || 'Pending'}</span>
+            </div>
+            <div className="p-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+              <span className="text-[10px] text-[#64748B] block">LR / Consignment No.</span>
+              <span className="font-semibold text-[#0F172A]">{tracking?.lrNumber || 'Pending'}</span>
+            </div>
+            <div className="p-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+              <span className="text-[10px] text-[#64748B] block">Dispatch Date</span>
+              <span className="font-semibold text-[#0F172A]">{tracking?.dispatchDate || 'Pending'}</span>
+            </div>
+            <div className="p-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+              <span className="text-[10px] text-[#64748B] block">Expected Delivery</span>
+              <span className="font-semibold text-[#0F172A]">{tracking?.expectedDeliveryDate || 'Pending'}</span>
+            </div>
+            <div className="p-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+              <span className="text-[10px] text-[#64748B] block">Actual Delivery</span>
+              <span className="font-semibold text-[#0F172A]">
+                {tracking?.actualDeliveryDate ? formatDate(tracking.actualDeliveryDate) : 'Pending'}
+              </span>
+            </div>
+          </div>
+        </div>
 
         {/* Chronological Timeline Log */}
         {timeline.length > 0 && (
