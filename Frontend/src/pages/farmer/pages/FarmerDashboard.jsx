@@ -74,7 +74,72 @@ export default function FarmerDashboard() {
     setIsMarketPricesLoading(true);
     setMarketPricesError('');
     try {
-      const prices = await fetchFarmerMarketPricesApi({ limit: 3 });
+      const fallbackState = (profile?.state || '').trim();
+      const indianStates = [
+        'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh',
+        'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka',
+        'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram',
+        'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu',
+        'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal', 'Delhi',
+      ];
+      const extractState = (loc) => {
+        const text = String(loc || '').toLowerCase();
+        return indianStates.find((s) => text.includes(s.toLowerCase())) || '';
+      };
+
+      const uniqueCrops = [];
+      const seenNames = new Set();
+      (crops || []).forEach((c) => {
+        const name = String(c.name || '').trim();
+        if (name && !seenNames.has(name.toLowerCase())) {
+          seenNames.add(name.toLowerCase());
+          uniqueCrops.push({
+            name,
+            state: extractState(c.storageLocation) || fallbackState,
+            district: String(c.district || '').trim(),
+          });
+        }
+      });
+
+      let prices = [];
+      if (uniqueCrops.length > 0) {
+        const results = await Promise.all(
+          uniqueCrops.slice(0, 3).map(async (c) => {
+            const list = await fetchFarmerMarketPricesApi({
+              ...(c.state ? { state: c.state } : {}),
+              search: c.name,
+              limit: 5,
+            }).catch(() => []);
+            if (c.district && list.length > 1) {
+              const distLower = c.district.toLowerCase();
+              const distMatch = list.find((p) =>
+                String(p.mandi || p.district || '').toLowerCase().includes(distLower)
+              );
+              if (distMatch) return [distMatch];
+            }
+            return list.slice(0, 2);
+          })
+        );
+        const seen = new Set();
+        prices = results
+          .flat()
+          .filter((item) => {
+            const key = item?.id ?? `${item?.crop}-${item?.mandi}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          })
+          .slice(0, 3);
+      }
+
+      const primaryState = uniqueCrops[0]?.state || fallbackState;
+      if (prices.length === 0) {
+        prices = await fetchFarmerMarketPricesApi({
+          ...(primaryState ? { state: primaryState } : {}),
+          limit: 3,
+        });
+      }
+
       setMarketPrices(prices);
       return prices;
     } catch (error) {
@@ -83,7 +148,7 @@ export default function FarmerDashboard() {
     } finally {
       setIsMarketPricesLoading(false);
     }
-  }, []);
+  }, [crops, profile?.state]);
 
   useEffect(() => {
     loadMarketPrices();

@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { MapPin } from 'lucide-react';
 import { useFarmer } from '../context/FarmerContext';
 import { DEFAULT_CROP_OPTIONS } from '../../../services/farmerCropService';
+import GpsLocationPicker from '../../../components/shared/location/GpsLocationPicker';
 
 const CUSTOM_CATEGORY_OPTION = '__custom_category__';
 
@@ -76,6 +78,58 @@ function CropForm({ initialData = null, onSave, onCancel }) {
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
+  const [showMapPicker, setShowMapPicker] = useState(false);
+  const [gpsCoords, setGpsCoords] = useState({
+    lat: initialData?.latitude ?? null,
+    lng: initialData?.longitude ?? null,
+  });
+  const [resolvedAddressInfo, setResolvedAddressInfo] = useState(null);
+
+  const handleLocationResolved = async (nextLat, nextLng, addr) => {
+    setGpsCoords({ lat: nextLat, lng: nextLng });
+    if (!addr) return;
+    let exactDisplayName = addr.displayName || addr.formattedAddress || addr.addressLine || '';
+    const locality = addr.village || addr.suburb || addr.area || addr.city || addr.mandal || '';
+
+    if (!exactDisplayName && !locality && nextLat != null && nextLng != null) {
+      try {
+        const nomRes = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(nextLat)}&lon=${encodeURIComponent(nextLng)}`
+        );
+        if (nomRes.ok) {
+          const nomData = await nomRes.json();
+          if (nomData?.display_name) {
+            exactDisplayName = nomData.display_name;
+          }
+        }
+      } catch {
+        // Fallback to backend fields if Nominatim is unreachable
+      }
+    }
+
+    const parts = [locality, addr.district, addr.state].filter(Boolean);
+    const rawResolved =
+      exactDisplayName ||
+      (parts.length > 0
+        ? Array.from(new Set(parts)).join(', ')
+        : `${Number(nextLat).toFixed(5)}, ${Number(nextLng).toFixed(5)}`);
+    const resolved =
+      rawResolved.length > 150 ? rawResolved.slice(0, 150).replace(/,\s*[^,]*$/, '') : rawResolved;
+    setResolvedAddressInfo({
+      location: exactDisplayName || locality || resolved,
+      district: addr.district || '',
+      state: addr.state || '',
+    });
+    setFormData((prev) => ({
+      ...prev,
+      storageLocation: resolved,
+      ...(addr.village ? { village: addr.village } : {}),
+      ...(addr.district ? { district: addr.district } : {}),
+    }));
+    if (errors.storageLocation) {
+      setErrors((prev) => ({ ...prev, storageLocation: '' }));
+    }
+  };
 
   const updateField = (name, value) => {
     if (name === 'cultivationArea' || name === 'expectedSellingPrice') {
@@ -379,19 +433,51 @@ function CropForm({ initialData = null, onSave, onCancel }) {
 
           <div className="farmer-form-group">
             <label>Storage / Farm Location *</label>
-            <input
-              type="text"
-              name="storageLocation"
-              placeholder="e.g. Tadepalli Farm Warehouse Bay-1, Guntur"
-              value={formData.storageLocation}
-              onChange={handleChange}
-              disabled={isSubmitting}
-            />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input
+                type="text"
+                name="storageLocation"
+                placeholder="e.g. Tadepalli Farm Warehouse Bay-1, Guntur"
+                value={formData.storageLocation}
+                onChange={handleChange}
+                disabled={isSubmitting}
+                style={{ flex: 1 }}
+              />
+              <button
+                type="button"
+                onClick={() => setShowMapPicker((prev) => !prev)}
+                disabled={isSubmitting}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                title="Open interactive GPS map to select farm/storage location"
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                <span>{showMapPicker ? 'Hide Map' : 'GPS / Map'}</span>
+              </button>
+            </div>
             {errors.storageLocation && (
               <small style={{ color: 'var(--farmer-danger)' }}>{errors.storageLocation}</small>
             )}
           </div>
         </div>
+
+        {showMapPicker && (
+          <div className="mb-4 space-y-2">
+            <GpsLocationPicker
+              portal="farmer"
+              latitude={gpsCoords.lat}
+              longitude={gpsCoords.lng}
+              disabled={isSubmitting}
+              onLocationResolved={handleLocationResolved}
+            />
+            {resolvedAddressInfo && (
+              <div className="p-2.5 rounded-lg bg-[#F0FDFA] border border-[#14B8A6]/30 text-xs text-[#0F172A] flex flex-wrap gap-x-4 gap-y-1">
+                <span><strong>Location:</strong> {resolvedAddressInfo.location || '—'}</span>
+                <span><strong>District:</strong> {resolvedAddressInfo.district || '—'}</span>
+                <span><strong>State:</strong> {resolvedAddressInfo.state || '—'}</span>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="farmer-form-group">
           <label>Crop Description & Quality Notes</label>

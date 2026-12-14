@@ -143,10 +143,23 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
         public async Task<string> GenerateNextCropCodeAsync(
             CancellationToken cancellationToken = default)
         {
-            var count = await _context.Set<FarmerCrop>()
-                .CountAsync(cancellationToken);
+            var existingCodes = await _context.Set<FarmerCrop>()
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(c => c.CropCode.StartsWith("CROP-"))
+                .Select(c => c.CropCode)
+                .ToListAsync(cancellationToken);
 
-            return $"CROP-{(count + 1):D3}";
+            var maxNumber = 0;
+            foreach (var code in existingCodes)
+            {
+                if (code.Length > 5 && int.TryParse(code.Substring(5), out var num) && num > maxNumber)
+                {
+                    maxNumber = num;
+                }
+            }
+
+            return $"CROP-{(maxNumber + 1):D3}";
         }
     }
 }

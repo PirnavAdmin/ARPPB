@@ -44,6 +44,8 @@ export default function GpsLocationPicker({
   const [isLocating, setIsLocating] = useState(false);
   const [geoError, setGeoError] = useState('');
   const [mapError, setMapError] = useState('');
+  const [mapView, setMapView] = useState('standard');
+  const tileLayerRef = useRef(null);
 
   const hasCoords =
     latitude !== null &&
@@ -115,7 +117,7 @@ export default function GpsLocationPicker({
     try {
       map = L.map(el, {
         center: hasCoords ? [Number(latitude), Number(longitude)] : [20.5937, 78.9629],
-        zoom: hasCoords ? 16 : 4,
+        zoom: hasCoords ? 18 : 4,
         scrollWheelZoom: true,
       });
 
@@ -123,6 +125,7 @@ export default function GpsLocationPicker({
         attribution: '&copy; OpenStreetMap contributors',
         maxZoom: 19,
       });
+      tileLayerRef.current = tiles;
 
       tiles.on('tileerror', () => {
         setMapError('Map tiles could not be loaded. You can still use GPS or enter address manually.');
@@ -159,6 +162,35 @@ export default function GpsLocationPicker({
       }
     };
   }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+    }
+    const url =
+      mapView === 'satellite'
+        ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+        : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+    const attribution =
+      mapView === 'satellite'
+        ? 'Tiles &copy; Esri'
+        : '&copy; OpenStreetMap contributors';
+    const nextTiles = L.tileLayer(url, { attribution, maxZoom: 19 });
+    nextTiles.on('tileerror', () => {
+      setMapError('Map tiles could not be loaded. You can still use GPS or enter address manually.');
+    });
+    nextTiles.on('load', () => {
+      setMapError('');
+    });
+    nextTiles.addTo(map);
+    tileLayerRef.current = nextTiles;
+  }, [mapView]);
+
+  const handleToggleMapView = () => {
+    setMapView((prev) => (prev === 'standard' ? 'satellite' : 'standard'));
+  };
 
   useEffect(() => {
     const map = mapRef.current;
@@ -248,9 +280,19 @@ export default function GpsLocationPicker({
           <span>Live GPS Location &amp; Map Pin</span>
         </div>
 
-        <button
-          type="button"
-          onClick={handleUseCurrentLocation}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleToggleMapView}
+            disabled={disabled}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 disabled:opacity-50 transition-colors cursor-pointer"
+          >
+            <span>{mapView === 'satellite' ? 'Standard Map' : 'Satellite View'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleUseCurrentLocation}
           disabled={disabled || isLocating}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] disabled:opacity-50 transition-colors cursor-pointer"
         >
@@ -266,6 +308,7 @@ export default function GpsLocationPicker({
             </>
           )}
         </button>
+        </div>
       </div>
 
       {geoError && (
