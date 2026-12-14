@@ -219,6 +219,9 @@ export function mapCropFormToCreateDto(form = {}, profile = {}) {
 export function mapCropFormToUpdateDto(form = {}, profile = {}) {
   const createDto = mapCropFormToCreateDto(form, profile);
   const { harvestedQuantity, ...updateDto } = createDto;
+  if (form.availableQuantity !== undefined && form.availableQuantity !== '') {
+    updateDto.availableQuantity = Number(form.availableQuantity);
+  }
   return updateDto;
 }
 

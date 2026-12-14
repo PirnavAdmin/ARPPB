@@ -927,20 +927,6 @@ export default function MyProfile() {
             </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-[#CCFBF1]/40 border border-[#0F766E]/20 text-xs space-y-1 shrink-0">
-            <div className="flex items-center gap-1.5 font-bold text-[#0F766E]">
-              <ShieldCheck className="w-4 h-4 stroke-[2]" />
-              <span>Mandi Settlement Status</span>
-            </div>
-            <p className="text-[#0F172A] font-medium">
-              Direct Bank ECS &amp; Buyer OTP Verification Enabled
-            </p>
-            <p className="text-[11px] text-[#64748B]">
-              {profile.district
-                ? `Primary Mandi: ${profile.district} Agricultural Market Committee`
-                : 'Primary Mandi: Not assigned'}
-            </p>
-          </div>
         </div>
 
         {/* Circular Image Preview Confirmation Panel before Saving */}
