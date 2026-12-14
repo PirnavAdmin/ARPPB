@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace AgriPurchaseBilling.Api.Controllers
 {
@@ -128,22 +129,122 @@ namespace AgriPurchaseBilling.Api.Controllers
                     .Take(50)
                     .ToListAsync(cancellationToken);
 
+                var mmProfileIds = mmSales.Select(s => s.MiddlemanId).Distinct().ToList();
+                var vpMmSales = await db.VpSales
+                    .AsNoTracking()
+                    .Include(v => v.Items)
+                    .Where(v => v.CustomerUserId == customerUserId && v.VendorId == 0 && v.MiddlemanId.HasValue && v.MiddlemanId.Value > 0 && v.OrderStatus.ToLower() != "draft")
+                    .OrderByDescending(v => v.CreatedAt)
+                    .Take(50)
+                    .ToListAsync(cancellationToken);
+
+                var allMmUserIds = mmProfileIds
+                    .Concat(vpMmSales.Where(v => v.MiddlemanId.HasValue).Select(v => v.MiddlemanId!.Value))
+                    .Distinct()
+                    .ToList();
+                var mmNames = allMmUserIds.Count == 0
+                    ? new Dictionary<long, string>()
+                    : await db.MiddlemanProfiles
+                        .AsNoTracking()
+                        .Where(mp => allMmUserIds.Contains(mp.UserId))
+                        .ToDictionaryAsync(
+                            mp => mp.UserId,
+                            mp => !string.IsNullOrWhiteSpace(mp.RegisteredBusinessName) ? mp.RegisteredBusinessName : mp.OwnerName,
+                            cancellationToken);
+
+                bool addedMmItems = false;
                 if (mmSales.Count > 0)
                 {
                     foreach (var s in mmSales)
                     {
+                        if (!string.IsNullOrWhiteSpace(query.Status) &&
+                            !string.Equals(query.Status, "all", StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(query.Status, "all orders", StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(s.OtpStatus, query.Status, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+                        string sellerName = mmNames.TryGetValue(s.MiddlemanId, out var mn) && !string.IsNullOrWhiteSpace(mn)
+                            ? mn
+                            : $"Middleman #{s.MiddlemanId}";
                         result.Data.Items.Add(new CustomerConfirmationListDto
                         {
                             Id = s.Id,
+                            ConfirmationCode = s.SaleCode,
                             OrderId = s.SaleCode,
                             TransactionId = s.SaleCode,
+                            ProductName = s.CropName,
                             Product = s.CropName,
-                            SellerName = $"Middleman #{s.MiddlemanId}",
+                            Quantity = s.Quantity,
+                            Unit = string.IsNullOrWhiteSpace(s.Unit) ? "Quintal" : s.Unit,
+                            UnitPrice = s.PricePerUnit,
+                            TotalAmount = s.TotalAmount,
+                            RequestDate = DateTime.SpecifyKind(s.CreatedAt, DateTimeKind.Utc),
+                            SellerName = sellerName,
                             OtpStatus = s.OtpStatus,
                             ExpiresAt = null
                         });
+                        result.Data.TotalCount += 1;
+                        addedMmItems = true;
                     }
-                    result.Data.TotalCount += mmSales.Count;
+                }
+
+                if (vpMmSales.Count > 0)
+                {
+                    var existingKeys = result.Data.Items
+                        .SelectMany(i => new[] { i.OrderId, i.TransactionId, i.ConfirmationCode })
+                        .Where(k => !string.IsNullOrWhiteSpace(k))
+                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+                    foreach (var v in vpMmSales)
+                    {
+                        if (existingKeys.Contains(v.OrderCode) || existingKeys.Contains(v.SaleCode))
+                        {
+                            continue;
+                        }
+                        string otpStatus = string.IsNullOrWhiteSpace(v.OtpStatus) ? "Pending" : v.OtpStatus;
+                        if (!string.IsNullOrWhiteSpace(query.Status) &&
+                            !string.Equals(query.Status, "all", StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(query.Status, "all orders", StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(otpStatus, query.Status, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+                        var firstItem = v.Items.FirstOrDefault();
+                        decimal totalQty = v.Items.Sum(i => i.Quantity);
+                        decimal unitPrice = totalQty > 0 ? Math.Round(v.TotalAmount / totalQty, 2) : v.TotalAmount;
+                        long mmUid = v.MiddlemanId ?? 0L;
+                        string sellerName = mmNames.TryGetValue(mmUid, out var mn) && !string.IsNullOrWhiteSpace(mn)
+                            ? mn
+                            : $"Middleman #{mmUid}";
+
+                        result.Data.Items.Add(new CustomerConfirmationListDto
+                        {
+                            Id = v.Id,
+                            ConfirmationCode = v.OrderCode,
+                            OrderId = v.OrderCode,
+                            TransactionId = v.SaleCode,
+                            ProductName = firstItem?.ProductName ?? "Agricultural Produce",
+                            Product = firstItem?.ProductName ?? "Agricultural Produce",
+                            Quantity = totalQty,
+                            Unit = firstItem?.Unit ?? "Quintal",
+                            UnitPrice = unitPrice,
+                            TotalAmount = v.TotalAmount,
+                            RequestDate = DateTime.SpecifyKind(v.CreatedAt, DateTimeKind.Utc),
+                            SellerName = sellerName,
+                            OtpStatus = otpStatus,
+                            ExpiresAt = null
+                        });
+                        result.Data.TotalCount += 1;
+                        addedMmItems = true;
+                    }
+                }
+
+                if (addedMmItems)
+                {
+                    result.Data.Items = result.Data.Items
+                        .OrderByDescending(i => i.RequestDate)
+                        .ToList();
                 }
             }
             return result.Success ? Ok(result) : BadRequest(result);
@@ -173,6 +274,12 @@ namespace AgriPurchaseBilling.Api.Controllers
                 return await GetFarmerConfirmationByIdAsync(customerUserId, farmerSaleCode, cancellationToken);
             }
 
+            var mmSaleCode = await ResolveMiddlemanSaleCodeAsync(customerUserId, id, cancellationToken);
+            if (mmSaleCode != null)
+            {
+                return await GetMiddlemanConfirmationByIdAsync(customerUserId, mmSaleCode, cancellationToken);
+            }
+
             var result = await _otpService.GetConfirmationByIdAsync(customerUserId, id, cancellationToken);
             if (!result.Success)
             {
@@ -198,8 +305,54 @@ namespace AgriPurchaseBilling.Api.Controllers
                 .FirstOrDefaultAsync(cancellationToken);
             if (!string.IsNullOrWhiteSpace(byCode)) return byCode;
 
+            var byVpOrder = await db.VpSales
+                .AsNoTracking()
+                .Where(v => v.CustomerUserId == customerUserId
+                         && v.VendorId == 0
+                         && v.MiddlemanId.HasValue && v.MiddlemanId.Value > 0
+                         && v.OrderStatus.ToLower() != "draft"
+                         && (v.OrderCode == clean || v.SaleCode == clean))
+                .Select(v => v.OrderCode)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(byVpOrder)) return byVpOrder;
+
+            var byVpOtp = await db.VpOtpConfirmations
+                .AsNoTracking()
+                .Include(c => c.Sale)
+                .Where(c => c.VendorId == 0
+                         && c.Sale != null
+                         && c.Sale.CustomerUserId == customerUserId
+                         && c.Sale.MiddlemanId.HasValue && c.Sale.MiddlemanId.Value > 0
+                         && (c.ConfirmationCode == clean || c.TransactionCode == clean))
+                .Select(c => c.Sale!.OrderCode)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(byVpOtp)) return byVpOtp;
+
             if (long.TryParse(clean, out long numericId))
             {
+                var byNumericOtp = await db.VpOtpConfirmations
+                    .AsNoTracking()
+                    .Include(c => c.Sale)
+                    .Where(c => c.Id == numericId
+                             && c.VendorId == 0
+                             && c.Sale != null
+                             && c.Sale.CustomerUserId == customerUserId
+                             && c.Sale.MiddlemanId.HasValue && c.Sale.MiddlemanId.Value > 0)
+                    .Select(c => c.Sale!.OrderCode)
+                    .FirstOrDefaultAsync(cancellationToken);
+                if (!string.IsNullOrWhiteSpace(byNumericOtp)) return byNumericOtp;
+
+                var byNumericVpSale = await db.VpSales
+                    .AsNoTracking()
+                    .Where(v => v.Id == numericId
+                             && v.CustomerUserId == customerUserId
+                             && v.VendorId == 0
+                             && v.MiddlemanId.HasValue && v.MiddlemanId.Value > 0
+                             && v.OrderStatus.ToLower() != "draft")
+                    .Select(v => v.OrderCode)
+                    .FirstOrDefaultAsync(cancellationToken);
+                if (!string.IsNullOrWhiteSpace(byNumericVpSale)) return byNumericVpSale;
+
                 return await db.MiddlemanSales
                     .AsNoTracking()
                     .Where(s => s.BuyerType == "Customer" && s.BuyerId == customerUserId.ToString() && s.Id == numericId)
@@ -208,6 +361,99 @@ namespace AgriPurchaseBilling.Api.Controllers
             }
 
             return null;
+        }
+
+        private async Task<IActionResult> GetMiddlemanConfirmationByIdAsync(
+            long customerUserId,
+            string orderOrSaleCode,
+            CancellationToken cancellationToken)
+        {
+            var db = HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+
+            var vpSale = await db.VpSales
+                .AsNoTracking()
+                .Include(v => v.Items)
+                .FirstOrDefaultAsync(v =>
+                    v.CustomerUserId == customerUserId &&
+                    v.VendorId == 0 &&
+                    v.MiddlemanId.HasValue && v.MiddlemanId.Value > 0 &&
+                    (v.OrderCode == orderOrSaleCode || v.SaleCode == orderOrSaleCode),
+                    cancellationToken);
+
+            if (vpSale != null)
+            {
+                var otpRow = await db.VpOtpConfirmations
+                    .AsNoTracking()
+                    .Where(c => c.SaleId == vpSale.Id || c.TransactionCode == vpSale.SaleCode || c.TransactionCode == vpSale.OrderCode)
+                    .OrderByDescending(c => c.Id)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                long mmUid = vpSale.MiddlemanId ?? 0L;
+                var mmName = await db.MiddlemanProfiles
+                    .AsNoTracking()
+                    .Where(mp => mp.UserId == mmUid)
+                    .Select(mp => !string.IsNullOrWhiteSpace(mp.RegisteredBusinessName) ? mp.RegisteredBusinessName : mp.OwnerName)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                var firstItem = vpSale.Items.FirstOrDefault();
+                decimal qty = vpSale.Items.Sum(i => i.Quantity);
+                decimal unitPrice = qty > 0 ? Math.Round(vpSale.TotalAmount / qty, 2) : vpSale.TotalAmount;
+
+                return Ok(ApiResponse<CustomerConfirmationDetailDto>.Ok(new CustomerConfirmationDetailDto
+                {
+                    Id = otpRow?.Id ?? vpSale.Id,
+                    ConfirmationCode = otpRow?.ConfirmationCode ?? vpSale.OrderCode,
+                    OrderId = vpSale.OrderCode,
+                    TransactionId = vpSale.SaleCode,
+                    ProductName = firstItem?.ProductName ?? otpRow?.Product ?? "Agricultural Produce",
+                    Quantity = qty > 0 ? qty : (otpRow?.Quantity ?? 0m),
+                    Unit = firstItem?.Unit ?? otpRow?.Unit ?? "Quintal",
+                    UnitPrice = unitPrice,
+                    TotalAmount = vpSale.TotalAmount,
+                    RequestDate = DateTime.SpecifyKind(otpRow?.SentAt ?? vpSale.CreatedAt, DateTimeKind.Utc),
+                    ExpiresAt = otpRow?.ExpiresAt.HasValue == true ? DateTime.SpecifyKind(otpRow.ExpiresAt.Value, DateTimeKind.Utc) : null,
+                    ConfirmedAt = otpRow?.ConfirmedAt != null ? DateTime.SpecifyKind(otpRow.ConfirmedAt.Value, DateTimeKind.Utc) : null,
+                    OtpStatus = otpRow?.OtpStatus ?? vpSale.OtpStatus,
+                    Attempts = otpRow?.Attempts ?? 0,
+                    MaxAttempts = 3,
+                    SellerName = !string.IsNullOrWhiteSpace(mmName) ? mmName : $"Middleman #{mmUid}",
+                    RejectionReason = vpSale.CancelReason
+                }, "Middleman confirmation details retrieved."));
+            }
+
+            var ms = await db.MiddlemanSales
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.BuyerType == "Customer" && s.BuyerId == customerUserId.ToString() && s.SaleCode == orderOrSaleCode, cancellationToken);
+            if (ms == null)
+            {
+                return NotFound(ApiResponse<CustomerConfirmationDetailDto>.Fail("Middleman order confirmation not found."));
+            }
+
+            var msSellerName = await db.MiddlemanProfiles
+                .AsNoTracking()
+                .Where(mp => mp.UserId == ms.MiddlemanId)
+                .Select(mp => !string.IsNullOrWhiteSpace(mp.RegisteredBusinessName) ? mp.RegisteredBusinessName : mp.OwnerName)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            return Ok(ApiResponse<CustomerConfirmationDetailDto>.Ok(new CustomerConfirmationDetailDto
+            {
+                Id = ms.Id,
+                ConfirmationCode = ms.SaleCode,
+                OrderId = ms.SaleCode,
+                TransactionId = ms.SaleCode,
+                ProductName = ms.CropName,
+                Quantity = ms.Quantity,
+                Unit = string.IsNullOrWhiteSpace(ms.Unit) ? "Quintal" : ms.Unit,
+                UnitPrice = ms.PricePerUnit,
+                TotalAmount = ms.TotalAmount,
+                RequestDate = DateTime.SpecifyKind(ms.CreatedAt, DateTimeKind.Utc),
+                ConfirmedAt = ms.ConfirmationDate.HasValue ? DateTime.SpecifyKind(ms.ConfirmationDate.Value, DateTimeKind.Utc) : null,
+                OtpStatus = ms.OtpStatus,
+                Attempts = 0,
+                MaxAttempts = 3,
+                SellerName = !string.IsNullOrWhiteSpace(msSellerName) ? msSellerName : $"Middleman #{ms.MiddlemanId}",
+                RejectionReason = ms.RejectionReason
+            }, "Middleman confirmation details retrieved."));
         }
 
         private async Task<IActionResult> ExecuteCustomerSpAsync(
@@ -323,6 +569,69 @@ namespace AgriPurchaseBilling.Api.Controllers
                     return BadRequest(ApiResponse<CustomerConfirmationDetailDto>.Fail("Invalid OTP code."));
                 }
             }
+            else
+            {
+                var vpSale = await db.VpSales
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(v =>
+                        v.CustomerUserId == customerUserId &&
+                        v.VendorId == 0 &&
+                        v.MiddlemanId.HasValue && v.MiddlemanId.Value > 0 &&
+                        (v.OrderCode == saleCode || v.SaleCode == saleCode),
+                        cancellationToken);
+
+                if (vpSale != null)
+                {
+                    var vpOtp = await db.VpOtpConfirmations
+                        .FirstOrDefaultAsync(c =>
+                            c.SaleId == vpSale.Id ||
+                            c.TransactionCode == vpSale.SaleCode ||
+                            c.TransactionCode == vpSale.OrderCode,
+                            cancellationToken);
+
+                    if (vpOtp != null)
+                    {
+                        if (string.Equals(vpOtp.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(vpOtp.OtpStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(vpOtp.OtpStatus, "Not Required", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(vpOtp.OtpStatus, "Bypassed", StringComparison.OrdinalIgnoreCase))
+                        {
+                            return Conflict(ApiResponse<CustomerConfirmationDetailDto>.Fail("Order is already accepted or confirmed."));
+                        }
+                        if (string.Equals(vpOtp.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(vpOtp.OtpStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
+                        {
+                            return Conflict(ApiResponse<CustomerConfirmationDetailDto>.Fail("Rejected or cancelled order cannot be verified."));
+                        }
+                        if (vpOtp.Attempts >= 3 || string.Equals(vpOtp.OtpStatus, "Failed", StringComparison.OrdinalIgnoreCase))
+                        {
+                            return BadRequest(ApiResponse<CustomerConfirmationDetailDto>.Fail("Maximum OTP attempts reached. Please resend a new OTP."));
+                        }
+                        if (vpOtp.ExpiresAt < DateTime.UtcNow)
+                        {
+                            vpOtp.OtpStatus = "Expired";
+                            vpOtp.UpdatedAt = DateTime.UtcNow;
+                            await db.SaveChangesAsync(cancellationToken);
+                            return BadRequest(ApiResponse<CustomerConfirmationDetailDto>.Fail("OTP has expired. Please request a new OTP."));
+                        }
+                        if (!VerifySaltedSha256Otp(vpOtp.OtpHash, otpCode))
+                        {
+                            vpOtp.Attempts += 1;
+                            if (vpOtp.Attempts >= 3)
+                            {
+                                vpOtp.OtpStatus = "Failed";
+                            }
+                            vpOtp.UpdatedAt = DateTime.UtcNow;
+                            await db.SaveChangesAsync(cancellationToken);
+                            int rem = Math.Max(0, 3 - vpOtp.Attempts);
+                            return BadRequest(ApiResponse<CustomerConfirmationDetailDto>.Fail(
+                                rem > 0
+                                    ? $"Invalid OTP code. {rem} attempt(s) remaining."
+                                    : "Invalid OTP code. Maximum attempts reached; please resend OTP."));
+                        }
+                    }
+                }
+            }
 
             return await ExecuteCustomerSpAsync(
                 "sp_CustomerVerifyMiddlemanOrder",
@@ -336,6 +645,154 @@ namespace AgriPurchaseBilling.Api.Controllers
                 "Middleman order confirmed successfully.",
                 null,
                 cancellationToken);
+        }
+
+        private async Task<IActionResult> ResendMiddlemanOtpAsync(
+            long customerUserId,
+            string orderOrSaleCode,
+            CancellationToken cancellationToken)
+        {
+            var db = HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+            var env = HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Hosting.IHostEnvironment>();
+            bool isDev = env.IsDevelopment();
+
+            string newOtp = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+            byte[] saltBytes = new byte[8];
+            RandomNumberGenerator.Fill(saltBytes);
+            string salt = Convert.ToHexString(saltBytes).ToLowerInvariant();
+            string otpHash = $"{salt}:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(salt + newOtp))).ToLowerInvariant()}";
+            var now = DateTime.UtcNow;
+            var expiresAt = now.AddMinutes(10);
+
+            var vpSale = await db.VpSales
+                .Include(v => v.Items)
+                .FirstOrDefaultAsync(v =>
+                    v.CustomerUserId == customerUserId &&
+                    v.VendorId == 0 &&
+                    v.MiddlemanId.HasValue && v.MiddlemanId.Value > 0 &&
+                    (v.OrderCode == orderOrSaleCode || v.SaleCode == orderOrSaleCode),
+                    cancellationToken);
+
+            if (vpSale != null)
+            {
+                if (string.Equals(vpSale.OrderStatus, "Accepted", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(vpSale.OrderStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(vpSale.OrderStatus, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(vpSale.OrderStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Conflict(ApiResponse<CustomerConfirmationDetailDto>.Fail($"Cannot resend OTP for {vpSale.OrderStatus} order."));
+                }
+
+                var vpOtp = await db.VpOtpConfirmations
+                    .FirstOrDefaultAsync(c => c.SaleId == vpSale.Id || c.TransactionCode == vpSale.SaleCode || c.TransactionCode == vpSale.OrderCode, cancellationToken);
+
+                if (vpOtp == null)
+                {
+                    var firstItem = vpSale.Items.FirstOrDefault();
+                    vpOtp = new AgriPurchaseBilling.Domain.Entities.VpOtpConfirmation
+                    {
+                        VendorId = 0L,
+                        ConfirmationCode = $"OTP-MM-{vpSale.Id:D4}",
+                        TransactionCode = vpSale.SaleCode,
+                        PartyCategory = "Customer",
+                        PartyCode = vpSale.CustomerCode,
+                        PartyName = vpSale.CustomerName,
+                        Mobile = vpSale.CustomerMobile,
+                        TransactionType = "Middleman Order",
+                        Product = firstItem?.ProductName ?? "Agricultural Produce",
+                        Quantity = vpSale.Items.Sum(i => i.Quantity),
+                        Unit = firstItem?.Unit ?? "Quintal",
+                        Amount = vpSale.TotalAmount,
+                        SaleId = vpSale.Id,
+                        CreatedAt = now
+                    };
+                    db.VpOtpConfirmations.Add(vpOtp);
+                }
+
+                vpOtp.OtpHash = otpHash;
+                vpOtp.OtpStatus = "Pending";
+                vpOtp.Attempts = 0;
+                vpOtp.SentAt = now;
+                vpOtp.ExpiresAt = expiresAt;
+                vpOtp.UpdatedAt = now;
+                vpSale.OtpStatus = "Pending";
+                vpSale.UpdatedAt = now;
+                await db.SaveChangesAsync(cancellationToken);
+
+                return Ok(ApiResponse<CustomerConfirmationDetailDto>.Ok(
+                    new CustomerConfirmationDetailDto
+                    {
+                        Id = vpOtp.Id,
+                        ConfirmationCode = vpOtp.ConfirmationCode ?? vpSale.OrderCode,
+                        OrderId = vpSale.OrderCode,
+                        TransactionId = vpSale.SaleCode,
+                        OtpStatus = "Pending",
+                        Attempts = 0,
+                        MaxAttempts = 3,
+                        ExpiresAt = expiresAt,
+                        DemoOtpCode = isDev ? newOtp : null
+                    },
+                    "A fresh confirmation OTP has been generated for your Middleman order."));
+            }
+
+            var ms = await db.MiddlemanSales
+                .FirstOrDefaultAsync(s => s.BuyerType == "Customer" && s.BuyerId == customerUserId.ToString() && s.SaleCode == orderOrSaleCode, cancellationToken);
+            if (ms == null)
+            {
+                return NotFound(ApiResponse<CustomerConfirmationDetailDto>.Fail("Middleman order not found."));
+            }
+
+            if (string.Equals(ms.Status, "Accepted", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(ms.Status, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(ms.Status, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(ms.Status, "Cancelled", StringComparison.OrdinalIgnoreCase))
+            {
+                return Conflict(ApiResponse<CustomerConfirmationDetailDto>.Fail($"Cannot resend OTP for {ms.Status} order."));
+            }
+
+            ms.OtpStatus = "Pending";
+            ms.UpdatedAt = now;
+            var conf = await db.MiddlemanConfirmations.FirstOrDefaultAsync(c => c.TransactionId == ms.SaleCode, cancellationToken);
+            if (conf != null)
+            {
+                conf.OtpCode = newOtp;
+                conf.OtpStatus = "Pending";
+                conf.ExpiryDate = expiresAt;
+                conf.UpdatedAt = now;
+            }
+            await db.SaveChangesAsync(cancellationToken);
+
+            return Ok(ApiResponse<CustomerConfirmationDetailDto>.Ok(
+                new CustomerConfirmationDetailDto
+                {
+                    Id = ms.Id,
+                    ConfirmationCode = ms.SaleCode,
+                    OrderId = ms.SaleCode,
+                    TransactionId = ms.SaleCode,
+                    OtpStatus = "Pending",
+                    Attempts = 0,
+                    MaxAttempts = 3,
+                    ExpiresAt = expiresAt,
+                    DemoOtpCode = isDev ? newOtp : null
+                },
+                "A fresh confirmation OTP has been generated for your Middleman order."));
+        }
+
+        private static bool VerifySaltedSha256Otp(string? storedHash, string enteredOtp)
+        {
+            if (string.IsNullOrWhiteSpace(storedHash) || string.IsNullOrWhiteSpace(enteredOtp))
+            {
+                return false;
+            }
+            var parts = storedHash.Split(':', 2);
+            if (parts.Length != 2)
+            {
+                return string.Equals(storedHash.Trim(), enteredOtp.Trim(), StringComparison.Ordinal);
+            }
+            var salt = parts[0];
+            var expectedHex = parts[1];
+            var actualHex = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(salt + enteredOtp.Trim()))).ToLowerInvariant();
+            return string.Equals(expectedHex, actualHex, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -552,6 +1009,12 @@ namespace AgriPurchaseBilling.Api.Controllers
             if (farmerSaleCode != null)
             {
                 return await ResendFarmerOtpAsync(customerUserId, farmerSaleCode, cancellationToken);
+            }
+
+            var mmSaleCode = await ResolveMiddlemanSaleCodeAsync(customerUserId, id, cancellationToken);
+            if (mmSaleCode != null)
+            {
+                return await ResendMiddlemanOtpAsync(customerUserId, mmSaleCode, cancellationToken);
             }
 
             var result = await _otpService.ResendOtpAsync(customerUserId, id, cancellationToken);

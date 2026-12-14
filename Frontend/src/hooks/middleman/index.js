@@ -8,7 +8,7 @@ export const useMiddlemanDashboard = () => {
     recentPurchases: purchases.slice(0, 5),
     recentVendorSales: vendorSales.slice(0, 5),
     recentCustomerSales: customerSales.slice(0, 5),
-    pendingConfirmations: confirmations.filter((c) => c.otpStatus === 'Pending'),
+    pendingConfirmations: confirmations.filter((c) => c.otpStatus === 'Pending' || c.otpStatus === 'Sent'),
     inventoryBatches: inventory,
     ledgerEntries: ledger.slice(0, 8),
   };

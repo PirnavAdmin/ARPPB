@@ -94,6 +94,9 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 from c in baseQuery
                 join vp in _context.VendorProfiles.AsNoTracking() on c.VendorId equals vp.VendorId into vpGroup
                 from vp in vpGroup.DefaultIfEmpty()
+                join mp in _context.MiddlemanProfiles.AsNoTracking()
+                    on (c.Sale != null && c.Sale.MiddlemanId.HasValue ? c.Sale.MiddlemanId.Value : 0L) equals mp.UserId into mpGroup
+                from mp in mpGroup.DefaultIfEmpty()
                 select new
                 {
                     c.Id,
@@ -110,8 +113,11 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     c.OtpStatus,
                     c.Attempts,
                     c.VendorId,
+                    MiddlemanId = c.Sale != null ? c.Sale.MiddlemanId : null,
                     VendorBusinessName = vp != null ? vp.BusinessName : null,
-                    VendorOwnerName = vp != null ? vp.OwnerName : null
+                    VendorOwnerName = vp != null ? vp.OwnerName : null,
+                    MiddlemanBusinessName = mp != null ? mp.RegisteredBusinessName : null,
+                    MiddlemanOwnerName = mp != null ? mp.OwnerName : null
                 };
 
             int totalCount;
@@ -135,11 +141,17 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
 
                 dtos = probeRows.Select(c =>
                 {
-                    string seller = !string.IsNullOrWhiteSpace(c.VendorBusinessName)
-                        ? c.VendorBusinessName
-                        : !string.IsNullOrWhiteSpace(c.VendorOwnerName)
-                            ? c.VendorOwnerName
-                            : $"Vendor #{c.VendorId}";
+                    string seller = c.VendorId == 0 && c.MiddlemanId.HasValue && c.MiddlemanId.Value > 0
+                        ? (!string.IsNullOrWhiteSpace(c.MiddlemanBusinessName)
+                            ? c.MiddlemanBusinessName
+                            : !string.IsNullOrWhiteSpace(c.MiddlemanOwnerName)
+                                ? c.MiddlemanOwnerName
+                                : $"Middleman #{c.MiddlemanId.Value}")
+                        : !string.IsNullOrWhiteSpace(c.VendorBusinessName)
+                            ? c.VendorBusinessName
+                            : !string.IsNullOrWhiteSpace(c.VendorOwnerName)
+                                ? c.VendorOwnerName
+                                : $"Vendor #{c.VendorId}";
                     decimal unitPrice = c.Quantity > 0 ? Math.Round(c.Amount / c.Quantity, 2) : c.Amount;
 
                     return new CustomerConfirmationListDto
@@ -171,11 +183,17 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
 
                 dtos = pageRows.Select(c =>
                 {
-                    string seller = !string.IsNullOrWhiteSpace(c.VendorBusinessName)
-                        ? c.VendorBusinessName
-                        : !string.IsNullOrWhiteSpace(c.VendorOwnerName)
-                            ? c.VendorOwnerName
-                            : $"Vendor #{c.VendorId}";
+                    string seller = c.VendorId == 0 && c.MiddlemanId.HasValue && c.MiddlemanId.Value > 0
+                        ? (!string.IsNullOrWhiteSpace(c.MiddlemanBusinessName)
+                            ? c.MiddlemanBusinessName
+                            : !string.IsNullOrWhiteSpace(c.MiddlemanOwnerName)
+                                ? c.MiddlemanOwnerName
+                                : $"Middleman #{c.MiddlemanId.Value}")
+                        : !string.IsNullOrWhiteSpace(c.VendorBusinessName)
+                            ? c.VendorBusinessName
+                            : !string.IsNullOrWhiteSpace(c.VendorOwnerName)
+                                ? c.VendorOwnerName
+                                : $"Vendor #{c.VendorId}";
                     decimal unitPrice = c.Quantity > 0 ? Math.Round(c.Amount / c.Quantity, 2) : c.Amount;
 
                     return new CustomerConfirmationListDto
@@ -219,15 +237,29 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 return null;
             }
 
-            var vendorName = await _context.VendorProfiles
-                .AsNoTracking()
-                .Where(vp => vp.VendorId == entity.VendorId)
-                .Select(vp => !string.IsNullOrWhiteSpace(vp.BusinessName) ? vp.BusinessName : vp.OwnerName)
-                .FirstOrDefaultAsync(cancellationToken);
+            string sellerName;
+            if (entity.VendorId == 0 && entity.Sale?.MiddlemanId is > 0)
+            {
+                long mmUid = entity.Sale.MiddlemanId.Value;
+                var mmName = await _context.MiddlemanProfiles
+                    .AsNoTracking()
+                    .Where(mp => mp.UserId == mmUid)
+                    .Select(mp => !string.IsNullOrWhiteSpace(mp.RegisteredBusinessName) ? mp.RegisteredBusinessName : mp.OwnerName)
+                    .FirstOrDefaultAsync(cancellationToken);
+                sellerName = !string.IsNullOrWhiteSpace(mmName) ? mmName : $"Middleman #{mmUid}";
+            }
+            else
+            {
+                var vendorName = await _context.VendorProfiles
+                    .AsNoTracking()
+                    .Where(vp => vp.VendorId == entity.VendorId)
+                    .Select(vp => !string.IsNullOrWhiteSpace(vp.BusinessName) ? vp.BusinessName : vp.OwnerName)
+                    .FirstOrDefaultAsync(cancellationToken);
 
-            string sellerName = !string.IsNullOrWhiteSpace(vendorName)
-                ? vendorName
-                : $"Vendor #{entity.VendorId}";
+                sellerName = !string.IsNullOrWhiteSpace(vendorName)
+                    ? vendorName
+                    : $"Vendor #{entity.VendorId}";
+            }
 
             decimal unitPrice = entity.Quantity > 0 ? Math.Round(entity.Amount / entity.Quantity, 2) : entity.Amount;
 

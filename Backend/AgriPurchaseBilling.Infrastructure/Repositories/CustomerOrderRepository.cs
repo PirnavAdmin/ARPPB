@@ -294,31 +294,55 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 return null;
             }
 
-            // Vendor / Seller Information
-            var vendorProfile = await _context.VendorProfiles.AsNoTracking()
-                .FirstOrDefaultAsync(vp => vp.VendorId == sale.VendorId, cancellationToken);
-
             string? sellerName = null;
-            if (vendorProfile != null && !string.IsNullOrWhiteSpace(vendorProfile.BusinessName) && vendorProfile.BusinessName != "string")
+            string? sellerDistrict = null;
+            string? sellerState = null;
+
+            if (sale.VendorId == 0 && sale.MiddlemanId.HasValue && sale.MiddlemanId.Value > 0)
             {
-                sellerName = vendorProfile.BusinessName;
-            }
-            else if (vendorProfile != null && !string.IsNullOrWhiteSpace(vendorProfile.OwnerName) && vendorProfile.OwnerName != "string")
-            {
-                sellerName = vendorProfile.OwnerName;
+                long mmUid = sale.MiddlemanId.Value;
+                var mmProfile = await _context.MiddlemanProfiles.AsNoTracking()
+                    .FirstOrDefaultAsync(mp => mp.UserId == mmUid, cancellationToken);
+                if (mmProfile != null)
+                {
+                    sellerName = !string.IsNullOrWhiteSpace(mmProfile.RegisteredBusinessName) && mmProfile.RegisteredBusinessName != "string"
+                        ? mmProfile.RegisteredBusinessName
+                        : (!string.IsNullOrWhiteSpace(mmProfile.OwnerName) && mmProfile.OwnerName != "string" ? mmProfile.OwnerName : null);
+                    sellerDistrict = mmProfile.District;
+                    sellerState = mmProfile.State;
+                }
+                if (string.IsNullOrWhiteSpace(sellerName))
+                {
+                    var mmUser = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == mmUid, cancellationToken);
+                    sellerName = !string.IsNullOrWhiteSpace(mmUser?.FullName) ? mmUser.FullName : $"Middleman #{mmUid}";
+                }
             }
             else
             {
-                var vendor = await _context.Vendors.AsNoTracking()
-                    .FirstOrDefaultAsync(v => v.Id == sale.VendorId, cancellationToken);
-                if (vendor != null)
-                {
-                    sellerName = vendor.VendorCode;
-                }
-            }
+                var vendorProfile = await _context.VendorProfiles.AsNoTracking()
+                    .FirstOrDefaultAsync(vp => vp.VendorId == sale.VendorId, cancellationToken);
 
-            string? sellerDistrict = vendorProfile?.District;
-            string? sellerState = vendorProfile?.State;
+                if (vendorProfile != null && !string.IsNullOrWhiteSpace(vendorProfile.BusinessName) && vendorProfile.BusinessName != "string")
+                {
+                    sellerName = vendorProfile.BusinessName;
+                }
+                else if (vendorProfile != null && !string.IsNullOrWhiteSpace(vendorProfile.OwnerName) && vendorProfile.OwnerName != "string")
+                {
+                    sellerName = vendorProfile.OwnerName;
+                }
+                else
+                {
+                    var vendor = await _context.Vendors.AsNoTracking()
+                        .FirstOrDefaultAsync(v => v.Id == sale.VendorId, cancellationToken);
+                    if (vendor != null)
+                    {
+                        sellerName = vendor.VendorCode;
+                    }
+                }
+
+                sellerDistrict = vendorProfile?.District;
+                sellerState = vendorProfile?.State;
+            }
 
             // Categories lookup for items
             var batchIds = sale.Items.Select(i => i.FinishedBatchId).Distinct().ToList();
@@ -425,12 +449,43 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     s.CustomerUserId == customerUserId &&
                     s.OrderStatus.ToLower() != "draft" &&
                     ((isNumeric && s.Id == numericId) || s.OrderCode.ToLower() == cleanId))
-                .Select(s => new { s.OrderCode, s.VendorId, s.TotalAmount })
+                .Select(s => new { s.OrderCode, s.VendorId, s.MiddlemanId, s.TotalAmount })
                 .FirstOrDefaultAsync(cancellationToken);
 
             if (sale == null)
             {
                 return null;
+            }
+
+            if (sale.VendorId == 0 && sale.MiddlemanId.HasValue && sale.MiddlemanId.Value > 0)
+            {
+                long mmUid = sale.MiddlemanId.Value;
+                var mmProfile = await _context.MiddlemanProfiles.AsNoTracking()
+                    .Where(mp => mp.UserId == mmUid)
+                    .FirstOrDefaultAsync(cancellationToken);
+                string mmSellerName = mmProfile != null && !string.IsNullOrWhiteSpace(mmProfile.RegisteredBusinessName)
+                    ? mmProfile.RegisteredBusinessName
+                    : (mmProfile != null && !string.IsNullOrWhiteSpace(mmProfile.OwnerName) ? mmProfile.OwnerName : $"Middleman #{mmUid}");
+                string accNo = (mmProfile?.AccountNumber ?? string.Empty).Trim();
+                bool hasBank = mmProfile != null && !string.IsNullOrWhiteSpace(accNo) && !string.IsNullOrWhiteSpace(mmProfile.IfscCode);
+
+                return new CustomerOrderPaymentDetailsDto
+                {
+                    OrderId = sale.OrderCode,
+                    VendorId = mmUid,
+                    SellerName = mmSellerName,
+                    AmountPayable = sale.TotalAmount,
+                    BankDetails = !hasBank
+                        ? null
+                        : new CustomerCartVendorBankDetailsDto
+                        {
+                            AccountHolderName = !string.IsNullOrWhiteSpace(mmProfile!.AccountHolderName) ? mmProfile.AccountHolderName : mmSellerName,
+                            BankName = mmProfile.BankName ?? string.Empty,
+                            BranchName = mmProfile.BranchName ?? string.Empty,
+                            FullAccountNumber = accNo,
+                            IfscCode = mmProfile.IfscCode ?? string.Empty
+                        }
+                };
             }
 
             var vendorProfile = await _context.VendorProfiles.AsNoTracking()
@@ -531,17 +586,21 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             sale.UpdatedAt = DateTime.UtcNow;
 
             var now = DateTime.UtcNow;
+            bool isMiddlemanOrder = sale.VendorId == 0 && sale.MiddlemanId.HasValue && sale.MiddlemanId.Value > 0;
+            string paymentSellerType = isMiddlemanOrder ? "Middleman" : "Vendor";
+            long paymentSellerId = isMiddlemanOrder ? sale.MiddlemanId!.Value : sale.VendorId;
+
             var payment = await _context.CustomerPayments
                 .FirstOrDefaultAsync(
-                    p => p.SellerType == "Vendor" && p.OrderCode == sale.OrderCode,
+                    p => p.SellerType == paymentSellerType && p.OrderCode == sale.OrderCode,
                     cancellationToken);
 
             if (payment == null)
             {
                 payment = new Domain.Entities.CustomerPayment
                 {
-                    SellerType = "Vendor",
-                    SellerId = sale.VendorId,
+                    SellerType = paymentSellerType,
+                    SellerId = paymentSellerId,
                     OrderCode = sale.OrderCode,
                     SaleId = sale.Id,
                     CustomerUserId = customerUserId,

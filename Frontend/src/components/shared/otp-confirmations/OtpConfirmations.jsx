@@ -331,13 +331,29 @@ export default function OtpConfirmations({
     }
   };
 
-  const handleRejectSubmit = (record, reasonText) => {
+  const handleRejectSubmit = async (record, reasonText) => {
     if (!onRejectOtp) return;
-    onRejectOtp(record.id, reasonText || 'Verification declined by party', record.raw);
-    setVerifyingRecordId(null);
-    setIsRejectingMode(false);
-    setRejectReason('');
-    showToast(`Transaction ${record.transactionId} rejected and archived.`);
+    try {
+      const result = await Promise.resolve(
+        onRejectOtp(record.id, reasonText || 'Verification declined by party', record.raw)
+      );
+      if (result && result.success === false) {
+        setFeedbackMsg({
+          success: false,
+          message: result.message || 'Failed to reject transaction.',
+        });
+        return;
+      }
+      setVerifyingRecordId(null);
+      setIsRejectingMode(false);
+      setRejectReason('');
+      showToast(`Transaction ${record.transactionId} rejected and archived.`);
+    } catch (err) {
+      setFeedbackMsg({
+        success: false,
+        message: err?.message || 'Failed to reject transaction. Please try again.',
+      });
+    }
   };
 
   const handleExportCSV = () => {

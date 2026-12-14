@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Plus } from 'lucide-react';
+import { toast } from 'sonner';
 import { useMiddleman } from '../../../context/middleman';
 import { MiddlemanPageHeader } from '../components/layout/MiddlemanPageHeader';
 import { VendorTable } from '../components/vendors/VendorTable';
@@ -84,12 +85,18 @@ export const VendorsPage = ({ initialOpenRegister = false }) => {
   };
 
   const handleSaveVendor = async (formData) => {
-    if (editingVendor) {
-      await updateVendor(editingVendor.vendorId, formData);
-    } else {
-      await addVendor(formData);
+    try {
+      if (editingVendor) {
+        await updateVendor(editingVendor.vendorId, formData);
+        toast.success('Vendor details updated.');
+      } else {
+        await addVendor(formData);
+        toast.success('Vendor registered successfully.');
+      }
+      handleCloseForm();
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save vendor details.');
     }
-    handleCloseForm();
   };
 
   return (

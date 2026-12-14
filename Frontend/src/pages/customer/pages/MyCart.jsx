@@ -51,6 +51,7 @@ export function MyCart() {
   const [orderSubmittedInfo, setOrderSubmittedInfo] = useState(null);
   const [paymentOptionsByVendor, setPaymentOptionsByVendor] = useState({});
   const [paymentOptionsByFarmer, setPaymentOptionsByFarmer] = useState({});
+  const [paymentOptionsByMiddleman, setPaymentOptionsByMiddleman] = useState({});
   const [paymentOptionsLoading, setPaymentOptionsLoading] = useState(false);
   const [paymentOptionsNotice, setPaymentOptionsNotice] = useState('');
   const [paymentSelections, setPaymentSelections] = useState({});
@@ -61,7 +62,13 @@ export function MyCart() {
     cartItems.forEach((item) => {
       const sType = item.sellerType || item.product?.sellerType || 'Vendor';
       const sName = item.product?.sellerName || `Verified ${sType}`;
-      const vId = item.sellerId ?? item.vendorId ?? item.product?.sellerId ?? item.product?.vendorId ?? null;
+      const vId =
+        item.sellerId ??
+        item.vendorId ??
+        item.product?.middlemanUserId ??
+        item.product?.sellerId ??
+        item.product?.vendorId ??
+        null;
       const groupKey = `${sType}::${sName}`;
       if (!groups[groupKey]) {
         groups[groupKey] = {
@@ -70,6 +77,7 @@ export function MyCart() {
           sellerName: sName,
           sellerId: vId,
           vendorId: sType === 'Vendor' ? vId : null,
+          middlemanId: sType === 'Middleman' ? vId : null,
           items: [],
           subtotal: 0,
         };
@@ -83,7 +91,8 @@ export function MyCart() {
   const isMixedCart = useMemo(() => {
     const hasFarmer = sellerGroups.some((g) => g.sellerType === 'Farmer');
     const hasVendor = sellerGroups.some((g) => g.sellerType === 'Vendor');
-    return hasFarmer && hasVendor;
+    const hasMiddleman = sellerGroups.some((g) => g.sellerType === 'Middleman');
+    return [hasFarmer, hasVendor, hasMiddleman].filter(Boolean).length > 1;
   }, [sellerGroups]);
 
   useEffect(() => {
@@ -91,6 +100,7 @@ export function MyCart() {
     if (isMixedCart) {
       setPaymentOptionsByVendor({});
       setPaymentOptionsByFarmer({});
+      setPaymentOptionsByMiddleman({});
       setPaymentOptionsNotice('');
       return;
     }
@@ -110,25 +120,36 @@ export function MyCart() {
           .filter((id) => id !== null && id !== undefined && Number(id) > 0)
       )
     );
-    if ((vendorIds.length === 0 && farmerIds.length === 0) || !loadCartPaymentOptions) {
+    const middlemanIds = Array.from(
+      new Set(
+        sellerGroups
+          .filter((g) => g.sellerType === 'Middleman')
+          .map((g) => g.middlemanId ?? g.sellerId)
+          .filter((id) => id !== null && id !== undefined && Number(id) > 0)
+      )
+    );
+    if ((vendorIds.length === 0 && farmerIds.length === 0 && middlemanIds.length === 0) || !loadCartPaymentOptions) {
       setPaymentOptionsByVendor({});
       setPaymentOptionsByFarmer({});
+      setPaymentOptionsByMiddleman({});
       setPaymentOptionsNotice('');
       return;
     }
     let cancelled = false;
     setPaymentOptionsLoading(true);
-    loadCartPaymentOptions(vendorIds, farmerIds)
+    loadCartPaymentOptions(vendorIds, farmerIds, middlemanIds)
       .then((res) => {
         if (cancelled) return;
         setPaymentOptionsByVendor(res?.vendors || {});
         setPaymentOptionsByFarmer(res?.farmers || {});
+        setPaymentOptionsByMiddleman(res?.middlemen || {});
         setPaymentOptionsNotice(res?.errorMessage || '');
       })
       .catch((err) => {
         if (cancelled) return;
         setPaymentOptionsByVendor({});
         setPaymentOptionsByFarmer({});
+        setPaymentOptionsByMiddleman({});
         setPaymentOptionsNotice(err?.message || 'Unable to load seller payment details.');
       })
       .finally(() => {
@@ -137,7 +158,7 @@ export function MyCart() {
     return () => {
       cancelled = true;
     };
-  }, [isReviewOpen, sellerGroups, loadCartPaymentOptions]);
+  }, [isReviewOpen, isMixedCart, sellerGroups, loadCartPaymentOptions]);
 
   const selectedAddressObj =
     (profile.deliveryAddresses || []).find((a) => a.id === selectedAddressId) ||
@@ -147,9 +168,17 @@ export function MyCart() {
 
   const handleConfirmReviewOrder = async () => {
     const nextErrors = {};
+    const enrichedSelections = {};
     sellerGroups.forEach((group) => {
       const sel = paymentSelections[group.groupKey] || {};
       const method = sel.paymentMethod || CUSTOMER_PAYMENT_METHODS.COD;
+      enrichedSelections[group.groupKey] = {
+        ...sel,
+        vendorId: sel.vendorId ?? group.vendorId ?? group.middlemanId ?? group.sellerId ?? null,
+        sellerName: sel.sellerName ?? group.sellerName,
+        paymentMethod: method,
+        transactionReference: sel.transactionReference || '',
+      };
       if (
         (method === CUSTOMER_PAYMENT_METHODS.UPI ||
           method === CUSTOMER_PAYMENT_METHODS.BANK_TRANSFER) &&
@@ -164,7 +193,7 @@ export function MyCart() {
       return;
     }
 
-    const res = await placeOrdersFromCart(selectedAddressObj, paymentSelections);
+    const res = await placeOrdersFromCart(selectedAddressObj, enrichedSelections);
     if (res && res.success) {
       setIsReviewOpen(false);
       setOrderSubmittedInfo({
@@ -605,6 +634,7 @@ export function MyCart() {
             vendorGroups={sellerGroups}
             paymentOptionsByVendor={paymentOptionsByVendor}
             paymentOptionsByFarmer={paymentOptionsByFarmer}
+            paymentOptionsByMiddleman={paymentOptionsByMiddleman}
             isMixedCart={isMixedCart}
             paymentOptionsLoading={paymentOptionsLoading}
             paymentOptionsNotice={paymentOptionsNotice}

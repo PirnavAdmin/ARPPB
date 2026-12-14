@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Plus } from 'lucide-react';
+import { toast } from 'sonner';
 import { useMiddleman } from '../../../context/middleman';
 import { MiddlemanPageHeader } from '../components/layout/MiddlemanPageHeader';
 import { CustomerTable } from '../components/customers/CustomerTable';
@@ -81,12 +82,18 @@ export const CustomersPage = ({ initialOpenRegister = false }) => {
   };
 
     const handleSaveCustomer = async (formData) => {
-      if (editingCustomer) {
-        await updateCustomer(editingCustomer.customerId, formData);
-      } else {
-        await addCustomer(formData);
+      try {
+        if (editingCustomer) {
+          await updateCustomer(editingCustomer.customerId, formData);
+          toast.success('Customer details updated.');
+        } else {
+          await addCustomer(formData);
+          toast.success('Customer registered successfully.');
+        }
+        handleCloseForm();
+      } catch (err) {
+        toast.error(err?.message || 'Failed to save customer details.');
       }
-      handleCloseForm();
     };
 
     return (

@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
@@ -61,13 +63,14 @@ namespace AgriPurchaseBilling.Api.Controllers
                 return BadRequest(ApiResponse<object>.Fail("Cart is empty. Add products to cart before checkout."));
             }
 
-            if (hasVendorCart && hasFarmerCart)
+            int sellerTypesCount = (hasVendorCart ? 1 : 0) + (hasFarmerCart ? 1 : 0) + (hasMiddlemanCart ? 1 : 0);
+            if (sellerTypesCount > 1)
             {
                 string normalizedTerms = checkoutRequest.PaymentTerms?.Trim() ?? string.Empty;
                 if (!string.Equals(normalizedTerms, "COD", StringComparison.OrdinalIgnoreCase) &&
                     !string.Equals(normalizedTerms, "Cash on Delivery", StringComparison.OrdinalIgnoreCase))
                 {
-                    return BadRequest(ApiResponse<object>.Fail("Mixed cart (Farmer + Vendor) supports Cash on Delivery (COD) only."));
+                    return BadRequest(ApiResponse<object>.Fail("Mixed cart across multiple seller types supports Cash on Delivery (COD) only."));
                 }
             }
 
@@ -161,13 +164,14 @@ namespace AgriPurchaseBilling.Api.Controllers
 
                     if (hasMiddlemanCart)
                     {
-                        var mmResult = await ProcessMiddlemanCheckoutAsync(customerUserId, middlemanItems, checkoutRequest, cancellationToken);
+                        var mmResult = await ProcessMiddlemanCheckoutAsync(customerUserId, middlemanItems, checkoutRequest, sellerTypesCount > 1, cancellationToken);
                         if (!mmResult.Success)
                         {
                             await tx.RollbackAsync(cancellationToken);
                             return BadRequest(ApiResponse<object>.Fail(mmResult.ErrorMessage ?? "Failed to place middleman order."));
                         }
                         mergedOrders.AddRange(mmResult.Orders);
+                        mergedOtps.AddRange(mmResult.Otps);
                     }
 
                     await tx.CommitAsync(cancellationToken);
@@ -189,13 +193,15 @@ namespace AgriPurchaseBilling.Api.Controllers
             });
         }
 
-        private async Task<(bool Success, string? ErrorMessage, List<object> Orders)> ProcessMiddlemanCheckoutAsync(
+        private async Task<(bool Success, string? ErrorMessage, List<object> Orders, List<object> Otps)> ProcessMiddlemanCheckoutAsync(
             long customerUserId,
             List<MiddlemanCheckoutItemDto> requestedItems,
             CustomerCheckoutRequestDto request,
+            bool forceCodOnly,
             CancellationToken cancellationToken)
         {
             var createdOrderSummaries = new List<object>();
+            var createdOtpSummaries = new List<object>();
 
             // Collapse duplicate inventory IDs so combined quantity is validated accurately
             var combinedByInvId = requestedItems
@@ -213,22 +219,22 @@ namespace AgriPurchaseBilling.Api.Controllers
             {
                 if (!invMap.TryGetValue(kvp.Key, out var inv))
                 {
-                    return (false, $"Selected Middleman product #{kvp.Key} is no longer available.", createdOrderSummaries);
+                    return (false, $"Selected Middleman product #{kvp.Key} is no longer available.", createdOrderSummaries, createdOtpSummaries);
                 }
 
                 if (kvp.Value <= 0m)
                 {
-                    return (false, $"Order quantity for '{inv.CropName}' must be greater than zero.", createdOrderSummaries);
+                    return (false, $"Order quantity for '{inv.CropName}' must be greater than zero.", createdOrderSummaries, createdOtpSummaries);
                 }
 
                 if (inv.AvailableQuantity <= 0m)
                 {
-                    return (false, $"Insufficient available stock. Only 0 {inv.Unit} are available.", createdOrderSummaries);
+                    return (false, $"Insufficient available stock. Only 0 {inv.Unit} are available.", createdOrderSummaries, createdOtpSummaries);
                 }
 
                 if (kvp.Value > inv.AvailableQuantity)
                 {
-                    return (false, $"Insufficient available stock. Only {inv.AvailableQuantity:0.##} {inv.Unit} are available.", createdOrderSummaries);
+                    return (false, $"Insufficient available stock. Only {inv.AvailableQuantity:0.##} {inv.Unit} are available.", createdOrderSummaries, createdOtpSummaries);
                 }
             }
 
@@ -297,6 +303,8 @@ namespace AgriPurchaseBilling.Api.Controllers
 
             var utcNow = DateTime.UtcNow;
             var todayDate = utcNow.AddHours(5.5).Date;
+            var env = HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Hosting.IHostEnvironment>();
+            bool isDev = env.IsDevelopment();
 
             foreach (var group in mmGroups)
             {
@@ -309,7 +317,34 @@ namespace AgriPurchaseBilling.Api.Controllers
                 string orderCode = $"ORD-MM-{suffix}";
                 string saleCode = $"SALE-MM-{suffix}";
 
+                var matchedPayment = forceCodOnly
+                    ? null
+                    : request.VendorPayments?.FirstOrDefault(vp =>
+                        vp != null &&
+                        (vp.VendorId == mmUserId ||
+                         (!string.IsNullOrWhiteSpace(vp.SellerName) &&
+                          string.Equals(vp.SellerName.Trim(), sellerName.Trim(), StringComparison.OrdinalIgnoreCase))));
+
+                string rawMethod = forceCodOnly ? "COD" : (matchedPayment?.PaymentMethod?.Trim() ?? string.Empty);
+                string resolvedPaymentMethod = rawMethod.Equals("UPI", StringComparison.OrdinalIgnoreCase)
+                    ? "UPI"
+                    : (rawMethod.Equals("BankTransfer", StringComparison.OrdinalIgnoreCase) || rawMethod.Equals("Bank Transfer", StringComparison.OrdinalIgnoreCase))
+                        ? "BankTransfer"
+                        : "COD";
+                string resolvedTxRef = matchedPayment?.TransactionReference?.Trim() ?? string.Empty;
+                if ((resolvedPaymentMethod == "UPI" || resolvedPaymentMethod == "BankTransfer") && resolvedTxRef.Length < 6)
+                {
+                    return (false, $"A valid transaction reference (at least 6 characters) is required for {sellerName} ({resolvedPaymentMethod}).", createdOrderSummaries, createdOtpSummaries);
+                }
+                string paymentTerms = resolvedPaymentMethod == "COD"
+                    ? (!string.IsNullOrWhiteSpace(request.PaymentTerms) ? request.PaymentTerms.Trim() : "COD")
+                    : resolvedPaymentMethod;
+                string paymentStatus = (resolvedPaymentMethod == "UPI" || resolvedPaymentMethod == "BankTransfer")
+                    ? "Pending Verification"
+                    : "Unpaid";
+
                 decimal itemsSubtotal = 0m;
+                decimal totalQty = 0m;
                 var saleItems = new List<VpSaleItem>();
                 var itemSummaries = new List<object>();
 
@@ -320,6 +355,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     decimal unitPrice = inv.AverageCost > 0m ? inv.AverageCost : inv.PurchaseRate;
                     decimal lineTotal = Math.Round(qty * unitPrice, 2, MidpointRounding.AwayFromZero);
                     itemsSubtotal += lineTotal;
+                    totalQty += qty;
 
                     saleItems.Add(new VpSaleItem
                     {
@@ -369,10 +405,10 @@ namespace AgriPurchaseBilling.Api.Controllers
                     SaleDate = todayDate,
                     ExpectedDeliveryDate = todayDate.AddDays(4),
                     ExpectedPaymentDate = todayDate.AddDays(15),
-                    PaymentTerms = !string.IsNullOrWhiteSpace(request.PaymentTerms) ? request.PaymentTerms.Trim() : "COD",
+                    PaymentTerms = paymentTerms,
                     Notes = !string.IsNullOrWhiteSpace(request.Notes) ? request.Notes.Trim() : "Customer order placed to Middleman via Marketplace.",
                     OtpStatus = "Pending",
-                    PaymentStatus = "Unpaid",
+                    PaymentStatus = paymentStatus,
                     OrderStatus = "Pending",
                     CreatedAt = utcNow,
                     UpdatedAt = utcNow,
@@ -380,6 +416,76 @@ namespace AgriPurchaseBilling.Api.Controllers
                 };
 
                 _dbContext.VpSales.Add(sale);
+                await _dbContext.SaveChangesAsync(cancellationToken);
+
+                if (resolvedPaymentMethod == "UPI" || resolvedPaymentMethod == "BankTransfer")
+                {
+                    var payment = new CustomerPayment
+                    {
+                        SellerType = "Middleman",
+                        SellerId = mmUserId,
+                        OrderCode = sale.OrderCode,
+                        SaleId = sale.Id,
+                        CustomerUserId = customerUserId,
+                        PaymentMethod = resolvedPaymentMethod,
+                        PaymentStatus = "Pending Verification",
+                        Amount = sale.TotalAmount,
+                        LatestTransactionReference = resolvedTxRef,
+                        LatestTransactionDate = utcNow,
+                        CreatedAt = utcNow,
+                        UpdatedAt = utcNow
+                    };
+                    _dbContext.CustomerPayments.Add(payment);
+                    await _dbContext.SaveChangesAsync(cancellationToken);
+
+                    _dbContext.CustomerPaymentAttempts.Add(new CustomerPaymentAttempt
+                    {
+                        CustomerPaymentId = payment.Id,
+                        AttemptNumber = 1,
+                        PaymentMethod = resolvedPaymentMethod,
+                        TransactionReference = resolvedTxRef,
+                        TransactionDate = utcNow,
+                        AttemptStatus = "Pending Verification",
+                        SubmittedAt = utcNow
+                    });
+                    await _dbContext.SaveChangesAsync(cancellationToken);
+                }
+
+                string otp = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+                byte[] saltBytes = new byte[8];
+                RandomNumberGenerator.Fill(saltBytes);
+                string salt = Convert.ToHexString(saltBytes).ToLowerInvariant();
+                string otpHash = $"{salt}:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(salt + otp))).ToLowerInvariant()}";
+
+                string confirmationCode = $"OTP-MM-{suffix}";
+                string firstProduct = saleItems.FirstOrDefault()?.ProductName ?? "Agricultural Produce";
+                string firstUnit = saleItems.FirstOrDefault()?.Unit ?? "Quintal";
+                DateTime expiresAt = utcNow.AddMinutes(10);
+
+                var otpRow = new VpOtpConfirmation
+                {
+                    VendorId = 0L,
+                    ConfirmationCode = confirmationCode,
+                    TransactionCode = sale.SaleCode,
+                    PartyCategory = "Customer",
+                    PartyName = customerName,
+                    PartyCode = customerCode,
+                    Mobile = user?.Mobile,
+                    TransactionType = "Middleman Order",
+                    Product = firstProduct,
+                    Quantity = totalQty,
+                    Unit = firstUnit,
+                    Amount = sale.TotalAmount,
+                    OtpHash = otpHash,
+                    OtpStatus = "Pending",
+                    Attempts = 0,
+                    SentAt = utcNow,
+                    ExpiresAt = expiresAt,
+                    SaleId = sale.Id,
+                    CreatedAt = utcNow,
+                    UpdatedAt = utcNow
+                };
+                _dbContext.VpOtpConfirmations.Add(otpRow);
                 await _dbContext.SaveChangesAsync(cancellationToken);
 
                 createdOrderSummaries.Add(new
@@ -390,14 +496,30 @@ namespace AgriPurchaseBilling.Api.Controllers
                     saleCode = sale.SaleCode,
                     sellerType = "Middleman",
                     middlemanId = mmUserId,
+                    vendorId = mmUserId,
                     sellerName,
                     orderStatus = sale.OrderStatus,
+                    paymentStatus = sale.PaymentStatus,
+                    paymentMethod = resolvedPaymentMethod,
+                    transactionReference = resolvedTxRef,
                     totalAmount = sale.TotalAmount,
                     items = itemSummaries
                 });
+
+                createdOtpSummaries.Add(new
+                {
+                    id = otpRow.Id,
+                    confirmationCode,
+                    orderId = sale.OrderCode,
+                    transactionId = sale.SaleCode,
+                    sellerName,
+                    otpStatus = otpRow.OtpStatus,
+                    demoOtpCode = isDev ? otp : null,
+                    expiresAt
+                });
             }
 
-            return (true, null, createdOrderSummaries);
+            return (true, null, createdOrderSummaries, createdOtpSummaries);
         }
 
         private bool TryGetAuthenticatedCustomerUserId(out long userId)

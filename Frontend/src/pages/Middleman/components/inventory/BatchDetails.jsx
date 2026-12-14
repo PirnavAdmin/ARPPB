@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, Edit2, Check, RotateCcw } from 'lucide-react';
+import { toast } from 'sonner';
 import { StatusBadge } from '../common/StatusBadge';
 import { formatINR, formatDate, formatQuantity } from '../../../../utils/middleman/formatters';
 
@@ -26,6 +27,9 @@ export const BatchDetails = ({
     try {
       await onUpdateBatch(batch.stockId || batch.id, editForm);
       setIsEditing(false);
+      toast.success('Inventory batch updated.');
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update inventory batch.');
     } finally {
       setIsSaving(false);
     }

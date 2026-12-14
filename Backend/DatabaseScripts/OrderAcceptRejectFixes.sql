@@ -1566,12 +1566,41 @@ CREATE PROCEDURE `sp_CustomerVerifyMiddlemanOrder`(
 )
 BEGIN
     DECLARE v_clean_id VARCHAR(64) COLLATE utf8mb4_unicode_ci DEFAULT TRIM(COALESCE(p_order_identifier, ''));
+    DECLARE v_cust_code VARCHAR(50) COLLATE utf8mb4_unicode_ci DEFAULT '';
+    DECLARE v_cust_mob VARCHAR(20) COLLATE utf8mb4_unicode_ci DEFAULT '';
     DECLARE v_ms_id BIGINT DEFAULT NULL;
+    DECLARE v_mm_id BIGINT DEFAULT NULL;
     DECLARE v_sale_code VARCHAR(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
     DECLARE v_status VARCHAR(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
     DECLARE v_otp_status VARCHAR(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+    DECLARE v_ms_crop VARCHAR(150) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+    DECLARE v_ms_var VARCHAR(100) COLLATE utf8mb4_unicode_ci DEFAULT 'Standard';
+    DECLARE v_ms_qty DECIMAL(18,2) DEFAULT 0.00;
+    DECLARE v_ms_unit VARCHAR(30) COLLATE utf8mb4_unicode_ci DEFAULT 'Quintal';
+    DECLARE v_vp_id BIGINT DEFAULT NULL;
+    DECLARE v_vp_order_code VARCHAR(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+    DECLARE v_vp_sale_code VARCHAR(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+    DECLARE v_vp_status VARCHAR(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+    DECLARE v_vp_otp VARCHAR(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+    DECLARE v_item_id BIGINT;
+    DECLARE v_item_cnt INT DEFAULT 0;
+    DECLARE v_item_prod VARCHAR(150) COLLATE utf8mb4_unicode_ci;
+    DECLARE v_item_var VARCHAR(100) COLLATE utf8mb4_unicode_ci;
+    DECLARE v_item_qty DECIMAL(18,2);
+    DECLARE v_item_unit VARCHAR(30) COLLATE utf8mb4_unicode_ci;
+    DECLARE v_item_txn VARCHAR(50) COLLATE utf8mb4_unicode_ci;
+    DECLARE v_done TINYINT DEFAULT 0;
     DECLARE v_now DATETIME DEFAULT UTC_TIMESTAMP();
 
+    DECLARE item_cursor CURSOR FOR
+        SELECT `id`, `product_name`, COALESCE(NULLIF(TRIM(`batch_code`), ''), 'Standard'),
+               `quantity`, COALESCE(NULLIF(TRIM(`unit`), ''), 'Quintal')
+          FROM `vp_sale_items`
+         WHERE `sale_id` = v_vp_id
+           AND `quantity` > 0
+         ORDER BY `id` ASC;
+
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_done = 1;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
         ROLLBACK;
@@ -1585,13 +1614,59 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '400|Order identifier is required.';
     END IF;
 
+    SELECT COALESCE(NULLIF(TRIM(c.`CustomerCode`), ''), ''),
+           RIGHT(REGEXP_REPLACE(COALESCE(u.`Mobile`, ''), '[^0-9]', ''), 10)
+      INTO v_cust_code, v_cust_mob
+      FROM `Users` u
+      LEFT JOIN `Customers` c ON c.`UserId` = u.`Id`
+     WHERE u.`Id` = p_customer_user_id
+     LIMIT 1;
+
+    -- Pre-resolve Middleman ID for inventory sync before opening transaction
+    SELECT COALESCE(
+        (SELECT `middleman_id` FROM `middleman_sales`
+          WHERE `buyer_type` = 'Customer'
+            AND (
+                TRIM(COALESCE(`buyer_id`, '')) COLLATE utf8mb4_unicode_ci = CAST(p_customer_user_id AS CHAR) COLLATE utf8mb4_unicode_ci
+                OR (v_cust_code <> '' AND LOWER(TRIM(COALESCE(`buyer_id`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(v_cust_code) COLLATE utf8mb4_unicode_ci)
+                OR (v_cust_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(`buyer_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_cust_mob)
+            )
+            AND (
+                LOWER(TRIM(`sale_code`)) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_id) COLLATE utf8mb4_unicode_ci
+                OR (v_clean_id REGEXP '^[0-9]+$' AND `id` = CAST(v_clean_id AS UNSIGNED))
+            )
+          LIMIT 1),
+        (SELECT `middleman_id` FROM `vp_sales`
+          WHERE `customer_user_id` = p_customer_user_id
+            AND `vendor_id` = 0
+            AND `middleman_id` > 0
+            AND LOWER(COALESCE(`order_status`, '')) <> 'draft'
+            AND (
+                LOWER(TRIM(`order_code`)) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_id) COLLATE utf8mb4_unicode_ci
+                OR LOWER(TRIM(`sale_code`)) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_id) COLLATE utf8mb4_unicode_ci
+                OR (v_clean_id REGEXP '^[0-9]+$' AND `id` = CAST(v_clean_id AS UNSIGNED))
+            )
+          LIMIT 1)
+    ) INTO v_mm_id;
+
+    IF v_mm_id IS NOT NULL AND v_mm_id > 0 THEN
+        CALL `sp_MiddlemanSyncConfirmedPurchasesToInventory`(v_mm_id);
+    END IF;
+
     START TRANSACTION;
 
-    SELECT `id`, `sale_code`, `status`, `otp_status`
-      INTO v_ms_id, v_sale_code, v_status, v_otp_status
+    SELECT `id`, `middleman_id`, `sale_code`, `status`, `otp_status`,
+           `crop_name`, COALESCE(NULLIF(TRIM(`variety`), ''), 'Standard'),
+           `quantity`, COALESCE(NULLIF(TRIM(`unit`), ''), 'Quintal')
+      INTO v_ms_id, v_mm_id, v_sale_code, v_status, v_otp_status,
+           v_ms_crop, v_ms_var, v_ms_qty, v_ms_unit
       FROM `middleman_sales`
      WHERE `buyer_type` = 'Customer'
-       AND `buyer_id` = CAST(p_customer_user_id AS CHAR)
+       AND (
+           TRIM(COALESCE(`buyer_id`, '')) COLLATE utf8mb4_unicode_ci = CAST(p_customer_user_id AS CHAR) COLLATE utf8mb4_unicode_ci
+           OR (v_cust_code <> '' AND LOWER(TRIM(COALESCE(`buyer_id`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(v_cust_code) COLLATE utf8mb4_unicode_ci)
+           OR (v_cust_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(`buyer_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_cust_mob)
+       )
        AND (
            LOWER(TRIM(`sale_code`)) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_id) COLLATE utf8mb4_unicode_ci
            OR (v_clean_id REGEXP '^[0-9]+$' AND `id` = CAST(v_clean_id AS UNSIGNED))
@@ -1599,41 +1674,125 @@ BEGIN
      LIMIT 1
      FOR UPDATE;
 
-    IF v_ms_id IS NULL THEN
-        ROLLBACK;
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '404|Middleman order not found.';
+    IF v_ms_id IS NOT NULL THEN
+        IF LOWER(COALESCE(v_otp_status, '')) IN ('verified', 'confirmed', 'not required', 'bypassed')
+           OR LOWER(COALESCE(v_status, '')) IN ('confirmed', 'completed', 'accepted') THEN
+            ROLLBACK;
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '409|Order is already accepted or confirmed.';
+        END IF;
+
+        IF LOWER(COALESCE(v_otp_status, '')) IN ('rejected', 'cancelled')
+           OR LOWER(COALESCE(v_status, '')) IN ('rejected', 'cancelled') THEN
+            ROLLBACK;
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '409|Rejected or cancelled order cannot be verified.';
+        END IF;
+
+        IF v_ms_qty > 0 AND v_mm_id IS NOT NULL AND v_mm_id > 0 THEN
+            CALL `sp_MiddlemanConsumeInventoryForSale`(
+                v_mm_id, v_sale_code, 'CUSTOMER_SALE',
+                v_ms_crop, v_ms_var, v_ms_qty, v_ms_unit
+            );
+        END IF;
+
+        UPDATE `middleman_sales`
+           SET `status` = 'Accepted',
+               `otp_status` = 'Verified',
+               `confirmation_date` = v_now,
+               `decision_at` = v_now,
+               `decision_by_user_id` = p_customer_user_id,
+               `updated_at` = v_now
+         WHERE `id` = v_ms_id;
+
+        UPDATE `middleman_confirmations`
+           SET `otp_status` = 'Verified',
+               `confirmation_date` = COALESCE(`confirmation_date`, v_now),
+               `updated_at` = v_now
+         WHERE LOWER(TRIM(`transaction_id`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci
+           AND LOWER(COALESCE(`otp_status`, '')) NOT IN ('verified', 'confirmed', 'rejected', 'cancelled', 'not required', 'bypassed');
+
+        COMMIT;
+        SELECT v_ms_id AS Id, v_sale_code AS OrderId, 'Accepted' AS OrderStatus, 'Verified' AS OtpStatus, v_now AS ConfirmedAt;
+    ELSE
+        SELECT v.`id`, v.`middleman_id`, COALESCE(NULLIF(TRIM(v.`order_code`), ''), v.`sale_code`),
+               v.`sale_code`, v.`order_status`, v.`otp_status`
+          INTO v_vp_id, v_mm_id, v_vp_order_code, v_vp_sale_code, v_vp_status, v_vp_otp
+          FROM `vp_sales` v
+         WHERE v.`customer_user_id` = p_customer_user_id
+           AND v.`vendor_id` = 0
+           AND v.`middleman_id` > 0
+           AND LOWER(COALESCE(v.`order_status`, '')) <> 'draft'
+           AND (
+               LOWER(TRIM(v.`order_code`)) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_id) COLLATE utf8mb4_unicode_ci
+               OR LOWER(TRIM(v.`sale_code`)) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_id) COLLATE utf8mb4_unicode_ci
+               OR (v_clean_id REGEXP '^[0-9]+$' AND v.`id` = CAST(v_clean_id AS UNSIGNED))
+           )
+         LIMIT 1
+         FOR UPDATE;
+
+        IF v_vp_id IS NULL THEN
+            ROLLBACK;
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '404|Middleman order not found.';
+        END IF;
+
+        IF LOWER(COALESCE(v_vp_otp, '')) IN ('verified', 'confirmed', 'not required', 'bypassed')
+           OR LOWER(COALESCE(v_vp_status, '')) IN ('confirmed', 'completed', 'accepted') THEN
+            ROLLBACK;
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '409|Order is already accepted or confirmed.';
+        END IF;
+
+        IF LOWER(COALESCE(v_vp_otp, '')) IN ('rejected', 'cancelled')
+           OR LOWER(COALESCE(v_vp_status, '')) IN ('rejected', 'cancelled') THEN
+            ROLLBACK;
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '409|Rejected or cancelled order cannot be verified.';
+        END IF;
+
+        SELECT COUNT(*) INTO v_item_cnt FROM `vp_sale_items` WHERE `sale_id` = v_vp_id AND `quantity` > 0;
+        SET v_done = 0;
+        OPEN item_cursor;
+        item_loop: LOOP
+            FETCH item_cursor INTO v_item_id, v_item_prod, v_item_var, v_item_qty, v_item_unit;
+            IF v_done = 1 THEN
+                LEAVE item_loop;
+            END IF;
+
+            SET v_item_txn = IF(v_item_cnt <= 1, LEFT(v_vp_order_code, 50), LEFT(CONCAT(v_vp_order_code, '#', v_item_id), 50));
+            CALL `sp_MiddlemanConsumeInventoryForSale`(
+                v_mm_id, v_item_txn, 'CUSTOMER_SALE',
+                v_item_prod, v_item_var, v_item_qty, v_item_unit
+            );
+        END LOOP;
+        CLOSE item_cursor;
+
+        UPDATE `vp_sales`
+           SET `order_status` = 'Accepted',
+               `otp_status` = 'Verified',
+               `cancel_reason` = NULL,
+               `updated_at` = v_now
+         WHERE `id` = v_vp_id;
+
+        UPDATE `vp_otp_confirmations`
+           SET `otp_status` = 'Verified',
+               `confirmed_at` = COALESCE(`confirmed_at`, v_now),
+               `updated_at` = v_now
+         WHERE `sale_id` = v_vp_id
+            OR LOWER(TRIM(`transaction_code`)) COLLATE utf8mb4_unicode_ci IN (
+                LOWER(TRIM(v_vp_order_code)) COLLATE utf8mb4_unicode_ci,
+                LOWER(TRIM(v_vp_sale_code)) COLLATE utf8mb4_unicode_ci
+            );
+
+        UPDATE `middleman_confirmations`
+           SET `otp_status` = 'Verified',
+               `confirmation_date` = COALESCE(`confirmation_date`, v_now),
+               `updated_at` = v_now
+         WHERE LOWER(TRIM(`transaction_id`)) COLLATE utf8mb4_unicode_ci IN (
+             LOWER(TRIM(v_vp_order_code)) COLLATE utf8mb4_unicode_ci,
+             LOWER(TRIM(v_vp_sale_code)) COLLATE utf8mb4_unicode_ci
+         )
+           AND LOWER(COALESCE(`otp_status`, '')) NOT IN ('verified', 'confirmed', 'rejected', 'cancelled', 'not required', 'bypassed');
+
+        COMMIT;
+        SELECT v_vp_id AS Id, v_vp_order_code AS OrderId, 'Accepted' AS OrderStatus, 'Verified' AS OtpStatus, v_now AS ConfirmedAt;
     END IF;
-
-    IF LOWER(COALESCE(v_otp_status, '')) IN ('verified', 'confirmed', 'not required', 'bypassed')
-       OR LOWER(COALESCE(v_status, '')) IN ('confirmed', 'completed', 'accepted') THEN
-        ROLLBACK;
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '409|Order is already accepted or confirmed.';
-    END IF;
-
-    IF LOWER(COALESCE(v_otp_status, '')) IN ('rejected', 'cancelled')
-       OR LOWER(COALESCE(v_status, '')) IN ('rejected', 'cancelled') THEN
-        ROLLBACK;
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '409|Rejected or cancelled order cannot be verified.';
-    END IF;
-
-    UPDATE `middleman_sales`
-       SET `status` = 'Accepted',
-           `otp_status` = 'Verified',
-           `confirmation_date` = v_now,
-           `decision_at` = v_now,
-           `decision_by_user_id` = p_customer_user_id,
-           `updated_at` = v_now
-     WHERE `id` = v_ms_id;
-
-    UPDATE `middleman_confirmations`
-       SET `otp_status` = 'Verified',
-           `confirmation_date` = COALESCE(`confirmation_date`, v_now),
-           `updated_at` = v_now
-     WHERE LOWER(TRIM(`transaction_id`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci
-       AND LOWER(COALESCE(`otp_status`, '')) NOT IN ('verified', 'confirmed', 'rejected', 'cancelled', 'not required', 'bypassed');
-
-    COMMIT;
-    SELECT v_ms_id AS Id, v_sale_code AS OrderId, 'Accepted' AS OrderStatus, 'Verified' AS OtpStatus, v_now AS ConfirmedAt;
 END$$
 
 DROP PROCEDURE IF EXISTS `sp_CustomerRejectMiddlemanOrder`$$
@@ -1645,11 +1804,18 @@ CREATE PROCEDURE `sp_CustomerRejectMiddlemanOrder`(
 BEGIN
     DECLARE v_clean_id VARCHAR(64) COLLATE utf8mb4_unicode_ci DEFAULT TRIM(COALESCE(p_order_identifier, ''));
     DECLARE v_clean_reason VARCHAR(500) COLLATE utf8mb4_unicode_ci DEFAULT COALESCE(NULLIF(TRIM(COALESCE(p_reason, '')), ''), 'Declined by customer');
+    DECLARE v_cust_code VARCHAR(50) COLLATE utf8mb4_unicode_ci DEFAULT '';
+    DECLARE v_cust_mob VARCHAR(20) COLLATE utf8mb4_unicode_ci DEFAULT '';
     DECLARE v_ms_id BIGINT DEFAULT NULL;
     DECLARE v_mm_id BIGINT DEFAULT NULL;
     DECLARE v_sale_code VARCHAR(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
     DECLARE v_status VARCHAR(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
     DECLARE v_otp_status VARCHAR(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+    DECLARE v_vp_id BIGINT DEFAULT NULL;
+    DECLARE v_vp_order_code VARCHAR(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+    DECLARE v_vp_sale_code VARCHAR(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+    DECLARE v_vp_status VARCHAR(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+    DECLARE v_vp_otp VARCHAR(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
     DECLARE v_tx_row_id BIGINT DEFAULT NULL;
     DECLARE v_now DATETIME DEFAULT UTC_TIMESTAMP();
 
@@ -1666,13 +1832,25 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '400|Order identifier is required.';
     END IF;
 
+    SELECT COALESCE(NULLIF(TRIM(c.`CustomerCode`), ''), ''),
+           RIGHT(REGEXP_REPLACE(COALESCE(u.`Mobile`, ''), '[^0-9]', ''), 10)
+      INTO v_cust_code, v_cust_mob
+      FROM `Users` u
+      LEFT JOIN `Customers` c ON c.`UserId` = u.`Id`
+     WHERE u.`Id` = p_customer_user_id
+     LIMIT 1;
+
     START TRANSACTION;
 
     SELECT `id`, `middleman_id`, `sale_code`, `status`, `otp_status`
       INTO v_ms_id, v_mm_id, v_sale_code, v_status, v_otp_status
       FROM `middleman_sales`
      WHERE `buyer_type` = 'Customer'
-       AND `buyer_id` = CAST(p_customer_user_id AS CHAR)
+       AND (
+           TRIM(COALESCE(`buyer_id`, '')) COLLATE utf8mb4_unicode_ci = CAST(p_customer_user_id AS CHAR) COLLATE utf8mb4_unicode_ci
+           OR (v_cust_code <> '' AND LOWER(TRIM(COALESCE(`buyer_id`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(v_cust_code) COLLATE utf8mb4_unicode_ci)
+           OR (v_cust_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(`buyer_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_cust_mob)
+       )
        AND (
            LOWER(TRIM(`sale_code`)) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_id) COLLATE utf8mb4_unicode_ci
            OR (v_clean_id REGEXP '^[0-9]+$' AND `id` = CAST(v_clean_id AS UNSIGNED))
@@ -1680,66 +1858,118 @@ BEGIN
      LIMIT 1
      FOR UPDATE;
 
-    IF v_ms_id IS NULL THEN
-        ROLLBACK;
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '404|Middleman order not found.';
+    IF v_ms_id IS NOT NULL THEN
+        IF LOWER(COALESCE(v_otp_status, '')) IN ('verified', 'confirmed', 'rejected', 'cancelled', 'not required', 'bypassed')
+           OR LOWER(COALESCE(v_status, '')) IN ('confirmed', 'completed', 'accepted', 'rejected', 'cancelled') THEN
+            ROLLBACK;
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '409|Order is already cancelled, rejected, or accepted.';
+        END IF;
+
+        UPDATE `middleman_sales`
+           SET `status` = 'Rejected',
+               `otp_status` = 'Cancelled',
+               `rejection_reason` = v_clean_reason,
+               `decision_at` = v_now,
+               `decision_by_user_id` = p_customer_user_id,
+               `notes` = IF(COALESCE(TRIM(`notes`), '') = '', v_clean_reason, CONCAT(`notes`, ' | ', v_clean_reason)),
+               `updated_at` = v_now
+         WHERE `id` = v_ms_id;
+
+        UPDATE `middleman_confirmations`
+           SET `otp_status` = 'Cancelled',
+               `notes` = v_clean_reason,
+               `updated_at` = v_now
+         WHERE LOWER(TRIM(`transaction_id`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci
+           AND LOWER(COALESCE(`otp_status`, '')) NOT IN ('verified', 'confirmed', 'rejected', 'cancelled');
+
+        SELECT `id` INTO v_tx_row_id
+          FROM `middleman_inventory_transactions`
+         WHERE `middleman_id` = v_mm_id
+           AND LOWER(TRIM(`transaction_id`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci
+           AND `transaction_type` = 'CUSTOMER_SALE'
+         LIMIT 1
+         FOR UPDATE;
+
+        IF v_tx_row_id IS NOT NULL THEN
+            UPDATE `middleman_inventory` mi
+            INNER JOIN (
+                SELECT `inventory_id`, SUM(`quantity`) AS qty
+                  FROM `middleman_inventory_movements`
+                 WHERE `inventory_transaction_id` = v_tx_row_id AND `direction` = 'OUT'
+                 GROUP BY `inventory_id`
+            ) mv ON mv.`inventory_id` = mi.`id`
+               SET mi.`available_quantity` = mi.`available_quantity` + mv.qty,
+                   mi.`sold_quantity` = GREATEST(0, mi.`sold_quantity` - mv.qty),
+                   mi.`status` = CASE
+                       WHEN (mi.`available_quantity` + mv.qty) <= 0 THEN 'Exhausted'
+                       WHEN (mi.`available_quantity` + mv.qty) <= mi.`minimum_threshold` THEN 'Low Stock'
+                       ELSE 'In Stock'
+                   END,
+                   mi.`updated_at` = v_now;
+
+            DELETE FROM `middleman_inventory_movements` WHERE `inventory_transaction_id` = v_tx_row_id;
+            DELETE FROM `middleman_inventory_transactions` WHERE `id` = v_tx_row_id;
+        END IF;
+
+        COMMIT;
+        SELECT v_ms_id AS Id, v_sale_code AS OrderId, 'Cancelled' AS OtpStatus, v_clean_reason AS RejectionReason;
+    ELSE
+        SELECT v.`id`, v.`middleman_id`, COALESCE(NULLIF(TRIM(v.`order_code`), ''), v.`sale_code`),
+               v.`sale_code`, v.`order_status`, v.`otp_status`
+          INTO v_vp_id, v_mm_id, v_vp_order_code, v_vp_sale_code, v_vp_status, v_vp_otp
+          FROM `vp_sales` v
+         WHERE v.`customer_user_id` = p_customer_user_id
+           AND v.`vendor_id` = 0
+           AND v.`middleman_id` > 0
+           AND LOWER(COALESCE(v.`order_status`, '')) <> 'draft'
+           AND (
+               LOWER(TRIM(v.`order_code`)) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_id) COLLATE utf8mb4_unicode_ci
+               OR LOWER(TRIM(v.`sale_code`)) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_id) COLLATE utf8mb4_unicode_ci
+               OR (v_clean_id REGEXP '^[0-9]+$' AND v.`id` = CAST(v_clean_id AS UNSIGNED))
+           )
+         LIMIT 1
+         FOR UPDATE;
+
+        IF v_vp_id IS NULL THEN
+            ROLLBACK;
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '404|Middleman order not found.';
+        END IF;
+
+        IF LOWER(COALESCE(v_vp_otp, '')) IN ('verified', 'confirmed', 'rejected', 'cancelled', 'not required', 'bypassed')
+           OR LOWER(COALESCE(v_vp_status, '')) IN ('confirmed', 'completed', 'accepted', 'rejected', 'cancelled') THEN
+            ROLLBACK;
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '409|Order is already cancelled, rejected, or accepted.';
+        END IF;
+
+        UPDATE `vp_sales`
+           SET `order_status` = 'Rejected',
+               `otp_status` = 'Cancelled',
+               `cancel_reason` = v_clean_reason,
+               `updated_at` = v_now
+         WHERE `id` = v_vp_id;
+
+        UPDATE `vp_otp_confirmations`
+           SET `otp_status` = 'Cancelled',
+               `updated_at` = v_now
+         WHERE `sale_id` = v_vp_id
+            OR LOWER(TRIM(`transaction_code`)) COLLATE utf8mb4_unicode_ci IN (
+                LOWER(TRIM(v_vp_order_code)) COLLATE utf8mb4_unicode_ci,
+                LOWER(TRIM(v_vp_sale_code)) COLLATE utf8mb4_unicode_ci
+            );
+
+        UPDATE `middleman_confirmations`
+           SET `otp_status` = 'Cancelled',
+               `notes` = v_clean_reason,
+               `updated_at` = v_now
+         WHERE LOWER(TRIM(`transaction_id`)) COLLATE utf8mb4_unicode_ci IN (
+             LOWER(TRIM(v_vp_order_code)) COLLATE utf8mb4_unicode_ci,
+             LOWER(TRIM(v_vp_sale_code)) COLLATE utf8mb4_unicode_ci
+         )
+           AND LOWER(COALESCE(`otp_status`, '')) NOT IN ('verified', 'confirmed', 'rejected', 'cancelled');
+
+        COMMIT;
+        SELECT v_vp_id AS Id, v_vp_order_code AS OrderId, 'Cancelled' AS OtpStatus, v_clean_reason AS RejectionReason;
     END IF;
-
-    IF LOWER(COALESCE(v_otp_status, '')) IN ('verified', 'confirmed', 'rejected', 'cancelled', 'not required', 'bypassed')
-       OR LOWER(COALESCE(v_status, '')) IN ('confirmed', 'completed', 'accepted', 'rejected', 'cancelled') THEN
-        ROLLBACK;
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '409|Order is already cancelled, rejected, or accepted.';
-    END IF;
-
-    UPDATE `middleman_sales`
-       SET `status` = 'Rejected',
-           `otp_status` = 'Cancelled',
-           `rejection_reason` = v_clean_reason,
-           `decision_at` = v_now,
-           `decision_by_user_id` = p_customer_user_id,
-           `notes` = IF(COALESCE(TRIM(`notes`), '') = '', v_clean_reason, CONCAT(`notes`, ' | ', v_clean_reason)),
-           `updated_at` = v_now
-     WHERE `id` = v_ms_id;
-
-    UPDATE `middleman_confirmations`
-       SET `otp_status` = 'Cancelled',
-           `notes` = v_clean_reason,
-           `updated_at` = v_now
-     WHERE LOWER(TRIM(`transaction_id`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci
-       AND LOWER(COALESCE(`otp_status`, '')) NOT IN ('verified', 'confirmed', 'rejected', 'cancelled');
-
-    -- Restore middleman inventory ONLY if stock consumption was previously recorded
-    SELECT `id` INTO v_tx_row_id
-      FROM `middleman_inventory_transactions`
-     WHERE `middleman_id` = v_mm_id
-       AND LOWER(TRIM(`transaction_id`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci
-       AND `transaction_type` = 'CUSTOMER_SALE'
-     LIMIT 1
-     FOR UPDATE;
-
-    IF v_tx_row_id IS NOT NULL THEN
-        UPDATE `middleman_inventory` mi
-        INNER JOIN (
-            SELECT `inventory_id`, SUM(`quantity`) AS qty
-              FROM `middleman_inventory_movements`
-             WHERE `inventory_transaction_id` = v_tx_row_id AND `direction` = 'OUT'
-             GROUP BY `inventory_id`
-        ) mv ON mv.`inventory_id` = mi.`id`
-           SET mi.`available_quantity` = mi.`available_quantity` + mv.qty,
-               mi.`sold_quantity` = GREATEST(0, mi.`sold_quantity` - mv.qty),
-               mi.`status` = CASE
-                   WHEN (mi.`available_quantity` + mv.qty) <= 0 THEN 'Exhausted'
-                   WHEN (mi.`available_quantity` + mv.qty) <= mi.`minimum_threshold` THEN 'Low Stock'
-                   ELSE 'In Stock'
-               END,
-               mi.`updated_at` = v_now;
-
-        DELETE FROM `middleman_inventory_movements` WHERE `inventory_transaction_id` = v_tx_row_id;
-        DELETE FROM `middleman_inventory_transactions` WHERE `id` = v_tx_row_id;
-    END IF;
-
-    COMMIT;
-    SELECT v_ms_id AS Id, v_sale_code AS OrderId, 'Cancelled' AS OtpStatus, v_clean_reason AS RejectionReason;
 END$$
 
 -- ----------------------------------------------------------------------------

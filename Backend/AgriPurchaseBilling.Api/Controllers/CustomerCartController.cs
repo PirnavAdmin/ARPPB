@@ -37,6 +37,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         public async Task<IActionResult> GetPaymentOptions(
             [FromQuery] string? vendorIds,
             [FromQuery] string? farmerIds,
+            [FromQuery] string? middlemanIds,
             CancellationToken cancellationToken)
         {
             if (!TryGetAuthenticatedCustomerUserId(out _))
@@ -58,9 +59,18 @@ namespace AgriPurchaseBilling.Api.Controllers
                 .Distinct()
                 .ToList();
 
-            if (parsedIds.Count == 0 && parsedFarmerIds.Count == 0)
+            var parsedMiddlemanIds = (middlemanIds ?? string.Empty)
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(s => long.TryParse(s, out var id) ? id : 0)
+                .Where(id => id > 0)
+                .Distinct()
+                .ToList();
+
+            if (parsedIds.Count == 0 && parsedFarmerIds.Count == 0 && parsedMiddlemanIds.Count == 0)
             {
-                return Ok(ApiResponse<object>.Ok(new { vendors = Array.Empty<object>(), farmers = Array.Empty<object>() }, "No seller IDs provided."));
+                return Ok(ApiResponse<object>.Ok(
+                    new { vendors = Array.Empty<object>(), farmers = Array.Empty<object>(), middlemen = Array.Empty<object>() },
+                    "No seller IDs provided."));
             }
 
             var profiles = await _dbContext.VendorProfiles
@@ -168,7 +178,51 @@ namespace AgriPurchaseBilling.Api.Controllers
                 }
             }
 
-            return Ok(ApiResponse<object>.Ok(new { vendors, farmers }, "Seller payment options retrieved."));
+            var middlemen = new List<object>();
+            if (parsedMiddlemanIds.Count > 0)
+            {
+                var mmProfiles = await _dbContext.MiddlemanProfiles
+                    .AsNoTracking()
+                    .Where(mp => parsedMiddlemanIds.Contains(mp.UserId) || parsedMiddlemanIds.Contains(mp.Id))
+                    .ToListAsync(cancellationToken);
+
+                foreach (var mid in parsedMiddlemanIds)
+                {
+                    var mp = mmProfiles.FirstOrDefault(x => x.UserId == mid) ?? mmProfiles.FirstOrDefault(x => x.Id == mid);
+                    if (mp == null) continue;
+
+                    string sellerName = !string.IsNullOrWhiteSpace(mp.RegisteredBusinessName)
+                        ? mp.RegisteredBusinessName.Trim()
+                        : (mp.OwnerName?.Trim() ?? $"Middleman #{mid}");
+                    string rawAcc = mp.AccountNumber?.Trim() ?? string.Empty;
+                    string maskedAcc = rawAcc.Length > 4
+                        ? new string('*', rawAcc.Length - 4) + rawAcc[^4..]
+                        : rawAcc;
+
+                    middlemen.Add(new
+                    {
+                        middlemanId = mid,
+                        sellerName,
+                        upiId = (string?)null,
+                        upiQrData = (string?)null,
+                        bankDetails = string.IsNullOrWhiteSpace(rawAcc)
+                            ? null
+                            : new
+                            {
+                                accountHolderName = !string.IsNullOrWhiteSpace(mp.AccountHolderName) ? mp.AccountHolderName : sellerName,
+                                bankName = mp.BankName ?? string.Empty,
+                                branchName = mp.BranchName ?? string.Empty,
+                                accountNumber = rawAcc,
+                                fullAccountNumber = rawAcc,
+                                maskedAccountNumber = maskedAcc,
+                                ifscCode = mp.IfscCode ?? string.Empty,
+                                isPrimary = true
+                            }
+                    });
+                }
+            }
+
+            return Ok(ApiResponse<object>.Ok(new { vendors, farmers, middlemen }, "Seller payment options retrieved."));
         }
 
         /// <summary>

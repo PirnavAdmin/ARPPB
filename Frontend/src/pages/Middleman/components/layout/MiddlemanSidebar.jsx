@@ -26,7 +26,6 @@ import { useAuth } from '../../../../hooks/useAuth';
 
 /**
  * Category-Based Navigation Structure for Middleman Portal
- * Preserves all 14 original navigation items and route paths.
  */
 const SIDEBAR_NAVIGATION = [
   {
@@ -187,7 +186,7 @@ export const MiddlemanSidebar = React.memo(({
   }
 
   const pendingConfirmationsCount = React.useMemo(
-    () => confirmations.filter((c) => c.otpStatus === 'Pending').length,
+    () => confirmations.filter((c) => c.otpStatus === 'Pending' || c.otpStatus === 'Sent').length,
     [confirmations]
   );
   const unreadNotificationsCount = React.useMemo(

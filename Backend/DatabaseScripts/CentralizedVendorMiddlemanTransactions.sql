@@ -789,6 +789,102 @@ BEGIN
         `rejection_reason` = COALESCE(VALUES(`rejection_reason`), `vm_centralized_transactions`.`rejection_reason`),
         `decision_at` = COALESCE(VALUES(`decision_at`), `vm_centralized_transactions`.`decision_at`),
         `updated_at` = UTC_TIMESTAMP(6);
+
+    -- H. Customer -> Middleman Orders stored in vp_sales (vendor_id = 0, middleman_id > 0)
+    INSERT INTO `vm_centralized_transactions` (
+        `transaction_id`, `source_type`, `order_reference`,
+        `sender_role`, `sender_user_id`, `sender_entity_id`, `sender_name`, `sender_code`, `sender_mobile`,
+        `receiver_role`, `receiver_user_id`, `receiver_entity_id`, `receiver_name`, `receiver_code`, `receiver_mobile`,
+        `product_name`, `variety`, `quantity`, `unit`, `unit_price`,
+        `total_amount`, `paid_amount`, `outstanding_amount`,
+        `transaction_status`, `payment_status`, `otp_status`, `rejection_reason`,
+        `transaction_date`, `decision_at`, `created_at`, `updated_at`
+    )
+    SELECT
+        COALESCE(NULLIF(TRIM(s.`sale_code`), ''), s.`order_code`),
+        'CustomerMiddlemanOrder',
+        s.`order_code`,
+        'Customer',
+        s.`customer_user_id`,
+        c.`Id`,
+        COALESCE(NULLIF(TRIM(s.`customer_name`), ''), u_c.`FullName`, 'Customer'),
+        COALESCE(c.`CustomerCode`, s.`customer_code`, CONCAT('CUST-', s.`customer_user_id`)),
+        COALESCE(NULLIF(TRIM(s.`customer_mobile`), ''), u_c.`Mobile`),
+        'Middleman',
+        s.`middleman_id`,
+        mp.`Id`,
+        COALESCE(NULLIF(TRIM(mp.`RegisteredBusinessName`), ''), NULLIF(TRIM(mp.`OwnerName`), ''), u_m.`FullName`, CONCAT('Middleman #', s.`middleman_id`)),
+        COALESCE(mp.`MiddlemanPortalId`, CONCAT('MID-', s.`middleman_id`)),
+        COALESCE(mp.`Mobile`, u_m.`Mobile`),
+        COALESCE(it.`product_name`, 'Agricultural Commodity'),
+        COALESCE(it.`batch_code`, 'Standard'),
+        COALESCE(it.`qty`, 1.00),
+        COALESCE(it.`unit`, 'Quintal'),
+        CASE WHEN COALESCE(it.`qty`, 0) > 0 THEN ROUND(s.`total_amount` / it.`qty`, 2) ELSE COALESCE(it.`unit_price`, s.`total_amount`) END,
+        s.`total_amount`,
+        s.`amount_received`,
+        GREATEST(0, s.`total_amount` - s.`amount_received`),
+        CASE
+            WHEN LOWER(COALESCE(s.`order_status`, '')) IN ('new', 'pending', 'pending confirmation') THEN 'Pending'
+            WHEN LOWER(COALESCE(s.`order_status`, '')) IN ('accepted', 'confirmed', 'processing', 'packed', 'shipped', 'delivered', 'completed') THEN 'Accepted'
+            WHEN LOWER(COALESCE(s.`order_status`, '')) IN ('rejected', 'cancelled') THEN 'Rejected'
+            ELSE s.`order_status`
+        END,
+        CASE
+            WHEN LOWER(COALESCE(s.`order_status`, '')) IN ('cancelled', 'rejected') THEN 'Cancelled'
+            WHEN LOWER(COALESCE(s.`payment_status`, '')) = 'paid' OR (s.`total_amount` > 0 AND s.`amount_received` >= s.`total_amount`) THEN 'Paid'
+            WHEN s.`amount_received` > 0 OR LOWER(COALESCE(s.`payment_status`, '')) IN ('partial', 'partially paid') THEN 'Partially Paid'
+            ELSE 'Pending'
+        END,
+        CASE
+            WHEN LOWER(COALESCE(o.`otp_status`, s.`otp_status`, '')) IN ('notsent', 'not sent', '') THEN 'Pending'
+            ELSE COALESCE(o.`otp_status`, s.`otp_status`)
+        END,
+        s.`cancel_reason`,
+        CAST(s.`sale_date` AS DATETIME(6)),
+        COALESCE(o.`confirmed_at`, CASE WHEN LOWER(COALESCE(s.`order_status`, '')) NOT IN ('new', 'pending') THEN s.`updated_at` ELSE NULL END),
+        s.`created_at`,
+        UTC_TIMESTAMP(6)
+    FROM `vp_sales` s
+    LEFT JOIN `Users` u_m ON u_m.`Id` = s.`middleman_id`
+    LEFT JOIN `MiddlemanProfiles` mp ON mp.`UserId` = s.`middleman_id`
+    LEFT JOIN `Users` u_c ON u_c.`Id` = s.`customer_user_id`
+    LEFT JOIN `Customers` c ON c.`UserId` = s.`customer_user_id`
+    LEFT JOIN `vp_otp_confirmations` o ON o.`id` = (
+        SELECT o2.`id` FROM `vp_otp_confirmations` o2
+        WHERE o2.`sale_id` = s.`id`
+        ORDER BY o2.`id` DESC LIMIT 1
+    )
+    LEFT JOIN (
+        SELECT
+            si.`sale_id`,
+            CASE WHEN COUNT(*) > 1 THEN CONCAT(MIN(si.`product_name`), ' (+', COUNT(*) - 1, ' more)') ELSE MIN(si.`product_name`) END AS `product_name`,
+            MIN(NULLIF(TRIM(si.`batch_code`), '')) AS `batch_code`,
+            SUM(si.`quantity`) AS `qty`,
+            MIN(si.`unit`) AS `unit`,
+            MIN(si.`price_per_unit`) AS `unit_price`
+        FROM `vp_sale_items` si
+        GROUP BY si.`sale_id`
+    ) it ON it.`sale_id` = s.`id`
+    WHERE s.`vendor_id` = 0
+      AND s.`middleman_id` > 0
+      AND LOWER(COALESCE(s.`order_status`, '')) <> 'draft'
+      AND s.`customer_user_id` > 0
+      AND TRIM(COALESCE(NULLIF(TRIM(s.`sale_code`), ''), s.`order_code`, '')) <> ''
+      AND NOT EXISTS (
+          SELECT 1 FROM `middleman_sales` ms2
+          WHERE ms2.`middleman_id` = s.`middleman_id`
+            AND LOWER(TRIM(ms2.`sale_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(s.`sale_code`)) COLLATE utf8mb4_unicode_ci
+      )
+    ON DUPLICATE KEY UPDATE
+        `paid_amount` = VALUES(`paid_amount`),
+        `outstanding_amount` = VALUES(`outstanding_amount`),
+        `transaction_status` = VALUES(`transaction_status`),
+        `payment_status` = VALUES(`payment_status`),
+        `otp_status` = VALUES(`otp_status`),
+        `rejection_reason` = COALESCE(VALUES(`rejection_reason`), `vm_centralized_transactions`.`rejection_reason`),
+        `decision_at` = COALESCE(VALUES(`decision_at`), `vm_centralized_transactions`.`decision_at`),
+        `updated_at` = UTC_TIMESTAMP(6);
 END$$
 
 -- ============================================================================

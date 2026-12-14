@@ -293,6 +293,9 @@ export const MiddlemanProvider = ({ children }) => {
   }, [profile]);
 
   // Notifications helper
+  const notificationsRef = useRef(notifications);
+  notificationsRef.current = notifications;
+
   const addNotification = useCallback((notif) => {
     const newNotif = {
       id: generateId('NOT'),
@@ -330,8 +333,14 @@ export const MiddlemanProvider = ({ children }) => {
   }, []);
 
   const markNotificationAsRead = useCallback((id) => {
-    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
-    markMiddlemanNotificationReadApi(id).catch(() => { });
+    const target = notificationsRef.current.find((n) => n.id === id || String(n.rawId) === String(id));
+    const apiId = target?.rawId ?? id;
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id || String(n.rawId) === String(id) ? { ...n, isRead: true } : n))
+    );
+    if (apiId && !String(apiId).startsWith('NOT-')) {
+      markMiddlemanNotificationReadApi(apiId).catch(() => { });
+    }
   }, []);
 
   const markAllNotificationsAsRead = useCallback(() => {
@@ -340,8 +349,12 @@ export const MiddlemanProvider = ({ children }) => {
   }, []);
 
   const deleteNotification = useCallback((id) => {
-    setNotifications((prev) => prev.filter((n) => n.id !== id));
-    deleteMiddlemanNotificationApi(id).catch(() => { });
+    const target = notificationsRef.current.find((n) => n.id === id || String(n.rawId) === String(id));
+    const apiId = target?.rawId ?? id;
+    setNotifications((prev) => prev.filter((n) => n.id !== id && String(n.rawId) !== String(id)));
+    if (apiId && !String(apiId).startsWith('NOT-')) {
+      deleteMiddlemanNotificationApi(apiId).catch(() => { });
+    }
   }, []);
 
   const setResourceLoading = useCallback((key, isLoading) => {
@@ -698,28 +711,24 @@ export const MiddlemanProvider = ({ children }) => {
   // Profile actions (PUT /api/v1/middleman-profile/{id})
   const updateProfile = useCallback(async (data) => {
     const currentId = data?.id ?? profile?.id;
-    setProfile((prev) => ({ ...prev, ...data }));
+    const savedDto = await updateMiddlemanProfile(currentId, {
+      ...profile,
+      ...data,
+    });
 
-    if (data?.mobile) {
-      updateUserMobile(data.mobile);
-    }
-
-    try {
-      const savedDto = await updateMiddlemanProfile(currentId, {
-        ...profile,
-        ...data,
-      });
-      if (savedDto && typeof savedDto === 'object') {
-        setProfile((prev) => ({
-          ...mapMiddlemanDtoToProfile(savedDto, prev),
-          logo: data?.logo ?? prev.logo ?? savedDto.businessLogoUrl ?? '',
-        }));
-        if (savedDto.mobile) {
-          updateUserMobile(savedDto.mobile);
-        }
+    if (savedDto && typeof savedDto === 'object') {
+      setProfile((prev) => ({
+        ...mapMiddlemanDtoToProfile(savedDto, prev),
+        logo: data?.logo ?? prev.logo ?? savedDto.businessLogoUrl ?? '',
+      }));
+      if (savedDto.mobile) {
+        updateUserMobile(savedDto.mobile);
       }
-    } catch (err) {
-      console.warn('Updating profile API issue:', err);
+    } else {
+      setProfile((prev) => ({ ...prev, ...data }));
+      if (data?.mobile) {
+        updateUserMobile(data.mobile);
+      }
     }
 
     addNotification({
@@ -732,9 +741,8 @@ export const MiddlemanProvider = ({ children }) => {
 
   // Farmer actions
   const addFarmer = useCallback(async (data) => {
-    const tempId = generateId('FAR');
-    const newFarmer = {
-      farmerId: tempId,
+    const saved = await registerMiddlemanFarmerApi(data);
+    const savedFarmer = {
       totalPurchases: 0,
       totalQuantityPurchased: 0,
       totalPurchaseValue: 0,
@@ -742,21 +750,9 @@ export const MiddlemanProvider = ({ children }) => {
       pendingConfirmations: 0,
       status: 'Active',
       ...data,
+      ...(saved && typeof saved === 'object' ? saved : {}),
     };
-    setFarmers((prev) => [newFarmer, ...prev]);
-
-    let savedFarmer = newFarmer;
-    try {
-      const saved = await registerMiddlemanFarmerApi(data);
-      if (saved && (saved.farmerId || saved.id)) {
-        savedFarmer = { ...newFarmer, ...saved };
-        setFarmers((prev) =>
-          prev.map((f) => (f.farmerId === tempId ? savedFarmer : f))
-        );
-      }
-    } catch (err) {
-      console.warn('Syncing farmer to backend API had non-blocking issue:', err);
-    }
+    setFarmers((prev) => [savedFarmer, ...prev]);
 
     addNotification({
       title: 'Farmer Registered',
@@ -770,43 +766,29 @@ export const MiddlemanProvider = ({ children }) => {
   }, [addNotification]);
 
   const updateFarmer = useCallback(async (id, data) => {
-    setFarmers((prev) => prev.map((f) => (f.farmerId === id ? { ...f, ...data } : f)));
-    try {
-      const saved = await updateMiddlemanFarmerApi(id, data);
-      if (saved && (saved.farmerId || saved.id)) {
-        setFarmers((prev) =>
-          prev.map((f) => (f.farmerId === id ? { ...f, ...saved } : f))
-        );
-      }
-    } catch (err) {
-      console.warn('Updating farmer in backend API had non-blocking issue:', err);
-    }
+    const saved = await updateMiddlemanFarmerApi(id, data);
+    setFarmers((prev) =>
+      prev.map((f) =>
+        f.farmerId === id
+          ? { ...f, ...data, ...(saved && typeof saved === 'object' ? saved : {}) }
+          : f
+      )
+    );
+    return saved;
   }, []);
 
   // Vendor actions
   const addVendor = useCallback(async (data) => {
-    const tempId = generateId('VEN');
-    let newVendor = {
-      vendorId: tempId,
+    const saved = await registerMiddlemanVendorApi(data);
+    const newVendor = {
       totalPurchases: 0,
       totalPurchaseValue: 0,
       outstandingReceivables: 0,
       status: 'Active',
       ...data,
+      ...(saved && typeof saved === 'object' ? saved : {}),
     };
     setVendors((prev) => [newVendor, ...prev]);
-
-    try {
-      const saved = await registerMiddlemanVendorApi(data);
-      if (saved && (saved.vendorId || saved.id)) {
-        newVendor = { ...newVendor, ...saved };
-        setVendors((prev) =>
-          prev.map((v) => (v.vendorId === tempId ? newVendor : v))
-        );
-      }
-    } catch (err) {
-      console.warn('Syncing vendor to backend API had non-blocking issue:', err);
-    }
 
     // Persist vendor transaction record in ledger if initial amounts present
     if (data.initialBalance || data.outstandingReceivables) {
@@ -837,41 +819,30 @@ export const MiddlemanProvider = ({ children }) => {
   }, [addNotification]);
 
   const updateVendor = useCallback(async (id, data) => {
-    setVendors((prev) => prev.map((v) => (v.vendorId === id ? { ...v, ...data } : v)));
-    try {
-      const saved = await updateMiddlemanVendorApi(id, data);
-      if (saved && (saved.vendorId || saved.id)) {
-        setVendors((prev) =>
-          prev.map((v) => (v.vendorId === id ? { ...v, ...saved } : v))
-        );
-      }
-    } catch (err) {
-      console.warn('Updating vendor in backend API had non-blocking issue:', err);
-    }
+    const saved = await updateMiddlemanVendorApi(id, data);
+    setVendors((prev) =>
+      prev.map((v) =>
+        v.vendorId === id
+          ? { ...v, ...data, ...(saved && typeof saved === 'object' ? saved : {}) }
+          : v
+      )
+    );
+    return saved;
   }, []);
 
   // Customer actions
   const addCustomer = useCallback(async (data) => {
-    const tempId = generateId('CUS');
-    let newCustomer = {
-      customerId: tempId,
+    const saved = await registerMiddlemanCustomerApi(data);
+    const newCustomer = {
       totalPurchases: 0,
       totalPurchaseValue: 0,
       outstandingReceivables: 0,
       status: 'Active',
       ...data,
+      ...(saved && typeof saved === 'object' ? saved : {}),
     };
     setCustomers((prev) => [newCustomer, ...prev]);
 
-    try {
-      const saved = await registerMiddlemanCustomerApi(data);
-      if (saved && (saved.customerId || saved.id)) {
-        newCustomer = { ...newCustomer, ...saved };
-        setCustomers((prev) => prev.map((c) => (c.customerId === tempId ? newCustomer : c)));
-      }
-    } catch (err) {
-      console.warn('registerMiddlemanCustomerApi fallback:', err?.message || err);
-    }
     addNotification({
       title: 'Customer Registered',
       description: `Customer ${newCustomer.name} was added.`,
@@ -884,12 +855,15 @@ export const MiddlemanProvider = ({ children }) => {
   }, [addNotification]);
 
   const updateCustomer = useCallback(async (id, data) => {
-    setCustomers((prev) => prev.map((c) => (c.customerId === id ? { ...c, ...data } : c)));
-    try {
-      await updateMiddlemanCustomerApi(id, data);
-    } catch (err) {
-      console.warn('updateMiddlemanCustomerApi fallback:', err?.message || err);
-    }
+    const saved = await updateMiddlemanCustomerApi(id, data);
+    setCustomers((prev) =>
+      prev.map((c) =>
+        c.customerId === id
+          ? { ...c, ...data, ...(saved && typeof saved === 'object' ? saved : {}) }
+          : c
+      )
+    );
+    return saved;
   }, []);
 
   // Purchase Actions
@@ -1244,12 +1218,10 @@ export const MiddlemanProvider = ({ children }) => {
 
       // Inventory Batch Actions
       const addInventoryBatch = useCallback(async (data) => {
-        const stockId = generateId('STK');
         const purchasedQty = Number(data.purchasedQuantity ?? data.quantity ?? 0);
         const rate = Number(data.purchaseRate ?? data.rate ?? 0);
         const charges = Number(data.allocatedCharges ?? data.additionalCharges ?? 0);
-        const newBatch = {
-          stockId,
+        const payload = {
           cropName: data.cropName || '',
           variety: data.variety || 'Standard',
           farmerId: data.farmerId || 'FAR-0001',
@@ -1269,35 +1241,22 @@ export const MiddlemanProvider = ({ children }) => {
           minimumThreshold: Number(data.minimumThreshold || 10),
           ...data,
         };
-        setInventory((prev) => [newBatch, ...prev]);
-        try {
-          const saved = await createMiddlemanInventoryBatchApi(newBatch);
-          if (saved && (saved.stockId || saved.id)) {
-            setInventory((prev) =>
-              prev.map((b) => (b.stockId === stockId ? { ...b, ...saved } : b))
-            );
-            return saved;
-          }
-        } catch (err) {
-          console.warn('Syncing inventory batch issue:', err);
-        }
-        return newBatch;
+        const saved = await createMiddlemanInventoryBatchApi(payload);
+        const savedBatch = { ...payload, ...(saved && typeof saved === 'object' ? saved : {}) };
+        setInventory((prev) => [savedBatch, ...prev]);
+        return savedBatch;
       }, []);
 
       const updateInventoryBatch = useCallback(async (id, data) => {
+        const saved = await updateMiddlemanInventoryBatchApi(id, data);
         setInventory((prev) =>
-          prev.map((b) => (b.stockId === id || b.id === id ? { ...b, ...data } : b))
+          prev.map((b) =>
+            b.stockId === id || b.id === id
+              ? { ...b, ...data, ...(saved && typeof saved === 'object' ? saved : {}) }
+              : b
+          )
         );
-        try {
-          const saved = await updateMiddlemanInventoryBatchApi(id, data);
-          if (saved) {
-            setInventory((prev) =>
-              prev.map((b) => (b.stockId === id || b.id === id ? { ...b, ...saved } : b))
-            );
-          }
-        } catch (err) {
-          console.warn('Updating inventory batch issue:', err);
-        }
+        return saved;
       }, []);
 
       // Ledger Actions

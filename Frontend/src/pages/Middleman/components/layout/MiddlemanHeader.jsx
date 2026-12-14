@@ -17,7 +17,7 @@ import { useAuth } from '../../../../hooks/useAuth';
 export const MiddlemanHeader = React.memo(({ onOpenMobileMenu }) => {
   const navigate = useNavigate();
   const { logout } = useAuth();
-  const { profile, notifications, markAllNotificationsAsRead, refreshPortalData } = useMiddleman();
+  const { profile, notifications, markNotificationAsRead, markAllNotificationsAsRead, refreshPortalData } = useMiddleman();
 
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -118,24 +118,33 @@ export const MiddlemanHeader = React.memo(({ onOpenMobileMenu }) => {
                 </div>
 
                 <div className="divide-y divide-[#E2E8F0] max-h-72 overflow-y-auto">
-                  {recentNotifications.map((n) => (
-                    <div
-                      key={n.id}
-                      onClick={() => {
-                        setIsNotifOpen(false);
-                        if (n.actionUrl) navigate(n.actionUrl);
-                      }}
-                      className={`p-3 text-xs hover:bg-slate-50 cursor-pointer transition-colors ${
-                        !n.isRead ? 'bg-teal-50/25' : ''
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="font-semibold text-[#1F2937]">{n.title}</span>
-                        <span className="text-[10px] text-[#94A3B8] whitespace-nowrap">{n.timestamp.slice(11)}</span>
-                      </div>
-                      <p className="text-[11px] text-[#64748B] mt-1 leading-snug">{n.description}</p>
+                  {recentNotifications.length === 0 ? (
+                    <div className="p-4 text-center text-xs text-[#64748B]">
+                      No notifications yet.
                     </div>
-                  ))}
+                  ) : (
+                    recentNotifications.map((n) => (
+                      <div
+                        key={n.id}
+                        onClick={() => {
+                          setIsNotifOpen(false);
+                          if (!n.isRead) markNotificationAsRead?.(n.id);
+                          if (n.actionUrl) navigate(n.actionUrl);
+                        }}
+                        className={`p-3 text-xs hover:bg-slate-50 cursor-pointer transition-colors ${
+                          !n.isRead ? 'bg-teal-50/25' : ''
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-semibold text-[#1F2937]">{n.title}</span>
+                          <span className="text-[10px] text-[#94A3B8] whitespace-nowrap">
+                            {n.timestamp ? String(n.timestamp).slice(11) : ''}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#64748B] mt-1 leading-snug">{n.description}</p>
+                      </div>
+                    ))
+                  )}
                 </div>
 
                 <div className="pt-2 px-3 text-center border-t border-[#E2E8F0]">

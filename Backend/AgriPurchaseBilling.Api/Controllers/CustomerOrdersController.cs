@@ -80,9 +80,23 @@ namespace AgriPurchaseBilling.Api.Controllers
                     .Take(windowSize)
                     .ToListAsync(cancellationToken);
 
+                var mmUserIds = mmWindow.Select(s => s.MiddlemanId).Distinct().ToList();
+                var mmSellerMap = mmUserIds.Count == 0
+                    ? new Dictionary<long, string>()
+                    : await db.MiddlemanProfiles
+                        .AsNoTracking()
+                        .Where(mp => mmUserIds.Contains(mp.UserId))
+                        .ToDictionaryAsync(
+                            mp => mp.UserId,
+                            mp => !string.IsNullOrWhiteSpace(mp.RegisteredBusinessName) ? mp.RegisteredBusinessName : mp.OwnerName,
+                            cancellationToken);
+
                 var combined = new List<CustomerOrderListDto>(result.Data.Items);
                 foreach (var s in mmWindow)
                 {
+                    string mmSellerName = mmSellerMap.TryGetValue(s.MiddlemanId, out var mn) && !string.IsNullOrWhiteSpace(mn)
+                        ? mn
+                        : $"Middleman #{s.MiddlemanId}";
                     combined.Add(new CustomerOrderListDto
                     {
                         Id = s.Id,
@@ -95,7 +109,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                         TotalAmount = s.TotalAmount,
                         OrderStatus = s.Status,
                         OtpStatus = s.OtpStatus ?? "Pending",
-                        SellerName = $"Middleman #{s.MiddlemanId}"
+                        SellerName = mmSellerName
                     });
                 }
 

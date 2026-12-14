@@ -152,12 +152,25 @@ namespace AgriPurchaseBilling.Application.DTOs
         /// using the existing checkout endpoint without creating new endpoints or tables.
         /// </summary>
         public List<MiddlemanCheckoutItemDto>? MiddlemanItems { get; set; }
+
+        /// <summary>
+        /// Optional per-seller payment selections sent by checkout UI.
+        /// </summary>
+        public List<CustomerVendorPaymentSelectionDto>? VendorPayments { get; set; }
     }
 
     public class MiddlemanCheckoutItemDto
     {
         public long MiddlemanInventoryId { get; set; }
         public decimal Quantity { get; set; }
+    }
+
+    public class CustomerVendorPaymentSelectionDto
+    {
+        public long? VendorId { get; set; }
+        public string? SellerName { get; set; }
+        public string? PaymentMethod { get; set; }
+        public string? TransactionReference { get; set; }
     }
 
     /// <summary>

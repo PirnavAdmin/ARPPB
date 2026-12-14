@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Plus } from 'lucide-react';
+import { toast } from 'sonner';
 import { useMiddleman } from '../../../context/middleman';
 import { MiddlemanPageHeader } from '../components/layout/MiddlemanPageHeader';
 import { FarmerTable } from '../components/farmers/FarmerTable';
@@ -123,12 +124,18 @@ export const FarmersPage = ({ initialOpenRegister = false }) => {
   };
 
   const handleSaveFarmer = async (formData) => {
-    if (editingFarmer) {
-      await updateFarmer(editingFarmer.farmerId, formData);
-    } else {
-      await addFarmer(formData);
+    try {
+      if (editingFarmer) {
+        await updateFarmer(editingFarmer.farmerId, formData);
+        toast.success('Farmer details updated.');
+      } else {
+        await addFarmer(formData);
+        toast.success('Farmer registered successfully.');
+      }
+      handleCloseForm();
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save farmer details.');
     }
-    handleCloseForm();
   };
 
   return (

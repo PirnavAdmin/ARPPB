@@ -866,6 +866,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
         }
         if (resolvedSellerType === 'Middleman') {
           const avail = Number(product.availableQuantity) || 0;
+          const mmSellerId = product.middlemanUserId ?? product.sellerId ?? null;
           const existingMm = cart.find(
             (item) =>
               item.cartKey === resolvedCartKey ||
@@ -883,7 +884,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
               return prev.map((item) =>
                 item.cartKey === resolvedCartKey ||
                 (item.sellerType === 'Middleman' && String(item.sellerProductId ?? item.productId) === String(resolvedProductId))
-                  ? { ...item, quantity: nextCombinedQty, product }
+                  ? { ...item, sellerId: mmSellerId ?? item.sellerId, quantity: nextCombinedQty, product }
                   : item
               );
             }
@@ -893,6 +894,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
                 cartItemId: `middleman-${resolvedProductId}`,
                 cartKey: resolvedCartKey,
                 sellerType: 'Middleman',
+                sellerId: mmSellerId,
                 sellerProductId: resolvedProductId,
                 productId: resolvedProductId,
                 quantity: qtyToAdd,
@@ -1160,7 +1162,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
 
   // Place order from My Cart (Real backend checkout only — never fabricate orders or OTPs)
   const loadCartPaymentOptions = useCallback(
-    (vendorIds = [], farmerIds = [], options = {}) => {
+    (vendorIds = [], farmerIds = [], middlemanIds = [], options = {}) => {
       const sortedVendorKey = Array.from(
         new Set((vendorIds || []).map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0))
       )
@@ -1171,13 +1173,18 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       )
         .sort((a, b) => a - b)
         .join(',');
-      const sortedKey = `${sortedVendorKey}|${sortedFarmerKey}`;
-      if (!token || (!sortedVendorKey && !sortedFarmerKey)) {
-        return Promise.resolve({ available: false, vendors: {}, farmers: {}, errorMessage: '' });
+      const sortedMiddlemanKey = Array.from(
+        new Set((middlemanIds || []).map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0))
+      )
+        .sort((a, b) => a - b)
+        .join(',');
+      const sortedKey = `${sortedVendorKey}|${sortedFarmerKey}|${sortedMiddlemanKey}`;
+      if (!token || (!sortedVendorKey && !sortedFarmerKey && !sortedMiddlemanKey)) {
+        return Promise.resolve({ available: false, vendors: {}, farmers: {}, middlemen: {}, errorMessage: '' });
       }
       return runDeduped(
         `cart-payment-options:${sortedKey}`,
-        () => fetchCustomerCartPaymentOptions(vendorIds, farmerIds),
+        () => fetchCustomerCartPaymentOptions(vendorIds, farmerIds, middlemanIds),
         options
       );
     },
@@ -1238,7 +1245,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
             : `IDEM-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
       }
 
-      const isMixedCart = hasFarmerItems && hasVendorItems;
+      const isMixedCart = [hasFarmerItems, hasVendorItems, hasMiddlemanItems].filter(Boolean).length > 1;
       const rawVendorPayments = Array.isArray(vendorPayments)
         ? vendorPayments
         : vendorPayments && typeof vendorPayments === 'object'
@@ -1300,10 +1307,12 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
             .map((orderDto) => {
               const mapped = mapBackendOrderToUiOrder(orderDto);
               if (!mapped) return null;
-              if (Array.isArray(vendorPayments)) {
-                const matchedSel = vendorPayments.find(
+              if (Array.isArray(sanitizedVendorPayments)) {
+                const matchedSel = sanitizedVendorPayments.find(
                   (vp) =>
-                    (vp.vendorId && orderDto.vendorId && Number(vp.vendorId) === Number(orderDto.vendorId)) ||
+                    (vp.vendorId &&
+                      ((orderDto.vendorId && Number(vp.vendorId) === Number(orderDto.vendorId)) ||
+                        (orderDto.middlemanId && Number(vp.vendorId) === Number(orderDto.middlemanId)))) ||
                     (vp.sellerName && mapped.sellerName && vp.sellerName === mapped.sellerName)
                 );
                 if (matchedSel && !mapped.paymentMethod) {

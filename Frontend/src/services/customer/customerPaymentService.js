@@ -87,40 +87,79 @@ export function hasVendorBankDetails(vendorOption) {
   return Boolean(accountNumber && ifscCode);
 }
 
+function normalizeSellerPaymentMap(rawList = [], idKey = 'vendorId') {
+  const map = {};
+  (Array.isArray(rawList) ? rawList : []).forEach((entry) => {
+    if (!entry || typeof entry !== 'object') return;
+    const rawId = entry[idKey] ?? entry.vendorId ?? entry.farmerId ?? entry.middlemanId ?? entry.id;
+    if (rawId === undefined || rawId === null) return;
+
+    const rawBank = entry.bankDetails && typeof entry.bankDetails === 'object' ? entry.bankDetails : null;
+    const fullAcc = String(
+      rawBank?.fullAccountNumber ||
+        entry.fullAccountNumber ||
+        rawBank?.accountNumber ||
+        entry.accountNumber ||
+        ''
+    ).trim();
+    const ifsc = String(rawBank?.ifscCode || entry.ifscCode || '').trim();
+    const hasBank = Boolean(fullAcc && ifsc);
+
+    map[String(rawId)] = {
+      ...entry,
+      [idKey]: Number(rawId),
+      sellerName: entry.sellerName || entry.vendorBusinessName || '',
+      upiId: entry.upiId ? String(entry.upiId).trim() : '',
+      upiQrData: entry.upiQrData || entry.upiQrUrl || '',
+      bankDetails: hasBank
+        ? {
+            accountHolderName: rawBank?.accountHolderName || entry.accountHolderName || '',
+            bankName: rawBank?.bankName || entry.bankName || '',
+            branchName: rawBank?.branchName || entry.branchName || '',
+            fullAccountNumber: fullAcc,
+            accountNumber: rawBank?.maskedAccountNumber || fullAcc,
+            maskedAccountNumber: rawBank?.maskedAccountNumber || maskBankAccountNumber(fullAcc),
+            ifscCode: ifsc,
+          }
+        : null,
+    };
+  });
+  return map;
+}
+
 /**
- * Fetches masked vendor payment instructions (UPI ID / QR / masked bank account)
- * for vendors currently in the customer's cart.
- * Returns { available: false, vendors: {}, errorMessage } gracefully if the backend
+ * Fetches masked seller payment instructions (UPI ID / QR / bank account)
+ * for sellers currently in the customer's cart.
+ * Returns { available: false, vendors: {}, farmers: {}, middlemen: {}, errorMessage } gracefully if the backend
  * endpoint is not yet deployed (404 / 405 / 501).
  */
-export async function fetchCustomerCartPaymentOptions(vendorIds = [], farmerIds = []) {
-  const uniqueIds = Array.from(
-    new Set(
-      (vendorIds || [])
-        .map((id) => Number(id))
-        .filter((id) => Number.isFinite(id) && id > 0)
-    )
-  );
-  const uniqueFarmerIds = Array.from(
-    new Set(
-      (farmerIds || [])
-        .map((id) => Number(id))
-        .filter((id) => Number.isFinite(id) && id > 0)
-    )
-  );
+export async function fetchCustomerCartPaymentOptions(vendorIds = [], farmerIds = [], middlemanIds = []) {
+  const toUniqueIds = (ids) =>
+    Array.from(
+      new Set(
+        (ids || [])
+          .map((id) => Number(id))
+          .filter((id) => Number.isFinite(id) && id > 0)
+      )
+    );
 
-  if (uniqueIds.length === 0 && uniqueFarmerIds.length === 0) {
-    return { available: true, vendors: {}, farmers: {}, errorMessage: '' };
+  const uniqueIds = toUniqueIds(vendorIds);
+  const uniqueFarmerIds = toUniqueIds(farmerIds);
+  const uniqueMiddlemanIds = toUniqueIds(middlemanIds);
+
+  if (uniqueIds.length === 0 && uniqueFarmerIds.length === 0 && uniqueMiddlemanIds.length === 0) {
+    return { available: true, vendors: {}, farmers: {}, middlemen: {}, errorMessage: '' };
   }
 
   try {
     const params = {};
     if (uniqueIds.length > 0) params.vendorIds = uniqueIds.join(',');
     if (uniqueFarmerIds.length > 0) params.farmerIds = uniqueFarmerIds.join(',');
+    if (uniqueMiddlemanIds.length > 0) params.middlemanIds = uniqueMiddlemanIds.join(',');
     const response = await api.get(CUSTOMER_CART_PAYMENT_OPTIONS_PATH, { params });
     const body = response.data;
     if (body && body.success === false) {
-      throw new Error(body.message || 'Failed to load vendor payment options.');
+      throw new Error(body.message || 'Failed to load seller payment options.');
     }
 
     const rawList = Array.isArray(body?.data?.vendors)
@@ -128,73 +167,32 @@ export async function fetchCustomerCartPaymentOptions(vendorIds = [], farmerIds 
       : Array.isArray(body?.data)
         ? body.data
         : [];
-    const vendors = {};
-    rawList.forEach((v) => {
-      if (v && v.vendorId != null) {
-        vendors[String(v.vendorId)] = v;
-      }
-    });
-    const rawFarmers = Array.isArray(body?.data?.farmers) ? body.data.farmers : [];
-    const farmers = {};
-    rawFarmers.forEach((f) => {
-      if (f && f.farmerId != null) {
-        farmers[String(f.farmerId)] = f;
-      }
-    });
-    return { available: true, vendors, farmers, errorMessage: '' };
-
-    rawList.forEach((entry) => {
-      if (!entry || typeof entry !== 'object') return;
-      const vid = entry.vendorId ?? entry.id;
-      if (vid === undefined || vid === null) return;
-      const rawBank = entry.bankDetails && typeof entry.bankDetails === 'object' ? entry.bankDetails : null;
-      const fullAcc = String(
-        rawBank?.fullAccountNumber ||
-          entry.fullAccountNumber ||
-          rawBank?.accountNumber ||
-          entry.accountNumber ||
-          ''
-      ).trim();
-      const ifsc = String(rawBank?.ifscCode || entry.ifscCode || '').trim();
-      const hasBank = Boolean(fullAcc && ifsc);
-
-      vendors[String(vid)] = {
-        vendorId: Number(vid),
-        sellerName: entry.sellerName || entry.vendorBusinessName || '',
-        upiId: entry.upiId ? String(entry.upiId).trim() : '',
-        upiQrData: entry.upiQrData || entry.upiQrUrl || '',
-        bankDetails: hasBank
-          ? {
-              accountHolderName: rawBank?.accountHolderName || entry.accountHolderName || '',
-              bankName: rawBank?.bankName || entry.bankName || '',
-              branchName: rawBank?.branchName || entry.branchName || '',
-              fullAccountNumber: fullAcc,
-              accountNumber: fullAcc,
-              ifscCode: ifsc,
-            }
-          : null,
-      };
-    });
-
-    return { available: true, vendors, errorMessage: '' };
+    const vendors = normalizeSellerPaymentMap(rawList, 'vendorId');
+    const farmers = normalizeSellerPaymentMap(body?.data?.farmers, 'farmerId');
+    const middlemen = normalizeSellerPaymentMap(body?.data?.middlemen, 'middlemanId');
+    return { available: true, vendors, farmers, middlemen, errorMessage: '' };
   } catch (err) {
     const status = err?.response?.status || err?.status;
     if (status === 404 || status === 405 || status === 501) {
       return {
         available: false,
         vendors: {},
+        farmers: {},
+        middlemen: {},
         errorMessage:
-          'Vendor UPI and bank transfer details are currently unavailable. You can continue with Cash on Delivery.',
+          'Seller UPI and bank transfer details are currently unavailable. You can continue with Cash on Delivery.',
       };
     }
 
-    const parsed = parseCustomerApiError(err, 'Unable to load vendor payment options.');
+    const parsed = parseCustomerApiError(err, 'Unable to load seller payment options.');
     return {
       available: false,
       vendors: {},
+      farmers: {},
+      middlemen: {},
       errorMessage:
         parsed.message ||
-        'Vendor UPI and bank transfer details are currently unavailable. You can continue with Cash on Delivery.',
+        'Seller UPI and bank transfer details are currently unavailable. You can continue with Cash on Delivery.',
     };
   }
 }

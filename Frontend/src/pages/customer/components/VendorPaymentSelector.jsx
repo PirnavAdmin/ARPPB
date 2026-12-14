@@ -44,6 +44,7 @@ export function VendorPaymentSelector({
   vendorGroups = [],
   paymentOptionsByVendor = {},
   paymentOptionsByFarmer = {},
+  paymentOptionsByMiddleman = {},
   isMixedCart = false,
   paymentOptionsLoading = false,
   paymentOptionsNotice = '',
@@ -72,10 +73,18 @@ export function VendorPaymentSelector({
     paymentOptionsByFarmer && typeof paymentOptionsByFarmer === 'object'
       ? paymentOptionsByFarmer
       : {};
+  const safeOptionsByMiddleman =
+    paymentOptionsByMiddleman && typeof paymentOptionsByMiddleman === 'object'
+      ? paymentOptionsByMiddleman
+      : {};
 
   const getSellerOption = (group) => {
     if (group.sellerType === 'Farmer') {
       return group.sellerId != null ? safeOptionsByFarmer[String(group.sellerId)] || null : null;
+    }
+    if (group.sellerType === 'Middleman') {
+      const mid = group.middlemanId ?? group.sellerId;
+      return mid != null ? safeOptionsByMiddleman[String(mid)] || null : null;
     }
     return group.vendorId != null ? safeOptionsByVendor[String(group.vendorId)] || null : null;
   };
@@ -86,11 +95,18 @@ export function VendorPaymentSelector({
   });
 
   const hasFarmerOnly = vendorGroups.length > 0 && vendorGroups.every((g) => g.sellerType === 'Farmer');
-  const hasVendorOnly = vendorGroups.length > 0 && vendorGroups.every((g) => g.sellerType !== 'Farmer');
-  const unavailableActorLabel = hasFarmerOnly ? 'Farmer' : hasVendorOnly ? 'Vendor' : 'Seller';
+  const hasMiddlemanOnly = vendorGroups.length > 0 && vendorGroups.every((g) => g.sellerType === 'Middleman');
+  const hasVendorOnly = vendorGroups.length > 0 && vendorGroups.every((g) => g.sellerType === 'Vendor');
+  const unavailableActorLabel = hasFarmerOnly
+    ? 'Farmer'
+    : hasMiddlemanOnly
+      ? 'Middleman'
+      : hasVendorOnly
+        ? 'Vendor'
+        : 'Seller';
 
   const bannerNotice = isMixedCart
-    ? 'Mixed cart (Farmer + Vendor) supports Cash on Delivery (COD) only.'
+    ? 'Mixed cart across multiple seller types supports Cash on Delivery (COD) only.'
     : paymentOptionsNotice ||
       (!paymentOptionsLoading && vendorGroups.length > 0 && !anyVendorOnlineAvailable
         ? `${unavailableActorLabel} UPI and bank transfer details are currently unavailable. You can continue with Cash on Delivery.`
@@ -162,7 +178,12 @@ export function VendorPaymentSelector({
                 </span>
               </div>
               <span className="font-extrabold text-xs sm:text-sm text-[#0F766E]">
-                {group.sellerType === 'Farmer' ? 'Farmer Total' : 'Vendor Total'}: {formatCurrency(group.subtotal)}
+                {group.sellerType === 'Farmer'
+                  ? 'Farmer Total'
+                  : group.sellerType === 'Middleman'
+                    ? 'Middleman Total'
+                    : 'Vendor Total'}
+                : {formatCurrency(group.subtotal)}
               </span>
             </div>
 

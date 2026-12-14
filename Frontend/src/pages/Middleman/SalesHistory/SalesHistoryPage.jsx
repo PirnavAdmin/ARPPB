@@ -223,10 +223,14 @@ export const SalesHistoryPage = () => {
     }
   }, [activeTab, refreshPurchases, refreshVendorSales, refreshCustomerSales, loadIncomingOrdersBySource]);
 
-  // Preload badge counts for both incoming tabs cleanly on mount
+  // Preload badge counts for the inactive incoming tab cleanly on mount without double-fetching the active tab
   useEffect(() => {
-    loadIncomingOrdersBySource('vendor', false);
-    loadIncomingOrdersBySource('customer', false);
+    if (activeTab !== 'vendor') {
+      loadIncomingOrdersBySource('vendor', false);
+    }
+    if (activeTab !== 'customer') {
+      loadIncomingOrdersBySource('customer', false);
+    }
   }, [loadIncomingOrdersBySource]);
 
   useEffect(() => {
@@ -271,7 +275,7 @@ export const SalesHistoryPage = () => {
     );
   }, [activeTab, vendorHistory, customerHistory]);
 
-  // 1. Filter Farmer Purchases (existing behavior preserved)
+  // 1. Filter Farmer Purchases
   const filteredPurchases = useMemo(() => {
     return purchases.filter((p) => {
       const matchSearch =
@@ -282,10 +286,11 @@ export const SalesHistoryPage = () => {
 
       const matchCrop = cropFilter === 'ALL' || p.cropName === cropFilter;
       const matchOtp = otpFilter === 'ALL' || p.otpStatus === otpFilter;
+      const matchDate = matchesActiveDateRange(p.purchaseDate || p.createdAt);
 
-      return matchSearch && matchCrop && matchOtp;
+      return matchSearch && matchCrop && matchOtp && matchDate;
     });
-  }, [purchases, searchTerm, cropFilter, otpFilter]);
+  }, [purchases, searchTerm, cropFilter, otpFilter, matchesActiveDateRange]);
 
   // 2. Filter Incoming Vendor Orders (source = 'vendor')
   const filteredVendorOrders = useMemo(() => {
@@ -972,6 +977,7 @@ export const SalesHistoryPage = () => {
                   onAcceptOrder={(row) =>
                     handlePromptAcceptOrder({
                       ...row,
+                      isCustomer: String(row?.senderRole || '').toLowerCase() === 'customer',
                       orderId: row.transactionId,
                       orderCode: row.transactionId,
                       saleId: row.transactionId,
@@ -984,6 +990,7 @@ export const SalesHistoryPage = () => {
                   onRejectOrder={(row) =>
                     handlePromptRejectOrder({
                       ...row,
+                      isCustomer: String(row?.senderRole || '').toLowerCase() === 'customer',
                       orderId: row.transactionId,
                       orderCode: row.transactionId,
                       saleId: row.transactionId,
@@ -1017,12 +1024,14 @@ export const SalesHistoryPage = () => {
           />
         )}
 
-        <Pagination
-          currentPage={currentPage}
-          totalItems={totalItems}
-          pageSize={pageSize}
-          onPageChange={setCurrentPage}
-        />
+        {(activeTab !== 'vendor' || vendorSubView !== 'centralized') && (
+          <Pagination
+            currentPage={currentPage}
+            totalItems={totalItems}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+          />
+        )}
       </SectionCard>
         </>
       )}
