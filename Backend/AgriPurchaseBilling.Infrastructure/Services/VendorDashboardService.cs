@@ -46,6 +46,19 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var cropInventory = new List<VendorCropInventoryDto>();
             var finishedProducts = new List<VendorDashboardFinishedProductDto>();
             var salesAnalytics = new VendorSalesAnalyticsDto();
+            var pendingOtpsTask = GetPendingOtpConfirmationsAsync(
+                vendorId, fromDate, toDate, includeSandboxOtps, cancellationToken);
+            var recentTxnsTask = GetTransactionsAsync(
+                vendorId,
+                new VendorDashboardTransactionQueryDto
+                {
+                    FromDate = fromDate,
+                    ToDate = toDate,
+                    Page = 1,
+                    PageSize = 20
+                },
+                cancellationToken);
+
             var profitLoss = new VendorEstimatedProfitLossDto();
 
             var conn = await GetOpenConnectionAsync(cancellationToken);
@@ -200,19 +213,9 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 }
             }
 
-            var pendingOtps = await GetPendingOtpConfirmationsAsync(
-                vendorId, fromDate, toDate, includeSandboxOtps, cancellationToken);
-
-            var recentTxnsPage = await GetTransactionsAsync(
-                vendorId,
-                new VendorDashboardTransactionQueryDto
-                {
-                    FromDate = fromDate,
-                    ToDate = toDate,
-                    Page = 1,
-                    PageSize = 20
-                },
-                cancellationToken);
+            await Task.WhenAll(pendingOtpsTask, recentTxnsTask);
+            var pendingOtps = await pendingOtpsTask;
+            var recentTxnsPage = await recentTxnsTask;
 
             return new VendorDashboardDto
             {

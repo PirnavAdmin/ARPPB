@@ -2,6 +2,7 @@ using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace AgriPurchaseBilling.Api.Controllers
 {
@@ -16,10 +17,14 @@ namespace AgriPurchaseBilling.Api.Controllers
     public sealed class CustomerMarketplaceController : ControllerBase
     {
         private readonly ICustomerMarketplaceService _marketplaceService;
+        private readonly IMemoryCache _cache;
 
-        public CustomerMarketplaceController(ICustomerMarketplaceService marketplaceService)
+        public CustomerMarketplaceController(
+            ICustomerMarketplaceService marketplaceService,
+            IMemoryCache cache)
         {
             _marketplaceService = marketplaceService;
+            _cache = cache;
         }
 
         /// <summary>
@@ -32,7 +37,17 @@ namespace AgriPurchaseBilling.Api.Controllers
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         public async Task<IActionResult> GetCategories(CancellationToken cancellationToken)
         {
+            const string cacheKey = "customer:marketplace:categories:v1";
+            if (_cache.TryGetValue(cacheKey, out ApiResponse<List<CustomerMarketplaceCategoryDto>>? cached) && cached != null)
+            {
+                return Ok(cached);
+            }
+
             var result = await _marketplaceService.GetCategoriesAsync(cancellationToken);
+            if (result.Success)
+            {
+                _cache.Set(cacheKey, result, TimeSpan.FromSeconds(60));
+            }
             return Ok(result);
         }
 

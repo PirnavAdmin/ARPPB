@@ -147,11 +147,12 @@ builder.Services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
 builder.Services.AddFluentValidationAutoValidation();
 builder.Services.AddValidatorsFromAssemblyContaining<RegisterRequestValidator>();
 
-// RESPONSE COMPRESSION
+// RESPONSE COMPRESSION & MEMORY CACHE
 builder.Services.AddResponseCompression(options =>
 {
     options.EnableForHttps = true;
 });
+builder.Services.AddMemoryCache();
 
 // CONTROLLERS AND JSON
 builder.Services
