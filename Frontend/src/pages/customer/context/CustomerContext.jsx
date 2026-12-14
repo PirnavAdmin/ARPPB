@@ -15,6 +15,7 @@ import {
   INITIAL_NOTIFICATIONS,
 } from '../data/customerData';
 import { useAuth } from '../../../hooks/useAuth';
+import { getStoredAuthToken } from '../../../API/Config';
 import customerFarmerCartService from '../../../services/customer/customerFarmerCartService';
 import {
   fetchCustomerProfile,
@@ -1396,9 +1397,25 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
         };
       }
 
-      const confirmationId = target.rawId || (typeof target.id === 'number' ? target.id : parseInt(String(target.id).replace(/\D/g, ''), 10));
+      const authToken = token || getStoredAuthToken('Customer');
+      const parsedNumericId =
+        typeof target.id === 'number'
+          ? target.id
+          : parseInt(String(target.id || '').replace(/\D/g, ''), 10);
+      const confirmationId =
+        target.rawId ||
+        (Number.isFinite(parsedNumericId) && parsedNumericId > 0 ? parsedNumericId : null) ||
+        target.confirmationCode ||
+        target.id;
 
-      if (token && confirmationId) {
+      if (!authToken) {
+        return {
+          success: false,
+          message: 'Authentication required to verify OTP.',
+        };
+      }
+
+      if (confirmationId) {
         try {
           const res = await verifyCustomerOtpApi(confirmationId, cleaned);
           const verifiedItem = res?.data || res;
@@ -1492,9 +1509,25 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       );
       if (!target) return '';
 
-      const confirmationId = target.rawId || (typeof target.id === 'number' ? target.id : parseInt(String(target.id).replace(/\D/g, ''), 10));
+      const authToken = token || getStoredAuthToken('Customer');
+      const parsedNumericId =
+        typeof target.id === 'number'
+          ? target.id
+          : parseInt(String(target.id || '').replace(/\D/g, ''), 10);
+      const confirmationId =
+        target.rawId ||
+        (Number.isFinite(parsedNumericId) && parsedNumericId > 0 ? parsedNumericId : null) ||
+        target.confirmationCode ||
+        target.id;
 
-      if (token && confirmationId) {
+      if (!authToken) {
+        return {
+          success: false,
+          message: 'Authentication required to verify OTP.',
+        };
+      }
+
+      if (confirmationId) {
         try {
           const res = await resendCustomerOtpApi(confirmationId);
           await loadConfirmations({ force: true });
@@ -1545,9 +1578,25 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
         };
       }
 
-      const confirmationId = target.rawId || (typeof target.id === 'number' ? target.id : parseInt(String(target.id).replace(/\D/g, ''), 10));
+      const authToken = token || getStoredAuthToken('Customer');
+      const parsedNumericId =
+        typeof target.id === 'number'
+          ? target.id
+          : parseInt(String(target.id || '').replace(/\D/g, ''), 10);
+      const confirmationId =
+        target.rawId ||
+        (Number.isFinite(parsedNumericId) && parsedNumericId > 0 ? parsedNumericId : null) ||
+        target.confirmationCode ||
+        target.id;
 
-      if (token && confirmationId) {
+      if (!authToken) {
+        return {
+          success: false,
+          message: 'Authentication required to verify OTP.',
+        };
+      }
+
+      if (confirmationId) {
         try {
           const res = await rejectCustomerOtpApi(confirmationId, reason);
           await Promise.allSettled([
