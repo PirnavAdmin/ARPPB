@@ -641,83 +641,190 @@ namespace AgriPurchaseBilling.Api.Controllers
             cmd.Parameters.AddWithValue("@p_order_id", orderId);
 
             await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-            if (!await reader.ReadAsync(cancellationToken))
+            if (await reader.ReadAsync(cancellationToken))
+            {
+                var sessionId = reader.IsDBNull(reader.GetOrdinal("tracking_session_id")) ? null : reader.GetString("tracking_session_id");
+                var lastLocationAt = reader.IsDBNull(reader.GetOrdinal("last_location_at")) ? (DateTime?)null : reader.GetDateTime("last_location_at");
+                var rawStatus = reader.GetString("tracking_status");
+                var isStale = string.Equals(rawStatus, "Live Tracking", StringComparison.OrdinalIgnoreCase)
+                    && (!lastLocationAt.HasValue || (DateTime.UtcNow - DateTime.SpecifyKind(lastLocationAt.Value, DateTimeKind.Utc)).TotalSeconds > 90);
+
+                var payload = new
+                {
+                    orderId = reader.GetInt64("order_id"),
+                    orderCode = reader.GetString("order_code"),
+                    deliveryAddress = reader.IsDBNull(reader.GetOrdinal("delivery_address")) ? null : reader.GetString("delivery_address"),
+                    transporterName = reader.IsDBNull(reader.GetOrdinal("transporter_name")) ? null : reader.GetString("transporter_name"),
+                    vehicleNumber = reader.IsDBNull(reader.GetOrdinal("vehicle_number")) ? null : reader.GetString("vehicle_number"),
+                    driverName = reader.IsDBNull(reader.GetOrdinal("driver_name")) ? null : reader.GetString("driver_name"),
+                    driverContact = reader.IsDBNull(reader.GetOrdinal("driver_contact")) ? null : reader.GetString("driver_contact"),
+                    lrNumber = reader.IsDBNull(reader.GetOrdinal("lr_number")) ? null : reader.GetString("lr_number"),
+                    dispatchDate = reader.IsDBNull(reader.GetOrdinal("dispatch_date")) ? null : reader.GetDateTime("dispatch_date").ToString("yyyy-MM-dd"),
+                    expectedDeliveryDate = reader.IsDBNull(reader.GetOrdinal("expected_delivery_date")) ? null : reader.GetDateTime("expected_delivery_date").ToString("yyyy-MM-dd"),
+                    shipmentStatus = reader.IsDBNull(reader.GetOrdinal("shipment_status")) ? null : reader.GetString("shipment_status"),
+                    trackingStatus = isStale ? "Location Temporarily Unavailable" : rawStatus,
+                    rawTrackingStatus = rawStatus,
+                    isStale,
+                    lastLatitude = reader.IsDBNull(reader.GetOrdinal("last_latitude")) ? (decimal?)null : reader.GetDecimal("last_latitude"),
+                    lastLongitude = reader.IsDBNull(reader.GetOrdinal("last_longitude")) ? (decimal?)null : reader.GetDecimal("last_longitude"),
+                    lastLocationAt,
+                    dispatchedAt = reader.IsDBNull(reader.GetOrdinal("dispatched_at")) ? (DateTime?)null : reader.GetDateTime("dispatched_at"),
+                    deliveredAt = reader.IsDBNull(reader.GetOrdinal("delivered_at")) ? (DateTime?)null : reader.GetDateTime("delivered_at"),
+                };
+                await reader.CloseAsync();
+
+                var routePoints = new List<object>();
+                if (!string.IsNullOrWhiteSpace(sessionId))
+                {
+                    await using var ptsCmd = new MySqlConnector.MySqlCommand(
+                        "SELECT latitude, longitude, recorded_at FROM vendor_order_tracking_points WHERE order_id = @p_order_id AND tracking_session_id = @p_session_id ORDER BY recorded_at ASC LIMIT 500;",
+                        conn);
+                    ptsCmd.Parameters.AddWithValue("@p_order_id", orderId);
+                    ptsCmd.Parameters.AddWithValue("@p_session_id", sessionId);
+                    await using var ptsReader = await ptsCmd.ExecuteReaderAsync(cancellationToken);
+                    while (await ptsReader.ReadAsync(cancellationToken))
+                    {
+                        routePoints.Add(new
+                        {
+                            latitude = ptsReader.GetDecimal("latitude"),
+                            longitude = ptsReader.GetDecimal("longitude"),
+                            recordedAt = ptsReader.GetDateTime("recorded_at"),
+                        });
+                    }
+                }
+
+                return Ok(ApiResponse<object>.Ok(new
+                {
+                    payload.orderId,
+                    payload.orderCode,
+                    payload.deliveryAddress,
+                    payload.transporterName,
+                    payload.vehicleNumber,
+                    payload.driverName,
+                    payload.driverContact,
+                    payload.lrNumber,
+                    payload.dispatchDate,
+                    payload.expectedDeliveryDate,
+                    payload.shipmentStatus,
+                    payload.trackingStatus,
+                    payload.rawTrackingStatus,
+                    payload.isStale,
+                    payload.lastLatitude,
+                    payload.lastLongitude,
+                    payload.lastLocationAt,
+                    payload.dispatchedAt,
+                    payload.deliveredAt,
+                    routePoints,
+                }));
+            }
+            await reader.CloseAsync();
+
+            // Fallback: Middleman-to-Customer order tracking
+            await using var mmCmd = new MySqlConnector.MySqlCommand(@"
+                SELECT
+                    d.sale_id AS order_id,
+                    COALESCE(d.order_code, CONCAT('MM-', d.sale_id)) AS order_code,
+                    d.transporter_name,
+                    d.vehicle_number,
+                    d.driver_name,
+                    d.driver_contact,
+                    d.lr_number,
+                    d.dispatch_date,
+                    d.expected_delivery_date,
+                    d.shipment_status,
+                    CASE
+                        WHEN d.shipment_status = 'Delivered' THEN 'Delivered'
+                        ELSE COALESCE(d.tracking_status, 'Tracking Not Started')
+                    END AS tracking_status,
+                    d.tracking_session_id,
+                    d.last_latitude,
+                    d.last_longitude,
+                    d.last_location_at,
+                    d.dispatched_at,
+                    d.delivered_at
+                FROM middleman_customer_order_dispatches d
+                WHERE d.sale_id = @p_order_id
+                LIMIT 1;", conn);
+            mmCmd.Parameters.AddWithValue("@p_order_id", orderId);
+
+            await using var mmReader = await mmCmd.ExecuteReaderAsync(cancellationToken);
+            if (!await mmReader.ReadAsync(cancellationToken))
             {
                 return NotFound(ApiResponse<object>.Fail("Order not found for this customer."));
             }
 
-            var sessionId = reader.IsDBNull(reader.GetOrdinal("tracking_session_id")) ? null : reader.GetString("tracking_session_id");
-            var lastLocationAt = reader.IsDBNull(reader.GetOrdinal("last_location_at")) ? (DateTime?)null : reader.GetDateTime("last_location_at");
-            var rawStatus = reader.GetString("tracking_status");
-            var isStale = string.Equals(rawStatus, "Live Tracking", StringComparison.OrdinalIgnoreCase)
-                && (!lastLocationAt.HasValue || (DateTime.UtcNow - DateTime.SpecifyKind(lastLocationAt.Value, DateTimeKind.Utc)).TotalSeconds > 90);
+            var mmSessionId = mmReader.IsDBNull(mmReader.GetOrdinal("tracking_session_id")) ? null : mmReader.GetString("tracking_session_id");
+            var mmLastLocAt = mmReader.IsDBNull(mmReader.GetOrdinal("last_location_at")) ? (DateTime?)null : mmReader.GetDateTime("last_location_at");
+            var mmRawStatus = mmReader.GetString("tracking_status");
+            var mmIsStale = string.Equals(mmRawStatus, "Live Tracking", StringComparison.OrdinalIgnoreCase)
+                && (!mmLastLocAt.HasValue || (DateTime.UtcNow - DateTime.SpecifyKind(mmLastLocAt.Value, DateTimeKind.Utc)).TotalSeconds > 90);
 
-            var payload = new
+            var mmPayload = new
             {
-                orderId = reader.GetInt64("order_id"),
-                orderCode = reader.GetString("order_code"),
-                deliveryAddress = reader.IsDBNull(reader.GetOrdinal("delivery_address")) ? null : reader.GetString("delivery_address"),
-                transporterName = reader.IsDBNull(reader.GetOrdinal("transporter_name")) ? null : reader.GetString("transporter_name"),
-                vehicleNumber = reader.IsDBNull(reader.GetOrdinal("vehicle_number")) ? null : reader.GetString("vehicle_number"),
-                driverName = reader.IsDBNull(reader.GetOrdinal("driver_name")) ? null : reader.GetString("driver_name"),
-                driverContact = reader.IsDBNull(reader.GetOrdinal("driver_contact")) ? null : reader.GetString("driver_contact"),
-                lrNumber = reader.IsDBNull(reader.GetOrdinal("lr_number")) ? null : reader.GetString("lr_number"),
-                dispatchDate = reader.IsDBNull(reader.GetOrdinal("dispatch_date")) ? null : reader.GetDateTime("dispatch_date").ToString("yyyy-MM-dd"),
-                expectedDeliveryDate = reader.IsDBNull(reader.GetOrdinal("expected_delivery_date")) ? null : reader.GetDateTime("expected_delivery_date").ToString("yyyy-MM-dd"),
-                shipmentStatus = reader.IsDBNull(reader.GetOrdinal("shipment_status")) ? null : reader.GetString("shipment_status"),
-                trackingStatus = isStale ? "Location Temporarily Unavailable" : rawStatus,
-                rawTrackingStatus = rawStatus,
-                isStale,
-                lastLatitude = reader.IsDBNull(reader.GetOrdinal("last_latitude")) ? (decimal?)null : reader.GetDecimal("last_latitude"),
-                lastLongitude = reader.IsDBNull(reader.GetOrdinal("last_longitude")) ? (decimal?)null : reader.GetDecimal("last_longitude"),
-                lastLocationAt,
-                dispatchedAt = reader.IsDBNull(reader.GetOrdinal("dispatched_at")) ? (DateTime?)null : reader.GetDateTime("dispatched_at"),
-                deliveredAt = reader.IsDBNull(reader.GetOrdinal("delivered_at")) ? (DateTime?)null : reader.GetDateTime("delivered_at"),
+                orderId = mmReader.GetInt64("order_id"),
+                orderCode = mmReader.GetString("order_code"),
+                deliveryAddress = (string?)null,
+                transporterName = mmReader.IsDBNull(mmReader.GetOrdinal("transporter_name")) ? null : mmReader.GetString("transporter_name"),
+                vehicleNumber = mmReader.IsDBNull(mmReader.GetOrdinal("vehicle_number")) ? null : mmReader.GetString("vehicle_number"),
+                driverName = mmReader.IsDBNull(mmReader.GetOrdinal("driver_name")) ? null : mmReader.GetString("driver_name"),
+                driverContact = mmReader.IsDBNull(mmReader.GetOrdinal("driver_contact")) ? null : mmReader.GetString("driver_contact"),
+                lrNumber = mmReader.IsDBNull(mmReader.GetOrdinal("lr_number")) ? null : mmReader.GetString("lr_number"),
+                dispatchDate = mmReader.IsDBNull(mmReader.GetOrdinal("dispatch_date")) ? null : mmReader.GetDateTime("dispatch_date").ToString("yyyy-MM-dd"),
+                expectedDeliveryDate = mmReader.IsDBNull(mmReader.GetOrdinal("expected_delivery_date")) ? null : mmReader.GetDateTime("expected_delivery_date").ToString("yyyy-MM-dd"),
+                shipmentStatus = mmReader.IsDBNull(mmReader.GetOrdinal("shipment_status")) ? null : mmReader.GetString("shipment_status"),
+                trackingStatus = mmIsStale ? "Location Temporarily Unavailable" : mmRawStatus,
+                rawTrackingStatus = mmRawStatus,
+                isStale = mmIsStale,
+                lastLatitude = mmReader.IsDBNull(mmReader.GetOrdinal("last_latitude")) ? (decimal?)null : mmReader.GetDecimal("last_latitude"),
+                lastLongitude = mmReader.IsDBNull(mmReader.GetOrdinal("last_longitude")) ? (decimal?)null : mmReader.GetDecimal("last_longitude"),
+                lastLocationAt = mmLastLocAt,
+                dispatchedAt = mmReader.IsDBNull(mmReader.GetOrdinal("dispatched_at")) ? (DateTime?)null : mmReader.GetDateTime("dispatched_at"),
+                deliveredAt = mmReader.IsDBNull(mmReader.GetOrdinal("delivered_at")) ? (DateTime?)null : mmReader.GetDateTime("delivered_at"),
             };
-            await reader.CloseAsync();
+            await mmReader.CloseAsync();
 
-            var routePoints = new List<object>();
-            if (!string.IsNullOrWhiteSpace(sessionId))
+            var mmRoutePoints = new List<object>();
+            if (!string.IsNullOrWhiteSpace(mmSessionId))
             {
-                await using var ptsCmd = new MySqlConnector.MySqlCommand(
-                    "SELECT latitude, longitude, recorded_at FROM vendor_order_tracking_points WHERE order_id = @p_order_id AND tracking_session_id = @p_session_id ORDER BY recorded_at ASC LIMIT 500;",
+                await using var mmPtsCmd = new MySqlConnector.MySqlCommand(
+                    "SELECT latitude, longitude, recorded_at FROM middleman_customer_order_tracking_points WHERE sale_id = @p_order_id AND tracking_session_id = @p_session_id ORDER BY recorded_at ASC LIMIT 500;",
                     conn);
-                ptsCmd.Parameters.AddWithValue("@p_order_id", orderId);
-                ptsCmd.Parameters.AddWithValue("@p_session_id", sessionId);
-                await using var ptsReader = await ptsCmd.ExecuteReaderAsync(cancellationToken);
-                while (await ptsReader.ReadAsync(cancellationToken))
+                mmPtsCmd.Parameters.AddWithValue("@p_order_id", orderId);
+                mmPtsCmd.Parameters.AddWithValue("@p_session_id", mmSessionId);
+                await using var mmPtsReader = await mmPtsCmd.ExecuteReaderAsync(cancellationToken);
+                while (await mmPtsReader.ReadAsync(cancellationToken))
                 {
-                    routePoints.Add(new
+                    mmRoutePoints.Add(new
                     {
-                        latitude = ptsReader.GetDecimal("latitude"),
-                        longitude = ptsReader.GetDecimal("longitude"),
-                        recordedAt = ptsReader.GetDateTime("recorded_at"),
+                        latitude = mmPtsReader.GetDecimal("latitude"),
+                        longitude = mmPtsReader.GetDecimal("longitude"),
+                        recordedAt = mmPtsReader.GetDateTime("recorded_at"),
                     });
                 }
             }
 
             return Ok(ApiResponse<object>.Ok(new
             {
-                payload.orderId,
-                payload.orderCode,
-                payload.deliveryAddress,
-                payload.transporterName,
-                payload.vehicleNumber,
-                payload.driverName,
-                payload.driverContact,
-                payload.lrNumber,
-                payload.dispatchDate,
-                payload.expectedDeliveryDate,
-                payload.shipmentStatus,
-                payload.trackingStatus,
-                payload.rawTrackingStatus,
-                payload.isStale,
-                payload.lastLatitude,
-                payload.lastLongitude,
-                payload.lastLocationAt,
-                payload.dispatchedAt,
-                payload.deliveredAt,
-                routePoints,
+                mmPayload.orderId,
+                mmPayload.orderCode,
+                mmPayload.deliveryAddress,
+                mmPayload.transporterName,
+                mmPayload.vehicleNumber,
+                mmPayload.driverName,
+                mmPayload.driverContact,
+                mmPayload.lrNumber,
+                mmPayload.dispatchDate,
+                mmPayload.expectedDeliveryDate,
+                mmPayload.shipmentStatus,
+                mmPayload.trackingStatus,
+                mmPayload.rawTrackingStatus,
+                mmPayload.isStale,
+                mmPayload.lastLatitude,
+                mmPayload.lastLongitude,
+                mmPayload.lastLocationAt,
+                mmPayload.dispatchedAt,
+                mmPayload.deliveredAt,
+                routePoints = mmRoutePoints,
             }));
         }
 
