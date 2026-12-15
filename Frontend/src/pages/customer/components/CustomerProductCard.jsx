@@ -16,8 +16,18 @@ import { resolveProductImage } from '../data/productImageResolver';
 const SELLER_TYPE_STYLE = {
   Farmer: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   Middleman: 'bg-amber-50 text-amber-700 border-amber-200',
-  Vendor: 'bg-[#CCFBF1] text-[#0F766E] border-[#14B8A6]/30',
+  Vendor: 'bg-blue-50 text-blue-700 border-blue-200',
 };
+
+function formatSellerLocation(location = '', state = '') {
+  const cleanLoc = String(location || '').trim();
+  const cleanState = String(state || '').trim();
+  if (!cleanLoc) return cleanState;
+  if (!cleanState) return cleanLoc;
+  const escapedState = cleanState.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const deduped = cleanLoc.replace(new RegExp(`(?:,\\s*${escapedState})+$`, 'i'), '').trim();
+  return deduped ? `${deduped}, ${cleanState}` : cleanState;
+}
 
 export const CustomerProductCard = memo(function CustomerProductCard({
   product,
@@ -73,34 +83,37 @@ export const CustomerProductCard = memo(function CustomerProductCard({
 
       {/* Product Metadata */}
       <div className={compact ? 'p-2.5 flex-1 flex flex-col gap-1.5' : 'p-3.5 flex-1 flex flex-col gap-2'}>
-        {/* Stock & Seller Type Row */}
+        {/* Category & Availability Row */}
         <div className="flex items-center justify-between gap-2">
-          <CustomerStatusBadge status={availabilityLabel} size="xs" />
           <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-              SELLER_TYPE_STYLE[product.sellerType || 'Vendor'] || SELLER_TYPE_STYLE.Vendor
-            }`}
-          >
-            {product.sellerType || 'Vendor'}
-          </span>
-        </div>
-        <div>
-          <span
-            className={`font-bold uppercase tracking-wider text-[#0F766E] block truncate ${
+            className={`font-bold uppercase tracking-wider text-[#0F766E] truncate min-w-0 ${
               compact ? 'text-[10px]' : 'text-[11px]'
             }`}
           >
             {product.category}
           </span>
+          <CustomerStatusBadge status={availabilityLabel} size="xs" />
+        </div>
+
+        {/* Product Name (left) & Seller Type Badge (right) */}
+        <div className="flex items-start justify-between gap-2">
           <h3
-            className={`font-bold text-[#0F172A] group-hover:text-[#0F766E] transition-colors ${
+            title={product.name}
+            className={`font-bold text-[#0F172A] group-hover:text-[#0F766E] transition-colors min-w-0 flex-1 break-words ${
               compact
-                ? 'text-sm leading-snug line-clamp-2 min-h-[2.35rem] mt-0.5'
-                : 'text-sm sm:text-base leading-snug line-clamp-2 min-h-[2.5rem] mt-0.5'
+                ? 'text-sm leading-snug line-clamp-2 min-h-[2.35rem]'
+                : 'text-sm sm:text-base leading-snug line-clamp-2 min-h-[2.5rem]'
             }`}
           >
             {product.name}
           </h3>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 mt-0.5 ${
+              SELLER_TYPE_STYLE[product.sellerType || 'Vendor'] || SELLER_TYPE_STYLE.Vendor
+            }`}
+          >
+            {product.sellerType || 'Vendor'}
+          </span>
         </div>
 
         {/* Seller, Grade & Origin Location */}
@@ -112,7 +125,10 @@ export const CustomerProductCard = memo(function CustomerProductCard({
           }
         >
           <div className="flex items-center justify-between gap-1.5">
-            <span className="inline-flex items-center gap-1 truncate min-w-0">
+            <span
+              title={product.sellerName || `Verified ${product.sellerType || 'Vendor'}`}
+              className="inline-flex items-center gap-1 truncate min-w-0"
+            >
               <Store className="w-3 h-3 text-[#0F766E] shrink-0" />
               <span className="truncate font-semibold text-[#0F172A]">
                 {product.sellerName || `Verified ${product.sellerType || 'Vendor'}`}
@@ -127,10 +143,13 @@ export const CustomerProductCard = memo(function CustomerProductCard({
           </div>
 
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1 truncate">
+            <span
+              title={formatSellerLocation(product.location, product.state)}
+              className="inline-flex items-center gap-1 truncate min-w-0"
+            >
               <MapPin className="w-3 h-3 text-[#14B8A6] shrink-0" />
               <span className="truncate">
-                {product.location}{product.state ? `, ${product.state}` : ''}
+                {formatSellerLocation(product.location, product.state)}
               </span>
             </span>
           </div>
@@ -138,11 +157,11 @@ export const CustomerProductCard = memo(function CustomerProductCard({
 
         {/* Price & Available Qty */}
         <div
-          className={`border-t border-[#E2E8F0] flex items-center justify-between gap-2 ${
-            compact ? 'pt-1.5' : 'pt-2.5 items-end'
+          className={`border-t border-[#E2E8F0] flex items-start justify-between gap-2 ${
+            compact ? 'pt-1.5' : 'pt-2.5'
           }`}
         >
-          <div>
+          <div className="min-w-0">
             <div className="flex items-baseline gap-1 flex-wrap">
               <span className={compact ? 'text-base font-extrabold text-[#0F766E]' : 'text-lg font-extrabold text-[#0F766E]'}>
                 {formatCurrency(product.price, false)}
@@ -150,15 +169,15 @@ export const CustomerProductCard = memo(function CustomerProductCard({
               <span className="text-[11px] font-medium text-[#64748B]">
                 / {product.unit}
               </span>
-              {product.isBestPrice && !isOutOfStock && (
-                <span className="ml-1 px-1.5 py-0.5 rounded bg-[#0F766E] text-white text-[9px] font-bold tracking-wide">
-                  Best Price
-                </span>
-              )}
             </div>
             {product.originalPrice > product.price && (
               <span className="text-[10px] text-[#64748B] line-through block">
                 {formatCurrency(product.originalPrice, false)}
+              </span>
+            )}
+            {product.isBestPrice && !isOutOfStock && (
+              <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-[#0F766E] text-white text-[9px] font-bold tracking-wide">
+                Best Price
               </span>
             )}
           </div>

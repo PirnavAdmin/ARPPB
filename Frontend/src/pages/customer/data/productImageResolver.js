@@ -69,7 +69,19 @@ const SPECIFIC_PRODUCT_IMAGE_RULES = [
   },
   // Whole commodities & vegetables
   {
-    keywords: ['turmeric', 'turmerics', 'haldi', 'duggirala'],
+    keywords: ['banana', 'bananas', 'kela'],
+    image: '/assets/product-images/banana.jpg',
+  },
+  {
+    keywords: ['beetroot', 'beetroots', 'beet root', 'chukandar'],
+    image: '/assets/product-images/beetroot.jpg',
+  },
+  {
+    keywords: ['cabbage', 'cabbages', 'cabage', 'patta gobhi', 'band gobhi'],
+    image: '/assets/product-images/cabbage.jpg',
+  },
+  {
+    keywords: ['turmeric', 'turmerics', 'termeric', 'haldi', 'duggirala'],
     image: '/assets/product-images/turmeric.jpg',
   },
   {
@@ -254,4 +266,13 @@ export function resolveProductImage(productOrName = '', maybeCategory = '') {
   }
 
   return NEUTRAL_PRODUCT_PLACEHOLDER;
+}
+
+export function resolveProductImages(productOrName = '', maybeCategory = '') {
+  const primary = resolveProductImage(productOrName, maybeCategory);
+  if (primary.startsWith('/assets/product-images/') && primary.endsWith('.jpg')) {
+    const base = primary.slice(0, -4);
+    return [primary, `${base}-2.jpg`, `${base}-3.jpg`];
+  }
+  return [primary, primary, primary];
 }
