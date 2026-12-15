@@ -1544,12 +1544,10 @@ export const SalesHistoryPage = () => {
                     </div>
                   )}
 
-                  {!liveSelectedSale.isCustomer && (
-                    <VendorOrderTransportSection
-                      order={liveSelectedSale}
-                      isAccepted={decisionStatus === 'Accepted'}
-                    />
-                  )}
+                  <VendorOrderTransportSection
+                    order={liveSelectedSale}
+                    isAccepted={decisionStatus === 'Accepted'}
+                  />
 
                   {/* Footer Actions: Accept / Reject for Pending orders; locked status for Accepted/Rejected */}
                   <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[#E2E8F0]">

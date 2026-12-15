@@ -40,6 +40,8 @@ function formatTs(ts) {
 
 export const VendorOrderTransportSection = ({ order, isAccepted }) => {
   const orderId = order?.orderId ?? order?.orderCode ?? order?.saleId;
+  const source = order?.isCustomer ? 'customer' : 'vendor';
+  const basePath = `/api/v1/middleman/sales-history/incoming/${source}/${encodeURIComponent(orderId || '')}`;
   const [dispatch, setDispatch] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [loading, setLoading] = useState(false);
@@ -77,7 +79,7 @@ export const VendorOrderTransportSection = ({ order, isAccepted }) => {
     let cancelled = false;
     setLoading(true);
     api
-      .get(`/api/v1/middleman/sales-history/incoming/vendor/${encodeURIComponent(orderId)}/dispatch`)
+      .get(`${basePath}/dispatch`)
       .then((res) => {
         if (cancelled) return;
         const data = res?.data?.data ?? null;
@@ -124,7 +126,7 @@ export const VendorOrderTransportSection = ({ order, isAccepted }) => {
         lastPushRef.current = now;
         try {
           const res = await api.post(
-            `/api/v1/middleman/sales-history/incoming/vendor/${encodeURIComponent(orderId)}/tracking/location`,
+            `${basePath}/tracking/location`,
             {
               sessionId,
               latitude: Number(pos.coords.latitude.toFixed(7)),
@@ -149,7 +151,7 @@ export const VendorOrderTransportSection = ({ order, isAccepted }) => {
     return (
       <div className="p-4 rounded-xl border border-[#E2E8F0] bg-[#F5FAF8] text-xs text-[#64748B] flex items-center gap-2">
         <Clock className="w-4 h-4 text-[#0F766E] shrink-0" />
-        <span>Accept the Vendor purchase order first to enter transport &amp; dispatch details.</span>
+        <span>Accept the {order?.isCustomer ? 'Customer' : 'Vendor'} purchase order first to enter transport &amp; dispatch details.</span>
       </div>
     );
   }
@@ -181,7 +183,7 @@ export const VendorOrderTransportSection = ({ order, isAccepted }) => {
     setFeedback(null);
     try {
       const res = await api.put(
-        `/api/v1/middleman/sales-history/incoming/vendor/${encodeURIComponent(orderId)}/dispatch`,
+        `${basePath}/dispatch`,
         {
           ...form,
           driverContact: form.driverContact.replace(/\D/g, ''),
@@ -202,7 +204,7 @@ export const VendorOrderTransportSection = ({ order, isAccepted }) => {
     setFeedback(null);
     try {
       const res = await api.post(
-        `/api/v1/middleman/sales-history/incoming/vendor/${encodeURIComponent(orderId)}/dispatch/mark-dispatched`
+        `${basePath}/dispatch/mark-dispatched`
       );
       setDispatch(res?.data?.data ?? null);
       setFeedback({ type: 'success', text: 'Order marked as Dispatched.' });
@@ -218,7 +220,7 @@ export const VendorOrderTransportSection = ({ order, isAccepted }) => {
     setFeedback(null);
     try {
       const res = await api.post(
-        `/api/v1/middleman/sales-history/incoming/vendor/${encodeURIComponent(orderId)}/tracking/${action}`
+        `${basePath}/tracking/${action}`
       );
       const updated = res?.data?.data ?? null;
       setDispatch(updated);

@@ -482,6 +482,195 @@ namespace AgriPurchaseBilling.Api.Controllers
             receivingRemarks = r.IsDBNull(r.GetOrdinal("receiving_remarks")) ? null : r.GetString("receiving_remarks"),
         };
 
+        private async Task<(long? SaleId, string? SaleCode, long? CustomerId, string? OrderStatus)> ResolveAuthorizedCustomerOrderAsync(
+            long middlemanUserId,
+            string orderId,
+            CancellationToken ct)
+        {
+            var detail = await _service.GetCustomerOrderByIdAsync(middlemanUserId, orderId, ct);
+            if (detail.StatusCode != 200 || detail.Response?.Data == null)
+            {
+                return (null, null, null, null);
+            }
+            var d = detail.Response.Data;
+            return (d.OrderId, d.OrderCode, d.CustomerId, d.OrderStatus);
+        }
+
+        [HttpGet("customer/{orderId}/dispatch")]
+        [EndpointSummary("Get transport and dispatch details for an incoming customer order")]
+        public async Task<IActionResult> GetCustomerOrderDispatch([FromRoute] string orderId, CancellationToken ct)
+        {
+            if (!TryGetAuthenticatedMiddlemanUserId(out long middlemanUserId))
+                return Unauthorized(ApiResponse<object>.Fail("Invalid or missing middleman authentication claim."));
+
+            var (saleId, _, _, _) = await ResolveAuthorizedCustomerOrderAsync(middlemanUserId, orderId, ct);
+            if (!saleId.HasValue)
+                return NotFound(ApiResponse<object>.Fail("Customer order not found or unauthorized."));
+
+            var connStr = GetDefaultConnectionString();
+            if (string.IsNullOrWhiteSpace(connStr))
+                return StatusCode(500, ApiResponse<object>.Fail("Database connection string is not configured."));
+
+            await using var conn = new MySqlConnector.MySqlConnection(connStr);
+            await conn.OpenAsync(ct);
+            await using var cmd = new MySqlConnector.MySqlCommand("CALL sp_mc_order_dispatch_get(@p_mm, @p_sid);", conn);
+            cmd.Parameters.AddWithValue("@p_mm", middlemanUserId);
+            cmd.Parameters.AddWithValue("@p_sid", saleId.Value);
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct))
+                return Ok(ApiResponse<object?>.Ok(null, "No transport details added yet."));
+
+            return Ok(ApiResponse<object>.Ok(ReadMvDispatchDto(reader), "Transport details retrieved."));
+        }
+
+        [HttpPut("customer/{orderId}/dispatch")]
+        [EndpointSummary("Save or update transport and dispatch details for an accepted customer order")]
+        public async Task<IActionResult> SaveCustomerOrderDispatch(
+            [FromRoute] string orderId,
+            [FromBody] MvUpsertDispatchRequest request,
+            CancellationToken ct)
+        {
+            if (!TryGetAuthenticatedMiddlemanUserId(out long middlemanUserId))
+                return Unauthorized(ApiResponse<object>.Fail("Invalid or missing middleman authentication claim."));
+
+            var (saleId, saleCode, customerId, orderStatus) = await ResolveAuthorizedCustomerOrderAsync(middlemanUserId, orderId, ct);
+            if (!saleId.HasValue)
+                return NotFound(ApiResponse<object>.Fail("Customer order not found or unauthorized."));
+
+            if (!string.Equals(orderStatus, "Accepted", StringComparison.OrdinalIgnoreCase))
+                return BadRequest(ApiResponse<object>.Fail("Order must be accepted before adding transport details."));
+
+            if (string.IsNullOrWhiteSpace(request.TransporterName) ||
+                string.IsNullOrWhiteSpace(request.VehicleNumber) ||
+                string.IsNullOrWhiteSpace(request.DriverName) ||
+                string.IsNullOrWhiteSpace(request.DriverContact) ||
+                string.IsNullOrWhiteSpace(request.LrNumber))
+            {
+                return BadRequest(ApiResponse<object>.Fail("Transporter, vehicle number, driver name, driver contact, and LR number are required."));
+            }
+
+            if (request.DispatchDate == default || request.ExpectedDeliveryDate == default)
+                return BadRequest(ApiResponse<object>.Fail("Dispatch Date and Expected Delivery Date are required."));
+
+            if (request.ExpectedDeliveryDate.Date < request.DispatchDate.Date)
+                return BadRequest(ApiResponse<object>.Fail("Expected Delivery Date cannot be earlier than Dispatch Date."));
+
+            if (request.TransportCharges < 0)
+                return BadRequest(ApiResponse<object>.Fail("Transport charges cannot be negative."));
+
+            var connStr = GetDefaultConnectionString();
+            await using var conn = new MySqlConnector.MySqlConnection(connStr);
+            await conn.OpenAsync(ct);
+            await using var cmd = new MySqlConnector.MySqlCommand(
+                "CALL sp_mc_order_dispatch_upsert(@p_mm, @p_sid, @p_code, @p_cid, @p_transporter, @p_vehicle, @p_driver, @p_contact, @p_lr, @p_ddate, @p_edate, @p_charges, @p_notes);",
+                conn);
+            cmd.Parameters.AddWithValue("@p_mm", middlemanUserId);
+            cmd.Parameters.AddWithValue("@p_sid", saleId.Value);
+            cmd.Parameters.AddWithValue("@p_code", (object?)saleCode ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@p_cid", customerId ?? 0L);
+            cmd.Parameters.AddWithValue("@p_transporter", request.TransporterName.Trim());
+            cmd.Parameters.AddWithValue("@p_vehicle", request.VehicleNumber.Trim().ToUpperInvariant());
+            cmd.Parameters.AddWithValue("@p_driver", request.DriverName.Trim());
+            cmd.Parameters.AddWithValue("@p_contact", request.DriverContact.Trim());
+            cmd.Parameters.AddWithValue("@p_lr", request.LrNumber.Trim());
+            cmd.Parameters.AddWithValue("@p_ddate", request.DispatchDate.Date);
+            cmd.Parameters.AddWithValue("@p_edate", request.ExpectedDeliveryDate.Date);
+            cmd.Parameters.AddWithValue("@p_charges", request.TransportCharges);
+            cmd.Parameters.AddWithValue("@p_notes", (object?)request.Notes?.Trim() ?? DBNull.Value);
+
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct))
+                return StatusCode(500, ApiResponse<object>.Fail("Failed to save transport details."));
+
+            return Ok(ApiResponse<object>.Ok(ReadMvDispatchDto(reader), "Transport details saved successfully."));
+        }
+
+        [HttpPost("customer/{orderId}/dispatch/mark-dispatched")]
+        [EndpointSummary("Mark customer order as Dispatched")]
+        public async Task<IActionResult> MarkCustomerOrderDispatched([FromRoute] string orderId, CancellationToken ct) =>
+            await ExecuteMcTransportSpAsync("sp_mc_order_dispatch_mark_dispatched", orderId, null, null, null, "Order marked as Dispatched.", ct);
+
+        [HttpPost("customer/{orderId}/tracking/start")]
+        [EndpointSummary("Start live GPS tracking for a dispatched customer order")]
+        public async Task<IActionResult> StartCustomerOrderTracking([FromRoute] string orderId, CancellationToken ct) =>
+            await ExecuteMcTransportSpAsync("sp_mc_order_tracking_start", orderId, Guid.NewGuid().ToString("N"), null, null, "Live tracking started.", ct);
+
+        [HttpPost("customer/{orderId}/tracking/pause")]
+        [EndpointSummary("Pause live GPS tracking for customer order")]
+        public async Task<IActionResult> PauseCustomerOrderTracking([FromRoute] string orderId, CancellationToken ct) =>
+            await ExecuteMcTransportSpAsync("sp_mc_order_tracking_pause", orderId, null, null, null, "Live tracking paused.", ct);
+
+        [HttpPost("customer/{orderId}/tracking/resume")]
+        [EndpointSummary("Resume live GPS tracking for customer order")]
+        public async Task<IActionResult> ResumeCustomerOrderTracking([FromRoute] string orderId, CancellationToken ct) =>
+            await ExecuteMcTransportSpAsync("sp_mc_order_tracking_resume", orderId, null, null, null, "Live tracking resumed.", ct);
+
+        [HttpPost("customer/{orderId}/tracking/stop")]
+        [EndpointSummary("Stop live GPS tracking for customer order")]
+        public async Task<IActionResult> StopCustomerOrderTracking([FromRoute] string orderId, CancellationToken ct) =>
+            await ExecuteMcTransportSpAsync("sp_mc_order_tracking_stop", orderId, null, null, null, "Live tracking stopped.", ct);
+
+        [HttpPost("customer/{orderId}/tracking/location")]
+        [EndpointSummary("Push live GPS coordinates for a customer order tracking session")]
+        public async Task<IActionResult> PushCustomerOrderTrackingLocation(
+            [FromRoute] string orderId,
+            [FromBody] MvPushLocationRequest request,
+            CancellationToken ct)
+        {
+            if (request.Latitude < -90m || request.Latitude > 90m || request.Longitude < -180m || request.Longitude > 180m)
+                return BadRequest(ApiResponse<object>.Fail("Invalid GPS coordinates."));
+
+            return await ExecuteMcTransportSpAsync("sp_mc_order_tracking_push_location", orderId, request.SessionId, request.Latitude, request.Longitude, "Location updated.", ct);
+        }
+
+        private async Task<IActionResult> ExecuteMcTransportSpAsync(
+            string spName,
+            string orderId,
+            string? sessionId,
+            decimal? lat,
+            decimal? lng,
+            string successMessage,
+            CancellationToken ct)
+        {
+            if (!TryGetAuthenticatedMiddlemanUserId(out long middlemanUserId))
+                return Unauthorized(ApiResponse<object>.Fail("Invalid or missing middleman authentication claim."));
+
+            var (saleId, _, _, orderStatus) = await ResolveAuthorizedCustomerOrderAsync(middlemanUserId, orderId, ct);
+            if (!saleId.HasValue)
+                return NotFound(ApiResponse<object>.Fail("Customer order not found or unauthorized."));
+
+            if (!string.Equals(orderStatus, "Accepted", StringComparison.OrdinalIgnoreCase))
+                return BadRequest(ApiResponse<object>.Fail("Order must be accepted first."));
+
+            var connStr = GetDefaultConnectionString();
+            await using var conn = new MySqlConnector.MySqlConnection(connStr);
+            await conn.OpenAsync(ct);
+
+            var sql = spName switch
+            {
+                "sp_mc_order_tracking_start" => "CALL sp_mc_order_tracking_start(@p_mm, @p_sid, @p_sess);",
+                "sp_mc_order_tracking_push_location" => "CALL sp_mc_order_tracking_push_location(@p_mm, @p_sid, @p_sess, @p_lat, @p_lng);",
+                _ => $"CALL {spName}(@p_mm, @p_sid);"
+            };
+
+            await using var cmd = new MySqlConnector.MySqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@p_mm", middlemanUserId);
+            cmd.Parameters.AddWithValue("@p_sid", saleId.Value);
+            if (spName is "sp_mc_order_tracking_start" or "sp_mc_order_tracking_push_location")
+                cmd.Parameters.AddWithValue("@p_sess", (object?)sessionId ?? DBNull.Value);
+            if (spName == "sp_mc_order_tracking_push_location")
+            {
+                cmd.Parameters.AddWithValue("@p_lat", lat ?? 0m);
+                cmd.Parameters.AddWithValue("@p_lng", lng ?? 0m);
+            }
+
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct))
+                return NotFound(ApiResponse<object>.Fail("Transport details must be saved before this action."));
+
+            return Ok(ApiResponse<object>.Ok(ReadMvDispatchDto(reader), successMessage));
+        }
+
         public sealed class MvUpsertDispatchRequest
         {
             public string TransporterName { get; set; } = string.Empty;
