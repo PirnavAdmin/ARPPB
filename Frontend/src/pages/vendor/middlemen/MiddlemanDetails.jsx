@@ -586,12 +586,28 @@ export function MiddlemanDetails({
               </div>
               <div className="pt-2 border-t border-[#E2E8F0] flex items-start gap-2 text-[#172B29]">
                 <MapPin className="w-4 h-4 text-[#0F766E] shrink-0 mt-0.5" />
-                <span>
-                  {middleman.address},{' '}
-                  {middleman.village ? `${middleman.village}, ` : ''}
-                  {middleman.district}, {middleman.state} -{' '}
-                  {middleman.pinCode || '—'}
-                </span>
+                <div className="space-y-0.5">
+                  <span>
+                    {[
+                      middleman.address,
+                      middleman.village && middleman.village !== middleman.address
+                        ? middleman.village
+                        : '',
+                      middleman.mandal,
+                      middleman.district,
+                      middleman.state,
+                      middleman.pinCode,
+                      middleman.country,
+                    ]
+                      .filter(Boolean)
+                      .join(', ') || '—'}
+                  </span>
+                  {middleman.latitude != null && middleman.longitude != null && (
+                    <div className="text-[11px] font-mono text-[#64748B]">
+                      GPS: {Number(middleman.latitude).toFixed(6)}, {Number(middleman.longitude).toFixed(6)}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 

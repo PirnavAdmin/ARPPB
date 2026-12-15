@@ -16,6 +16,9 @@ export const INITIAL_PROFILE = {
   district: '',
   state: '',
   pinCode: '',
+  country: 'India',
+  latitude: null,
+  longitude: null,
   // Optional Bank Details
   bankDetails: {
     accountHolderName: '',
@@ -26,4 +29,3 @@ export const INITIAL_PROFILE = {
   },
   logo: null,
 };
-

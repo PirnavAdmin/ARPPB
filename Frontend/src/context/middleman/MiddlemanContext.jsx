@@ -15,6 +15,7 @@ import {
   fetchMiddlemanProfile,
   fetchMiddlemanProfileById,
   updateMiddlemanProfile,
+  updateMiddlemanLocation,
   mapMiddlemanDtoToProfile,
 } from '../../services/profileService';
 import {
@@ -738,6 +739,40 @@ export const MiddlemanProvider = ({ children }) => {
       actionUrl: '/middleman/profile',
     });
   }, [addNotification, profile, updateUserMobile]);
+
+  // Independent Business Location action (PUT /api/v1/middleman-profile/{id} with locationOnly: true)
+  const updateBusinessLocation = useCallback(async (locationData) => {
+    const currentId = locationData?.id ?? profile?.id;
+    const savedDto = await updateMiddlemanLocation(currentId, locationData);
+
+    if (savedDto && typeof savedDto === 'object') {
+      setProfile((prev) => ({
+        ...mapMiddlemanDtoToProfile(savedDto, prev),
+        logo: prev.logo ?? savedDto.businessLogoUrl ?? '',
+      }));
+    } else {
+      setProfile((prev) => ({
+        ...prev,
+        businessAddress: locationData.businessAddress ?? prev.businessAddress,
+        village: locationData.village ?? prev.village,
+        mandal: locationData.mandal ?? prev.mandal,
+        district: locationData.district ?? prev.district,
+        state: locationData.state ?? prev.state,
+        pinCode: locationData.pinCode ?? prev.pinCode,
+        country: locationData.country ?? prev.country,
+        latitude: locationData.latitude ?? prev.latitude,
+        longitude: locationData.longitude ?? prev.longitude,
+      }));
+    }
+
+    addNotification({
+      title: 'Business Location Updated',
+      description: 'Your Principal Place of Business location and coordinates were saved successfully.',
+      category: 'Transaction Completed',
+      actionUrl: '/middleman/profile',
+    });
+    return savedDto;
+  }, [addNotification, profile?.id]);
 
   // Farmer actions
   const addFarmer = useCallback(async (data) => {
@@ -1673,6 +1708,7 @@ export const MiddlemanProvider = ({ children }) => {
       const value = useMemo(() => ({
         profile,
         updateProfile,
+        updateBusinessLocation,
         refreshProfile,
         dashboardData,
         isDashboardLoading: effectiveLoadingStates.dashboard,
@@ -1731,6 +1767,7 @@ export const MiddlemanProvider = ({ children }) => {
       }), [
         profile,
         updateProfile,
+        updateBusinessLocation,
         refreshProfile,
         dashboardData,
         effectiveLoadingStates,

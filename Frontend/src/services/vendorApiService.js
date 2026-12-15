@@ -217,20 +217,32 @@ export function mapVendorMiddlemanDto(dto = {}, existing = {}) {
     gstNumber: dto.gstNumber || dto.gstin || existing.gstNumber || '',
     pan: dto.pan || dto.panNumber || existing.pan || '',
     address:
+      dto.premisesAddress ||
       dto.address ||
       dto.marketYardLocation ||
       dto.businessAddress ||
       existing.address ||
       '',
+    premisesAddress:
+      dto.premisesAddress ||
+      dto.address ||
+      dto.marketYardLocation ||
+      existing.premisesAddress ||
+      '',
     village:
+      dto.villageArea ||
       dto.village ||
       dto.marketYardLocation ||
       dto.city ||
       existing.village ||
       '',
+    mandal: dto.mandal || existing.mandal || '',
     district: dto.district || existing.district || '',
     state: dto.state || existing.state || '',
     pinCode: dto.pinCode ?? existing.pinCode ?? '',
+    country: dto.country || existing.country || 'India',
+    latitude: dto.latitude ?? existing.latitude ?? null,
+    longitude: dto.longitude ?? existing.longitude ?? null,
     bankName: dto.bankName || dto.bankDetails?.bankName || existing.bankName || '',
     accountNumber:
       dto.accountNumber ||

@@ -29,19 +29,32 @@ export default function GpsLocationPicker({
   latitude,
   longitude,
   disabled = false,
+  disabledHint = 'Click Edit Profile to adjust the map pin or detect your current location.',
+  title = 'Business Location Map & GPS Pin',
   onLocationResolved,
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const markerRef = useRef(null);
   const onResolvedRef = useRef(onLocationResolved);
+  const disabledRef = useRef(disabled);
+  const portalRef = useRef(portal);
   const geocodeRequestRef = useRef(0);
 
   useEffect(() => {
     onResolvedRef.current = onLocationResolved;
   }, [onLocationResolved]);
 
+  useEffect(() => {
+    disabledRef.current = disabled;
+  }, [disabled]);
+
+  useEffect(() => {
+    portalRef.current = portal;
+  }, [portal]);
+
   const [isLocating, setIsLocating] = useState(false);
+  const [isResolvingAddress, setIsResolvingAddress] = useState(false);
   const [geoError, setGeoError] = useState('');
   const [mapError, setMapError] = useState('');
   const [mapView, setMapView] = useState('standard');
@@ -55,14 +68,18 @@ export default function GpsLocationPicker({
     longitude !== undefined &&
     longitude !== '' &&
     Number.isFinite(Number(latitude)) &&
-    Number.isFinite(Number(longitude));
+    Number.isFinite(Number(longitude)) &&
+    !(Number(latitude) === 0 && Number(longitude) === 0);
 
   const reverseGeocode = async (nextLat, nextLng) => {
     const requestId = ++geocodeRequestRef.current;
+    setIsResolvingAddress(true);
+    setGeoError('');
+    // Immediately reflect coordinates on the map and coordinate fields
     onResolvedRef.current?.(nextLat, nextLng, null);
 
     try {
-      const response = await api.get(`/api/v1/${portal}/location/reverse-geocode`, {
+      const response = await api.get(`/api/v1/${portalRef.current}/location/reverse-geocode`, {
         params: { lat: nextLat, lng: nextLng },
       });
       if (requestId !== geocodeRequestRef.current) return false;
@@ -70,27 +87,40 @@ export default function GpsLocationPicker({
       const data = response?.data?.success ? response.data.data : null;
       if (!data) {
         setGeoError(
-          'Location detected, but reverse geocoding returned no address details. Please enter address fields manually.'
+          response?.data?.message ||
+            'Coordinates captured, but reverse geocoding returned no address details. Please review or complete the address fields manually.'
         );
         return false;
       }
 
       const resolved = {
         address: data.address || '',
+        village: data.village || data.locality || data.area || data.city || '',
+        locality: data.locality || '',
+        area: data.area || '',
+        mandal: data.mandal || '',
+        city: data.city || '',
         district: data.district || '',
         state: data.state || '',
         pinCode: String(data.pinCode || '').replace(/\D/g, '').slice(0, 6),
+        country: data.country || '',
         latitude: nextLat,
         longitude: nextLng,
       };
 
       const hasAnyField = Boolean(
-        resolved.address || resolved.district || resolved.state || resolved.pinCode
+        resolved.address ||
+          resolved.village ||
+          resolved.mandal ||
+          resolved.district ||
+          resolved.state ||
+          resolved.pinCode ||
+          resolved.country
       );
 
       if (!hasAnyField) {
         setGeoError(
-          'Location detected, but reverse geocoding returned no address details. Please enter address fields manually.'
+          'Coordinates captured, but reverse geocoding returned no address details. Please complete the address fields manually.'
         );
         return false;
       }
@@ -102,10 +132,14 @@ export default function GpsLocationPicker({
       const status = error?.response?.status;
       setGeoError(
         status === 401 || status === 403
-          ? 'Please sign in again to look up this address.'
-          : 'Coordinates captured, but address lookup failed. You can edit the address fields manually.'
+          ? 'Your session expired. Please sign in again to look up this address.'
+          : 'Coordinates captured, but reverse geocoding failed. Please review or enter the address fields manually.'
       );
       return false;
+    } finally {
+      if (requestId === geocodeRequestRef.current) {
+        setIsResolvingAddress(false);
+      }
     }
   };
 
@@ -114,10 +148,11 @@ export default function GpsLocationPicker({
     if (!el || mapRef.current) return undefined;
 
     let map;
+    let resizeObserver;
     try {
       map = L.map(el, {
         center: hasCoords ? [Number(latitude), Number(longitude)] : [20.5937, 78.9629],
-        zoom: hasCoords ? 18 : 4,
+        zoom: hasCoords ? 16 : 5,
         scrollWheelZoom: true,
       });
 
@@ -128,7 +163,7 @@ export default function GpsLocationPicker({
       tileLayerRef.current = tiles;
 
       tiles.on('tileerror', () => {
-        setMapError('Map tiles could not be loaded. You can still use GPS or enter address manually.');
+        setMapError('Map tiles could not be loaded. You can still search an address, use GPS, or enter address details manually.');
       });
       tiles.on('load', () => {
         setMapError('');
@@ -136,22 +171,31 @@ export default function GpsLocationPicker({
       tiles.addTo(map);
 
       map.on('click', (e) => {
-        if (disabled) return;
+        if (disabledRef.current) return;
         const clickedLat = toFixedCoord(e.latlng.lat);
         const clickedLng = toFixedCoord(e.latlng.lng);
         if (clickedLat !== null && clickedLng !== null) {
-          setGeoError('');
           reverseGeocode(clickedLat, clickedLng);
         }
       });
 
       mapRef.current = map;
       setTimeout(() => map.invalidateSize(), 150);
+
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(() => {
+          map.invalidateSize();
+        });
+        resizeObserver.observe(el);
+      }
     } catch {
-      setMapError('Interactive map failed to initialize.');
+      setMapError('Interactive map failed to initialize. You can still enter the address fields manually.');
     }
 
     return () => {
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+      }
       if (markerRef.current) {
         markerRef.current.remove();
         markerRef.current = null;
@@ -179,7 +223,7 @@ export default function GpsLocationPicker({
         : '&copy; OpenStreetMap contributors';
     const nextTiles = L.tileLayer(url, { attribution, maxZoom: 19 });
     nextTiles.on('tileerror', () => {
-      setMapError('Map tiles could not be loaded. You can still use GPS or enter address manually.');
+      setMapError('Map tiles could not be loaded. You can still use GPS or enter address details manually.');
     });
     nextTiles.on('load', () => {
       setMapError('');
@@ -202,11 +246,11 @@ export default function GpsLocationPicker({
       if (!markerRef.current) {
         const marker = L.marker([latNum, lngNum], { draggable: !disabled }).addTo(map);
         marker.on('dragend', () => {
+          if (disabledRef.current) return;
           const pos = marker.getLatLng();
           const nextLat = toFixedCoord(pos.lat);
           const nextLng = toFixedCoord(pos.lng);
           if (nextLat !== null && nextLng !== null) {
-            setGeoError('');
             reverseGeocode(nextLat, nextLng);
           }
         });
@@ -230,39 +274,65 @@ export default function GpsLocationPicker({
     setGeoError('');
 
     if (typeof window === 'undefined' || !('geolocation' in navigator)) {
-      setGeoError('GPS location is not supported by this browser. Please enter your address manually.');
+      const msg =
+        'Browser location access is not supported on this device. Please search an address or pin your location on the map.';
+      setGeoError(msg);
+      toast.error(msg);
       return;
     }
 
-    if (window.isSecureContext === false && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-      setGeoError('Live GPS requires a secure (HTTPS) connection. Please enter your address manually.');
+    const isLocalhost =
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1' ||
+      window.location.hostname === '[::1]';
+    if (window.isSecureContext === false && !isLocalhost) {
+      const msg =
+        'Current location detection requires a secure HTTPS connection. Please search an address or pin your location on the map.';
+      setGeoError(msg);
+      toast.error(msg);
       return;
     }
 
     setIsLocating(true);
     navigator.geolocation.getCurrentPosition(
       async (position) => {
-        const nextLat = toFixedCoord(position.coords.latitude);
-        const nextLng = toFixedCoord(position.coords.longitude);
-        if (nextLat !== null && nextLng !== null) {
-          const ok = await reverseGeocode(nextLat, nextLng);
-          if (ok) {
-            toast.success('Live GPS location detected and address populated.');
-          }
+        const nextLat = toFixedCoord(position?.coords?.latitude);
+        const nextLng = toFixedCoord(position?.coords?.longitude);
+        if (nextLat === null || nextLng === null || (nextLat === 0 && nextLng === 0)) {
+          setIsLocating(false);
+          const msg =
+            'Unable to detect valid GPS coordinates. Existing address details were preserved.';
+          setGeoError(msg);
+          toast.error(msg);
+          return;
         }
+
+        const ok = await reverseGeocode(nextLat, nextLng);
         setIsLocating(false);
+        if (ok) {
+          toast.success('Current location detected and address details populated.');
+        } else {
+          toast.warning(
+            'GPS coordinates captured, but address lookup failed. Please review or complete the address fields manually.'
+          );
+        }
       },
       (err) => {
         setIsLocating(false);
-        if (err.code === 1) {
-          setGeoError('Location permission denied. Please allow GPS access or enter your address manually.');
-        } else if (err.code === 2) {
-          setGeoError('Current location is unavailable. Existing address details were preserved.');
-        } else if (err.code === 3) {
-          setGeoError('GPS location request timed out. Please retry or enter your address manually.');
-        } else {
-          setGeoError('Unable to detect GPS location. Please enter your address manually.');
+        let msg =
+          'Unable to detect your current location. Please search an address or place the pin on the map.';
+        if (err?.code === 1) {
+          msg =
+            'Location permission was denied. Please allow location access in your browser settings or select your location on the map.';
+        } else if (err?.code === 2) {
+          msg =
+            'Location services are disabled or your position is currently unavailable. Please enable device location services or enter your address manually.';
+        } else if (err?.code === 3) {
+          msg =
+            'Location detection timed out. Please try again or search/pin your business location on the map.';
         }
+        setGeoError(msg);
+        toast.error(msg);
       },
       {
         enableHighAccuracy: true,
@@ -277,15 +347,20 @@ export default function GpsLocationPicker({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
           <MapPin className="w-4 h-4 text-[#0F766E]" />
-          <span>Live GPS Location &amp; Map Pin</span>
+          <span>{title}</span>
+          {isResolvingAddress && !isLocating && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0F766E]">
+              <Loader2 className="w-3 h-3 animate-spin" />
+              <span>Resolving address...</span>
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleToggleMapView}
-            disabled={disabled}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 disabled:opacity-50 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition-colors cursor-pointer"
           >
             <span>{mapView === 'satellite' ? 'Standard Map' : 'Satellite View'}</span>
           </button>
@@ -293,26 +368,29 @@ export default function GpsLocationPicker({
           <button
             type="button"
             onClick={handleUseCurrentLocation}
-          disabled={disabled || isLocating}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] disabled:opacity-50 transition-colors cursor-pointer"
-        >
-          {isLocating ? (
-            <>
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              <span>Detecting Location...</span>
-            </>
-          ) : (
-            <>
-              <LocateFixed className="w-3.5 h-3.5" />
-              <span>Use Current Location</span>
-            </>
-          )}
-        </button>
+            disabled={disabled || isLocating}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          >
+            {isLocating ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Detecting Location...</span>
+              </>
+            ) : (
+              <>
+                <LocateFixed className="w-3.5 h-3.5" />
+                <span>Use Current Location</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
 
       {geoError && (
-        <div className="flex items-start justify-between gap-2 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-2 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs"
+        >
           <div className="flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{geoError}</span>
@@ -320,6 +398,7 @@ export default function GpsLocationPicker({
           <button
             type="button"
             onClick={() => setGeoError('')}
+            aria-label="Dismiss location notice"
             className="text-amber-600 hover:text-amber-800 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
@@ -335,14 +414,16 @@ export default function GpsLocationPicker({
 
       <div
         ref={containerRef}
-        className="w-full h-52 rounded-lg border border-slate-200 overflow-hidden bg-slate-100 z-0"
+        className={`w-full h-56 sm:h-64 rounded-lg border border-slate-200 overflow-hidden bg-slate-100 z-0 ${
+          disabled ? 'cursor-default' : 'cursor-crosshair'
+        }`}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
         <span>
           {disabled
-            ? 'Click Edit Profile to adjust the map pin or detect GPS location.'
-            : 'Click on the map or drag the marker to adjust coordinates manually.'}
+            ? disabledHint
+            : 'Click anywhere on the map or drag the marker pin to populate address details automatically.'}
         </span>
         <span className="font-mono font-medium text-slate-700">
           {hasCoords
@@ -353,4 +434,3 @@ export default function GpsLocationPicker({
     </div>
   );
 }
-

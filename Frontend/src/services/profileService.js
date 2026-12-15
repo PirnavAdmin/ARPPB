@@ -61,10 +61,26 @@ export function parseProfileApiError(error, fallbackMessage = 'Profile request f
    - POST   /api/v1/middleman-profile/mobile/verify-otp
    ========================================================================== */
 
+function toCoordOrNull(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const num = Number(value);
+  if (!Number.isFinite(num)) return null;
+  return Number(num.toFixed(7));
+}
+
 export function mapMiddlemanDtoToProfile(dto = {}, existingProfile = {}) {
   if (!dto || typeof dto !== 'object') return existingProfile;
 
   const existingBank = existingProfile.bankDetails || {};
+  const mappedLat =
+    dto.latitude !== undefined && dto.latitude !== null
+      ? toCoordOrNull(dto.latitude)
+      : toCoordOrNull(existingProfile.latitude);
+  const mappedLng =
+    dto.longitude !== undefined && dto.longitude !== null
+      ? toCoordOrNull(dto.longitude)
+      : toCoordOrNull(existingProfile.longitude);
+
   return {
     ...existingProfile,
     id: dto.id ?? existingProfile.id ?? null,
@@ -102,9 +118,13 @@ export function mapMiddlemanDtoToProfile(dto = {}, existingProfile = {}) {
       existingProfile.businessAddress ??
       '',
     village: dto.villageArea ?? dto.village ?? existingProfile.village ?? '',
+    mandal: dto.mandal ?? existingProfile.mandal ?? '',
     district: dto.district ?? existingProfile.district ?? '',
     state: dto.state ?? existingProfile.state ?? '',
     pinCode: dto.pinCode ?? existingProfile.pinCode ?? '',
+    country: dto.country || existingProfile.country || 'India',
+    latitude: mappedLat,
+    longitude: mappedLng,
     bankDetails: {
       ...existingBank,
       accountHolderName:
@@ -123,13 +143,37 @@ export function mapMiddlemanProfileToUpdateDto(profileData = {}) {
   const bank = profileData.bankDetails || {};
   const cleanMobile = String(profileData.mobile || '').replace(/\D/g, '');
   const cleanEmail = String(profileData.email || '').trim();
-  const cleanPin = String(profileData.pinCode || '').trim();
+  const cleanPin = String(profileData.pinCode || '').replace(/\D/g, '').slice(0, 6);
   const cleanIfsc = String(bank.ifscCode || '').trim().toUpperCase();
   const cleanGstin = String(profileData.gstNumber || profileData.gstin || '')
     .trim()
     .toUpperCase();
+  const lat = toCoordOrNull(profileData.latitude);
+  const lng = toCoordOrNull(profileData.longitude);
+  const hasValidCoords = lat !== null && lng !== null && !(lat === 0 && lng === 0);
+
+  if (profileData.locationOnly) {
+    return {
+      locationOnly: true,
+      premisesAddress:
+        String(
+          profileData.businessAddress ?? profileData.premisesAddress ?? ''
+        ).trim() || null,
+      villageArea:
+        String(profileData.village ?? profileData.villageArea ?? '').trim() ||
+        null,
+      mandal: String(profileData.mandal ?? '').trim() || null,
+      district: String(profileData.district ?? '').trim() || null,
+      state: String(profileData.state ?? '').trim() || null,
+      pinCode: /^\d{6}$/.test(cleanPin) ? cleanPin : null,
+      country: String(profileData.country ?? '').trim() || 'India',
+      latitude: hasValidCoords ? lat : null,
+      longitude: hasValidCoords ? lng : null,
+    };
+  }
 
   return {
+    locationOnly: false,
     registeredBusinessName:
       String(
         profileData.businessName || profileData.registeredBusinessName || ''
@@ -149,9 +193,13 @@ export function mapMiddlemanProfileToUpdateDto(profileData = {}) {
       ).trim() || null,
     villageArea:
       String(profileData.village || profileData.villageArea || '').trim() || null,
+    mandal: String(profileData.mandal || '').trim() || null,
     district: String(profileData.district || '').trim() || null,
     state: String(profileData.state || '').trim() || null,
     pinCode: /^\d{6}$/.test(cleanPin) ? cleanPin : null,
+    country: String(profileData.country || '').trim() || 'India',
+    latitude: hasValidCoords ? lat : null,
+    longitude: hasValidCoords ? lng : null,
     accountHolderName: String(bank.accountHolderName || '').trim() || null,
     bankName: String(bank.bankName || '').trim() || null,
     accountNumber: String(bank.accountNumber || '').trim() || null,
@@ -240,6 +288,45 @@ export async function updateMiddlemanProfile(id, profileData) {
     return body?.data || body;
   } catch (error) {
     throw parseProfileApiError(error, 'Failed to update Middleman profile.');
+  }
+}
+
+export async function updateMiddlemanLocation(id, locationData) {
+  return updateMiddlemanProfile(id, {
+    ...locationData,
+    locationOnly: true,
+  });
+}
+
+export async function searchMiddlemanLocationSuggestions(query, signal) {
+  const trimmed = String(query || '').trim();
+  if (trimmed.length < 2) return [];
+
+  try {
+    const response = await api.get('/api/v1/middleman/location/reverse-geocode', {
+      params: { q: trimmed },
+      signal,
+    });
+    const body = response?.data;
+    if (!body?.success || !Array.isArray(body.data)) {
+      return [];
+    }
+    return body.data.map((item) => ({
+      address: item.address || '',
+      village: item.village || item.locality || item.area || item.city || '',
+      mandal: item.mandal || '',
+      district: item.district || '',
+      state: item.state || '',
+      pinCode: String(item.pinCode || '').replace(/\D/g, '').slice(0, 6),
+      country: item.country || 'India',
+      latitude: toCoordOrNull(item.latitude),
+      longitude: toCoordOrNull(item.longitude),
+    }));
+  } catch (error) {
+    if (error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
+      throw error;
+    }
+    throw parseProfileApiError(error, 'Unable to search business addresses right now.');
   }
 }
 

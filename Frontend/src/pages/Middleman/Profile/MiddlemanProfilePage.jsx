@@ -6,7 +6,13 @@ import { ProfileForm } from '../components/profile/ProfileForm';
 import { SectionSkeleton } from '../components/common/LoadingState';
 
 export const MiddlemanProfilePage = () => {
-  const { profile, updateProfile, refreshProfile, loadingStates } = useMiddleman();
+  const {
+    profile,
+    updateProfile,
+    updateBusinessLocation,
+    refreshProfile,
+    loadingStates,
+  } = useMiddleman();
   const [successToast, setSuccessToast] = useState('');
   const [errorToast, setErrorToast] = useState('');
 
@@ -31,11 +37,26 @@ export const MiddlemanProfilePage = () => {
     }
   };
 
+  const handleSaveLocation = async (locationData) => {
+    setErrorToast('');
+    try {
+      await updateBusinessLocation(locationData);
+      setSuccessToast(
+        'Business location updated successfully and synchronized across portals.'
+      );
+      setTimeout(() => setSuccessToast(''), 4000);
+      return true;
+    } catch (err) {
+      setErrorToast(err?.message || 'Failed to save business location.');
+      return false;
+    }
+  };
+
   return (
     <div className="space-y-6">
       <MiddlemanPageHeader
-        title="Business Profile &amp; Settings"
-        subtitle="Manage your agricultural business identity, commercial license, and settlement bank details."
+        title="Business Profile & Settings"
+        subtitle="Manage your agricultural business identity, Principal Place of Business, commercial license, and settlement bank details."
       />
 
       {successToast && (
@@ -60,6 +81,7 @@ export const MiddlemanProfilePage = () => {
         <ProfileForm
           initialProfile={profile}
           onSave={handleSave}
+          onSaveLocation={handleSaveLocation}
         />
       )}
     </div>
