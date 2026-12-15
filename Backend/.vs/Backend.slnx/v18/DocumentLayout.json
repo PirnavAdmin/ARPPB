@@ -3,12 +3,20 @@
   "WorkspaceRootPath": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\",
   "Documents": [
     {
-      "AbsoluteMoniker": "D:0:0:{47B6C2FE-1CC3-3ED2-147A-973C5C970330}|AgriPurchaseBilling.Application\\AgriPurchaseBilling.Application.csproj|c:\\users\\admin\\music\\arppb_b\\backend\\agripurchasebilling.application\\dtos\\customerorderdtos.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
-      "RelativeMoniker": "D:0:0:{47B6C2FE-1CC3-3ED2-147A-973C5C970330}|AgriPurchaseBilling.Application\\AgriPurchaseBilling.Application.csproj|solutionrelative:agripurchasebilling.application\\dtos\\customerorderdtos.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+      "AbsoluteMoniker": "D:0:0:{5ADA2BB6-BD8A-FBBA-631C-E748BB1D8E69}|Backend.csproj|c:\\users\\admin\\music\\arppb_b\\backend\\agripurchasebilling.api\\controllers\\middlemanlocationcontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{5ADA2BB6-BD8A-FBBA-631C-E748BB1D8E69}|Backend.csproj|solutionrelative:agripurchasebilling.api\\controllers\\middlemanlocationcontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
     },
     {
       "AbsoluteMoniker": "D:0:0:{5ADA2BB6-BD8A-FBBA-631C-E748BB1D8E69}|Backend.csproj|c:\\users\\admin\\music\\arppb_b\\backend\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
       "RelativeMoniker": "D:0:0:{5ADA2BB6-BD8A-FBBA-631C-E748BB1D8E69}|Backend.csproj|solutionrelative:program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{997DDEEE-A7EF-28A9-32F9-30A41A6B3FC0}|AgriPurchaseBilling.Infrastructure\\AgriPurchaseBilling.Infrastructure.csproj|c:\\users\\admin\\music\\arppb_b\\backend\\agripurchasebilling.infrastructure\\services\\middlemanvendorservice.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{997DDEEE-A7EF-28A9-32F9-30A41A6B3FC0}|AgriPurchaseBilling.Infrastructure\\AgriPurchaseBilling.Infrastructure.csproj|solutionrelative:agripurchasebilling.infrastructure\\services\\middlemanvendorservice.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{47B6C2FE-1CC3-3ED2-147A-973C5C970330}|AgriPurchaseBilling.Application\\AgriPurchaseBilling.Application.csproj|c:\\users\\admin\\music\\arppb_b\\backend\\agripurchasebilling.application\\dtos\\customerorderdtos.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{47B6C2FE-1CC3-3ED2-147A-973C5C970330}|AgriPurchaseBilling.Application\\AgriPurchaseBilling.Application.csproj|solutionrelative:agripurchasebilling.application\\dtos\\customerorderdtos.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
     },
     {
       "AbsoluteMoniker": "D:0:0:{5ADA2BB6-BD8A-FBBA-631C-E748BB1D8E69}|Backend.csproj|c:\\users\\admin\\music\\arppb_b\\backend\\appsettings.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}",
@@ -17,10 +25,6 @@
     {
       "AbsoluteMoniker": "D:0:0:{5ADA2BB6-BD8A-FBBA-631C-E748BB1D8E69}|Backend.csproj|c:\\users\\admin\\music\\arppb_b\\backend\\agripurchasebilling.api\\controllers\\authcontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
       "RelativeMoniker": "D:0:0:{5ADA2BB6-BD8A-FBBA-631C-E748BB1D8E69}|Backend.csproj|solutionrelative:agripurchasebilling.api\\controllers\\authcontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
-    },
-    {
-      "AbsoluteMoniker": "D:0:0:{997DDEEE-A7EF-28A9-32F9-30A41A6B3FC0}|AgriPurchaseBilling.Infrastructure\\AgriPurchaseBilling.Infrastructure.csproj|c:\\users\\admin\\music\\arppb_b\\backend\\agripurchasebilling.infrastructure\\services\\middlemanvendorservice.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
-      "RelativeMoniker": "D:0:0:{997DDEEE-A7EF-28A9-32F9-30A41A6B3FC0}|AgriPurchaseBilling.Infrastructure\\AgriPurchaseBilling.Infrastructure.csproj|solutionrelative:agripurchasebilling.infrastructure\\services\\middlemanvendorservice.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
     },
     {
       "AbsoluteMoniker": "D:0:0:{997DDEEE-A7EF-28A9-32F9-30A41A6B3FC0}|AgriPurchaseBilling.Infrastructure\\AgriPurchaseBilling.Infrastructure.csproj|c:\\users\\admin\\music\\arppb_b\\backend\\agripurchasebilling.infrastructure\\data\\appdbcontext.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
@@ -371,7 +375,7 @@
       "DocumentGroups": [
         {
           "DockedWidth": 200,
-          "SelectedChildIndex": 6,
+          "SelectedChildIndex": 7,
           "Children": [
             {
               "$type": "Bookmark",
@@ -382,6 +386,14 @@
               "Name": "ST:128:0:{116d2292-e37d-41cd-a077-ebacac4c8cc4}"
             },
             {
+              "$type": "Bookmark",
+              "Name": "ST:0:0:{aa2115a1-9712-457b-9047-dbb71ca2cdd2}"
+            },
+            {
+              "$type": "Bookmark",
+              "Name": "ST:128:0:{1fc202d4-d401-403c-9834-5b218574bb67}"
+            },
+            {
               "$type": "Document",
               "DocumentIndex": 1,
               "Title": "Program.cs",
@@ -389,7 +401,7 @@
               "RelativeDocumentMoniker": "Program.cs",
               "ToolTip": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\Program.cs",
               "RelativeToolTip": "Program.cs",
-              "ViewState": "AgIAAAwAAAAAAAAAAAAAAA4AAAAlAAAAAAAAAA==",
+              "ViewState": "AgIAAAMAAAAAAAAAAAAAAA4AAAAlAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-11T11:24:31.878Z",
               "EditorCaption": "",
@@ -397,20 +409,7 @@
             },
             {
               "$type": "Document",
-              "DocumentIndex": 4,
-              "Title": "MiddlemanVendorService.cs",
-              "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\Services\\MiddlemanVendorService.cs",
-              "RelativeDocumentMoniker": "AgriPurchaseBilling.Infrastructure\\Services\\MiddlemanVendorService.cs",
-              "ToolTip": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\Services\\MiddlemanVendorService.cs",
-              "RelativeToolTip": "AgriPurchaseBilling.Infrastructure\\Services\\MiddlemanVendorService.cs",
-              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
-              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-27T11:18:23.866Z",
-              "OwnerCaption": "%2"
-            },
-            {
-              "$type": "Document",
-              "DocumentIndex": 3,
+              "DocumentIndex": 5,
               "Title": "AuthController.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Api\\Controllers\\AuthController.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Api\\Controllers\\AuthController.cs",
@@ -419,11 +418,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAFEAAAAMAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:33:37.872Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 2,
+              "DocumentIndex": 4,
               "Title": "appsettings.json",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\appsettings.json",
               "RelativeDocumentMoniker": "appsettings.json",
@@ -432,17 +432,46 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001642|",
               "WhenOpened": "2026-11-23T04:53:35.43Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
               "DocumentIndex": 0,
+              "Title": "MiddlemanLocationController.cs",
+              "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Api\\Controllers\\MiddlemanLocationController.cs",
+              "RelativeDocumentMoniker": "AgriPurchaseBilling.Api\\Controllers\\MiddlemanLocationController.cs",
+              "ToolTip": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Api\\Controllers\\MiddlemanLocationController.cs",
+              "RelativeToolTip": "AgriPurchaseBilling.Api\\Controllers\\MiddlemanLocationController.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-15T11:10:18.465Z",
+              "EditorCaption": "",
+              "OwnerCaption": "%2"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 2,
+              "Title": "MiddlemanVendorService.cs",
+              "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\Services\\MiddlemanVendorService.cs",
+              "RelativeDocumentMoniker": "AgriPurchaseBilling.Infrastructure\\Services\\MiddlemanVendorService.cs",
+              "ToolTip": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\Services\\MiddlemanVendorService.cs",
+              "RelativeToolTip": "AgriPurchaseBilling.Infrastructure\\Services\\MiddlemanVendorService.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAMAAAAZAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-27T11:18:23.866Z",
+              "EditorCaption": "",
+              "OwnerCaption": "%2"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 3,
               "Title": "CustomerOrderDtos.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\DTOs\\CustomerOrderDtos.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\DTOs\\CustomerOrderDtos.cs",
               "ToolTip": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\DTOs\\CustomerOrderDtos.cs",
               "RelativeToolTip": "AgriPurchaseBilling.Application\\DTOs\\CustomerOrderDtos.cs",
-              "ViewState": "AgIAADQAAAAAAAAAAAAawEQAAAAnAAAAAAAAAA==",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAEQAAAAnAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-12-03T12:21:38.678Z",
               "EditorCaption": "",
@@ -450,7 +479,7 @@
             },
             {
               "$type": "Document",
-              "DocumentIndex": 5,
+              "DocumentIndex": 6,
               "Title": "AppDbContext.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\Data\\AppDbContext.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Infrastructure\\Data\\AppDbContext.cs",
@@ -459,11 +488,12 @@
               "ViewState": "AgIAAIoAAAAAAAAAAAAAAM0BAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-12T06:29:27.207Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 6,
+              "DocumentIndex": 7,
               "Title": "UserRole.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Domain\\Enums\\UserRole.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Domain\\Enums\\UserRole.cs",
@@ -472,11 +502,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAoAAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-12T06:01:35.66Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 7,
+              "DocumentIndex": 8,
               "Title": "CustomerProfileEntities.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Domain\\Entities\\CustomerProfileEntities.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Domain\\Entities\\CustomerProfileEntities.cs",
@@ -485,11 +516,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAACsAAAAFAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T19:39:01.449Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 8,
+              "DocumentIndex": 9,
               "Title": "AuthValidators.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Validators\\AuthValidators.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Validators\\AuthValidators.cs",
@@ -498,11 +530,12 @@
               "ViewState": "AgIAAAMAAAAAAAAAAAAAACcAAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-12T06:05:22.519Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 9,
+              "DocumentIndex": 10,
               "Title": "OtpSecurityHelper.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Security\\OtpSecurityHelper.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Security\\OtpSecurityHelper.cs",
@@ -511,11 +544,12 @@
               "ViewState": "AgIAAAUAAAAAAAAAAAAAwAAAAAAjAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T19:36:40.76Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 10,
+              "DocumentIndex": 11,
               "Title": "IAuthService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\IAuthService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\IAuthService.cs",
@@ -524,11 +558,12 @@
               "ViewState": "AgIAAAUAAAAAAAAAAAAxwBYAAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:19:07.188Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 11,
+              "DocumentIndex": 12,
               "Title": "ApiResponse.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Common\\ApiResponse.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Common\\ApiResponse.cs",
@@ -537,11 +572,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAB4AAAAFAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T19:38:06.153Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 12,
+              "DocumentIndex": 13,
               "Title": "UserRepository.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\Repositories\\UserRepository.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Infrastructure\\Repositories\\UserRepository.cs",
@@ -550,11 +586,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAQAAAAuAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-12T06:06:30.04Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 13,
+              "DocumentIndex": 14,
               "Title": "MiddlemanLedgerService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\Services\\MiddlemanLedgerService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Infrastructure\\Services\\MiddlemanLedgerService.cs",
@@ -563,11 +600,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-27T11:19:56.261Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 14,
+              "DocumentIndex": 15,
               "Title": "AgriPurchaseBilling.Infrastructure.csproj.FileListAbsolute.txt",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\obj\\Debug\\net8.0\\AgriPurchaseBilling.Infrastructure.csproj.FileListAbsolute.txt",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Infrastructure\\obj\\Debug\\net8.0\\AgriPurchaseBilling.Infrastructure.csproj.FileListAbsolute.txt",
@@ -576,11 +614,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.003109|",
               "WhenOpened": "2026-11-27T11:19:55.59Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 15,
+              "DocumentIndex": 16,
               "Title": "AgriPurchaseBilling.Application.AssemblyInfo.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\obj\\Debug\\net8.0\\AgriPurchaseBilling.Application.AssemblyInfo.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\obj\\Debug\\net8.0\\AgriPurchaseBilling.Application.AssemblyInfo.cs",
@@ -589,11 +628,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-27T11:17:59.689Z",
+              "EditorCaption": "",
               "OwnerCaption": "%3"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 16,
+              "DocumentIndex": 17,
               "Title": "AgriPurchaseBilling.Infrastructure.AssemblyInfo.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\obj\\Debug\\net8.0\\AgriPurchaseBilling.Infrastructure.AssemblyInfo.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Infrastructure\\obj\\Debug\\net8.0\\AgriPurchaseBilling.Infrastructure.AssemblyInfo.cs",
@@ -602,11 +642,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-27T11:17:48.812Z",
+              "EditorCaption": "",
               "OwnerCaption": "%3"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 17,
+              "DocumentIndex": 18,
               "Title": "AuthDtos.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\DTOs\\AuthDtos.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\DTOs\\AuthDtos.cs",
@@ -615,11 +656,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAIkAAAAIAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-12T05:42:26.884Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 18,
+              "DocumentIndex": 19,
               "Title": "RoleAccessController.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Api\\Controllers\\RoleAccessController.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Api\\Controllers\\RoleAccessController.cs",
@@ -628,11 +670,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAABQAAAANAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-12T06:17:18.439Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 19,
+              "DocumentIndex": 20,
               "Title": "JwtTokenGenerator.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\Services\\JwtTokenGenerator.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Infrastructure\\Services\\JwtTokenGenerator.cs",
@@ -641,11 +684,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-12T05:39:10.064Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 20,
+              "DocumentIndex": 21,
               "Title": "RefreshTokenRepository.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\Repositories\\RefreshTokenRepository.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Infrastructure\\Repositories\\RefreshTokenRepository.cs",
@@ -654,11 +698,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAkAAAALAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-26T07:55:21.38Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 21,
+              "DocumentIndex": 22,
               "Title": "RefreshTokenService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Services\\RefreshTokenService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Services\\RefreshTokenService.cs",
@@ -667,11 +712,12 @@
               "ViewState": "AgIAAFIAAAAAAAAAAAAswAgAAAALAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-26T07:53:46.76Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 22,
+              "DocumentIndex": 23,
               "Title": "AuthService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Services\\AuthService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Services\\AuthService.cs",
@@ -680,11 +726,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:24:40.454Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 23,
+              "DocumentIndex": 24,
               "Title": "IRegistrationService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\IRegistrationService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\IRegistrationService.cs",
@@ -693,11 +740,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAgAAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:23:51.373Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 24,
+              "DocumentIndex": 25,
               "Title": "IPasswordHasher.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\IPasswordHasher.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\IPasswordHasher.cs",
@@ -706,11 +754,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAgAAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:23:35.553Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 25,
+              "DocumentIndex": 26,
               "Title": "IOtpService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\IOtpService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\IOtpService.cs",
@@ -719,11 +768,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAABsAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-13T07:29:28.667Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 26,
+              "DocumentIndex": 27,
               "Title": "ILoginService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\ILoginService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\ILoginService.cs",
@@ -732,11 +782,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAoAAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:22:52.869Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 27,
+              "DocumentIndex": 28,
               "Title": "IJwtTokenGenerator.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\IJwtTokenGenerator.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\IJwtTokenGenerator.cs",
@@ -745,11 +796,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-12T05:38:20.209Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 28,
+              "DocumentIndex": 29,
               "Title": "MiddlemanNotification.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Domain\\Entities\\MiddlemanNotification.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Domain\\Entities\\MiddlemanNotification.cs",
@@ -758,11 +810,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAQAAAAkAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-18T10:21:03.213Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 31,
+              "DocumentIndex": 32,
               "Title": "MiddlemanNotificationRepository.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\Repositories\\MiddlemanNotificationRepository.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Infrastructure\\Repositories\\MiddlemanNotificationRepository.cs",
@@ -771,11 +824,12 @@
               "ViewState": "AgIAAFkAAAAAAAAAAAAQwEMAAABEAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-18T10:22:52.77Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 30,
+              "DocumentIndex": 31,
               "Title": "MiddlemanNotificationsController.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Api\\Controllers\\MiddlemanNotificationsController.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Api\\Controllers\\MiddlemanNotificationsController.cs",
@@ -784,11 +838,12 @@
               "ViewState": "AgIAAAwAAAAAAAAAAAAAAAUAAAAdAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-18T10:27:30.604Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 29,
+              "DocumentIndex": 30,
               "Title": "MiddlemanProfileController.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Api\\Controllers\\MiddlemanProfileController.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Api\\Controllers\\MiddlemanProfileController.cs",
@@ -797,11 +852,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAEAAAAxAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-12T13:19:49.192Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 32,
+              "DocumentIndex": 33,
               "Title": "MiddlemanNotificationService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Services\\MiddlemanNotificationService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Services\\MiddlemanNotificationService.cs",
@@ -810,11 +866,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-18T09:25:49.011Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 33,
+              "DocumentIndex": 34,
               "Title": "IMiddlemanProfileService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\IMiddlemanProfileService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\IMiddlemanProfileService.cs",
@@ -823,11 +880,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAkAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-12T12:09:28.024Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 34,
+              "DocumentIndex": 35,
               "Title": "IOtpRepository.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\IOtpRepository.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\IOtpRepository.cs",
@@ -836,11 +894,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAACIAAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:19:58.139Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 35,
+              "DocumentIndex": 36,
               "Title": "IMiddlemanNotificationService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\IMiddlemanNotificationService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\IMiddlemanNotificationService.cs",
@@ -849,11 +908,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAArAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-18T09:24:27.053Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 36,
+              "DocumentIndex": 37,
               "Title": "IMiddlemanNotificationRepository.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\IMiddlemanNotificationRepository.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\IMiddlemanNotificationRepository.cs",
@@ -862,11 +922,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAArAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-18T09:21:10.884Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 37,
+              "DocumentIndex": 38,
               "Title": "MiddlemanNotificationDtos.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\DTOs\\MiddlemanNotificationDtos.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\DTOs\\MiddlemanNotificationDtos.cs",
@@ -875,11 +936,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAACwAAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-18T09:28:34.97Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 38,
+              "DocumentIndex": 39,
               "Title": "OtpRepository.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\Repositories\\OtpRepository.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Infrastructure\\Repositories\\OtpRepository.cs",
@@ -888,11 +950,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAMAAAAuAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:31:29.962Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 39,
+              "DocumentIndex": 40,
               "Title": "RegistrationController.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Api\\Controllers\\RegistrationController.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Api\\Controllers\\RegistrationController.cs",
@@ -901,11 +964,12 @@
               "ViewState": "AgIAAAYAAAAAAAAAAAAAABcAAAA3AAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-12T06:09:15.459Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 40,
+              "DocumentIndex": 41,
               "Title": "VendorProfileController.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Api\\Controllers\\VendorProfileController.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Api\\Controllers\\VendorProfileController.cs",
@@ -914,11 +978,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAJUAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T19:00:43.434Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 80,
+              "DocumentIndex": 81,
               "Title": "VendorProfileDtos.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\DTOs\\VendorProfileDtos.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\DTOs\\VendorProfileDtos.cs",
@@ -927,11 +992,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAEsAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T17:14:59.779Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 81,
+              "DocumentIndex": 82,
               "Title": "VendorMobileChangeDtos.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\DTOs\\VendorMobileChangeDtos.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\DTOs\\VendorMobileChangeDtos.cs",
@@ -940,11 +1006,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T17:12:27.157Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 82,
+              "DocumentIndex": 83,
               "Title": "OtpDtos.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\DTOs\\OtpDtos.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\DTOs\\OtpDtos.cs",
@@ -953,11 +1020,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:21:13.138Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 83,
+              "DocumentIndex": 84,
               "Title": "MiddlemanProfileDtos.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\DTOs\\MiddlemanProfileDtos.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\DTOs\\MiddlemanProfileDtos.cs",
@@ -966,11 +1034,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-12T12:03:15.238Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 84,
+              "DocumentIndex": 85,
               "Title": "FarmerProfileDtos.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\DTOs\\FarmerProfileDtos.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\DTOs\\FarmerProfileDtos.cs",
@@ -979,11 +1048,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T14:37:34.012Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 85,
+              "DocumentIndex": 86,
               "Title": "CustomerProfileDtos.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\DTOs\\CustomerProfileDtos.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\DTOs\\CustomerProfileDtos.cs",
@@ -992,11 +1062,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAKcAAAAFAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T19:29:25.016Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 86,
+              "DocumentIndex": 87,
               "Title": "CustomerProfileSetup.sql ",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\DatabaseScripts\\CustomerProfileSetup.sql",
               "RelativeDocumentMoniker": "DatabaseScripts\\CustomerProfileSetup.sql",
@@ -1004,11 +1075,12 @@
               "RelativeToolTip": "DatabaseScripts\\CustomerProfileSetup.sql",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000826|",
               "WhenOpened": "2026-11-14T19:56:45.547Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2 "
             },
             {
               "$type": "Document",
-              "DocumentIndex": 87,
+              "DocumentIndex": 88,
               "Title": "AgriPurchaseBilling.Application",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\AgriPurchaseBilling.Application.csproj",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\AgriPurchaseBilling.Application.csproj",
@@ -1021,7 +1093,7 @@
             },
             {
               "$type": "Document",
-              "DocumentIndex": 41,
+              "DocumentIndex": 42,
               "Title": "FarmerProfileController.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Api\\Controllers\\FarmerProfileController.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Api\\Controllers\\FarmerProfileController.cs",
@@ -1030,11 +1102,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAEAAAAxAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:13:43.359Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 42,
+              "DocumentIndex": 43,
               "Title": "CustomerProfileController.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Api\\Controllers\\CustomerProfileController.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Api\\Controllers\\CustomerProfileController.cs",
@@ -1043,11 +1116,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAUAAAAdAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T19:47:26.537Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 43,
+              "DocumentIndex": 44,
               "Title": "SmtpEmailService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\Services\\SmtpEmailService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Infrastructure\\Services\\SmtpEmailService.cs",
@@ -1056,11 +1130,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAMAAAApAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:32:58.66Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 44,
+              "DocumentIndex": 45,
               "Title": "PasswordHasher.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\Services\\PasswordHasher.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Infrastructure\\Services\\PasswordHasher.cs",
@@ -1069,11 +1144,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAEAAAAxAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:32:41.505Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 45,
+              "DocumentIndex": 46,
               "Title": "MiddlemanProfileService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\Services\\MiddlemanProfileService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Infrastructure\\Services\\MiddlemanProfileService.cs",
@@ -1082,11 +1158,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAGQAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T19:55:40.322Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 46,
+              "DocumentIndex": 47,
               "Title": "VendorProfileRepository.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\Repositories\\VendorProfileRepository.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Infrastructure\\Repositories\\VendorProfileRepository.cs",
@@ -1095,11 +1172,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAOkAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T18:59:47.243Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 47,
+              "DocumentIndex": 48,
               "Title": "FarmerProfileRepository.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\Repositories\\FarmerProfileRepository.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Infrastructure\\Repositories\\FarmerProfileRepository.cs",
@@ -1108,11 +1186,12 @@
               "ViewState": "AgIAAJ0AAAAAAAAAAIBJwAUAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:11:37.447Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 48,
+              "DocumentIndex": 49,
               "Title": "CustomerProfileRepository.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\Repositories\\CustomerProfileRepository.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Infrastructure\\Repositories\\CustomerProfileRepository.cs",
@@ -1121,11 +1200,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAYAAAASAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T19:44:27.291Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 88,
+              "DocumentIndex": 89,
               "Title": "CustomerUser.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Downloads\\ARPPB_Profiles\\Backend\\AgriPurchaseBilling.Infrastructure\\Data\\CustomerUser.cs",
               "RelativeDocumentMoniker": "..\\..\\..\\Downloads\\ARPPB_Profiles\\Backend\\AgriPurchaseBilling.Infrastructure\\Data\\CustomerUser.cs",
@@ -1134,11 +1214,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAxAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T19:43:12.137Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 89,
+              "DocumentIndex": 90,
               "Title": "CustomerDbContext.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Downloads\\ARPPB_Profiles\\Backend\\AgriPurchaseBilling.Infrastructure\\Data\\CustomerDbContext.cs",
               "RelativeDocumentMoniker": "..\\..\\..\\Downloads\\ARPPB_Profiles\\Backend\\AgriPurchaseBilling.Infrastructure\\Data\\CustomerDbContext.cs",
@@ -1147,11 +1228,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAABIAAAAVAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T19:40:40.115Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 49,
+              "DocumentIndex": 50,
               "Title": "CustomerProfileModuleExtensions.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\Configuration\\CustomerProfileModuleExtensions.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Infrastructure\\Configuration\\CustomerProfileModuleExtensions.cs",
@@ -1160,11 +1242,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAUAAAAvAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T19:46:09.396Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 50,
+              "DocumentIndex": 51,
               "Title": "VendorProfile.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Domain\\Entities\\VendorProfile.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Domain\\Entities\\VendorProfile.cs",
@@ -1173,11 +1256,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAB0AAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T18:58:27.038Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 51,
+              "DocumentIndex": 52,
               "Title": "VendorBankAccount.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Domain\\Entities\\VendorBankAccount.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Domain\\Entities\\VendorBankAccount.cs",
@@ -1186,11 +1270,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAABEAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T18:58:31.892Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 52,
+              "DocumentIndex": 53,
               "Title": "Vendor.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Domain\\Entities\\Vendor.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Domain\\Entities\\Vendor.cs",
@@ -1199,11 +1284,12 @@
               "ViewState": "AgIAAAIAAAAAAAAAAAD4vw8AAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:30:42.723Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 53,
+              "DocumentIndex": 54,
               "Title": "UserOtp.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Domain\\Entities\\UserOtp.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Domain\\Entities\\UserOtp.cs",
@@ -1212,11 +1298,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAABoAAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:30:25.171Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 54,
+              "DocumentIndex": 55,
               "Title": "UserMobileHistory.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Domain\\Entities\\UserMobileHistory.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Domain\\Entities\\UserMobileHistory.cs",
@@ -1225,11 +1312,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:06:48.148Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 55,
+              "DocumentIndex": 56,
               "Title": "User.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Domain\\Entities\\User.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Domain\\Entities\\User.cs",
@@ -1238,11 +1326,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAnAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-12T06:03:36.934Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 56,
+              "DocumentIndex": 57,
               "Title": "MiddlemanProfile.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Domain\\Entities\\MiddlemanProfile.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Domain\\Entities\\MiddlemanProfile.cs",
@@ -1251,11 +1340,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-12T13:59:15.169Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 57,
+              "DocumentIndex": 58,
               "Title": "Middleman.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Domain\\Entities\\Middleman.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Domain\\Entities\\Middleman.cs",
@@ -1264,11 +1354,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAA4AAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-12T06:03:14.578Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 58,
+              "DocumentIndex": 59,
               "Title": "FarmerMobileHistory.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Domain\\Entities\\FarmerMobileHistory.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Domain\\Entities\\FarmerMobileHistory.cs",
@@ -1277,11 +1368,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T15:46:42.054Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 59,
+              "DocumentIndex": 60,
               "Title": "FarmerBankAccount.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Domain\\Entities\\FarmerBankAccount.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Domain\\Entities\\FarmerBankAccount.cs",
@@ -1290,11 +1382,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T15:46:15.657Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 60,
+              "DocumentIndex": 61,
               "Title": "Farmer.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Domain\\Entities\\Farmer.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Domain\\Entities\\Farmer.cs",
@@ -1303,11 +1396,12 @@
               "ViewState": "AgIAAA8AAAAAAAAAACBmwBsAAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T15:44:59.467Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 61,
+              "DocumentIndex": 62,
               "Title": "Customer.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Domain\\Entities\\Customer.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Domain\\Entities\\Customer.cs",
@@ -1316,11 +1410,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAA4AAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:27:29.403Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 62,
+              "DocumentIndex": 63,
               "Title": "VendorProfileService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Services\\VendorProfileService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Services\\VendorProfileService.cs",
@@ -1329,11 +1424,12 @@
               "ViewState": "AgIAAFQAAAAAAAAAAAAiwAMAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T17:27:04.913Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 63,
+              "DocumentIndex": 64,
               "Title": "VendorMobileChangeService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Services\\VendorMobileChangeService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Services\\VendorMobileChangeService.cs",
@@ -1342,11 +1438,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T17:26:37.236Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 64,
+              "DocumentIndex": 65,
               "Title": "OtpService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Services\\OtpService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Services\\OtpService.cs",
@@ -1355,11 +1452,12 @@
               "ViewState": "AgIAAGsAAAAAAAAAAAAnwLgAAAAIAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-13T07:56:57.867Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 65,
+              "DocumentIndex": 66,
               "Title": "LoginService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Services\\LoginService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Services\\LoginService.cs",
@@ -1368,11 +1466,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAALcAAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-12T05:44:39.898Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 66,
+              "DocumentIndex": 67,
               "Title": "ForgotPasswordService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Services\\ForgotPasswordService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Services\\ForgotPasswordService.cs",
@@ -1381,11 +1480,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAIAAAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:25:24.53Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 67,
+              "DocumentIndex": 68,
               "Title": "FarmerProfileService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Services\\FarmerProfileService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Services\\FarmerProfileService.cs",
@@ -1394,11 +1494,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAMAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T14:54:39.751Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 68,
+              "DocumentIndex": 69,
               "Title": "CustomerProfileService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Services\\CustomerProfileService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Services\\CustomerProfileService.cs",
@@ -1407,24 +1508,24 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAUAAAAlAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T19:33:08.078Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 69,
+              "DocumentIndex": 70,
               "Title": "MiddlemanProfileService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\AppData\\Local\\Temp\\CopilotBaseline\\Deleted\\-1877409672\\MiddlemanProfileService.cs",
               "RelativeDocumentMoniker": "..\\..\\..\\AppData\\Local\\Temp\\CopilotBaseline\\Deleted\\-1877409672\\MiddlemanProfileService.cs",
               "ToolTip": "C:\\Users\\ADMIN\\AppData\\Local\\Temp\\CopilotBaseline\\Deleted\\-1877409672\\MiddlemanProfileService.cs",
               "RelativeToolTip": "..\\..\\..\\AppData\\Local\\Temp\\CopilotBaseline\\Deleted\\-1877409672\\MiddlemanProfileService.cs",
-              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T19:59:23.492Z",
               "OwnerCaption": "%3"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 70,
+              "DocumentIndex": 71,
               "Title": "IVendorProfileService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\IVendorProfileService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\IVendorProfileService.cs",
@@ -1433,11 +1534,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T17:23:16.845Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 71,
+              "DocumentIndex": 72,
               "Title": "IVendorProfileRepository.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\IVendorProfileRepository.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\IVendorProfileRepository.cs",
@@ -1446,11 +1548,12 @@
               "ViewState": "AgIAAAEAAAAAAAAAAAAmwA8AAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T18:58:35.921Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 72,
+              "DocumentIndex": 73,
               "Title": "IVendorMobileChangeService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\IVendorMobileChangeService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\IVendorMobileChangeService.cs",
@@ -1459,11 +1562,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAoAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T17:22:26.646Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 73,
+              "DocumentIndex": 74,
               "Title": "IUserRepository.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\IUserRepository.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\IUserRepository.cs",
@@ -1472,11 +1576,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:24:08.084Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 74,
+              "DocumentIndex": 75,
               "Title": "IForgotPasswordService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\IForgotPasswordService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\IForgotPasswordService.cs",
@@ -1485,11 +1590,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:22:24.26Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 75,
+              "DocumentIndex": 76,
               "Title": "IFarmerProfileService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\IFarmerProfileService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\IFarmerProfileService.cs",
@@ -1498,11 +1604,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAArAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T14:42:06.511Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 76,
+              "DocumentIndex": 77,
               "Title": "IFarmerProfileRepository.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\IFarmerProfileRepository.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\IFarmerProfileRepository.cs",
@@ -1511,11 +1618,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T14:39:45.291Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 77,
+              "DocumentIndex": 78,
               "Title": "IEmailService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\IEmailService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\IEmailService.cs",
@@ -1524,11 +1632,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAYAAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T16:21:54.726Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 78,
+              "DocumentIndex": 79,
               "Title": "ICustomerProfileService.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\ICustomerProfileService.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\ICustomerProfileService.cs",
@@ -1537,11 +1646,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAArAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T19:31:46.143Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 79,
+              "DocumentIndex": 80,
               "Title": "ICustomerProfileRepository.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Application\\Interfaces\\ICustomerProfileRepository.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Application\\Interfaces\\ICustomerProfileRepository.cs",
@@ -1550,11 +1660,12 @@
               "ViewState": "AgIAAAAAAAAAAAAAAAAAABYAAAAFAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-14T19:31:00.704Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 90,
+              "DocumentIndex": 91,
               "Title": "FarmerSalesModuleExtensions.cs",
               "DocumentMoniker": "C:\\Users\\ADMIN\\Music\\ARPPB_B\\Backend\\AgriPurchaseBilling.Infrastructure\\Configuration\\FarmerSalesModuleExtensions.cs",
               "RelativeDocumentMoniker": "AgriPurchaseBilling.Infrastructure\\Configuration\\FarmerSalesModuleExtensions.cs",
@@ -1563,6 +1674,7 @@
               "ViewState": "AgIAAGcAAAAAAAAAACBjwAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-11-23T04:55:36.288Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             }
           ]
