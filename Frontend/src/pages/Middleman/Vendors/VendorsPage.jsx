@@ -7,17 +7,23 @@ import { MiddlemanPageHeader } from '../components/layout/MiddlemanPageHeader';
 import { VendorTable } from '../components/vendors/VendorTable';
 import { VendorForm } from '../components/vendors/VendorForm';
 import { VendorDetails } from '../components/vendors/VendorDetails';
+import { PartnerSalesHistoryModal } from '../components/common/PartnerSalesHistoryModal';
+import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { SearchInput } from '../components/common/SearchInput';
 import { FilterDropdown } from '../components/common/FilterDropdown';
 import { Pagination } from '../components/common/Pagination';
 import { SectionCard } from '../components/common/SectionCard';
 import { VENDOR_BUSINESS_TYPES } from '../../../data/mock/middleman/vendorData';
-import { fetchMiddlemanVendorByIdApi } from '../../../services/middlemanVendorService';
+import {
+  fetchMiddlemanVendorByIdApi,
+  fetchMiddlemanVendorHistoryApi,
+  mapMiddlemanVendorSaleRecordDto,
+} from '../../../services/middlemanVendorService';
 
 export const VendorsPage = ({ initialOpenRegister = false }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { vendors, addVendor, updateVendor, vendorSales, loadingStates } = useMiddleman();
+  const { vendors, addVendor, updateVendor, deleteVendor, vendorSales, loadingStates } = useMiddleman();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
@@ -34,6 +40,22 @@ export const VendorsPage = ({ initialOpenRegister = false }) => {
   const [isFormOpen, setIsFormOpen] = useState(shouldOpenRegister);
   const [editingVendor, setEditingVendor] = useState(null);
   const [viewingVendor, setViewingVendor] = useState(null);
+  const [historyVendor, setHistoryVendor] = useState(null);
+  const [apiVendorHistory, setApiVendorHistory] = useState(null);
+  const [deletingVendor, setDeletingVendor] = useState(null);
+
+  const handleViewVendorHistory = async (v) => {
+    setHistoryVendor(v);
+    setApiVendorHistory(null);
+    const id = v?.vendorId || v?.id;
+    if (id) {
+      const hist = await fetchMiddlemanVendorHistoryApi(id);
+      const list = Array.isArray(hist?.sales) ? hist.sales : null;
+      if (list) {
+        setApiVendorHistory(list.map((s) => mapMiddlemanVendorSaleRecordDto(s)));
+      }
+    }
+  };
 
   const handleViewVendor = async (v) => {
     setViewingVendor(v);
@@ -165,7 +187,8 @@ export const VendorsPage = ({ initialOpenRegister = false }) => {
             setEditingVendor(v);
             setIsFormOpen(true);
           }}
-          onViewSales={(v) => navigate('/middleman/sales-history', { state: { partyFilter: v.businessName } })}
+          onViewSales={handleViewVendorHistory}
+          onDelete={(v) => setDeletingVendor(v)}
         />
 
         <Pagination
@@ -209,6 +232,43 @@ export const VendorsPage = ({ initialOpenRegister = false }) => {
           }}
         />
       )}
+
+      {historyVendor && (
+        <PartnerSalesHistoryModal
+          partnerName={historyVendor.businessName || historyVendor.ownerName}
+          partnerCode={historyVendor.vendorId}
+          partnerLabel="Vendor"
+          receivablesDue={historyVendor.outstandingReceivables}
+          sales={
+            apiVendorHistory ||
+            vendorSales.filter((s) => s.vendorId === historyVendor.vendorId)
+          }
+          onClose={() => {
+            setHistoryVendor(null);
+            setApiVendorHistory(null);
+          }}
+        />
+      )}
+
+      <ConfirmDialog
+        isOpen={Boolean(deletingVendor)}
+        title="Delete Vendor Record"
+        message={`Delete ${deletingVendor?.businessName || 'this vendor'} (${deletingVendor?.vendorId || ''})? Vendors with sales or ledger history cannot be deleted.`}
+        confirmLabel="Delete Vendor"
+        isDanger
+        onCancel={() => setDeletingVendor(null)}
+        onConfirm={async () => {
+          const target = deletingVendor;
+          setDeletingVendor(null);
+          if (!target) return;
+          try {
+            await deleteVendor(target.vendorId || target.id);
+            toast.success('Vendor record deleted.');
+          } catch (err) {
+            toast.error(err?.response?.data?.message || err?.message || 'Unable to delete vendor.');
+          }
+        }}
+      />
     </div>
   );
 };

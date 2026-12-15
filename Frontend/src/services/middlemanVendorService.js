@@ -207,30 +207,51 @@ export async function fetchMiddlemanVendorSalesApi(params = {}) {
       }
     }
 
+    export async function deleteMiddlemanVendorApi(id) {
+      if (!id) return false;
+      await api.delete(Endpoints.MiddlemanVendors.delete(id));
+      return true;
+    }
+
+    export async function fetchMiddlemanVendorHistoryApi(id) {
+      if (!id) return null;
+      try {
+        const res = await api.get(Endpoints.MiddlemanVendors.history(id));
+        return res.data?.data ?? res.data ?? null;
+      } catch (err) {
+        console.warn('fetchMiddlemanVendorHistoryApi error:', err?.message || err);
+        return null;
+      }
+    }
+
+    function buildVendorSaleRequestBody(saleData = {}) {
+      return {
+        vendorId: saleData.vendorId,
+        vendorName: saleData.vendorName || saleData.businessName,
+        businessName: saleData.businessName,
+        cropName: saleData.cropName,
+        variety: saleData.variety || 'Standard',
+        quality: saleData.quality || 'Grade A',
+        qualityGrade: saleData.quality || 'Grade A',
+        quantity: Number(saleData.quantity) || 0,
+        unit: saleData.unit || 'Quintal',
+        rate: Number(saleData.rate) || 0,
+        pricePerQuintal: Number(saleData.rate) || 0,
+        transportation: Number(saleData.transportation) || 0,
+        transportationCharges: Number(saleData.transportation) || 0,
+        otherCharges: Number(saleData.otherCharges) || 0,
+        salesDate: saleData.salesDate || new Date().toISOString().slice(0, 10),
+        expectedDeliveryDate: saleData.expectedDeliveryDate || null,
+        expectedPaymentDate: saleData.expectedPaymentDate || null,
+        deliveryLocation: saleData.deliveryLocation || null,
+        notes: saleData.notes || null,
+        isDraft: Boolean(saleData.isDraft),
+      };
+    }
+
     export async function createMiddlemanVendorSaleApi(saleData) {
       try {
-          const res = await api.post(Endpoints.MiddlemanVendorSales.create, {
-            vendorId: saleData.vendorId,
-            vendorName: saleData.vendorName || saleData.businessName,
-            businessName: saleData.businessName,
-            cropName: saleData.cropName,
-            variety: saleData.variety || 'Standard',
-            quality: saleData.quality || 'Grade A',
-            qualityGrade: saleData.quality || 'Grade A',
-            quantity: Number(saleData.quantity) || 0,
-            unit: saleData.unit || 'Quintal',
-            rate: Number(saleData.rate) || 0,
-            pricePerQuintal: Number(saleData.rate) || 0,
-            transportation: Number(saleData.transportation) || 0,
-            transportationCharges: Number(saleData.transportation) || 0,
-            otherCharges: Number(saleData.otherCharges) || 0,
-            salesDate: saleData.salesDate || new Date().toISOString().slice(0, 10),
-            expectedDeliveryDate: saleData.expectedDeliveryDate || null,
-            expectedPaymentDate: saleData.expectedPaymentDate || null,
-            deliveryLocation: saleData.deliveryLocation || null,
-            notes: saleData.notes || null,
-            isDraft: Boolean(saleData.isDraft),
-          });
+          const res = await api.post(Endpoints.MiddlemanVendorSales.create, buildVendorSaleRequestBody(saleData));
           const dto = res.data?.data ?? res.data;
           return dto ? mapMiddlemanVendorSaleRecordDto(dto, saleData) : null;
         } catch (err) {
@@ -238,3 +259,21 @@ export async function fetchMiddlemanVendorSalesApi(params = {}) {
           throw err;
         }
       }
+
+    export async function updateMiddlemanVendorSaleApi(id, saleData) {
+      if (!id) return null;
+      try {
+        const res = await api.put(Endpoints.MiddlemanVendorSales.update(id), buildVendorSaleRequestBody(saleData));
+        const dto = res.data?.data ?? res.data;
+        return dto ? mapMiddlemanVendorSaleRecordDto(dto, saleData) : null;
+      } catch (err) {
+        console.error('updateMiddlemanVendorSaleApi error:', err);
+        throw err;
+      }
+    }
+
+    export async function deleteMiddlemanVendorSaleApi(id) {
+      if (!id) return false;
+      await api.delete(Endpoints.MiddlemanVendorSales.delete(id));
+      return true;
+    }

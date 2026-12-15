@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye, Edit2, ShoppingBag } from 'lucide-react';
+import { Eye, Edit2, ShoppingBag, Trash2 } from 'lucide-react';
 import { TableSkeletonBody } from '../common/LoadingState';
 import { EmptyState } from '../common/EmptyState';
 import { formatINR, formatIndianNumber } from '../../../../utils/middleman/formatters';
@@ -10,6 +10,7 @@ export const VendorTable = ({
   onView,
   onEdit,
   onViewSales,
+  onDelete,
 }) => {
   if (!loading && vendors.length === 0) {
     return (
@@ -93,6 +94,16 @@ export const VendorTable = ({
                   >
                     <ShoppingBag className="w-4 h-4 shrink-0 !max-w-none" />
                   </button>
+                  {onDelete && vendor.sourcePortal !== 'Vendor Portal' && (
+                    <button
+                      type="button"
+                      onClick={() => onDelete(vendor)}
+                      className="inline-flex items-center justify-center w-7 h-7 min-w-[28px] min-h-[28px] p-1.5 rounded-lg hover:bg-rose-50 text-rose-600 shrink-0 transition-colors cursor-pointer"
+                      title="Delete Vendor"
+                    >
+                      <Trash2 className="w-4 h-4 shrink-0 !max-w-none" />
+                    </button>
+                  )}
                 </div>
               </td>
             </tr>

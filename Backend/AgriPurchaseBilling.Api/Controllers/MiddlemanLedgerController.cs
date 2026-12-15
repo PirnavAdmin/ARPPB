@@ -193,6 +193,29 @@ namespace AgriPurchaseBilling.Api.Controllers
         }
 
         /// <summary>
+        /// Delete an unsettled manual journal ledger voucher.
+        /// DELETE /api/v1/middleman/ledger/{id}
+        /// </summary>
+        [HttpDelete("{id}")]
+        [EndpointSummary("Delete a manual ledger entry")]
+        public async Task<IActionResult> Delete(string id)
+        {
+            var userId = GetUserId();
+            var numId = ResolveLedgerId(id);
+            if (numId <= 0) return NotFound(new { success = false, message = $"Ledger entry '{id}' not found." });
+
+            try
+            {
+                await _ledgerService.DeleteAsync(numId, userId);
+                return Ok(new { success = true, message = "Ledger entry deleted successfully." });
+            }
+            catch (AgriPurchaseBilling.Application.Interfaces.VendorPortal.VendorPortalException ex)
+            {
+                return StatusCode(ex.StatusCode, new { success = false, message = ex.Message });
+            }
+        }
+
+        /// <summary>
         /// Settle an existing ledger voucher (full settlement or partial amount with payment details).
         /// POST /api/v1/middleman/ledger/{id}/settle
         /// </summary>
@@ -226,6 +249,19 @@ namespace AgriPurchaseBilling.Api.Controllers
             var userId = GetUserId();
             var numId = ResolveLedgerId(id);
             var history = await _ledgerService.GetPaymentHistoryAsync(userId, id, numId > 0 ? numId : null);
+            return Ok(new { success = true, data = history });
+        }
+
+        /// <summary>
+        /// Get all Middleman payment installment records (optionally filtered by transactionId).
+        /// GET /api/v1/middleman/payments
+        /// </summary>
+        [HttpGet("/api/v1/middleman/payments")]
+        [EndpointSummary("List middleman payment receipts")]
+        public async Task<IActionResult> GetPayments([FromQuery] string? transactionId = null)
+        {
+            var userId = GetUserId();
+            var history = await _ledgerService.GetPaymentHistoryAsync(userId, transactionId, null);
             return Ok(new { success = true, data = history });
         }
     }

@@ -178,6 +178,7 @@ export const MiddlemanFarmers = {
   create: endpoint("POST", "/api/v1/middleman/farmers"),
   getById: endpoint("GET", "/api/v1/middleman/farmers/{id}"),
   update: endpoint("PUT", "/api/v1/middleman/farmers/{id}"),
+  delete: endpoint("DELETE", "/api/v1/middleman/farmers/{id}"),
   history: endpoint("GET", "/api/v1/middleman/farmers/{id}/history"),
 };
 
@@ -189,6 +190,8 @@ export const MiddlemanCustomers = {
   create: endpoint("POST", "/api/v1/middleman/customers"),
   getById: endpoint("GET", "/api/v1/middleman/customers/{id}"),
   update: endpoint("PUT", "/api/v1/middleman/customers/{id}"),
+  delete: endpoint("DELETE", "/api/v1/middleman/customers/{id}"),
+  history: endpoint("GET", "/api/v1/middleman/customers/{id}/history"),
 };
 
 // --------------------------------------------------
@@ -198,6 +201,8 @@ export const MiddlemanCustomerSales = {
   getAll: endpoint("GET", "/api/v1/middleman/customer-sales"),
   create: endpoint("POST", "/api/v1/middleman/customer-sales"),
   getById: endpoint("GET", "/api/v1/middleman/customer-sales/{id}"),
+  update: endpoint("PUT", "/api/v1/middleman/customer-sales/{id}"),
+  delete: endpoint("DELETE", "/api/v1/middleman/customer-sales/{id}"),
 };
 
 // --------------------------------------------------
@@ -208,6 +213,7 @@ export const MiddlemanInventory = {
   getAll: endpoint("GET", "/api/v1/middleman/inventory"),
   createBatch: endpoint("POST", "/api/v1/middleman/inventory/batches"),
   updateBatch: endpoint("PUT", "/api/v1/middleman/inventory/batches/{id}"),
+  deleteBatch: endpoint("DELETE", "/api/v1/middleman/inventory/batches/{id}"),
 };
 
 // --------------------------------------------------
@@ -217,9 +223,11 @@ export const MiddlemanLedger = {
   getAll: endpoint("GET", "/api/v1/middleman/ledger"),
   create: endpoint("POST", "/api/v1/middleman/ledger"),
   update: endpoint("PUT", "/api/v1/middleman/ledger/{id}"),
+  delete: endpoint("DELETE", "/api/v1/middleman/ledger/{id}"),
   settle: endpoint("POST", "/api/v1/middleman/ledger/{id}/settle"),
   settlePost: endpoint("POST", "/api/v1/middleman/ledger/{id}/settle"),
   payments: endpoint("GET", "/api/v1/middleman/ledger/{id}/payments"),
+  allPayments: endpoint("GET", "/api/v1/middleman/payments"),
 };
 
 // --------------------------------------------------
@@ -265,6 +273,8 @@ export const MiddlemanPurchases = {
   getAll: endpoint("GET", "/api/v1/middleman/purchases"),
   create: endpoint("POST", "/api/v1/middleman/purchases"),
   getById: endpoint("GET", "/api/v1/middleman/purchases/{id}"),
+  update: endpoint("PUT", "/api/v1/middleman/purchases/{id}"),
+  delete: endpoint("DELETE", "/api/v1/middleman/purchases/{id}"),
 };
 
 // --------------------------------------------------
@@ -294,6 +304,8 @@ export const MiddlemanVendorSales = {
   getAll: endpoint("GET", "/api/v1/middleman/vendor-sales"),
   create: endpoint("POST", "/api/v1/middleman/vendor-sales"),
   getById: endpoint("GET", "/api/v1/middleman/vendor-sales/{id}"),
+  update: endpoint("PUT", "/api/v1/middleman/vendor-sales/{id}"),
+  delete: endpoint("DELETE", "/api/v1/middleman/vendor-sales/{id}"),
 };
 
 // --------------------------------------------------
@@ -304,6 +316,8 @@ export const MiddlemanVendors = {
   create: endpoint("POST", "/api/v1/middleman/vendors"),
   getById: endpoint("GET", "/api/v1/middleman/vendors/{id}"),
   update: endpoint("PUT", "/api/v1/middleman/vendors/{id}"),
+  delete: endpoint("DELETE", "/api/v1/middleman/vendors/{id}"),
+  history: endpoint("GET", "/api/v1/middleman/vendors/{id}/history"),
 };
 
 // --------------------------------------------------

@@ -22,19 +22,24 @@ import {
   fetchMiddlemanFarmersApi,
   registerMiddlemanFarmerApi,
   updateMiddlemanFarmerApi,
+  deleteMiddlemanFarmerApi,
 } from '../../services/middlemanFarmerService';
 import {
   fetchMiddlemanPurchasesApi,
   createMiddlemanPurchaseApi,
+  updateMiddlemanPurchaseApi,
+  deleteMiddlemanPurchaseApi,
 } from '../../services/middlemanPurchaseService';
 import {
   fetchMiddlemanDashboardApi,
   fetchMiddlemanInventoryApi,
   createMiddlemanInventoryBatchApi,
   updateMiddlemanInventoryBatchApi,
+  deleteMiddlemanInventoryBatchApi,
   fetchMiddlemanLedgerSummaryApi,
   createMiddlemanLedgerApi,
   updateMiddlemanLedgerApi,
+  deleteMiddlemanLedgerApi,
   settleMiddlemanLedgerApi,
   fetchMiddlemanNotificationsApi,
   createMiddlemanNotificationApi,
@@ -46,8 +51,11 @@ import {
   fetchMiddlemanVendorsApi,
   registerMiddlemanVendorApi,
   updateMiddlemanVendorApi,
+  deleteMiddlemanVendorApi,
   fetchMiddlemanVendorSalesApi,
   createMiddlemanVendorSaleApi,
+  updateMiddlemanVendorSaleApi,
+  deleteMiddlemanVendorSaleApi,
 } from '../../services/middlemanVendorService';
 import {
   fetchMiddlemanConfirmationsApi,
@@ -58,8 +66,11 @@ import {
   fetchMiddlemanCustomersApi,
   registerMiddlemanCustomerApi,
   updateMiddlemanCustomerApi,
+  deleteMiddlemanCustomerApi,
   fetchMiddlemanCustomerSalesApi,
   createMiddlemanCustomerSaleApi,
+  updateMiddlemanCustomerSaleApi,
+  deleteMiddlemanCustomerSaleApi,
 } from '../../services/middlemanCustomerService';
 
 const STORAGE_KEY = 'agriconnect_middleman_state_v1';
@@ -812,6 +823,12 @@ export const MiddlemanProvider = ({ children }) => {
     return saved;
   }, []);
 
+  const deleteFarmer = useCallback(async (id) => {
+    await deleteMiddlemanFarmerApi(id);
+    setFarmers((prev) => prev.filter((f) => f.farmerId !== id && String(f.id) !== String(id)));
+    return true;
+  }, []);
+
   // Vendor actions
   const addVendor = useCallback(async (data) => {
     const saved = await registerMiddlemanVendorApi(data);
@@ -865,6 +882,12 @@ export const MiddlemanProvider = ({ children }) => {
     return saved;
   }, []);
 
+  const deleteVendor = useCallback(async (id) => {
+    await deleteMiddlemanVendorApi(id);
+    setVendors((prev) => prev.filter((v) => v.vendorId !== id && String(v.id) !== String(id)));
+    return true;
+  }, []);
+
   // Customer actions
   const addCustomer = useCallback(async (data) => {
     const saved = await registerMiddlemanCustomerApi(data);
@@ -899,6 +922,12 @@ export const MiddlemanProvider = ({ children }) => {
       )
     );
     return saved;
+  }, []);
+
+  const deleteCustomer = useCallback(async (id) => {
+    await deleteMiddlemanCustomerApi(id);
+    setCustomers((prev) => prev.filter((c) => c.customerId !== id && String(c.id) !== String(id)));
+    return true;
   }, []);
 
   // Purchase Actions
@@ -943,6 +972,25 @@ export const MiddlemanProvider = ({ children }) => {
 
     return purchaseRecord;
   }, [addNotification, refreshConfirmations, refreshLedger]);
+
+  const updatePurchase = useCallback(async (id, data, isDraft = false) => {
+    const saved = await updateMiddlemanPurchaseApi(id, { ...data, isDraft });
+    if (saved) {
+      setPurchases((prev) =>
+        prev.map((p) => (p.purchaseId === id || String(p.id) === String(id) ? { ...p, ...saved } : p))
+      );
+    }
+    if (!isDraft) {
+      await Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
+    }
+    return saved;
+  }, [refreshConfirmations, refreshLedger]);
+
+  const deletePurchase = useCallback(async (id) => {
+    await deleteMiddlemanPurchaseApi(id);
+    setPurchases((prev) => prev.filter((p) => p.purchaseId !== id && String(p.id) !== String(id)));
+    return true;
+  }, []);
 
   // Vendor Sale Actions
   const createVendorSale = useCallback(async (data, isDraft = false) => {
@@ -990,6 +1038,25 @@ export const MiddlemanProvider = ({ children }) => {
     return saleRecord;
   }, [addNotification, refreshConfirmations, refreshLedger]);
 
+  const updateVendorSale = useCallback(async (id, data, isDraft = false) => {
+    const saved = await updateMiddlemanVendorSaleApi(id, { ...data, isDraft });
+    if (saved) {
+      setVendorSales((prev) =>
+        prev.map((s) => (s.saleId === id || String(s.id) === String(id) ? { ...s, ...saved } : s))
+      );
+    }
+    if (!isDraft) {
+      await Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
+    }
+    return saved;
+  }, [refreshConfirmations, refreshLedger]);
+
+  const deleteVendorSale = useCallback(async (id) => {
+    await deleteMiddlemanVendorSaleApi(id);
+    setVendorSales((prev) => prev.filter((s) => s.saleId !== id && String(s.id) !== String(id)));
+    return true;
+  }, []);
+
   // Customer Sale Actions
       const createCustomerSale = useCallback(async (data, isDraft = false) => {
         const tempSaleId = generateId('CUS-SAL');
@@ -1035,6 +1102,25 @@ export const MiddlemanProvider = ({ children }) => {
 
         return saleRecord;
       }, [addNotification, refreshConfirmations, refreshLedger]);
+
+      const updateCustomerSale = useCallback(async (id, data, isDraft = false) => {
+        const saved = await updateMiddlemanCustomerSaleApi(id, data, isDraft);
+        if (saved) {
+          setCustomerSales((prev) =>
+            prev.map((s) => (s.saleId === id || String(s.id) === String(id) ? { ...s, ...saved } : s))
+          );
+        }
+        if (!isDraft) {
+          await Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
+        }
+        return saved;
+      }, [refreshConfirmations, refreshLedger]);
+
+      const deleteCustomerSale = useCallback(async (id) => {
+        await deleteMiddlemanCustomerSaleApi(id);
+        setCustomerSales((prev) => prev.filter((s) => s.saleId !== id && String(s.id) !== String(id)));
+        return true;
+      }, []);
 
       // Centralized OTP Confirmation Action (Server-verified so DB triggers & inventory stay authoritative)
       const confirmTransaction = useCallback(async (confirmationId, otpCode) => {
@@ -1294,6 +1380,12 @@ export const MiddlemanProvider = ({ children }) => {
         return saved;
       }, []);
 
+      const deleteInventoryBatch = useCallback(async (id) => {
+        await deleteMiddlemanInventoryBatchApi(id);
+        setInventory((prev) => prev.filter((b) => b.stockId !== id && String(b.id) !== String(id)));
+        return true;
+      }, []);
+
       // Ledger Actions
       const addLedgerEntry = useCallback(async (data) => {
         const ledgerId = generateId('LED');
@@ -1338,6 +1430,12 @@ export const MiddlemanProvider = ({ children }) => {
           console.warn('Updating ledger entry issue:', err);
           return null;
         }
+      }, []);
+
+      const deleteLedgerEntry = useCallback(async (id) => {
+        await deleteMiddlemanLedgerApi(id);
+        setLedger((prev) => prev.filter((l) => l.ledgerId !== id && String(l.id) !== String(id)));
+        return true;
       }, []);
 
       // Settle Ledger Entry (persisted directly to database with cross-screen synchronization)
@@ -1720,31 +1818,41 @@ export const MiddlemanProvider = ({ children }) => {
         refreshFarmers,
         addFarmer,
         updateFarmer,
+        deleteFarmer,
         vendors: enrichedVendors,
         rawVendors: vendors,
         refreshVendors,
         addVendor,
         updateVendor,
+        deleteVendor,
         customers: enrichedCustomers,
         rawCustomers: customers,
         refreshCustomers,
         addCustomer,
         updateCustomer,
+        deleteCustomer,
         purchases: enrichedPurchases,
         rawPurchases: purchases,
         refreshPurchases,
         createPurchase,
+        updatePurchase,
+        deletePurchase,
         vendorSales: enrichedVendorSales,
         rawVendorSales: vendorSales,
         refreshVendorSales,
         createVendorSale,
+        updateVendorSale,
+        deleteVendorSale,
         customerSales: enrichedCustomerSales,
         rawCustomerSales: customerSales,
         refreshCustomerSales,
         createCustomerSale,
+        updateCustomerSale,
+        deleteCustomerSale,
         inventory: inventoryWithSales,
         addInventoryBatch,
         updateInventoryBatch,
+        deleteInventoryBatch,
         refreshInventory,
         confirmations,
         confirmTransaction,
@@ -1754,6 +1862,7 @@ export const MiddlemanProvider = ({ children }) => {
         ledgerSummary,
         addLedgerEntry,
         updateLedgerEntry,
+        deleteLedgerEntry,
         settleLedgerEntry,
         refreshLedger,
         notifications,
@@ -1778,31 +1887,41 @@ export const MiddlemanProvider = ({ children }) => {
         refreshFarmers,
         addFarmer,
         updateFarmer,
+        deleteFarmer,
         enrichedVendors,
         vendors,
         refreshVendors,
         addVendor,
         updateVendor,
+        deleteVendor,
         enrichedCustomers,
         customers,
         refreshCustomers,
         addCustomer,
         updateCustomer,
+        deleteCustomer,
         enrichedPurchases,
         purchases,
         refreshPurchases,
         createPurchase,
+        updatePurchase,
+        deletePurchase,
         enrichedVendorSales,
         vendorSales,
         refreshVendorSales,
         createVendorSale,
+        updateVendorSale,
+        deleteVendorSale,
         enrichedCustomerSales,
         customerSales,
         refreshCustomerSales,
         createCustomerSale,
+        updateCustomerSale,
+        deleteCustomerSale,
         inventoryWithSales,
         addInventoryBatch,
         updateInventoryBatch,
+        deleteInventoryBatch,
         refreshInventory,
         confirmations,
         confirmTransaction,
@@ -1812,6 +1931,7 @@ export const MiddlemanProvider = ({ children }) => {
         ledgerSummary,
         addLedgerEntry,
         updateLedgerEntry,
+        deleteLedgerEntry,
         settleLedgerEntry,
         refreshLedger,
         notifications,

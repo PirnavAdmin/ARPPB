@@ -310,7 +310,7 @@ namespace AgriPurchaseBilling.Infrastructure.Data
                     .IsRequired(false)
                     .HasMaxLength(100);
 
-                entity.Property(e => e.BusinessLogoUrl).HasMaxLength(500);
+                entity.Property(e => e.BusinessLogoUrl).IsRequired(false);
                 entity.Property(e => e.RegisteredBusinessName)
                     .HasMaxLength(150);
 

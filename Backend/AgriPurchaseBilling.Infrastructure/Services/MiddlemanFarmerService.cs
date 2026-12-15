@@ -633,6 +633,16 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             return mobiles;
         }
 
+        public async Task<bool> DeleteFarmerAsync(long middlemanId, string farmerId)
+        {
+            await MiddlemanSpHelper.ExecuteSpNonQueryAsync(
+                _context,
+                "sp_Middleman_DeleteFarmer",
+                ("p_middleman_id", middlemanId),
+                ("p_farmer_id", farmerId?.Trim() ?? string.Empty));
+            return true;
+        }
+
         public async Task<MiddlemanFarmerHistoryDto> GetFarmerHistoryAsync(long middlemanId, string farmerId)
         {
             var farmer = await GetFarmerByIdAsync(middlemanId, farmerId);

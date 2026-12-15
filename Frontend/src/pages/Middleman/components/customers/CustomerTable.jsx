@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye, Edit2, ShoppingBag } from 'lucide-react';
+import { Eye, Edit2, ShoppingBag, Trash2 } from 'lucide-react';
 import { TableSkeletonBody } from '../common/LoadingState';
 import { EmptyState } from '../common/EmptyState';
 import { formatINR, formatIndianNumber } from '../../../../utils/middleman/formatters';
@@ -10,6 +10,7 @@ export const CustomerTable = ({
   onView,
   onEdit,
   onViewSales,
+  onDelete,
 }) => {
   if (!loading && customers.length === 0) {
     return (
@@ -79,6 +80,16 @@ export const CustomerTable = ({
                   >
                     <ShoppingBag className="w-3.5 h-3.5" />
                   </button>
+                  {onDelete && c.sourcePortal !== 'Customer Portal' && (
+                    <button
+                      type="button"
+                      onClick={() => onDelete(c)}
+                      className="p-1 rounded-lg hover:bg-rose-50 text-rose-600 cursor-pointer"
+                      title="Delete Customer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </td>
             </tr>

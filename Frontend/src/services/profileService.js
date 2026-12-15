@@ -174,6 +174,8 @@ export function mapMiddlemanProfileToUpdateDto(profileData = {}) {
 
   return {
     locationOnly: false,
+    businessLogoUrl:
+      String(profileData.logo ?? profileData.businessLogoUrl ?? '').trim() || null,
     registeredBusinessName:
       String(
         profileData.businessName || profileData.registeredBusinessName || ''

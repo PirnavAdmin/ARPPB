@@ -52,6 +52,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             if (!request.LocationOnly)
             {
+                profile.BusinessLogoUrl = Clean(request.BusinessLogoUrl);
                 if (!string.IsNullOrWhiteSpace(request.RegisteredBusinessName))
                     profile.RegisteredBusinessName = request.RegisteredBusinessName.Trim();
                 profile.RegistrationLicenseNo = Clean(request.RegistrationLicenseNo);
@@ -82,6 +83,14 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 middleman.UpdatedAt = now;
 
             await _context.SaveChangesAsync(ct);
+
+            if (!request.LocationOnly)
+            {
+                await _context.Database.ExecuteSqlInterpolatedAsync(
+                    $"CALL sp_Middleman_UpdateBusinessLogo({profile.Id}, {userId}, {profile.BusinessLogoUrl ?? string.Empty})",
+                    ct);
+            }
+
             return Map(profile);
         }
 

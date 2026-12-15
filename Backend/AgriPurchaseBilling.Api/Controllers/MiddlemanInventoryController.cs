@@ -145,5 +145,25 @@ namespace AgriPurchaseBilling.Api.Controllers
             if (updated == null) return NotFound(new { success = false, message = $"Stock batch with ID '{id}' not found." });
             return Ok(new { success = true, message = "Stock batch updated successfully.", data = updated });
         }
+
+        /// <summary>
+        /// Delete an unused stock batch if it has no sales or movement history.
+        /// DELETE /api/v1/middleman/inventory/batches/{id}
+        /// </summary>
+        [HttpDelete("batches/{id}")]
+        [EndpointSummary("Delete inventory batch")]
+        public async Task<IActionResult> DeleteBatch(string id)
+        {
+            var userId = GetUserId();
+            try
+            {
+                await _inventoryService.DeleteBatchAsync(userId, id);
+                return Ok(new { success = true, message = "Inventory batch deleted successfully." });
+            }
+            catch (AgriPurchaseBilling.Application.Interfaces.VendorPortal.VendorPortalException ex)
+            {
+                return StatusCode(ex.StatusCode, new { success = false, message = ex.Message });
+            }
+        }
     }
 }

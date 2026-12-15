@@ -70,5 +70,43 @@ namespace AgriPurchaseBilling.Application.Security
                 return false;
             }
         }
+
+        /// <summary>
+        /// Produces a 2-segment "salt:sha256" hash compatible with sp_vp_otp_verify and Customer/Vendor OTP verification.
+        /// </summary>
+        public static string HashSaltedSha256Otp(string otp)
+        {
+            var raw = (otp ?? string.Empty).Trim();
+            if (raw.Contains(':')) return raw;
+            byte[] saltBytes = RandomNumberGenerator.GetBytes(8);
+            string salt = Convert.ToHexString(saltBytes).ToLowerInvariant();
+            byte[] digest = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(salt + raw));
+            return $"{salt}:{Convert.ToHexString(digest).ToLowerInvariant()}";
+        }
+
+        /// <summary>
+        /// Verifies an OTP against 4-segment PBKDF2 hashes, 2-segment "salt:sha256" hashes, or legacy plaintext codes.
+        /// </summary>
+        public static bool VerifyAnyOtpFormat(string? enteredOtp, string? storedHashOrCode)
+        {
+            var cleanEntered = (enteredOtp ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(cleanEntered)) return false;
+            if (string.IsNullOrWhiteSpace(storedHashOrCode)) return true;
+
+            var parts = storedHashOrCode.Split(SegmentDelimiter);
+            if (parts.Length == 4)
+            {
+                return VerifyOtp(cleanEntered, storedHashOrCode);
+            }
+            if (parts.Length == 2)
+            {
+                var salt = parts[0];
+                var expectedHex = parts[1];
+                var actualHex = Convert.ToHexString(
+                    SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(salt + cleanEntered))).ToLowerInvariant();
+                return string.Equals(expectedHex, actualHex, StringComparison.OrdinalIgnoreCase);
+            }
+            return string.Equals(storedHashOrCode.Trim(), cleanEntered, StringComparison.Ordinal);
+        }
     }
 }

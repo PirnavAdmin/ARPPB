@@ -123,5 +123,76 @@ namespace AgriPurchaseBilling.Api.Controllers
                 return BadRequest(new { success = false, message = ex.Message });
             }
         }
+
+        /// <summary>
+        /// Update or finalize an existing draft purchase transaction.
+        /// PUT /api/v1/middleman/purchases/{id}
+        /// </summary>
+        [HttpPut("{id}")]
+        [EndpointSummary("Update or finalize a farmer purchase draft")]
+        public async Task<IActionResult> UpdatePurchase(string id, [FromBody] CreateMiddlemanPurchaseRequest request)
+        {
+            if (request == null)
+            {
+                return BadRequest(new { success = false, message = "Invalid purchase update request." });
+            }
+
+            if (!request.IsDraft)
+            {
+                if (string.IsNullOrWhiteSpace(request.FarmerId))
+                    return BadRequest(new { success = false, message = "Registered farmer selection is required." });
+                if (string.IsNullOrWhiteSpace(request.CropName))
+                    return BadRequest(new { success = false, message = "Crop name is required." });
+                if (request.Quantity <= 0)
+                    return BadRequest(new { success = false, message = "Purchased quantity must be greater than zero." });
+                if (request.PricePerQuintal <= 0)
+                    return BadRequest(new { success = false, message = "Price per Quintal must be greater than zero." });
+            }
+
+            var userId = GetUserId();
+            try
+            {
+                var updated = await _purchaseService.UpdatePurchaseAsync(userId, id, request);
+                if (updated == null)
+                    return NotFound(new { success = false, message = $"Purchase transaction '{id}' not found." });
+
+                var message = request.IsDraft
+                    ? "Purchase draft updated successfully."
+                    : "Purchase draft finalized. Pending farmer OTP confirmation.";
+                return Ok(new { success = true, message, data = updated });
+            }
+            catch (AgriPurchaseBilling.Application.Interfaces.VendorPortal.VendorPortalException ex)
+            {
+                return StatusCode(ex.StatusCode, new { success = false, message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+        }
+
+        /// <summary>
+        /// Delete a draft purchase transaction.
+        /// DELETE /api/v1/middleman/purchases/{id}
+        /// </summary>
+        [HttpDelete("{id}")]
+        [EndpointSummary("Delete a draft purchase")]
+        public async Task<IActionResult> DeletePurchase(string id)
+        {
+            var userId = GetUserId();
+            try
+            {
+                await _purchaseService.DeletePurchaseAsync(userId, id);
+                return Ok(new { success = true, message = "Purchase draft deleted successfully." });
+            }
+            catch (AgriPurchaseBilling.Application.Interfaces.VendorPortal.VendorPortalException ex)
+            {
+                return StatusCode(ex.StatusCode, new { success = false, message = ex.Message });
+            }
+        }
     }
 }

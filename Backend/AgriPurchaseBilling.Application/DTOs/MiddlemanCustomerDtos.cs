@@ -156,4 +156,12 @@ namespace AgriPurchaseBilling.Application.DTOs
         public bool IsDraft { get; set; } = false;
         public string? Notes { get; set; }
     }
+
+    public class MiddlemanCustomerHistoryDto
+    {
+        public string CustomerId { get; set; } = string.Empty;
+        public string CustomerName { get; set; } = string.Empty;
+        public List<MiddlemanCustomerSaleDto> Sales { get; set; } = new();
+        public List<MiddlemanLedgerDto> LedgerEntries { get; set; } = new();
+    }
 }

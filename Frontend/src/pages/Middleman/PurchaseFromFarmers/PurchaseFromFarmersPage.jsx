@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { History, CheckCircle2, ArrowRight } from 'lucide-react';
+import { toast } from 'sonner';
 import { useMiddleman } from '../../../context/middleman';
 import { MiddlemanPageHeader } from '../components/layout/MiddlemanPageHeader';
 import { PurchaseForm } from '../components/purchases/PurchaseForm';
@@ -8,18 +9,41 @@ import { formatINR } from '../../../utils/middleman/formatters';
 
 export const PurchaseFromFarmersPage = () => {
   const navigate = useNavigate();
-  const { farmers, createPurchase } = useMiddleman();
+  const location = useLocation();
+  const { farmers, createPurchase, updatePurchase } = useMiddleman();
 
+  const [editingDraft, setEditingDraft] = useState(() => location.state?.draftPurchase || null);
   const [submittedTxn, setSubmittedTxn] = useState(null);
 
+  useEffect(() => {
+    if (location.state?.draftPurchase) {
+      setEditingDraft(location.state.draftPurchase);
+    }
+  }, [location.state]);
+
   const handleSubmitPurchase = async (payload) => {
-    const created = await createPurchase(payload, false);
-    setSubmittedTxn(created);
+    try {
+      const targetId = editingDraft?.purchaseId || editingDraft?.id;
+      const saved = targetId
+        ? await updatePurchase(targetId, payload, false)
+        : await createPurchase(payload, false);
+      setSubmittedTxn(saved);
+      setEditingDraft(null);
+    } catch (error) {
+      toast.error(error?.response?.data?.message || error?.message || 'Unable to create purchase.');
+    }
   };
 
   const handleSaveDraft = async (payload) => {
-    const created = await createPurchase(payload, true);
-    setSubmittedTxn(created);
+    try {
+      const targetId = editingDraft?.purchaseId || editingDraft?.id;
+      const saved = targetId
+        ? await updatePurchase(targetId, payload, true)
+        : await createPurchase(payload, true);
+      setSubmittedTxn(saved);
+    } catch (error) {
+      toast.error(error?.response?.data?.message || error?.message || 'Unable to save purchase draft.');
+    }
   };
 
   return (
@@ -42,6 +66,7 @@ export const PurchaseFromFarmersPage = () => {
       {/* Main Multi-section Purchase Form */}
       <PurchaseForm
         farmers={farmers}
+        initialDraft={editingDraft}
         onSubmit={handleSubmitPurchase}
         onSaveDraft={handleSaveDraft}
       />
@@ -86,7 +111,7 @@ export const PurchaseFromFarmersPage = () => {
 
             <p className="text-[11px] text-[#64748B] text-center leading-relaxed">
               {submittedTxn.otpStatus === 'Draft'
-                ? 'Draft saved locally. You can reopen and complete it anytime.'
+                ? 'Draft saved to database. You can reopen, edit, or finalize it anytime from History.'
                 : 'A confirmation request has been dispatched to the farmer. Complete authorization in the OTP Confirmations center to allocate stock to inventory.'}
             </p>
 

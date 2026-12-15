@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Eye, BookOpen, Check, XCircle, Loader2, CheckCircle2 } from 'lucide-react';
+import { Eye, BookOpen, Check, XCircle, Loader2, CheckCircle2, Edit2, Trash2 } from 'lucide-react';
 import { TableSkeletonBody } from '../common/LoadingState';
 import { EmptyState } from '../common/EmptyState';
 import { StatusBadge } from '../common/StatusBadge';
@@ -27,6 +27,8 @@ export const VendorSalesTable = ({
   onViewDetails,
   onAcceptOrder,
   onRejectOrder,
+  onEditDraft,
+  onDeleteDraft,
   processingOrderId = null,
 }) => {
   const navigate = useNavigate();
@@ -193,6 +195,29 @@ export const VendorSalesTable = ({
                         >
                           <XCircle className="w-3.5 h-3.5 shrink-0 !max-w-none" />
                           <span>Reject</span>
+                        </button>
+                      )}
+
+                      {decisionStatus === 'Draft' && onEditDraft && (
+                        <button
+                          type="button"
+                          onClick={() => onEditDraft(s)}
+                          className="inline-flex items-center gap-1 h-7 px-2 rounded-lg text-[11px] font-bold bg-teal-50 text-[#0F766E] border border-teal-200 hover:bg-[#0F766E] hover:text-white shrink-0 transition-colors cursor-pointer"
+                          title="Edit / Finalize Draft"
+                        >
+                          <Edit2 className="w-3.5 h-3.5 shrink-0 !max-w-none" />
+                          <span>Edit</span>
+                        </button>
+                      )}
+
+                      {decisionStatus === 'Draft' && onDeleteDraft && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteDraft(s)}
+                          className="inline-flex items-center justify-center w-7 h-7 min-w-[28px] min-h-[28px] p-1.5 rounded-lg hover:bg-rose-50 text-rose-600 shrink-0 transition-colors cursor-pointer"
+                          title="Delete Draft"
+                        >
+                          <Trash2 className="w-4 h-4 shrink-0 !max-w-none" />
                         </button>
                       )}
 

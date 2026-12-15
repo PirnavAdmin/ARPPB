@@ -182,32 +182,71 @@ export async function fetchMiddlemanCustomerSaleByIdApi(id) {
   }
 }
 
+export async function deleteMiddlemanCustomerApi(id) {
+  if (!id) return false;
+  await api.delete(Endpoints.MiddlemanCustomers.delete(id));
+  return true;
+}
+
+export async function fetchMiddlemanCustomerHistoryApi(id) {
+  if (!id) return null;
+  try {
+    const res = await api.get(Endpoints.MiddlemanCustomers.history(id));
+    return res.data?.data ?? res.data ?? null;
+  } catch (err) {
+    console.warn('fetchMiddlemanCustomerHistoryApi error:', err?.message || err);
+    return null;
+  }
+}
+
+function buildCustomerSaleRequestBody(saleData = {}, isDraft = false) {
+  return {
+    customerId: saleData.customerId || null,
+    customerName: saleData.customerName || 'Direct Customer',
+    mobile: saleData.mobile || null,
+    cropName: saleData.cropName || '',
+    variety: saleData.variety || 'Standard',
+    qualityGrade: saleData.qualityGrade || saleData.quality || 'Grade A',
+    quantity: Number(saleData.quantity) || 0,
+    unit: saleData.unit || 'Quintal',
+    rate: Number(saleData.rate || saleData.price) || 0,
+    subtotal: Number(saleData.subtotal) || 0,
+    deliveryCharges: Number(saleData.deliveryCharges) || 0,
+    deliveryAddress: saleData.deliveryAddress || null,
+    finalAmount: Number(saleData.finalAmount) || 0,
+    salesDate: saleData.salesDate ? new Date(saleData.salesDate).toISOString() : new Date().toISOString(),
+    expectedPaymentDate: saleData.expectedPaymentDate ? new Date(saleData.expectedPaymentDate).toISOString() : null,
+    expectedDeliveryDate: saleData.expectedDeliveryDate ? new Date(saleData.expectedDeliveryDate).toISOString() : null,
+    isDraft: Boolean(isDraft),
+    notes: saleData.notes || null,
+  };
+}
+
 export async function createMiddlemanCustomerSaleApi(saleData, isDraft = false) {
   try {
-    const res = await api.post(Endpoints.MiddlemanCustomerSales.create, {
-      customerId: saleData.customerId || null,
-      customerName: saleData.customerName || 'Direct Customer',
-      mobile: saleData.mobile || null,
-      cropName: saleData.cropName || '',
-      variety: saleData.variety || 'Standard',
-      qualityGrade: saleData.qualityGrade || saleData.quality || 'Grade A',
-      quantity: Number(saleData.quantity) || 0,
-      unit: saleData.unit || 'Quintal',
-      rate: Number(saleData.rate || saleData.price) || 0,
-      subtotal: Number(saleData.subtotal) || 0,
-      deliveryCharges: Number(saleData.deliveryCharges) || 0,
-      deliveryAddress: saleData.deliveryAddress || null,
-      finalAmount: Number(saleData.finalAmount) || 0,
-      salesDate: saleData.salesDate ? new Date(saleData.salesDate).toISOString() : new Date().toISOString(),
-      expectedPaymentDate: saleData.expectedPaymentDate ? new Date(saleData.expectedPaymentDate).toISOString() : null,
-      expectedDeliveryDate: saleData.expectedDeliveryDate ? new Date(saleData.expectedDeliveryDate).toISOString() : null,
-      isDraft: Boolean(isDraft),
-      notes: saleData.notes || null,
-    });
+    const res = await api.post(Endpoints.MiddlemanCustomerSales.create, buildCustomerSaleRequestBody(saleData, isDraft));
     const data = res.data?.data;
     return data ? mapMiddlemanCustomerSaleDto(data) : null;
   } catch (err) {
     console.error('createMiddlemanCustomerSaleApi error:', err);
     throw err;
   }
+}
+
+export async function updateMiddlemanCustomerSaleApi(id, saleData, isDraft = false) {
+  if (!id) return null;
+  try {
+    const res = await api.put(Endpoints.MiddlemanCustomerSales.update(id), buildCustomerSaleRequestBody(saleData, isDraft));
+    const data = res.data?.data;
+    return data ? mapMiddlemanCustomerSaleDto(data) : null;
+  } catch (err) {
+    console.error('updateMiddlemanCustomerSaleApi error:', err);
+    throw err;
+  }
+}
+
+export async function deleteMiddlemanCustomerSaleApi(id) {
+  if (!id) return false;
+  await api.delete(Endpoints.MiddlemanCustomerSales.delete(id));
+  return true;
 }

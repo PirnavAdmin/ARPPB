@@ -31,6 +31,7 @@ import { FilterDropdown } from '../components/common/FilterDropdown';
 import { Pagination } from '../components/common/Pagination';
 import { SectionCard } from '../components/common/SectionCard';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { CROP_LIST } from '../../../utils/middleman/transactionHelpers';
 import { formatINR, formatDate, formatQuantity } from '../../../utils/middleman/formatters';
 import { isDateInRange } from '../../../utils/formatDate';
@@ -47,7 +48,7 @@ import {
 import { getPaymentStatusBadgeClasses, calculatePaymentStatus } from '../../../utils/middleman/paymentStatusHelpers';
 import CentralizedTransactionsPanel from '../../../components/shared/transactions/CentralizedTransactionsPanel';
 
-const ORDER_DECISION_FILTERS = ['ALL', 'Pending', 'Accepted', 'Rejected'];
+const ORDER_DECISION_FILTERS = ['ALL', 'Pending', 'Accepted', 'Rejected', 'Draft'];
 const DATE_RANGE_PRESETS = [
   'All Time',
   'Today',
@@ -120,6 +121,9 @@ export const SalesHistoryPage = () => {
     refreshPurchases,
     refreshVendorSales,
     refreshCustomerSales,
+    deletePurchase,
+    deleteVendorSale,
+    deleteCustomerSale,
     refreshInventory,
     refreshLedger,
   } = useMiddleman();
@@ -163,6 +167,7 @@ export const SalesHistoryPage = () => {
   const [acceptingOrder, setAcceptingOrder] = useState(null);
   const [acceptError, setAcceptError] = useState('');
   const [rejectingOrder, setRejectingOrder] = useState(null);
+  const [deletingDraft, setDeletingDraft] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
   const [rejectError, setRejectError] = useState('');
   const [processingOrderId, setProcessingOrderId] = useState(null);
@@ -272,7 +277,7 @@ export const SalesHistoryPage = () => {
         if (counts[order.orderStatus] !== undefined) counts[order.orderStatus] += 1;
         return counts;
       },
-      { ALL: 0, Pending: 0, Accepted: 0, Rejected: 0 }
+      { ALL: 0, Pending: 0, Accepted: 0, Rejected: 0, Draft: 0 }
     );
   }, [activeTab, vendorHistory, customerHistory]);
 
@@ -943,6 +948,8 @@ export const SalesHistoryPage = () => {
             purchases={paginatedData}
             loading={Boolean(loadingStates?.purchases) && purchases.length === 0}
             onViewDetails={handleViewPurchaseDetails}
+            onEditDraft={(p) => navigate('/middleman/purchases', { state: { draftPurchase: p } })}
+            onDeleteDraft={(p) => setDeletingDraft({ type: 'purchase', item: p, label: p.purchaseId })}
           />
         ) : activeTab === 'vendor' ? (
           <div className="space-y-3">
@@ -1010,6 +1017,8 @@ export const SalesHistoryPage = () => {
                 onViewDetails={(row) => handleViewIncomingOrderDetails(row, 'vendor')}
                 onAcceptOrder={handlePromptAcceptOrder}
                 onRejectOrder={handlePromptRejectOrder}
+                onEditDraft={(s) => navigate('/middleman/sales/vendors', { state: { draftVendorSale: s } })}
+                onDeleteDraft={(s) => setDeletingDraft({ type: 'vendor', item: s, label: s.saleId })}
                 processingOrderId={processingOrderId}
               />
             )}
@@ -1021,6 +1030,8 @@ export const SalesHistoryPage = () => {
             onViewDetails={(row) => handleViewIncomingOrderDetails(row, 'customer')}
             onAcceptOrder={handlePromptAcceptOrder}
             onRejectOrder={handlePromptRejectOrder}
+            onEditDraft={(s) => navigate('/middleman/sales/customers', { state: { draftCustomerSale: s } })}
+            onDeleteDraft={(s) => setDeletingDraft({ type: 'customer', item: s, label: s.saleId })}
             processingOrderId={processingOrderId}
           />
         )}
@@ -1834,6 +1845,32 @@ export const SalesHistoryPage = () => {
           </form>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={Boolean(deletingDraft)}
+        title="Delete Saved Draft"
+        message={`Delete draft ${deletingDraft?.label || ''}? This action cannot be undone.`}
+        confirmLabel="Delete Draft"
+        isDanger
+        onCancel={() => setDeletingDraft(null)}
+        onConfirm={async () => {
+          const current = deletingDraft;
+          setDeletingDraft(null);
+          if (!current) return;
+          try {
+            if (current.type === 'purchase') {
+              await deletePurchase(current.item.purchaseId || current.item.id);
+            } else if (current.type === 'vendor') {
+              await deleteVendorSale(current.item.saleId || current.item.id);
+            } else {
+              await deleteCustomerSale(current.item.saleId || current.item.id);
+            }
+            toast.success(`Draft ${current.label} deleted.`);
+          } catch (err) {
+            toast.error(err?.response?.data?.message || err?.message || 'Unable to delete draft.');
+          }
+        }}
+      />
     </div>
   );
 };

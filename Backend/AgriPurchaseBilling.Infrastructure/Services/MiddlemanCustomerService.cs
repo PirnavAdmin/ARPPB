@@ -331,6 +331,134 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             return MapToCustomerDto(customer);
         }
 
+        public async Task<bool> DeleteCustomerAsync(long middlemanId, string customerId)
+        {
+            await MiddlemanSpHelper.ExecuteSpNonQueryAsync(
+                _context,
+                "sp_Middleman_DeleteCustomer",
+                ("p_middleman_id", middlemanId),
+                ("p_customer_id", customerId?.Trim() ?? string.Empty));
+            return true;
+        }
+
+        public async Task<MiddlemanCustomerHistoryDto> GetCustomerHistoryAsync(long middlemanId, string customerId)
+        {
+            var resolvedCustomer = await GetCustomerByIdAsync(middlemanId, customerId);
+            var cCode = resolvedCustomer?.CustomerId ?? customerId;
+            var cName = resolvedCustomer?.Name ?? customerId;
+            var cMob = NormalizeMobile(resolvedCustomer?.Mobile);
+
+            var (sales, ledgers) = await MiddlemanSpHelper.ExecuteSpReaderAsync(
+                _context,
+                "sp_Middleman_GetCustomerHistory",
+                async reader =>
+                {
+                    var saleList = new List<MiddlemanCustomerSaleDto>();
+                    while (await reader.ReadAsync())
+                    {
+                        var total = Convert.ToDecimal(reader["total_amount"]);
+                        var paid = Convert.ToDecimal(reader["paid_amount"]);
+                        var outstanding = Convert.ToDecimal(reader["outstanding_amount"]);
+                        var payStatus = outstanding <= 0.001m && total > 0 ? "Paid" : (paid > 0 ? "Partially Paid" : "Unpaid");
+                        saleList.Add(new MiddlemanCustomerSaleDto
+                        {
+                            Id = Convert.ToInt64(reader["id"]),
+                            MiddlemanId = Convert.ToInt64(reader["middleman_id"]),
+                            SaleId = reader["sale_code"]?.ToString() ?? string.Empty,
+                            CustomerId = reader["buyer_id"]?.ToString() ?? string.Empty,
+                            CustomerName = reader["buyer_name"]?.ToString() ?? "Direct Customer",
+                            Mobile = reader["buyer_mobile"] == DBNull.Value ? null : reader["buyer_mobile"].ToString(),
+                            CropName = reader["crop_name"]?.ToString() ?? string.Empty,
+                            Variety = reader["variety"]?.ToString() ?? "Standard",
+                            QualityGrade = reader["quality_grade"]?.ToString() ?? "Grade A",
+                            Quantity = Convert.ToDecimal(reader["quantity"]),
+                            Unit = reader["unit"]?.ToString() ?? "Quintal",
+                            Rate = Convert.ToDecimal(reader["price_per_unit"]),
+                            Subtotal = Convert.ToDecimal(reader["subtotal"]),
+                            DeliveryCharges = Convert.ToDecimal(reader["delivery_charges"]),
+                            DeliveryAddress = reader["delivery_address"] == DBNull.Value ? null : reader["delivery_address"].ToString(),
+                            FinalAmount = total,
+                            SalesDate = Convert.ToDateTime(reader["sale_date"]),
+                            ExpectedPaymentDate = reader["expected_payment_date"] == DBNull.Value ? null : Convert.ToDateTime(reader["expected_payment_date"]),
+                            ExpectedDeliveryDate = reader["expected_delivery_date"] == DBNull.Value ? null : Convert.ToDateTime(reader["expected_delivery_date"]),
+                            Status = reader["status"]?.ToString() ?? "Pending Confirmation",
+                            OtpStatus = reader["otp_status"]?.ToString() ?? "Pending",
+                            ConfirmationDate = reader["confirmation_date"] == DBNull.Value ? null : Convert.ToDateTime(reader["confirmation_date"]),
+                            OrderSource = reader["order_source"]?.ToString() ?? "Middleman Portal",
+                            RejectionReason = reader["rejection_reason"] == DBNull.Value ? null : reader["rejection_reason"].ToString(),
+                            DecisionAt = reader["decision_at"] == DBNull.Value ? null : Convert.ToDateTime(reader["decision_at"]),
+                            Notes = reader["notes"] == DBNull.Value ? null : reader["notes"].ToString(),
+                            PaidAmount = paid,
+                            OutstandingAmount = outstanding,
+                            PaymentStatus = payStatus,
+                            CreatedAt = Convert.ToDateTime(reader["created_at"]),
+                            UpdatedAt = Convert.ToDateTime(reader["updated_at"]),
+                        });
+                    }
+
+                    var ledgerList = new List<MiddlemanLedgerDto>();
+                    if (await reader.NextResultAsync())
+                    {
+                        while (await reader.ReadAsync())
+                        {
+                            var settled = Convert.ToDecimal(reader["settled_amount"]);
+                            var outAmt = Convert.ToDecimal(reader["outstanding_amount"]);
+                            ledgerList.Add(new MiddlemanLedgerDto
+                            {
+                                Id = Convert.ToInt64(reader["id"]),
+                                LedgerId = reader["ledger_code"]?.ToString() ?? string.Empty,
+                                Date = Convert.ToDateTime(reader["date"]).ToString("yyyy-MM-dd"),
+                                TransactionId = reader["transaction_id"] == DBNull.Value ? null : reader["transaction_id"].ToString(),
+                                Category = reader["category"]?.ToString() ?? "Customer Sale",
+                                Description = reader["description"] == DBNull.Value ? null : reader["description"].ToString(),
+                                PartyId = reader["party_id"] == DBNull.Value ? null : reader["party_id"].ToString(),
+                                PartyName = reader["party_name"] == DBNull.Value ? null : reader["party_name"].ToString(),
+                                PartyCategory = reader["party_category"]?.ToString() ?? "Customer",
+                                Debit = Convert.ToDecimal(reader["debit"]),
+                                Credit = Convert.ToDecimal(reader["credit"]),
+                                ProcessingExpenses = Convert.ToDecimal(reader["processing_expenses"]),
+                                SettledAmount = settled,
+                                OutstandingAmount = outAmt,
+                                ExpectedPaymentDate = reader["expected_payment_date"] == DBNull.Value ? null : Convert.ToDateTime(reader["expected_payment_date"]).ToString("yyyy-MM-dd"),
+                                Status = outAmt <= 0 ? "Paid" : (settled > 0 ? "Partially Paid" : "Unpaid"),
+                            });
+                        }
+                    }
+
+                    return (saleList, ledgerList);
+                },
+                ("p_middleman_id", middlemanId),
+                ("p_customer_code", cCode),
+                ("p_customer_name", cName),
+                ("p_mobile_last10", cMob));
+
+            var seenCodes = sales.Select(s => s.SaleId.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var vpIncoming = await _context.VpSales
+                .AsNoTracking()
+                .Include(v => v.Items)
+                .Where(v => v.MiddlemanId == middlemanId && v.VendorId == 0 && v.OrderStatus != "Draft")
+                .ToListAsync();
+            foreach (var v in vpIncoming)
+            {
+                var dto = MapVpSaleToCustomerDto(v, middlemanId);
+                bool matches = string.Equals(dto.CustomerId, cCode, StringComparison.OrdinalIgnoreCase) ||
+                               string.Equals(dto.CustomerName, cName, StringComparison.OrdinalIgnoreCase) ||
+                               (!string.IsNullOrEmpty(cMob) && NormalizeMobile(dto.Mobile) == cMob);
+                if (matches && seenCodes.Add(dto.SaleId.Trim()))
+                {
+                    sales.Add(dto);
+                }
+            }
+
+            return new MiddlemanCustomerHistoryDto
+            {
+                CustomerId = cCode,
+                CustomerName = cName,
+                Sales = sales.OrderByDescending(s => s.SalesDate).ThenByDescending(s => s.Id).ToList(),
+                LedgerEntries = ledgers
+            };
+        }
+
         private static string NormalizeMobile(string? mobile)
         {
             if (string.IsNullOrWhiteSpace(mobile)) return string.Empty;
@@ -840,8 +968,118 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             _context.MiddlemanSales.Add(sale);
 
-            // Update offline customer receivables if not draft
-            if (!request.IsDraft && offlineCust != null)
+            if (!request.IsDraft)
+            {
+                await FinalizeCustomerSaleSideEffectsAsync(middlemanId, sale, offlineCust, portalUser, portalProfile);
+            }
+            else
+            {
+                await _context.SaveChangesAsync();
+            }
+
+            return MapToSaleDto(sale);
+        }
+
+        public async Task<MiddlemanCustomerSaleDto?> UpdateCustomerSaleAsync(long middlemanId, string saleId, CreateMiddlemanCustomerSaleRequest request)
+        {
+            var existing = await _context.MiddlemanSales
+                .FirstOrDefaultAsync(x => x.MiddlemanId == middlemanId &&
+                                          x.BuyerType == "Customer" &&
+                                          (x.SaleCode == saleId || x.Id.ToString() == saleId));
+            if (existing == null) return null;
+
+            if (!request.IsDraft)
+            {
+                var availableStock = await _inventoryService.GetAvailableStockForSaleAsync(
+                    middlemanId, request.CropName, request.Variety, request.Unit);
+                if (request.Quantity > availableStock)
+                {
+                    throw new InvalidOperationException(
+                        $"Insufficient available stock for {request.CropName}. Available quantity: {availableStock}.");
+                }
+            }
+
+            var offlineCust = !string.IsNullOrWhiteSpace(request.CustomerId)
+                ? await _context.MiddlemanCustomers.FirstOrDefaultAsync(c =>
+                    c.MiddlemanId == middlemanId &&
+                    (c.CustomerId == request.CustomerId.Trim() || c.Id.ToString() == request.CustomerId.Trim()))
+                : null;
+
+            var (portalUser, portalProfile) = await ResolvePortalCustomerAsync(
+                request.CustomerId,
+                !string.IsNullOrWhiteSpace(request.Mobile) ? request.Mobile : offlineCust?.Mobile);
+
+            var buyerCode = !string.IsNullOrWhiteSpace(request.CustomerId)
+                ? request.CustomerId.Trim()
+                : (portalUser?.Customer?.CustomerCode ?? offlineCust?.CustomerId ?? "CUS-0001");
+            var buyerName = !string.IsNullOrWhiteSpace(request.CustomerName)
+                ? request.CustomerName.Trim()
+                : (portalUser?.FullName ?? offlineCust?.Name ?? "Direct Customer");
+            var buyerMobile = !string.IsNullOrWhiteSpace(request.Mobile)
+                ? request.Mobile.Trim()
+                : (portalUser?.Mobile ?? offlineCust?.Mobile);
+            var deliveryAddr = !string.IsNullOrWhiteSpace(request.DeliveryAddress)
+                ? request.DeliveryAddress.Trim()
+                : (portalProfile?.Address ?? offlineCust?.Address);
+
+            var subtotal = request.Subtotal > 0 ? request.Subtotal : Math.Round(request.Quantity * request.Rate, 2);
+            var totalAmount = request.FinalAmount > 0 ? request.FinalAmount : (subtotal + request.DeliveryCharges);
+            var status = request.IsDraft ? "Draft" : "Pending Confirmation";
+            var otpStatus = request.IsDraft ? "Draft" : "Pending";
+
+            await MiddlemanSpHelper.ExecuteSpNonQueryAsync(
+                _context,
+                "sp_Middleman_UpdateDraftCustomerSale",
+                ("p_middleman_id", middlemanId),
+                ("p_sale_id", saleId),
+                ("p_buyer_id", buyerCode),
+                ("p_buyer_name", buyerName),
+                ("p_buyer_mobile", string.IsNullOrWhiteSpace(buyerMobile) ? DBNull.Value : buyerMobile),
+                ("p_crop_name", request.CropName?.Trim() ?? string.Empty),
+                ("p_variety", !string.IsNullOrWhiteSpace(request.Variety) ? request.Variety.Trim() : "Standard"),
+                ("p_quality_grade", !string.IsNullOrWhiteSpace(request.QualityGrade) ? request.QualityGrade.Trim() : "Grade A"),
+                ("p_quantity", request.Quantity),
+                ("p_unit", !string.IsNullOrWhiteSpace(request.Unit) ? request.Unit.Trim() : "Quintal"),
+                ("p_rate", request.Rate),
+                ("p_subtotal", subtotal),
+                ("p_delivery_charges", request.DeliveryCharges),
+                ("p_delivery_address", string.IsNullOrWhiteSpace(deliveryAddr) ? DBNull.Value : deliveryAddr),
+                ("p_total", totalAmount),
+                ("p_sale_date", request.SalesDate ?? existing.SaleDate),
+                ("p_expected_payment_date", request.ExpectedPaymentDate),
+                ("p_expected_delivery_date", request.ExpectedDeliveryDate),
+                ("p_status", status),
+                ("p_otp_status", otpStatus),
+                ("p_notes", string.IsNullOrWhiteSpace(request.Notes) ? DBNull.Value : request.Notes.Trim()));
+
+            await _context.Entry(existing).ReloadAsync();
+
+            if (!request.IsDraft)
+            {
+                await FinalizeCustomerSaleSideEffectsAsync(middlemanId, existing, offlineCust, portalUser, portalProfile);
+            }
+
+            return MapToSaleDto(existing);
+        }
+
+        public async Task<bool> DeleteCustomerSaleAsync(long middlemanId, string saleId)
+        {
+            await MiddlemanSpHelper.ExecuteSpNonQueryAsync(
+                _context,
+                "sp_Middleman_DeleteDraftCustomerSale",
+                ("p_middleman_id", middlemanId),
+                ("p_sale_id", saleId?.Trim() ?? string.Empty));
+            return true;
+        }
+
+        private async Task FinalizeCustomerSaleSideEffectsAsync(
+            long middlemanId,
+            MiddlemanSale sale,
+            MiddlemanCustomer? offlineCust,
+            User? portalUser,
+            CustomerProfileEntity? portalProfile)
+        {
+            if (offlineCust != null)
             {
                 offlineCust.TotalPurchases += 1;
                 offlineCust.TotalPurchaseValue += sale.TotalAmount;
@@ -849,166 +1087,154 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 offlineCust.UpdatedAt = DateTime.UtcNow;
             }
 
-            // If not draft, automatically post to MiddlemanLedgers for real-time financial tracking
-            if (!request.IsDraft)
+            var ledgerCode = $"LED-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
+            var ledgerEntry = new MiddlemanLedger
             {
-                var ledgerCode = $"LED-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
-                var ledgerEntry = new MiddlemanLedger
-                {
-                    MiddlemanId = sale.MiddlemanId,
-                    LedgerCode = ledgerCode,
-                    Date = sale.SaleDate,
-                    TransactionId = sale.SaleCode,
-                    Category = "Customer Sale",
-                    Description = $"Sale: {sale.Quantity} {sale.Unit} of {sale.CropName} to {sale.BuyerName}",
-                    PartyId = sale.BuyerId,
-                    PartyName = sale.BuyerName,
-                    PartyCategory = "Customer",
-                    Debit = sale.TotalAmount,
-                    Credit = 0m,
-                    ProcessingExpenses = sale.DeliveryCharges,
-                    ExpectedPaymentDate = sale.ExpectedPaymentDate,
-                    Status = "Unpaid",
-                    SettledAmount = 0m,
-                    OutstandingAmount = sale.TotalAmount,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                };
-                _context.MiddlemanLedgers.Add(ledgerEntry);
-            }
-
+                MiddlemanId = sale.MiddlemanId,
+                LedgerCode = ledgerCode,
+                Date = sale.SaleDate,
+                TransactionId = sale.SaleCode,
+                Category = "Customer Sale",
+                Description = $"Sale: {sale.Quantity} {sale.Unit} of {sale.CropName} to {sale.BuyerName}",
+                PartyId = sale.BuyerId,
+                PartyName = sale.BuyerName,
+                PartyCategory = "Customer",
+                Debit = sale.TotalAmount,
+                Credit = 0m,
+                ProcessingExpenses = sale.DeliveryCharges,
+                ExpectedPaymentDate = sale.ExpectedPaymentDate,
+                Status = "Unpaid",
+                SettledAmount = 0m,
+                OutstandingAmount = sale.TotalAmount,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+            _context.MiddlemanLedgers.Add(ledgerEntry);
             await _context.SaveChangesAsync();
 
-            // If not draft, log in MiddlemanConfirmations and mirror to Customer Portal (vp_sales, vp_sale_items, vp_otp_confirmations)
-            if (!request.IsDraft)
+            var confId = $"CONF-C-{sale.Id:D4}";
+            var otpCode = "488031";
+            var expiryDate = DateTime.UtcNow.AddHours(48);
+            var conf = new MiddlemanConfirmation
             {
-                var confId = $"CONF-C-{sale.Id:D4}";
-                var otpCode = "488031";
-                var expiryDate = DateTime.UtcNow.AddHours(48);
-                var conf = new MiddlemanConfirmation
-                {
-                    MiddlemanId = sale.MiddlemanId,
-                    ConfirmationCode = confId,
-                    TransactionId = sale.SaleCode,
-                    TransactionType = "Customer Sale",
-                    PartyType = "Customer",
-                    PartyId = sale.BuyerId,
-                    PartyName = sale.BuyerName,
-                    PartyMobile = sale.BuyerMobile,
-                    Crop = sale.CropName,
-                    Variety = sale.Variety,
-                    Quantity = sale.Quantity,
-                    Unit = sale.Unit,
-                    PricePerUnit = sale.PricePerUnit,
-                    TransactionAmount = sale.TotalAmount,
-                    OtpStatus = "Pending",
-                    OtpCode = otpCode,
-                    RequestDate = DateTime.UtcNow,
-                    ExpiryDate = expiryDate,
-                    Notes = sale.Notes,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow,
-                };
-                _context.MiddlemanConfirmations.Add(conf);
-                await _context.SaveChangesAsync();
+                MiddlemanId = sale.MiddlemanId,
+                ConfirmationCode = confId,
+                TransactionId = sale.SaleCode,
+                TransactionType = "Customer Sale",
+                PartyType = "Customer",
+                PartyId = sale.BuyerId,
+                PartyName = sale.BuyerName,
+                PartyMobile = sale.BuyerMobile,
+                Crop = sale.CropName,
+                Variety = sale.Variety,
+                Quantity = sale.Quantity,
+                Unit = sale.Unit,
+                PricePerUnit = sale.PricePerUnit,
+                TransactionAmount = sale.TotalAmount,
+                OtpStatus = "Pending",
+                OtpCode = otpCode,
+                RequestDate = DateTime.UtcNow,
+                ExpiryDate = expiryDate,
+                Notes = sale.Notes,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow,
+            };
+            _context.MiddlemanConfirmations.Add(conf);
+            await _context.SaveChangesAsync();
 
-                // Mirror to Customer Portal tables (vendor_id = 0 so it never pollutes any Vendor's sales)
-                if (portalUser != null)
+            if (portalUser != null)
+            {
+                try
                 {
-                    try
+                    bool vpExists = await _context.VpSales.AsNoTracking()
+                        .AnyAsync(v => v.SaleCode == sale.SaleCode);
+                    if (!vpExists)
                     {
-                        bool vpExists = await _context.VpSales.AsNoTracking()
-                            .AnyAsync(v => v.SaleCode == sale.SaleCode);
-                        if (!vpExists)
+                        var now = DateTime.UtcNow;
+                        var mmBizName = await ResolveMiddlemanBusinessNameAsync(middlemanId);
+                        var portalCustomerCode = portalUser.Customer?.CustomerCode ?? $"CUST-2026-{portalUser.Id:D4}";
+
+                        var vpSale = new VpSale
                         {
-                            var now = DateTime.UtcNow;
-                            var mmBizName = await ResolveMiddlemanBusinessNameAsync(middlemanId);
-                            var portalCustomerCode = portalUser.Customer?.CustomerCode ?? $"CUST-2026-{portalUser.Id:D4}";
+                            VendorId = 0,
+                            MiddlemanId = middlemanId,
+                            SaleCode = sale.SaleCode,
+                            OrderCode = sale.SaleCode,
+                            CustomerUserId = portalUser.Id,
+                            CustomerCode = portalCustomerCode,
+                            CustomerName = sale.BuyerName,
+                            BusinessName = mmBizName,
+                            CustomerMobile = sale.BuyerMobile,
+                            CustomerEmail = portalUser.Email,
+                            CustomerDistrict = portalProfile?.District ?? offlineCust?.District,
+                            CustomerState = portalProfile?.State ?? offlineCust?.State ?? "Andhra Pradesh",
+                            DeliveryAddress = sale.DeliveryAddress,
+                            ItemsSubtotal = sale.Subtotal,
+                            DiscountAmount = 0m,
+                            TaxAmount = 0m,
+                            DeliveryCharges = sale.DeliveryCharges,
+                            OtherCharges = 0m,
+                            TotalAmount = sale.TotalAmount,
+                            AmountReceived = 0m,
+                            SaleDate = sale.SaleDate.Date,
+                            ExpectedDeliveryDate = sale.ExpectedDeliveryDate?.Date,
+                            ExpectedPaymentDate = sale.ExpectedPaymentDate?.Date,
+                            PaymentTerms = "On Delivery",
+                            Notes = string.IsNullOrWhiteSpace(sale.Notes)
+                                ? $"Middleman Sale by {mmBizName}"
+                                : sale.Notes,
+                            OtpStatus = "Pending",
+                            PaymentStatus = "Unpaid",
+                            OrderStatus = "Pending",
+                            CreatedAt = now,
+                            UpdatedAt = now
+                        };
+                        _context.VpSales.Add(vpSale);
+                        await _context.SaveChangesAsync();
 
-                            var vpSale = new VpSale
-                            {
-                                VendorId = 0,
-                                MiddlemanId = middlemanId,
-                                SaleCode = sale.SaleCode,
-                                OrderCode = sale.SaleCode,
-                                CustomerUserId = portalUser.Id,
-                                CustomerCode = portalCustomerCode,
-                                CustomerName = sale.BuyerName,
-                                BusinessName = mmBizName,
-                                CustomerMobile = sale.BuyerMobile,
-                                CustomerEmail = portalUser.Email,
-                                CustomerDistrict = portalProfile?.District ?? offlineCust?.District,
-                                CustomerState = portalProfile?.State ?? offlineCust?.State ?? "Andhra Pradesh",
-                                DeliveryAddress = sale.DeliveryAddress,
-                                ItemsSubtotal = sale.Subtotal,
-                                DiscountAmount = 0m,
-                                TaxAmount = 0m,
-                                DeliveryCharges = sale.DeliveryCharges,
-                                OtherCharges = 0m,
-                                TotalAmount = sale.TotalAmount,
-                                AmountReceived = 0m,
-                                SaleDate = sale.SaleDate.Date,
-                                ExpectedDeliveryDate = sale.ExpectedDeliveryDate?.Date,
-                                ExpectedPaymentDate = sale.ExpectedPaymentDate?.Date,
-                                PaymentTerms = "On Delivery",
-                                Notes = string.IsNullOrWhiteSpace(sale.Notes)
-                                    ? $"Middleman Sale by {mmBizName}"
-                                    : sale.Notes,
-                                OtpStatus = "Pending",
-                                PaymentStatus = "Unpaid",
-                                OrderStatus = "Pending",
-                                CreatedAt = now,
-                                UpdatedAt = now
-                            };
-                            _context.VpSales.Add(vpSale);
-                            await _context.SaveChangesAsync();
+                        _context.VpSaleItems.Add(new VpSaleItem
+                        {
+                            SaleId = vpSale.Id,
+                            FinishedBatchId = 0,
+                            ProductName = sale.CropName,
+                            BatchCode = string.IsNullOrWhiteSpace(sale.Variety) ? "Standard" : sale.Variety,
+                            ProcessingBatchRef = sale.SaleCode,
+                            Quantity = sale.Quantity,
+                            Unit = sale.Unit,
+                            PricePerUnit = sale.PricePerUnit,
+                            CostPerUnit = 0m,
+                            LineTotal = sale.Subtotal
+                        });
 
-                            _context.VpSaleItems.Add(new VpSaleItem
-                            {
-                                SaleId = vpSale.Id,
-                                FinishedBatchId = 0,
-                                ProductName = sale.CropName,
-                                BatchCode = string.IsNullOrWhiteSpace(sale.Variety) ? "Standard" : sale.Variety,
-                                ProcessingBatchRef = sale.SaleCode,
-                                Quantity = sale.Quantity,
-                                Unit = sale.Unit,
-                                PricePerUnit = sale.PricePerUnit,
-                                CostPerUnit = 0m,
-                                LineTotal = sale.Subtotal
-                            });
+                        _context.VpOtpConfirmations.Add(new VpOtpConfirmation
+                        {
+                            VendorId = 0,
+                            ConfirmationCode = confId,
+                            TransactionCode = sale.SaleCode,
+                            PartyCategory = "Customer",
+                            PartyName = sale.BuyerName,
+                            PartyCode = portalCustomerCode,
+                            Mobile = sale.BuyerMobile,
+                            TransactionType = "Sale",
+                            Product = sale.CropName,
+                            Quantity = sale.Quantity,
+                            Unit = sale.Unit,
+                            Amount = sale.TotalAmount,
+                            OtpHash = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.HashSaltedSha256Otp(otpCode),
+                            OtpStatus = "Pending",
+                            Attempts = 0,
+                            SentAt = now,
+                            ExpiresAt = expiryDate,
+                            SaleId = vpSale.Id,
+                            CreatedAt = now,
+                            UpdatedAt = now
+                        });
 
-                            _context.VpOtpConfirmations.Add(new VpOtpConfirmation
-                            {
-                                VendorId = 0,
-                                ConfirmationCode = confId,
-                                TransactionCode = sale.SaleCode,
-                                PartyCategory = "Customer",
-                                PartyName = sale.BuyerName,
-                                PartyCode = portalCustomerCode,
-                                Mobile = sale.BuyerMobile,
-                                TransactionType = "Sale",
-                                Product = sale.CropName,
-                                Quantity = sale.Quantity,
-                                Unit = sale.Unit,
-                                Amount = sale.TotalAmount,
-                                OtpHash = otpCode,
-                                OtpStatus = "Pending",
-                                Attempts = 0,
-                                SentAt = now,
-                                ExpiresAt = expiryDate,
-                                SaleId = vpSale.Id,
-                                CreatedAt = now,
-                                UpdatedAt = now
-                            });
-
-                            await _context.SaveChangesAsync();
-                        }
+                        await _context.SaveChangesAsync();
                     }
-                    catch { }
                 }
+                catch { }
             }
-
-            return MapToSaleDto(sale);
         }
 
         private async Task EnsureCustomerSeedDataAsync(long middlemanId)

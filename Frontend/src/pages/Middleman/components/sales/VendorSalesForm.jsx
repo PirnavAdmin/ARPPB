@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Building2, Phone, Send, Save } from 'lucide-react';
 import { SalesProductSelector } from './SalesProductSelector';
 import { SalesSummary } from './SalesSummary';
@@ -12,12 +12,31 @@ const getDefaultDueIso = () => new Date(Date.now() + 14 * 24 * 3600 * 1000).toIS
 export const VendorSalesForm = ({
   vendors = [],
   inventory = [],
+  initialDraft = null,
   onSubmit,
   onSaveDraft,
 }) => {
-  const [formData, setFormData] = useState(() => {
+  const buildFormState = (draft = null) => {
     const today = getTodayIso();
     const defaultDueDate = getDefaultDueIso();
+    if (draft) {
+      return {
+        vendorId: draft.vendorId || '',
+        cropName: draft.cropName || '',
+        variety: draft.variety || 'Standard',
+        quality: draft.quality || draft.qualityGrade || 'Grade A',
+        quantity: draft.quantity ? String(draft.quantity) : '',
+        unit: draft.unit || 'Quintal',
+        rate: draft.rate ? String(draft.rate) : '',
+        transportation: draft.transportation ? String(draft.transportation) : '',
+        otherCharges: draft.otherCharges ? String(draft.otherCharges) : '',
+        salesDate: draft.salesDate ? String(draft.salesDate).slice(0, 10) : today,
+        deliveryLocation: draft.deliveryLocation || '',
+        expectedDeliveryDate: draft.expectedDeliveryDate ? String(draft.expectedDeliveryDate).slice(0, 10) : today,
+        expectedPaymentDate: draft.expectedPaymentDate ? String(draft.expectedPaymentDate).slice(0, 10) : defaultDueDate,
+        notes: draft.notes || '',
+      };
+    }
     return {
       vendorId: '',
       cropName: '',
@@ -34,7 +53,16 @@ export const VendorSalesForm = ({
       expectedPaymentDate: defaultDueDate,
       notes: '',
     };
-  });
+  };
+
+  const [formData, setFormData] = useState(() => buildFormState(initialDraft));
+
+  useEffect(() => {
+    if (initialDraft) {
+      setFormData(buildFormState(initialDraft));
+      setErrors({});
+    }
+  }, [initialDraft]);
 
   const [errors, setErrors] = useState({});
 
@@ -301,7 +329,7 @@ export const VendorSalesForm = ({
           className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-[#E2E8F0] bg-white hover:bg-slate-50 text-[#1F2937] shadow-xs cursor-pointer"
         >
           <Save className="w-4 h-4 text-[#64748B]" />
-          <span>Save Draft</span>
+          <span>{initialDraft ? 'Update Draft' : 'Save Draft'}</span>
         </button>
 
         <button
@@ -309,7 +337,7 @@ export const VendorSalesForm = ({
           className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-[#0F766E] hover:bg-[#115E59] text-white shadow-md shadow-[#0F766E]/20 cursor-pointer"
         >
           <Send className="w-4 h-4 text-[#CCFBF1]" />
-          <span>Submit Sale &amp; Request Vendor OTP</span>
+          <span>{initialDraft ? 'Finalize & Request Vendor OTP' : 'Submit Sale & Request Vendor OTP'}</span>
         </button>
       </div>
     </form>

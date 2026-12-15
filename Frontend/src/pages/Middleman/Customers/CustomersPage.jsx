@@ -7,16 +7,22 @@ import { MiddlemanPageHeader } from '../components/layout/MiddlemanPageHeader';
 import { CustomerTable } from '../components/customers/CustomerTable';
 import { CustomerForm } from '../components/customers/CustomerForm';
 import { CustomerDetails } from '../components/customers/CustomerDetails';
+import { PartnerSalesHistoryModal } from '../components/common/PartnerSalesHistoryModal';
+import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { SearchInput } from '../components/common/SearchInput';
 import { FilterDropdown } from '../components/common/FilterDropdown';
 import { Pagination } from '../components/common/Pagination';
 import { SectionCard } from '../components/common/SectionCard';
-import { fetchMiddlemanCustomerByIdApi } from '../../../services/middlemanCustomerService';
+import {
+  fetchMiddlemanCustomerByIdApi,
+  fetchMiddlemanCustomerHistoryApi,
+  mapMiddlemanCustomerSaleDto,
+} from '../../../services/middlemanCustomerService';
 
 export const CustomersPage = ({ initialOpenRegister = false }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { customers, addCustomer, updateCustomer, customerSales, loadingStates } = useMiddleman();
+  const { customers, addCustomer, updateCustomer, deleteCustomer, customerSales, loadingStates } = useMiddleman();
 
   // Detect whether to open register form immediately
   const shouldOpenRegister =
@@ -33,6 +39,22 @@ export const CustomersPage = ({ initialOpenRegister = false }) => {
   const [isFormOpen, setIsFormOpen] = useState(shouldOpenRegister);
   const [editingCustomer, setEditingCustomer] = useState(null);
   const [viewingCustomer, setViewingCustomer] = useState(null);
+  const [historyCustomer, setHistoryCustomer] = useState(null);
+  const [apiCustomerHistory, setApiCustomerHistory] = useState(null);
+  const [deletingCustomer, setDeletingCustomer] = useState(null);
+
+  const handleViewCustomerHistory = async (c) => {
+    setHistoryCustomer(c);
+    setApiCustomerHistory(null);
+    const id = c?.customerId || c?.id;
+    if (id) {
+      const hist = await fetchMiddlemanCustomerHistoryApi(id);
+      const list = Array.isArray(hist?.sales) ? hist.sales : null;
+      if (list) {
+        setApiCustomerHistory(list.map((s) => mapMiddlemanCustomerSaleDto(s)));
+      }
+    }
+  };
 
   const handleViewCustomer = async (c) => {
     setViewingCustomer(c);
@@ -152,11 +174,8 @@ export const CustomersPage = ({ initialOpenRegister = false }) => {
               setEditingCustomer(c);
               setIsFormOpen(true);
             }}
-            onViewSales={(c) =>
-              navigate('/middleman/sales-history', {
-                state: { activeTab: 'customer', partyFilter: c.name },
-              })
-            }
+            onViewSales={handleViewCustomerHistory}
+            onDelete={(c) => setDeletingCustomer(c)}
           />
 
           <Pagination
@@ -200,6 +219,43 @@ export const CustomersPage = ({ initialOpenRegister = false }) => {
             }}
           />
         )}
+
+        {historyCustomer && (
+          <PartnerSalesHistoryModal
+            partnerName={historyCustomer.name}
+            partnerCode={historyCustomer.customerId}
+            partnerLabel="Customer"
+            receivablesDue={historyCustomer.outstandingReceivables}
+            sales={
+              apiCustomerHistory ||
+              customerSales.filter((s) => s.customerId === historyCustomer.customerId)
+            }
+            onClose={() => {
+              setHistoryCustomer(null);
+              setApiCustomerHistory(null);
+            }}
+          />
+        )}
+
+        <ConfirmDialog
+          isOpen={Boolean(deletingCustomer)}
+          title="Delete Customer Record"
+          message={`Delete ${deletingCustomer?.name || 'this customer'} (${deletingCustomer?.customerId || ''})? Customers with order or ledger history cannot be deleted.`}
+          confirmLabel="Delete Customer"
+          isDanger
+          onCancel={() => setDeletingCustomer(null)}
+          onConfirm={async () => {
+            const target = deletingCustomer;
+            setDeletingCustomer(null);
+            if (!target) return;
+            try {
+              await deleteCustomer(target.customerId || target.id);
+              toast.success('Customer record deleted.');
+            } catch (err) {
+              toast.error(err?.response?.data?.message || err?.message || 'Unable to delete customer.');
+            }
+          }}
+        />
       </div>
     );
   };

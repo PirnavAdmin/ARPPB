@@ -270,6 +270,16 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             return MapToDto(entity);
         }
 
+        public async Task<bool> DeleteBatchAsync(long middlemanId, string idOrCode)
+        {
+            await MiddlemanSpHelper.ExecuteSpNonQueryAsync(
+                _context,
+                "sp_Middleman_DeleteInventoryBatch",
+                ("p_middleman_id", middlemanId),
+                ("p_batch_id", idOrCode?.Trim() ?? string.Empty));
+            return true;
+        }
+
         private static MiddlemanInventoryBatchDto MapToDto(MiddlemanInventory x)
         {
             return new MiddlemanInventoryBatchDto

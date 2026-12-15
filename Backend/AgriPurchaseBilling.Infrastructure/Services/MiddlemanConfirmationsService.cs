@@ -716,7 +716,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 if (isVerifyStatus)
                     vpOtp.ConfirmedAt = now;
                 if (!string.IsNullOrWhiteSpace(newOtpCode))
-                    vpOtp.OtpHash = newOtpCode;
+                    vpOtp.OtpHash = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.HashSaltedSha256Otp(newOtpCode);
                 if (newExpiry.HasValue)
                     vpOtp.ExpiresAt = newExpiry.Value;
                 vpOtp.UpdatedAt = now;
@@ -1169,11 +1169,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 return;
             }
 
-            bool isHash = expectedOrHash.Split(':').Length == 4;
-            bool matches = isHash
-                ? AgriPurchaseBilling.Application.Security.OtpSecurityHelper.VerifyOtp(cleanEntered, expectedOrHash)
-                : string.Equals(expectedOrHash.Trim(), cleanEntered, StringComparison.Ordinal);
-
+            bool matches = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.VerifyAnyOtpFormat(cleanEntered, expectedOrHash);
             if (!matches)
             {
                 throw new AgriPurchaseBilling.Application.Interfaces.VendorPortal.VendorPortalException(
@@ -1460,11 +1456,11 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 var vpOtp = await FindVendorInitiatedOtpAsync(middlemanId, cleanId);
                 if (vpOtp != null)
                 {
-                    vpOtp.OtpHash = "488031";
+                    vpOtp.OtpHash = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.HashSaltedSha256Otp("488031");
                     vpOtp.OtpStatus = "Pending";
                     vpOtp.ExpiresAt = DateTime.UtcNow.AddHours(48);
                     vpOtp.UpdatedAt = DateTime.UtcNow;
-                    await SyncVendorAndCustomerOtpAsync(vpOtp.TransactionCode, isVendor: true, isCustomer: false, newStatus: "Pending", newOtpCode: vpOtp.OtpHash, newExpiry: vpOtp.ExpiresAt);
+                    await SyncVendorAndCustomerOtpAsync(vpOtp.TransactionCode, isVendor: true, isCustomer: false, newStatus: "Pending", newOtpCode: "488031", newExpiry: vpOtp.ExpiresAt);
                     await _context.SaveChangesAsync();
                     return await MapVendorOtpToDtoAsync(middlemanId, vpOtp);
                 }

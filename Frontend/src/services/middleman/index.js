@@ -766,6 +766,23 @@ export async function fetchMiddlemanInventoryBatchByIdApi(id) {
     getSalesCustomers: fetchMiddlemanSalesCustomersApi,
   };
 
+  export async function deleteMiddlemanInventoryBatchApi(id) {
+    if (!id) return false;
+    await api.delete(Endpoints.MiddlemanInventory.deleteBatch(id));
+    return true;
+  }
+
+  export async function deleteMiddlemanLedgerApi(id) {
+    if (!id) return false;
+    let cleanId = id;
+    if (typeof id === 'string' && id.startsWith('LED')) {
+      const numPart = id.replace(/\D/g, '');
+      if (numPart && numPart.length < 10) cleanId = parseInt(numPart, 10);
+    }
+    await api.delete(Endpoints.MiddlemanLedger.delete(cleanId));
+    return true;
+  }
+
   export const farmerService = {
     getAll: fetchMiddlemanFarmersApi,
     getById: fetchMiddlemanFarmerByIdApi,
@@ -786,6 +803,7 @@ export async function fetchMiddlemanInventoryBatchByIdApi(id) {
     getBatches: fetchMiddlemanInventoryBatchesApi,
     createBatch: createMiddlemanInventoryBatchApi,
     updateBatch: updateMiddlemanInventoryBatchApi,
+    deleteBatch: deleteMiddlemanInventoryBatchApi,
     getBatchById: fetchMiddlemanInventoryBatchByIdApi,
   };
 
@@ -795,6 +813,7 @@ export async function fetchMiddlemanInventoryBatchByIdApi(id) {
     create: createMiddlemanLedgerApi,
     getById: fetchMiddlemanLedgerByIdApi,
     update: updateMiddlemanLedgerApi,
+    delete: deleteMiddlemanLedgerApi,
     settle: settleMiddlemanLedgerApi,
     getPayments: fetchMiddlemanLedgerPaymentsApi,
   };

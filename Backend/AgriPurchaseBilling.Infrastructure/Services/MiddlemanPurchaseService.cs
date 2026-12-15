@@ -577,88 +577,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanPurchaseDto> CreatePurchaseAsync(long middlemanId, CreateMiddlemanPurchaseRequest request)
         {
-            // 1. Lookup Farmer Name, Mobile, Code, and Location from both offline MiddlemanFarmers and Portal Farmers
-            var farmerIdCode = request.FarmerId?.Trim() ?? string.Empty;
-            var farmerName = request.FarmerName ?? string.Empty;
-            var farmerMobile = request.FarmerMobile ?? string.Empty;
-            var resolvedLocation = !string.IsNullOrWhiteSpace(request.PickupLocation) ? request.PickupLocation : request.FarmerLocation;
-
-            if (!string.IsNullOrWhiteSpace(farmerIdCode))
-            {
-                var offlineFarmer = await _context.MiddlemanFarmers
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(f => f.MiddlemanId == middlemanId &&
-                                              (f.FarmerCode == farmerIdCode || f.Id.ToString() == farmerIdCode));
-                if (offlineFarmer != null)
-                {
-                    if (string.IsNullOrWhiteSpace(farmerName)) farmerName = offlineFarmer.Name;
-                    if (string.IsNullOrWhiteSpace(farmerMobile)) farmerMobile = offlineFarmer.Mobile;
-                    if (string.IsNullOrWhiteSpace(resolvedLocation)) resolvedLocation = offlineFarmer.CompleteAddress ?? offlineFarmer.Village;
-                }
-            }
-
-            var portalFarmer = await ResolvePortalFarmerAsync(farmerIdCode, farmerMobile);
-            long matchedFarmerCropId = 0;
-            if (portalFarmer != null)
-            {
-                if (string.IsNullOrWhiteSpace(farmerName)) farmerName = portalFarmer.User?.FullName ?? portalFarmer.FarmName ?? string.Empty;
-                if (string.IsNullOrWhiteSpace(farmerMobile)) farmerMobile = portalFarmer.Mobile ?? portalFarmer.User?.Mobile ?? string.Empty;
-                if (string.IsNullOrWhiteSpace(farmerIdCode)) farmerIdCode = portalFarmer.FarmerCode;
-                if (string.IsNullOrWhiteSpace(resolvedLocation))
-                {
-                    resolvedLocation = !string.IsNullOrWhiteSpace(portalFarmer.Address)
-                        ? portalFarmer.Address
-                        : string.Join(", ", new[] { portalFarmer.Village, portalFarmer.Mandal, portalFarmer.District }.Where(v => !string.IsNullOrWhiteSpace(v)));
-                }
-
-                // Validate selected crop against farmer's registered crops (NO farmer stock limit enforced)
-                if (!request.IsDraft)
-                {
-                    if (request.Quantity <= 0)
-                    {
-                        throw new ArgumentException("Order quantity must be greater than zero.");
-                    }
-
-                    var unitTrimmed = string.IsNullOrWhiteSpace(request.Unit) ? "Quintal" : request.Unit.Trim();
-                    var validUnits = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-                    {
-                        "Kg", "Kilogram", "Kilograms", "Kilograms (kg)", "kg", "kgs",
-                        "Quintal", "Quintals", "Quintals (qtl)", "Qtl", "qtl",
-                        "Ton", "Tons", "Tonne", "Tonnes", "Metric Ton", "MT", "mt",
-                        "Bag", "Bags"
-                    };
-                    if (!validUnits.Contains(unitTrimmed))
-                    {
-                        throw new ArgumentException($"Invalid quantity unit '{unitTrimmed}'. Supported units: Kg, Quintal, Ton, Bags.");
-                    }
-
-                    var activeFarmerCrops = await _context.FarmerCrops
-                        .AsNoTracking()
-                        .Where(c => c.FarmerId == portalFarmer.Id && c.IsActive && !string.IsNullOrWhiteSpace(c.CropName))
-                        .ToListAsync();
-
-                    if (activeFarmerCrops.Count > 0)
-                    {
-                        var requestedCropTrimmed = (request.CropName ?? string.Empty).Trim();
-                        var matched = activeFarmerCrops.FirstOrDefault(c =>
-                            string.Equals(c.CropName.Trim(), requestedCropTrimmed, StringComparison.OrdinalIgnoreCase) ||
-                            NormalizeCropKey(c.CropName) == NormalizeCropKey(requestedCropTrimmed));
-
-                        if (matched == null)
-                        {
-                            throw new InvalidOperationException(
-                                $"Crop '{requestedCropTrimmed}' is not registered by the selected farmer.");
-                        }
-
-                        matchedFarmerCropId = matched.Id;
-                    }
-                }
-            }
-
-            if (string.IsNullOrWhiteSpace(farmerName))
-            {
-                farmerName = request.IsDraft ? "Unknown Farmer" : "Registered Farmer";
-            }
+            var (farmerIdCode, farmerName, farmerMobile, resolvedLocation, portalFarmer, matchedFarmerCropId) =
+                await ResolveAndValidatePurchaseFarmerAsync(middlemanId, request);
 
             var maxPurchaseId = await _context.MiddlemanPurchases.Select(x => (long?)x.Id).MaxAsync() ?? 0;
             var purchaseCode = $"PUR-{maxPurchaseId + 7200}";
@@ -708,8 +628,174 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             _context.MiddlemanPurchases.Add(purchase);
 
-            // If not draft and offline farmer exists, update farmer's aggregate counters and payable balance
-            if (!request.IsDraft && !string.IsNullOrWhiteSpace(purchase.FarmerId))
+            if (!request.IsDraft)
+            {
+                await FinalizePurchaseSideEffectsAsync(middlemanId, purchase, portalFarmer, matchedFarmerCropId);
+            }
+            else
+            {
+                await _context.SaveChangesAsync();
+            }
+
+            return MapToDto(purchase);
+        }
+
+        public async Task<MiddlemanPurchaseDto?> UpdatePurchaseAsync(long middlemanId, string purchaseId, CreateMiddlemanPurchaseRequest request)
+        {
+            var existing = await _context.MiddlemanPurchases
+                .FirstOrDefaultAsync(x => x.MiddlemanId == middlemanId &&
+                                          (x.PurchaseCode == purchaseId || x.Id.ToString() == purchaseId));
+            if (existing == null) return null;
+
+            var (farmerIdCode, farmerName, farmerMobile, resolvedLocation, portalFarmer, matchedFarmerCropId) =
+                await ResolveAndValidatePurchaseFarmerAsync(middlemanId, request);
+
+            var subtotal = Math.Round(request.Quantity * request.PricePerQuintal, 2);
+            var additionalCharges = Math.Round(request.TransportationCharges + request.LoadingCharges + request.OtherCharges, 2);
+            var totalAmount = subtotal + additionalCharges;
+            var status = request.IsDraft ? "Draft" : "Pending Confirmation";
+            var otpStatus = request.IsDraft ? "Draft" : "Pending OTP";
+            var purchaseDate = request.PurchaseDate ?? existing.PurchaseDate;
+
+            await MiddlemanSpHelper.ExecuteSpNonQueryAsync(
+                _context,
+                "sp_Middleman_UpdateDraftPurchase",
+                ("p_middleman_id", middlemanId),
+                ("p_purchase_id", purchaseId),
+                ("p_farmer_id", string.IsNullOrWhiteSpace(farmerIdCode) ? (request.FarmerId ?? string.Empty) : farmerIdCode),
+                ("p_farmer_name", farmerName),
+                ("p_farmer_mobile", string.IsNullOrWhiteSpace(farmerMobile) ? DBNull.Value : farmerMobile),
+                ("p_crop_name", request.CropName ?? string.Empty),
+                ("p_variety", string.IsNullOrWhiteSpace(request.Variety) ? "Standard" : request.Variety),
+                ("p_quality_grade", string.IsNullOrWhiteSpace(request.QualityGrade) ? "Grade A" : request.QualityGrade),
+                ("p_quantity", request.Quantity),
+                ("p_unit", string.IsNullOrWhiteSpace(request.Unit) ? "Quintal" : request.Unit),
+                ("p_rate", request.PricePerQuintal),
+                ("p_subtotal", subtotal),
+                ("p_transport", request.TransportationCharges),
+                ("p_loading", request.LoadingCharges),
+                ("p_other", request.OtherCharges),
+                ("p_additional", additionalCharges),
+                ("p_total", totalAmount),
+                ("p_purchase_date", purchaseDate),
+                ("p_expected_payment_date", request.ExpectedPaymentDate),
+                ("p_pickup_location", string.IsNullOrWhiteSpace(resolvedLocation) ? DBNull.Value : resolvedLocation),
+                ("p_delivery_date", request.DeliveryDate),
+                ("p_status", status),
+                ("p_otp_status", otpStatus),
+                ("p_notes", string.IsNullOrWhiteSpace(request.Notes) ? DBNull.Value : request.Notes));
+
+            await _context.Entry(existing).ReloadAsync();
+
+            if (!request.IsDraft)
+            {
+                await FinalizePurchaseSideEffectsAsync(middlemanId, existing, portalFarmer, matchedFarmerCropId);
+            }
+
+            return MapToDto(existing);
+        }
+
+        public async Task<bool> DeletePurchaseAsync(long middlemanId, string purchaseId)
+        {
+            await MiddlemanSpHelper.ExecuteSpNonQueryAsync(
+                _context,
+                "sp_Middleman_DeleteDraftPurchase",
+                ("p_middleman_id", middlemanId),
+                ("p_purchase_id", purchaseId?.Trim() ?? string.Empty));
+            return true;
+        }
+
+        private async Task<(string FarmerIdCode, string FarmerName, string FarmerMobile, string? ResolvedLocation, Farmer? PortalFarmer, long MatchedFarmerCropId)> ResolveAndValidatePurchaseFarmerAsync(
+            long middlemanId, CreateMiddlemanPurchaseRequest request)
+        {
+            var farmerIdCode = request.FarmerId?.Trim() ?? string.Empty;
+            var farmerName = request.FarmerName ?? string.Empty;
+            var farmerMobile = request.FarmerMobile ?? string.Empty;
+            var resolvedLocation = !string.IsNullOrWhiteSpace(request.PickupLocation) ? request.PickupLocation : request.FarmerLocation;
+
+            if (!string.IsNullOrWhiteSpace(farmerIdCode))
+            {
+                var offlineFarmer = await _context.MiddlemanFarmers
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(f => f.MiddlemanId == middlemanId &&
+                                              (f.FarmerCode == farmerIdCode || f.Id.ToString() == farmerIdCode));
+                if (offlineFarmer != null)
+                {
+                    if (string.IsNullOrWhiteSpace(farmerName)) farmerName = offlineFarmer.Name;
+                    if (string.IsNullOrWhiteSpace(farmerMobile)) farmerMobile = offlineFarmer.Mobile;
+                    if (string.IsNullOrWhiteSpace(resolvedLocation)) resolvedLocation = offlineFarmer.CompleteAddress ?? offlineFarmer.Village;
+                }
+            }
+
+            var portalFarmer = await ResolvePortalFarmerAsync(farmerIdCode, farmerMobile);
+            long matchedFarmerCropId = 0;
+            if (portalFarmer != null)
+            {
+                if (string.IsNullOrWhiteSpace(farmerName)) farmerName = portalFarmer.User?.FullName ?? portalFarmer.FarmName ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(farmerMobile)) farmerMobile = portalFarmer.Mobile ?? portalFarmer.User?.Mobile ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(farmerIdCode)) farmerIdCode = portalFarmer.FarmerCode;
+                if (string.IsNullOrWhiteSpace(resolvedLocation))
+                {
+                    resolvedLocation = !string.IsNullOrWhiteSpace(portalFarmer.Address)
+                        ? portalFarmer.Address
+                        : string.Join(", ", new[] { portalFarmer.Village, portalFarmer.Mandal, portalFarmer.District }.Where(v => !string.IsNullOrWhiteSpace(v)));
+                }
+
+                if (!request.IsDraft)
+                {
+                    if (request.Quantity <= 0)
+                    {
+                        throw new ArgumentException("Order quantity must be greater than zero.");
+                    }
+
+                    var unitTrimmed = string.IsNullOrWhiteSpace(request.Unit) ? "Quintal" : request.Unit.Trim();
+                    var validUnits = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        "Kg", "Kilogram", "Kilograms", "Kilograms (kg)", "kg", "kgs",
+                        "Quintal", "Quintals", "Quintals (qtl)", "Qtl", "qtl",
+                        "Ton", "Tons", "Tonne", "Tonnes", "Metric Ton", "MT", "mt",
+                        "Bag", "Bags"
+                    };
+                    if (!validUnits.Contains(unitTrimmed))
+                    {
+                        throw new ArgumentException($"Invalid quantity unit '{unitTrimmed}'. Supported units: Kg, Quintal, Ton, Bags.");
+                    }
+
+                    var activeFarmerCrops = await _context.FarmerCrops
+                        .AsNoTracking()
+                        .Where(c => c.FarmerId == portalFarmer.Id && c.IsActive && !string.IsNullOrWhiteSpace(c.CropName))
+                        .ToListAsync();
+
+                    if (activeFarmerCrops.Count > 0)
+                    {
+                        var requestedCropTrimmed = (request.CropName ?? string.Empty).Trim();
+                        var matched = activeFarmerCrops.FirstOrDefault(c =>
+                            string.Equals(c.CropName.Trim(), requestedCropTrimmed, StringComparison.OrdinalIgnoreCase) ||
+                            NormalizeCropKey(c.CropName) == NormalizeCropKey(requestedCropTrimmed));
+
+                        if (matched == null)
+                        {
+                            throw new InvalidOperationException(
+                                $"Crop '{requestedCropTrimmed}' is not registered by the selected farmer.");
+                        }
+
+                        matchedFarmerCropId = matched.Id;
+                    }
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(farmerName))
+            {
+                farmerName = request.IsDraft ? "Unknown Farmer" : "Registered Farmer";
+            }
+
+            return (farmerIdCode, farmerName, farmerMobile, resolvedLocation, portalFarmer, matchedFarmerCropId);
+        }
+
+        private async Task FinalizePurchaseSideEffectsAsync(
+            long middlemanId, MiddlemanPurchase purchase, Farmer? portalFarmer, long matchedFarmerCropId)
+        {
+            if (!string.IsNullOrWhiteSpace(purchase.FarmerId))
             {
                 var farmer = await _context.MiddlemanFarmers
                     .FirstOrDefaultAsync(f => f.MiddlemanId == middlemanId &&
@@ -717,137 +803,125 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 if (farmer != null)
                 {
                     farmer.TotalPurchases += 1;
-                    farmer.TotalQuantityPurchased += request.Quantity;
-                    farmer.TotalPurchaseValue += totalAmount;
-                    farmer.OutstandingPayables += totalAmount;
+                    farmer.TotalQuantityPurchased += purchase.Quantity;
+                    farmer.TotalPurchaseValue += purchase.TotalAmount;
+                    farmer.OutstandingPayables += purchase.TotalAmount;
                     farmer.PendingConfirmations += 1;
                     farmer.UpdatedAt = DateTime.UtcNow;
                 }
             }
 
-            // If not draft, automatically post to MiddlemanLedgers for real-time financial tracking
-            if (!request.IsDraft)
+            var ledgerCode = $"LED-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
+            var ledgerEntry = new MiddlemanLedger
             {
-                var ledgerCode = $"LED-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
-                var ledgerEntry = new MiddlemanLedger
-                {
-                    MiddlemanId = purchase.MiddlemanId,
-                    LedgerCode = ledgerCode,
-                    Date = purchase.PurchaseDate,
-                    TransactionId = purchase.PurchaseCode,
-                    Category = "Farmer Purchase",
-                    Description = $"Procurement: {purchase.Quantity} {purchase.Unit} of {purchase.CropName} from {purchase.FarmerName}",
-                    PartyId = purchase.FarmerId,
-                    PartyName = purchase.FarmerName,
-                    PartyCategory = "Farmer",
-                    Debit = 0m,
-                    Credit = purchase.TotalAmount,
-                    ProcessingExpenses = purchase.AdditionalCharges,
-                    ExpectedPaymentDate = purchase.ExpectedPaymentDate,
-                    Status = "Unpaid",
-                    SettledAmount = 0m,
-                    OutstandingAmount = purchase.TotalAmount,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                };
-                _context.MiddlemanLedgers.Add(ledgerEntry);
-            }
-
+                MiddlemanId = purchase.MiddlemanId,
+                LedgerCode = ledgerCode,
+                Date = purchase.PurchaseDate,
+                TransactionId = purchase.PurchaseCode,
+                Category = "Farmer Purchase",
+                Description = $"Procurement: {purchase.Quantity} {purchase.Unit} of {purchase.CropName} from {purchase.FarmerName}",
+                PartyId = purchase.FarmerId,
+                PartyName = purchase.FarmerName,
+                PartyCategory = "Farmer",
+                Debit = 0m,
+                Credit = purchase.TotalAmount,
+                ProcessingExpenses = purchase.AdditionalCharges,
+                ExpectedPaymentDate = purchase.ExpectedPaymentDate,
+                Status = "Unpaid",
+                SettledAmount = 0m,
+                OutstandingAmount = purchase.TotalAmount,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+            _context.MiddlemanLedgers.Add(ledgerEntry);
             await _context.SaveChangesAsync();
 
-            // If not draft, log in MiddlemanConfirmations and mirror to Farmer Portal (farmer_sell_products)
-            if (!request.IsDraft)
+            var confCode = $"CONF-F-{purchase.Id:D4}";
+            var otpCode = "488031";
+            var expiryDate = DateTime.UtcNow.AddHours(48);
+            var conf = new MiddlemanConfirmation
             {
-                var confCode = $"CONF-F-{purchase.Id:D4}";
-                var otpCode = "488031";
-                var expiryDate = DateTime.UtcNow.AddHours(48);
-                var conf = new MiddlemanConfirmation
-                {
-                    MiddlemanId = purchase.MiddlemanId,
-                    ConfirmationCode = confCode,
-                    TransactionId = purchase.PurchaseCode,
-                    TransactionType = "Farmer Purchase",
-                    PartyType = "Farmer",
-                    PartyId = purchase.FarmerId,
-                    PartyName = purchase.FarmerName,
-                    PartyMobile = purchase.FarmerMobile,
-                    Crop = purchase.CropName,
-                    Variety = string.IsNullOrWhiteSpace(purchase.Variety) ? "Standard" : purchase.Variety,
-                    Quantity = purchase.Quantity,
-                    Unit = string.IsNullOrWhiteSpace(purchase.Unit) ? "Quintal" : purchase.Unit,
-                    PricePerUnit = purchase.Rate,
-                    TransactionAmount = purchase.TotalAmount,
-                    OtpStatus = "Pending",
-                    OtpCode = otpCode,
-                    RequestDate = DateTime.UtcNow,
-                    ExpiryDate = expiryDate,
-                    Notes = purchase.Notes,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow,
-                };
-                _context.MiddlemanConfirmations.Add(conf);
-                await _context.SaveChangesAsync();
+                MiddlemanId = purchase.MiddlemanId,
+                ConfirmationCode = confCode,
+                TransactionId = purchase.PurchaseCode,
+                TransactionType = "Farmer Purchase",
+                PartyType = "Farmer",
+                PartyId = purchase.FarmerId,
+                PartyName = purchase.FarmerName,
+                PartyMobile = purchase.FarmerMobile,
+                Crop = purchase.CropName,
+                Variety = string.IsNullOrWhiteSpace(purchase.Variety) ? "Standard" : purchase.Variety,
+                Quantity = purchase.Quantity,
+                Unit = string.IsNullOrWhiteSpace(purchase.Unit) ? "Quintal" : purchase.Unit,
+                PricePerUnit = purchase.Rate,
+                TransactionAmount = purchase.TotalAmount,
+                OtpStatus = "Pending",
+                OtpCode = otpCode,
+                RequestDate = DateTime.UtcNow,
+                ExpiryDate = expiryDate,
+                Notes = purchase.Notes,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow,
+            };
+            _context.MiddlemanConfirmations.Add(conf);
+            await _context.SaveChangesAsync();
 
-                // Mirror purchase into Farmer Portal (farmer_sell_products) so Farmer sees it immediately
-                if (portalFarmer != null)
+            if (portalFarmer != null)
+            {
+                try
                 {
-                    try
+                    bool alreadySynced = await _context.FarmerSellProducts
+                        .AsNoTracking()
+                        .AnyAsync(s => s.SaleCode == purchase.PurchaseCode);
+                    if (!alreadySynced)
                     {
-                        bool alreadySynced = await _context.FarmerSellProducts
-                            .AsNoTracking()
-                            .AnyAsync(s => s.SaleCode == purchase.PurchaseCode);
-                        if (!alreadySynced)
+                        var (mmName, mmMobile, _) = await ResolveMiddlemanIdentityAsync(middlemanId);
+                        var cropId = matchedFarmerCropId;
+                        if (cropId == 0)
                         {
-                            var (mmName, mmMobile, _) = await ResolveMiddlemanIdentityAsync(middlemanId);
-                            var cropId = matchedFarmerCropId;
-                            if (cropId == 0)
-                            {
-                                var matchedCrop = await _context.FarmerCrops
-                                    .AsNoTracking()
-                                    .Where(c => c.FarmerId == portalFarmer.Id && c.IsActive)
-                                    .ToListAsync();
-                                cropId = matchedCrop
-                                    .FirstOrDefault(c =>
-                                        string.Equals(c.CropName.Trim(), purchase.CropName.Trim(), StringComparison.OrdinalIgnoreCase) ||
-                                        NormalizeCropKey(c.CropName) == NormalizeCropKey(purchase.CropName))?.Id
-                                    ?? 0;
-                            }
-
-                            var farmerSellOrder = new FarmerSellProduct
-                            {
-                                SaleCode = purchase.PurchaseCode,
-                                FarmerId = portalFarmer.Id,
-                                CropId = cropId,
-                                BuyerCategory = "Middleman",
-                                BuyerName = mmName,
-                                BuyerMobile = string.IsNullOrWhiteSpace(mmMobile) ? "0000000000" : mmMobile,
-                                CropName = purchase.CropName,
-                                CropVariety = purchase.Variety,
-                                QualityGrade = purchase.QualityGrade,
-                                SellingQuantity = purchase.Quantity,
-                                Unit = string.IsNullOrWhiteSpace(purchase.Unit) ? "Quintals" : purchase.Unit,
-                                PricePerUnit = purchase.Rate,
-                                TotalAmount = purchase.TotalAmount,
-                                PickupLocation = string.IsNullOrWhiteSpace(purchase.PickupLocation) ? "Farm Gate" : purchase.PickupLocation,
-                                ExpectedPickupDate = purchase.DeliveryDate ?? purchase.PurchaseDate.AddDays(2),
-                                Notes = purchase.Notes,
-                                Status = "Pending OTP Confirmation",
-                                OtpCode = otpCode,
-                                OtpStatus = "Pending",
-                                OtpExpiresAt = expiryDate,
-                                IsActive = true,
-                                CreatedAt = DateTime.UtcNow,
-                                UpdatedAt = DateTime.UtcNow
-                            };
-                            _context.FarmerSellProducts.Add(farmerSellOrder);
-                            await _context.SaveChangesAsync();
+                            var matchedCrop = await _context.FarmerCrops
+                                .AsNoTracking()
+                                .Where(c => c.FarmerId == portalFarmer.Id && c.IsActive)
+                                .ToListAsync();
+                            cropId = matchedCrop
+                                .FirstOrDefault(c =>
+                                    string.Equals(c.CropName.Trim(), purchase.CropName.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                                    NormalizeCropKey(c.CropName) == NormalizeCropKey(purchase.CropName))?.Id
+                                ?? 0;
                         }
-                    }
-                    catch { }
-                }
-            }
 
-            return MapToDto(purchase);
+                        var farmerSellOrder = new FarmerSellProduct
+                        {
+                            SaleCode = purchase.PurchaseCode,
+                            FarmerId = portalFarmer.Id,
+                            CropId = cropId,
+                            BuyerCategory = "Middleman",
+                            BuyerName = mmName,
+                            BuyerMobile = string.IsNullOrWhiteSpace(mmMobile) ? "0000000000" : mmMobile,
+                            CropName = purchase.CropName,
+                            CropVariety = purchase.Variety,
+                            QualityGrade = purchase.QualityGrade,
+                            SellingQuantity = purchase.Quantity,
+                            Unit = string.IsNullOrWhiteSpace(purchase.Unit) ? "Quintals" : purchase.Unit,
+                            PricePerUnit = purchase.Rate,
+                            TotalAmount = purchase.TotalAmount,
+                            PickupLocation = string.IsNullOrWhiteSpace(purchase.PickupLocation) ? "Farm Gate" : purchase.PickupLocation,
+                            ExpectedPickupDate = purchase.DeliveryDate ?? purchase.PurchaseDate.AddDays(2),
+                            Notes = purchase.Notes,
+                            Status = "Pending OTP Confirmation",
+                            OtpCode = otpCode,
+                            OtpStatus = "Pending",
+                            OtpExpiresAt = expiryDate,
+                            IsActive = true,
+                            CreatedAt = DateTime.UtcNow,
+                            UpdatedAt = DateTime.UtcNow
+                        };
+                        _context.FarmerSellProducts.Add(farmerSellOrder);
+                        await _context.SaveChangesAsync();
+                    }
+                }
+                catch { }
+            }
         }
 
         private static MiddlemanPurchaseDto MapToDto(MiddlemanPurchase p)

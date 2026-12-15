@@ -128,5 +128,38 @@ namespace AgriPurchaseBilling.Api.Controllers
 
             return Ok(new { success = true, message = "Vendor updated successfully.", data = vendor });
         }
+
+        /// <summary>
+        /// Get complete sales history and ledger financial vouchers for a specific vendor.
+        /// GET /api/v1/middleman/vendors/{id}/history
+        /// </summary>
+        [HttpGet("{id}/history")]
+        [EndpointSummary("Get vendor sales and ledger history")]
+        public async Task<IActionResult> GetVendorHistory(string id)
+        {
+            var userId = GetUserId();
+            var history = await _vendorService.GetVendorHistoryAsync(userId, id);
+            return Ok(new { success = true, data = history });
+        }
+
+        /// <summary>
+        /// Delete an offline vendor record if no sales or ledger vouchers reference it.
+        /// DELETE /api/v1/middleman/vendors/{id}
+        /// </summary>
+        [HttpDelete("{id}")]
+        [EndpointSummary("Delete vendor record")]
+        public async Task<IActionResult> DeleteVendor(string id)
+        {
+            var userId = GetUserId();
+            try
+            {
+                await _vendorService.DeleteVendorAsync(userId, id);
+                return Ok(new { success = true, message = "Vendor deleted successfully." });
+            }
+            catch (AgriPurchaseBilling.Application.Interfaces.VendorPortal.VendorPortalException ex)
+            {
+                return StatusCode(ex.StatusCode, new { success = false, message = ex.Message });
+            }
+        }
     }
 }

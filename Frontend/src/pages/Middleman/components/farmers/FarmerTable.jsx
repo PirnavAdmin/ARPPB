@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye, Edit2, ShoppingCart, BookOpen } from 'lucide-react';
+import { Eye, Edit2, ShoppingCart, BookOpen, Trash2 } from 'lucide-react';
 import { StatusBadge } from '../common/StatusBadge';
 import { TableSkeletonBody } from '../common/LoadingState';
 import { EmptyState } from '../common/EmptyState';
@@ -12,6 +12,7 @@ export const FarmerTable = ({
   onEdit,
   onViewPurchases,
   onViewLedger,
+  onDelete,
 }) => {
   if (!loading && farmers.length === 0) {
     return (
@@ -108,6 +109,17 @@ export const FarmerTable = ({
                   >
                     <BookOpen className="h-[18px] w-[18px] stroke-[2.25]" />
                   </button>
+                  {onDelete && farmer.sourcePortal !== 'Farmer Portal' && (
+                    <button
+                      type="button"
+                      onClick={() => onDelete(farmer)}
+                      aria-label={`Delete ${farmer.name}`}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-rose-600 hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-rose-600 cursor-pointer"
+                      title="Delete Farmer"
+                    >
+                      <Trash2 className="h-[18px] w-[18px] stroke-[2.25]" />
+                    </button>
+                  )}
                 </div>
               </td>
             </tr>

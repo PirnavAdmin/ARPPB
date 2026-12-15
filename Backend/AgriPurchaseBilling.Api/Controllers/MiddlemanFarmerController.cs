@@ -131,5 +131,25 @@ namespace AgriPurchaseBilling.Api.Controllers
             var history = await _farmerService.GetFarmerHistoryAsync(userId, id);
             return Ok(new { success = true, data = history });
         }
+
+        /// <summary>
+        /// Delete an offline farmer record if no purchases or ledger vouchers reference it.
+        /// DELETE /api/v1/middleman/farmers/{id}
+        /// </summary>
+        [HttpDelete("{id}")]
+        [EndpointSummary("Delete farmer record")]
+        public async Task<IActionResult> DeleteFarmer(string id)
+        {
+            var userId = GetUserId();
+            try
+            {
+                await _farmerService.DeleteFarmerAsync(userId, id);
+                return Ok(new { success = true, message = "Farmer deleted successfully." });
+            }
+            catch (AgriPurchaseBilling.Application.Interfaces.VendorPortal.VendorPortalException ex)
+            {
+                return StatusCode(ex.StatusCode, new { success = false, message = ex.Message });
+            }
+        }
     }
 }

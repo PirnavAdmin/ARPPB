@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye } from 'lucide-react';
+import { Eye, Trash2 } from 'lucide-react';
 import { StatusBadge } from '../common/StatusBadge';
 import { TableSkeletonBody } from '../common/LoadingState';
 import { EmptyState } from '../common/EmptyState';
@@ -9,6 +9,7 @@ export const InventoryTable = ({
   batches = [],
   loading = false,
   onViewBatch,
+  onDeleteBatch,
 }) => {
   if (!loading && (!batches || batches.length === 0)) {
     return (
@@ -71,15 +72,27 @@ export const InventoryTable = ({
               <td className="py-3 px-3">
                 <StatusBadge status={batch.status} size="sm" />
               </td>
-              <td className="py-3 px-3 text-center">
-                <button
-                  type="button"
-                  onClick={() => onViewBatch(batch)}
-                  className="p-1.5 rounded-lg hover:bg-slate-100 text-[#0F766E] cursor-pointer"
-                  title="View Batch Traceability"
-                >
-                  <Eye className="w-4 h-4" />
-                </button>
+              <td className="py-3 px-3 text-center whitespace-nowrap">
+                <div className="inline-flex items-center justify-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onViewBatch(batch)}
+                    className="p-1.5 rounded-lg hover:bg-slate-100 text-[#0F766E] cursor-pointer"
+                    title="View Batch Traceability"
+                  >
+                    <Eye className="w-4 h-4" />
+                  </button>
+                  {onDeleteBatch && Number(batch.soldQuantity || 0) <= 0 && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteBatch(batch)}
+                      className="p-1.5 rounded-lg hover:bg-rose-50 text-rose-600 cursor-pointer"
+                      title="Delete Unused Batch"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
               </td>
             </tr>
           ))}

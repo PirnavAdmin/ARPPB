@@ -10,7 +10,9 @@ import { formatINR } from '../../../utils/middleman/formatters';
 export const SalesToCustomersPage = ({ initialDraftSaved = false }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { customers, inventory, createCustomerSale } = useMiddleman();
+  const { customers, inventory, createCustomerSale, updateCustomerSale } = useMiddleman();
+
+  const [editingDraft, setEditingDraft] = useState(() => location.state?.draftCustomerSale || null);
 
   const isDraftRoute =
     initialDraftSaved ||
@@ -19,14 +21,14 @@ export const SalesToCustomersPage = ({ initialDraftSaved = false }) => {
     Boolean(location.state?.showDraftSaved);
 
   const [submittedTxn, setSubmittedTxn] = useState(() => {
-    if (isDraftRoute) {
+    if (isDraftRoute && location.state?.saleId) {
       return {
-        saleId: location.state?.saleId || 'CUS-SAL-7062',
-        customerName: location.state?.customerName || 'Direct Customer',
-        quantity: location.state?.quantity ?? 0,
-        unit: location.state?.unit || 'Quintal',
-        cropName: location.state?.cropName || '',
-        finalAmount: location.state?.finalAmount ?? 0,
+        saleId: location.state.saleId,
+        customerName: location.state.customerName || 'Direct Customer',
+        quantity: location.state.quantity ?? 0,
+        unit: location.state.unit || 'Quintal',
+        cropName: location.state.cropName || '',
+        finalAmount: location.state.finalAmount ?? 0,
         otpStatus: 'Draft',
       };
     }
@@ -34,23 +36,19 @@ export const SalesToCustomersPage = ({ initialDraftSaved = false }) => {
   });
 
   useEffect(() => {
-    if (isDraftRoute && !submittedTxn) {
-      setSubmittedTxn({
-        saleId: location.state?.saleId || 'CUS-SAL-7062',
-        customerName: location.state?.customerName || 'Direct Customer',
-        quantity: location.state?.quantity ?? 0,
-        unit: location.state?.unit || 'Quintal',
-        cropName: location.state?.cropName || '',
-        finalAmount: location.state?.finalAmount ?? 0,
-        otpStatus: 'Draft',
-      });
+    if (location.state?.draftCustomerSale) {
+      setEditingDraft(location.state.draftCustomerSale);
     }
-  }, [isDraftRoute]);
+  }, [location.state]);
 
     const handleSubmit = async (payload) => {
       try {
-        const created = await createCustomerSale(payload, false);
-        setSubmittedTxn(created);
+        const targetId = editingDraft?.saleId || editingDraft?.id;
+        const saved = targetId
+          ? await updateCustomerSale(targetId, payload, false)
+          : await createCustomerSale(payload, false);
+        setSubmittedTxn(saved);
+        setEditingDraft(null);
       } catch (error) {
         toast.error(error?.response?.data?.message || error?.message || 'Unable to create customer sale.');
       }
@@ -58,8 +56,11 @@ export const SalesToCustomersPage = ({ initialDraftSaved = false }) => {
 
       const handleSaveDraft = async (payload) => {
         try {
-          const created = await createCustomerSale(payload, true);
-          setSubmittedTxn(created);
+          const targetId = editingDraft?.saleId || editingDraft?.id;
+          const saved = targetId
+            ? await updateCustomerSale(targetId, payload, true)
+            : await createCustomerSale(payload, true);
+          setSubmittedTxn(saved);
         } catch (error) {
           toast.error(error?.response?.data?.message || error?.message || 'Unable to save customer sale draft.');
         }
@@ -92,6 +93,7 @@ export const SalesToCustomersPage = ({ initialDraftSaved = false }) => {
           <CustomerSalesForm
             customers={customers}
             inventory={inventory}
+            initialDraft={editingDraft}
             onSubmit={handleSubmit}
             onSaveDraft={handleSaveDraft}
           />

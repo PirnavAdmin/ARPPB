@@ -8,6 +8,7 @@ import { FarmerTable } from '../components/farmers/FarmerTable';
 import { FarmerForm } from '../components/farmers/FarmerForm';
 import { FarmerDetails } from '../components/farmers/FarmerDetails';
 import { FarmerHistory } from '../components/farmers/FarmerHistory';
+import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { SearchInput } from '../components/common/SearchInput';
 import { FilterDropdown } from '../components/common/FilterDropdown';
 import { Pagination } from '../components/common/Pagination';
@@ -22,7 +23,7 @@ import { mapMiddlemanPurchaseDto } from '../../../services/middlemanPurchaseServ
 export const FarmersPage = ({ initialOpenRegister = false }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { farmers, addFarmer, updateFarmer, purchases, loadingStates } = useMiddleman();
+  const { farmers, addFarmer, updateFarmer, deleteFarmer, purchases, loadingStates } = useMiddleman();
 
   // Search & Filters state
   const [searchTerm, setSearchTerm] = useState('');
@@ -45,6 +46,7 @@ export const FarmersPage = ({ initialOpenRegister = false }) => {
   const [viewingFarmer, setViewingFarmer] = useState(null);
   const [historyFarmer, setHistoryFarmer] = useState(null);
   const [apiFarmerHistory, setApiFarmerHistory] = useState(null);
+  const [deletingFarmer, setDeletingFarmer] = useState(null);
 
   const handleViewFarmer = async (f) => {
     setViewingFarmer(f);
@@ -216,6 +218,7 @@ export const FarmersPage = ({ initialOpenRegister = false }) => {
           }}
           onViewPurchases={handleViewHistory}
           onViewLedger={(f) => navigate('/middleman/ledger', { state: { partyFilter: f.farmerId } })}
+          onDelete={(f) => setDeletingFarmer(f)}
         />
 
         <Pagination
@@ -273,6 +276,26 @@ export const FarmersPage = ({ initialOpenRegister = false }) => {
           }}
         />
       )}
+
+      <ConfirmDialog
+        isOpen={Boolean(deletingFarmer)}
+        title="Delete Farmer Record"
+        message={`Delete ${deletingFarmer?.name || 'this farmer'} (${deletingFarmer?.farmerId || ''})? Farmers with purchases or ledger history cannot be deleted.`}
+        confirmLabel="Delete Farmer"
+        isDanger
+        onCancel={() => setDeletingFarmer(null)}
+        onConfirm={async () => {
+          const target = deletingFarmer;
+          setDeletingFarmer(null);
+          if (!target) return;
+          try {
+            await deleteFarmer(target.farmerId || target.id);
+            toast.success('Farmer record deleted.');
+          } catch (err) {
+            toast.error(err?.response?.data?.message || err?.message || 'Unable to delete farmer.');
+          }
+        }}
+      />
     </div>
   );
 };

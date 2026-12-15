@@ -7,6 +7,7 @@ import { MiddlemanPageHeader } from '../components/layout/MiddlemanPageHeader';
 import { InventorySummary } from '../components/inventory/InventorySummary';
 import { InventoryTable } from '../components/inventory/InventoryTable';
 import { BatchDetails } from '../components/inventory/BatchDetails';
+import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { SearchInput } from '../components/common/SearchInput';
 import { FilterDropdown } from '../components/common/FilterDropdown';
 import { Pagination } from '../components/common/Pagination';
@@ -21,6 +22,7 @@ export const InventoryPage = () => {
     farmers,
     addInventoryBatch,
     updateInventoryBatch,
+    deleteInventoryBatch,
     refreshInventory,
     loadingStates,
   } = useMiddleman();
@@ -37,6 +39,7 @@ export const InventoryPage = () => {
   );
 
   const [viewingBatch, setViewingBatch] = useState(null);
+  const [deletingBatch, setDeletingBatch] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -259,6 +262,7 @@ export const InventoryPage = () => {
               }
             }
           }}
+          onDeleteBatch={(batch) => setDeletingBatch(batch)}
         />
 
         <Pagination
@@ -496,6 +500,26 @@ export const InventoryPage = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={Boolean(deletingBatch)}
+        title="Delete Inventory Batch"
+        message={`Delete unused batch ${deletingBatch?.stockId || ''} (${deletingBatch?.cropName || ''})? Batches with sales or movement history cannot be deleted.`}
+        confirmLabel="Delete Batch"
+        isDanger
+        onCancel={() => setDeletingBatch(null)}
+        onConfirm={async () => {
+          const target = deletingBatch;
+          setDeletingBatch(null);
+          if (!target) return;
+          try {
+            await deleteInventoryBatch(target.stockId || target.id);
+            toast.success('Inventory batch deleted.');
+          } catch (err) {
+            toast.error(err?.response?.data?.message || err?.message || 'Unable to delete inventory batch.');
+          }
+        }}
+      />
     </div>
   );
 };

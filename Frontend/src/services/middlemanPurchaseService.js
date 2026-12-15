@@ -126,36 +126,58 @@ export async function fetchMiddlemanPurchaseByIdApi(id) {
 
 export async function createMiddlemanPurchaseApi(purchaseData = {}) {
   try {
-    const res = await api.post(Endpoints.MiddlemanPurchases.create, {
-      farmerId: purchaseData.farmerId,
-      farmerName: purchaseData.farmerName,
-      farmerMobile: purchaseData.farmerMobile,
-      farmerLocation: purchaseData.farmerLocation || purchaseData.pickupLocation,
-      cropName: purchaseData.cropName,
-      variety: purchaseData.variety || 'Standard',
-      quality: purchaseData.quality || 'Grade A',
-      qualityGrade: purchaseData.quality || 'Grade A',
-      quantity: Number(purchaseData.quantity) || 0,
-      unit: purchaseData.unit || 'Quintal',
-      rate: Number(purchaseData.rate) || 0,
-      pricePerQuintal: Number(purchaseData.rate) || 0,
-      transportation: Number(purchaseData.transportation) || 0,
-      transportationCharges: Number(purchaseData.transportation) || 0,
-      loading: Number(purchaseData.loading) || 0,
-      loadingCharges: Number(purchaseData.loading) || 0,
-      otherCharges: Number(purchaseData.otherCharges) || 0,
-      totalAmount: Number(purchaseData.totalAmount) || 0,
-      purchaseDate: purchaseData.purchaseDate || new Date().toISOString().slice(0, 10),
-      expectedPaymentDate: purchaseData.expectedPaymentDate || null,
-      pickupLocation: purchaseData.pickupLocation || null,
-      deliveryDate: purchaseData.deliveryDate || null,
-      notes: purchaseData.notes || null,
-      isDraft: Boolean(purchaseData.isDraft),
-    });
+    const res = await api.post(Endpoints.MiddlemanPurchases.create, buildPurchaseRequestBody(purchaseData));
     const dto = res.data?.data ?? res.data;
     return dto ? mapMiddlemanPurchaseDto(dto, purchaseData) : null;
   } catch (err) {
     console.error('createMiddlemanPurchaseApi error:', err);
     throw err;
   }
+}
+
+export async function updateMiddlemanPurchaseApi(id, purchaseData = {}) {
+  if (!id) return null;
+  try {
+    const res = await api.put(Endpoints.MiddlemanPurchases.update(id), buildPurchaseRequestBody(purchaseData));
+    const dto = res.data?.data ?? res.data;
+    return dto ? mapMiddlemanPurchaseDto(dto, purchaseData) : null;
+  } catch (err) {
+    console.error('updateMiddlemanPurchaseApi error:', err);
+    throw err;
+  }
+}
+
+export async function deleteMiddlemanPurchaseApi(id) {
+  if (!id) return false;
+  await api.delete(Endpoints.MiddlemanPurchases.delete(id));
+  return true;
+}
+
+function buildPurchaseRequestBody(purchaseData = {}) {
+  return {
+    farmerId: purchaseData.farmerId,
+    farmerName: purchaseData.farmerName,
+    farmerMobile: purchaseData.farmerMobile,
+    farmerLocation: purchaseData.farmerLocation || purchaseData.pickupLocation,
+    cropName: purchaseData.cropName,
+    variety: purchaseData.variety || 'Standard',
+    quality: purchaseData.quality || 'Grade A',
+    qualityGrade: purchaseData.quality || 'Grade A',
+    quantity: Number(purchaseData.quantity) || 0,
+    unit: purchaseData.unit || 'Quintal',
+    rate: Number(purchaseData.rate) || 0,
+    pricePerQuintal: Number(purchaseData.rate) || 0,
+    transportation: Number(purchaseData.transportation) || 0,
+    transportationCharges: Number(purchaseData.transportation) || 0,
+    loading: Number(purchaseData.loading) || 0,
+    loadingCharges: Number(purchaseData.loading) || 0,
+    otherCharges: Number(purchaseData.otherCharges) || 0,
+    totalAmount: Number(purchaseData.totalAmount) || 0,
+    purchaseDate: purchaseData.purchaseDate || new Date().toISOString().slice(0, 10),
+    expectedPaymentDate: purchaseData.expectedPaymentDate || null,
+    pickupLocation: purchaseData.pickupLocation || null,
+    deliveryDate: purchaseData.deliveryDate || null,
+    notes: purchaseData.notes || null,
+    isDraft: Boolean(purchaseData.isDraft),
+  };
 }

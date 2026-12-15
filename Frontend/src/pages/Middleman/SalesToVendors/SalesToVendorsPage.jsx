@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { History, CheckCircle2, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { useMiddleman } from '../../../context/middleman';
@@ -9,14 +9,26 @@ import { formatINR } from '../../../utils/middleman/formatters';
 
 export const SalesToVendorsPage = () => {
   const navigate = useNavigate();
-  const { vendors, inventory, createVendorSale } = useMiddleman();
+  const location = useLocation();
+  const { vendors, inventory, createVendorSale, updateVendorSale } = useMiddleman();
 
+  const [editingDraft, setEditingDraft] = useState(() => location.state?.draftVendorSale || null);
   const [submittedTxn, setSubmittedTxn] = useState(null);
+
+  useEffect(() => {
+    if (location.state?.draftVendorSale) {
+      setEditingDraft(location.state.draftVendorSale);
+    }
+  }, [location.state]);
 
   const handleSubmit = async (payload) => {
     try {
-      const created = await createVendorSale(payload, false);
-      setSubmittedTxn(created);
+      const targetId = editingDraft?.saleId || editingDraft?.id;
+      const saved = targetId
+        ? await updateVendorSale(targetId, payload, false)
+        : await createVendorSale(payload, false);
+      setSubmittedTxn(saved);
+      setEditingDraft(null);
     } catch (error) {
       toast.error(error?.response?.data?.message || error?.message || 'Unable to create vendor sale.');
     }
@@ -24,8 +36,11 @@ export const SalesToVendorsPage = () => {
 
   const handleSaveDraft = async (payload) => {
     try {
-      const created = await createVendorSale(payload, true);
-      setSubmittedTxn(created);
+      const targetId = editingDraft?.saleId || editingDraft?.id;
+      const saved = targetId
+        ? await updateVendorSale(targetId, payload, true)
+        : await createVendorSale(payload, true);
+      setSubmittedTxn(saved);
     } catch (error) {
       toast.error(error?.response?.data?.message || error?.message || 'Unable to save vendor sale draft.');
     }
@@ -51,6 +66,7 @@ export const SalesToVendorsPage = () => {
       <VendorSalesForm
         vendors={vendors}
         inventory={inventory}
+        initialDraft={editingDraft}
         onSubmit={handleSubmit}
         onSaveDraft={handleSaveDraft}
       />

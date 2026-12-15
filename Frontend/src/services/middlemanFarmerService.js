@@ -177,3 +177,9 @@ export async function fetchMiddlemanFarmerHistoryApi(id) {
     return null;
   }
 }
+
+export async function deleteMiddlemanFarmerApi(id) {
+  if (!id) return false;
+  await api.delete(Endpoints.MiddlemanFarmers.delete(id));
+  return true;
+}

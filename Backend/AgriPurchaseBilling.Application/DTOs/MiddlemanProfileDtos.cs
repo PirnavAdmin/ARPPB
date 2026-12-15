@@ -68,6 +68,8 @@ namespace AgriPurchaseBilling.Application.DTOs
         [StringLength(150)]
         public string? RegisteredBusinessName { get; set; }
 
+        public string? BusinessLogoUrl { get; set; }
+
         [StringLength(100)] public string? RegistrationLicenseNo { get; set; }
         [StringLength(15)] public string? Gstin { get; set; }
         [StringLength(100)] public string? OwnerName { get; set; }

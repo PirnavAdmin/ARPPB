@@ -117,5 +117,70 @@ namespace AgriPurchaseBilling.Api.Controllers
 
             return Ok(new { success = true, message, data = sale });
         }
+
+        /// <summary>
+        /// Update or finalize an existing draft customer sale.
+        /// PUT /api/v1/middleman/customer-sales/{id}
+        /// </summary>
+        [HttpPut("{id}")]
+        [EndpointSummary("Update or finalize a customer sale draft")]
+        public async Task<IActionResult> UpdateCustomerSale(string id, [FromBody] CreateMiddlemanCustomerSaleRequest request)
+        {
+            if (request == null)
+            {
+                return BadRequest(new { success = false, message = "Invalid customer sale update request." });
+            }
+
+            if (!request.IsDraft)
+            {
+                if (string.IsNullOrWhiteSpace(request.CropName))
+                    return BadRequest(new { success = false, message = "Crop name is required." });
+                if (request.Quantity <= 0)
+                    return BadRequest(new { success = false, message = "Selling quantity must be greater than zero." });
+                if (request.Rate <= 0)
+                    return BadRequest(new { success = false, message = "Selling price must be greater than zero." });
+            }
+
+            var userId = GetUserId();
+            try
+            {
+                var updated = await _customerService.UpdateCustomerSaleAsync(userId, id, request);
+                if (updated == null)
+                    return NotFound(new { success = false, message = $"Customer sale '{id}' not found." });
+
+                var message = request.IsDraft
+                    ? "Customer order draft updated successfully."
+                    : "Customer order draft finalized. Pending buyer OTP authorization.";
+                return Ok(new { success = true, message, data = updated });
+            }
+            catch (AgriPurchaseBilling.Application.Interfaces.VendorPortal.VendorPortalException ex)
+            {
+                return StatusCode(ex.StatusCode, new { success = false, message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+        }
+
+        /// <summary>
+        /// Delete a draft customer sale.
+        /// DELETE /api/v1/middleman/customer-sales/{id}
+        /// </summary>
+        [HttpDelete("{id}")]
+        [EndpointSummary("Delete a draft customer sale")]
+        public async Task<IActionResult> DeleteCustomerSale(string id)
+        {
+            var userId = GetUserId();
+            try
+            {
+                await _customerService.DeleteCustomerSaleAsync(userId, id);
+                return Ok(new { success = true, message = "Customer order draft deleted successfully." });
+            }
+            catch (AgriPurchaseBilling.Application.Interfaces.VendorPortal.VendorPortalException ex)
+            {
+                return StatusCode(ex.StatusCode, new { success = false, message = ex.Message });
+            }
+        }
     }
 }

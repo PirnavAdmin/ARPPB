@@ -19,6 +19,7 @@ import {
   Receipt,
   Home,
   ChevronRight,
+  Trash2,
 } from 'lucide-react';
 import { useDebounce } from '../../../hooks/useDebounce';
 import { usePagination } from '../../../hooks/usePagination';
@@ -69,6 +70,8 @@ export default function MyLedger({
   showProcessingExpenses = true,
   canSettleRow,
   onQuickSettleRow,
+  canDeleteRow,
+  onDeleteRow,
   headerSettlementActions = null,
   customSettlementModal = null,
   exportFilePrefix = 'Financial_Ledger',
@@ -852,6 +855,10 @@ export default function MyLedger({
           row.status === 'Partial' ||
           Number(row.settledAmount) > 0;
 
+        const allowDelete = Boolean(
+          onDeleteRow && (canDeleteRow ? canDeleteRow(row.raw || row) : false)
+        );
+
         return (
           <div className="flex items-center justify-end gap-1.5">
             {allowSettle && onQuickSettleRow && (
@@ -874,6 +881,16 @@ export default function MyLedger({
               <Eye className="w-3.5 h-3.5" />
               Voucher
             </button>
+            {allowDelete && (
+              <button
+                type="button"
+                onClick={() => onDeleteRow(row.raw || row)}
+                className="inline-flex items-center justify-center p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                title="Delete Manual Ledger Entry"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         );
       },

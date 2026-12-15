@@ -1,4 +1,4 @@
-import React, { useMemo, useEffect } from 'react';
+import React, { useMemo, useEffect, useState } from 'react';
 import {
   ShoppingCart,
   TrendingUp,
@@ -9,12 +9,14 @@ import {
   AlertCircle,
   Award,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { useMiddleman } from '../../../context/middleman';
 import { computeLedgerRunningBalances } from '../../../utils/middleman/ledgerHelpers';
 import { formatCurrency } from '../../../utils/formatCurrency';
 import SharedMyLedger from '../../../components/shared/ledger/MyLedger';
 import { MiddlemanPageHeader } from '../components/layout/MiddlemanPageHeader';
 import { CardGridSkeleton, TableSkeletonBody } from '../components/common/LoadingState';
+import { ConfirmDialog } from '../components/common/ConfirmDialog';
 
 const MIDDLEMAN_SUB_LEDGER_TABS = [
   {
@@ -38,9 +40,12 @@ export const LedgerPage = () => {
     loadingStates,
     hasLoadedLists,
     settleLedgerEntry,
+    deleteLedgerEntry,
     refreshLedger,
     dashboardMetrics,
   } = useMiddleman();
+
+  const [deletingLedger, setDeletingLedger] = useState(null);
 
   useEffect(() => {
     refreshLedger?.();
@@ -168,21 +173,50 @@ export const LedgerPage = () => {
   }
 
   return (
-    <SharedMyLedger
-      portal="middleman"
-      title="My Financial Ledger & Account Statements"
-      subtitle="Double-entry financial accounting across Farmer Payables, Vendor & Customer Receivables, and Cash Settlements"
-      entries={balancedLedger}
-      summaryCards={summaryCards}
-      subLedgerTabs={MIDDLEMAN_SUB_LEDGER_TABS}
-      ledgerCategories={['Farmer Purchase', 'Vendor Sale', 'Customer Sale']}
-      partyCategories={['Farmer', 'Vendor', 'Customer']}
-      statusOptions={['Paid', 'Partially Paid', 'Unpaid', 'Pending', 'Overdue']}
-      showProcessingExpenses={false}
-      canSettleRow={(row) => (Number(row.outstandingAmount) || 0) > 0 && row.status !== 'Paid' && row.status !== 'Cancelled'}
-      onQuickSettleRow={handleQuickSettle}
-      exportFilePrefix="Middleman_Ledger"
-    />
+    <>
+      <SharedMyLedger
+        portal="middleman"
+        title="My Financial Ledger & Account Statements"
+        subtitle="Double-entry financial accounting across Farmer Payables, Vendor & Customer Receivables, and Cash Settlements"
+        entries={balancedLedger}
+        summaryCards={summaryCards}
+        subLedgerTabs={MIDDLEMAN_SUB_LEDGER_TABS}
+        ledgerCategories={['Farmer Purchase', 'Vendor Sale', 'Customer Sale']}
+        partyCategories={['Farmer', 'Vendor', 'Customer']}
+        statusOptions={['Paid', 'Partially Paid', 'Unpaid', 'Pending', 'Overdue']}
+        showProcessingExpenses={false}
+        canSettleRow={(row) => (Number(row.outstandingAmount) || 0) > 0 && row.status !== 'Paid' && row.status !== 'Cancelled'}
+        onQuickSettleRow={handleQuickSettle}
+        canDeleteRow={(row) =>
+          (Number(row.settledAmount) || 0) <= 0 &&
+          row.status !== 'Paid' &&
+          !/^(PUR|SAL|CUS-SAL)-/i.test(String(row.transactionId || ''))
+        }
+        onDeleteRow={(row) => setDeletingLedger(row)}
+        exportFilePrefix="Middleman_Ledger"
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(deletingLedger)}
+        title="Delete Manual Ledger Entry"
+        message={`Delete ledger entry ${deletingLedger?.ledgerId || deletingLedger?.id || ''}? Settled or trade-linked vouchers cannot be deleted.`}
+        confirmLabel="Delete Entry"
+        isDanger
+        onCancel={() => setDeletingLedger(null)}
+        onConfirm={async () => {
+          const target = deletingLedger;
+          setDeletingLedger(null);
+          if (!target) return;
+          try {
+            const id = target.numericId ?? target.raw?.id ?? target.id ?? target.ledgerId;
+            await deleteLedgerEntry(id);
+            toast.success('Ledger entry deleted.');
+          } catch (err) {
+            toast.error(err?.response?.data?.message || err?.message || 'Unable to delete ledger entry.');
+          }
+        }}
+      />
+    </>
   );
 };
 

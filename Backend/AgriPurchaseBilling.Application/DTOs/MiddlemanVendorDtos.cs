@@ -212,4 +212,12 @@ namespace AgriPurchaseBilling.Application.DTOs
         public int PageSize { get; set; }
         public int TotalPages => PageSize > 0 ? (int)Math.Ceiling((double)TotalItems / PageSize) : 0;
     }
+
+    public class MiddlemanVendorHistoryDto
+    {
+        public string VendorId { get; set; } = string.Empty;
+        public string VendorName { get; set; } = string.Empty;
+        public List<MiddlemanVendorSaleDto> Sales { get; set; } = new();
+        public List<MiddlemanLedgerDto> LedgerEntries { get; set; } = new();
+    }
 }

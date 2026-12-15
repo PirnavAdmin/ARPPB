@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Eye, BookOpen } from 'lucide-react';
+import { Eye, BookOpen, Edit2, Trash2 } from 'lucide-react';
 import { TableSkeletonBody } from '../common/LoadingState';
 import { EmptyState } from '../common/EmptyState';
 import { formatINR, formatDate, formatQuantity } from '../../../../utils/middleman/formatters';
@@ -10,6 +10,8 @@ export const PurchaseHistoryTable = ({
   purchases = [],
   loading = false,
   onViewDetails,
+  onEditDraft,
+  onDeleteDraft,
 }) => {
   const navigate = useNavigate();
 
@@ -88,6 +90,26 @@ export const PurchaseHistoryTable = ({
                     >
                       <Eye className="w-3.5 h-3.5" />
                     </button>
+                    {(p.status === 'Draft' || p.otpStatus === 'Draft') && onEditDraft && (
+                      <button
+                        type="button"
+                        onClick={() => onEditDraft(p)}
+                        className="p-1 rounded-lg hover:bg-teal-50 text-[#0F766E] cursor-pointer"
+                        title="Edit / Finalize Draft"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {(p.status === 'Draft' || p.otpStatus === 'Draft') && onDeleteDraft && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteDraft(p)}
+                        className="p-1 rounded-lg hover:bg-rose-50 text-rose-600 cursor-pointer"
+                        title="Delete Draft"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => navigate('/middleman/ledger', { state: { partyFilter: p.farmerId || p.farmerName } })}

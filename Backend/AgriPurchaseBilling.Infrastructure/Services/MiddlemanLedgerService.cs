@@ -325,6 +325,16 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             return await GetByIdAsync(id, userId);
         }
 
+        public async Task<bool> DeleteAsync(long id, long userId)
+        {
+            await MiddlemanSpHelper.ExecuteSpNonQueryAsync(
+                _context,
+                "sp_Middleman_DeleteLedgerEntry",
+                ("p_middleman_id", userId),
+                ("p_ledger_id", id));
+            return true;
+        }
+
         public async Task<MiddlemanLedgerDto?> SettleAsync(long id, SettleLedgerRequest? request, long userId)
         {
             var item = await _context.MiddlemanLedgers
