@@ -15,6 +15,7 @@ import VendorStatusBadge from '../VendorStatusBadge';
 import { formatCurrency, formatNumber, maskMobileNumber } from '../../../utils/formatCurrency';
 import { formatDate } from '../../../utils/formatDate';
 import { printDocumentSummary, exportToCSV } from '../../../utils/exportUtils';
+import MiddlemanTransportTrackingSection from './MiddlemanTransportTrackingSection';
 
 export function PurchaseDetails({ purchase, onClose }) {
   const {
@@ -433,6 +434,10 @@ export function PurchaseDetails({ purchase, onClose }) {
           )}
         </div>
       </div>
+
+      {purchase.supplierCategory === 'Middleman' && (
+        <MiddlemanTransportTrackingSection purchase={purchase} />
+      )}
 
       {onClose && (
         <div className="flex justify-end pt-2">

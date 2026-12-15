@@ -996,3 +996,5 @@ c:\Users\ADMIN\Documents\ARPPB\Backend\bin\Debug\net8.0\DatabaseScripts\OrderAcc
 c:\Users\ADMIN\Documents\ARPPB\Backend\bin\Debug\net8.0\DatabaseScripts\InterPortalProductStockValidation.sql
 c:\Users\ADMIN\Documents\ARPPB\Backend\bin\Debug\net8.0\DatabaseScripts\VendorOrderDispatchStoredProcedures.sql
 c:\Users\ADMIN\Documents\ARPPB\Backend\bin\Debug\net8.0\DatabaseScripts\VendorOrderTrackingStoredProcedures.sql
+C:\Users\ADMIN\Documents\ARPPB\Backend\bin\Debug\net8.0\DatabaseScripts\MiddlemanBusinessLocationSync.sql
+C:\Users\ADMIN\Documents\ARPPB\Backend\bin\Debug\net8.0\DatabaseScripts\MiddlemanVendorOrderTransportStoredProcedures.sql

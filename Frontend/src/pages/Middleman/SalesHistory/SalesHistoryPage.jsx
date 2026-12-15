@@ -25,6 +25,7 @@ import { MiddlemanPageHeader } from '../components/layout/MiddlemanPageHeader';
 import { PurchaseHistoryTable } from '../components/history/PurchaseHistoryTable';
 import { VendorSalesTable } from '../components/history/VendorSalesTable';
 import { CustomerSalesTable } from '../components/history/CustomerSalesTable';
+import { VendorOrderTransportSection } from '../components/history/VendorOrderTransportSection';
 import { SearchInput } from '../components/common/SearchInput';
 import { FilterDropdown } from '../components/common/FilterDropdown';
 import { Pagination } from '../components/common/Pagination';
@@ -1541,6 +1542,13 @@ export const SalesHistoryPage = () => {
                         </div>
                       )}
                     </div>
+                  )}
+
+                  {!liveSelectedSale.isCustomer && (
+                    <VendorOrderTransportSection
+                      order={liveSelectedSale}
+                      isAccepted={decisionStatus === 'Accepted'}
+                    />
                   )}
 
                   {/* Footer Actions: Accept / Reject for Pending orders; locked status for Accepted/Rejected */}

@@ -119,5 +119,135 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             var bytes = await _purchases.ExportPurchasesCsvAsync(await VendorIdAsync(ct), query, ct);
             return File(bytes, "text/csv", $"vendor_purchases_{System.DateTime.UtcNow:yyyyMMdd_HHmmss}.csv");
         }
+
+        /// <summary>Get transport details and live vehicle tracking for a Middleman purchase.</summary>
+        [HttpGet("{id}/transport-tracking")]
+        public async Task<IActionResult> GetTransportTracking(string id, CancellationToken ct)
+        {
+            var vendorId = await VendorIdAsync(ct);
+            var purchase = await _purchases.GetPurchaseByIdAsync(vendorId, id, "Middleman", ct);
+            if (purchase == null)
+            {
+                return NotFoundResponse("Middleman purchase record not found.");
+            }
+
+            var connStr = HttpContext.RequestServices.GetService<Microsoft.Extensions.Configuration.IConfiguration>()?.GetSection("ConnectionStrings")["DefaultConnection"];
+            if (string.IsNullOrWhiteSpace(connStr))
+            {
+                return StatusCode(500, new { success = false, message = "Database connection string is not configured." });
+            }
+
+            await using var conn = new MySqlConnector.MySqlConnection(connStr);
+            await conn.OpenAsync(ct);
+
+            object? transport = null;
+            string? sessionId = null;
+            await using (var cmd = new MySqlConnector.MySqlCommand("CALL sp_mv_order_tracking_get_for_vendor(@p_vid, @p_pid);", conn))
+            {
+                cmd.Parameters.AddWithValue("@p_vid", vendorId);
+                cmd.Parameters.AddWithValue("@p_pid", purchase.Id);
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                if (await r.ReadAsync(ct))
+                {
+                    sessionId = r.IsDBNull(r.GetOrdinal("tracking_session_id")) ? null : r.GetString("tracking_session_id");
+                    transport = new
+                    {
+                        id = r.GetInt64("id"),
+                        purchaseId = r.GetInt64("purchase_id"),
+                        purchaseCode = r.IsDBNull(r.GetOrdinal("purchase_code")) ? null : r.GetString("purchase_code"),
+                        transporterName = r.GetString("transporter_name"),
+                        vehicleNumber = r.GetString("vehicle_number"),
+                        driverName = r.GetString("driver_name"),
+                        driverContact = r.GetString("driver_contact"),
+                        lrNumber = r.GetString("lr_number"),
+                        dispatchDate = r.GetDateTime("dispatch_date").ToString("yyyy-MM-dd"),
+                        expectedDeliveryDate = r.GetDateTime("expected_delivery_date").ToString("yyyy-MM-dd"),
+                        transportCharges = r.GetDecimal("transport_charges"),
+                        notes = r.IsDBNull(r.GetOrdinal("notes")) ? null : r.GetString("notes"),
+                        shipmentStatus = r.GetString("shipment_status"),
+                        dispatchedAt = r.IsDBNull(r.GetOrdinal("dispatched_at")) ? (System.DateTime?)null : r.GetDateTime("dispatched_at"),
+                        deliveredAt = r.IsDBNull(r.GetOrdinal("delivered_at")) ? (System.DateTime?)null : r.GetDateTime("delivered_at"),
+                        trackingStatus = r.GetString("tracking_status"),
+                        trackingSessionId = sessionId,
+                        trackingStartedAt = r.IsDBNull(r.GetOrdinal("tracking_started_at")) ? (System.DateTime?)null : r.GetDateTime("tracking_started_at"),
+                        trackingPausedAt = r.IsDBNull(r.GetOrdinal("tracking_paused_at")) ? (System.DateTime?)null : r.GetDateTime("tracking_paused_at"),
+                        trackingStoppedAt = r.IsDBNull(r.GetOrdinal("tracking_stopped_at")) ? (System.DateTime?)null : r.GetDateTime("tracking_stopped_at"),
+                        lastLatitude = r.IsDBNull(r.GetOrdinal("last_latitude")) ? (decimal?)null : r.GetDecimal("last_latitude"),
+                        lastLongitude = r.IsDBNull(r.GetOrdinal("last_longitude")) ? (decimal?)null : r.GetDecimal("last_longitude"),
+                        lastLocationAt = r.IsDBNull(r.GetOrdinal("last_location_at")) ? (System.DateTime?)null : r.GetDateTime("last_location_at"),
+                        receivingRemarks = r.IsDBNull(r.GetOrdinal("receiving_remarks")) ? null : r.GetString("receiving_remarks"),
+                    };
+                }
+            }
+
+            if (transport == null)
+            {
+                return Success<object?>(null, "No transport details available yet.");
+            }
+
+            var points = new System.Collections.Generic.List<object>();
+            if (!string.IsNullOrWhiteSpace(sessionId))
+            {
+                await using var ptsCmd = new MySqlConnector.MySqlCommand(
+                    "SELECT latitude, longitude, recorded_at FROM middleman_vendor_order_tracking_points WHERE purchase_id = @p_pid AND tracking_session_id = @p_sid ORDER BY recorded_at ASC LIMIT 200;",
+                    conn);
+                ptsCmd.Parameters.AddWithValue("@p_pid", purchase.Id);
+                ptsCmd.Parameters.AddWithValue("@p_sid", sessionId);
+                await using var pr = await ptsCmd.ExecuteReaderAsync(ct);
+                while (await pr.ReadAsync(ct))
+                {
+                    points.Add(new
+                    {
+                        latitude = pr.GetDecimal("latitude"),
+                        longitude = pr.GetDecimal("longitude"),
+                        recordedAt = pr.GetDateTime("recorded_at"),
+                    });
+                }
+            }
+
+            return Success(new { transport, points }, "Transport and tracking details retrieved.");
+        }
+
+        /// <summary>Confirm goods received by Vendor for a dispatched Middleman purchase.</summary>
+        [HttpPost("{id}/confirm-receipt")]
+        public async Task<IActionResult> ConfirmGoodsReceipt(
+            string id,
+            [FromBody] ConfirmGoodsReceiptRequest? request,
+            CancellationToken ct)
+        {
+            var vendorId = await VendorIdAsync(ct);
+            var purchase = await _purchases.GetPurchaseByIdAsync(vendorId, id, "Middleman", ct);
+            if (purchase == null)
+            {
+                return NotFoundResponse("Middleman purchase record not found.");
+            }
+
+            var connStr = HttpContext.RequestServices.GetService<Microsoft.Extensions.Configuration.IConfiguration>()?.GetSection("ConnectionStrings")["DefaultConnection"];
+            await using var conn = new MySqlConnector.MySqlConnection(connStr);
+            await conn.OpenAsync(ct);
+            await using var cmd = new MySqlConnector.MySqlCommand("CALL sp_mv_order_vendor_confirm_receipt(@p_vid, @p_pid, @p_remarks);", conn);
+            cmd.Parameters.AddWithValue("@p_vid", vendorId);
+            cmd.Parameters.AddWithValue("@p_pid", purchase.Id);
+            cmd.Parameters.AddWithValue("@p_remarks", (object?)request?.Remarks ?? System.DBNull.Value);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            if (!await r.ReadAsync(ct))
+            {
+                return BadRequest(new { success = false, message = "Goods can only be confirmed after dispatch." });
+            }
+
+            return Success(new
+            {
+                purchaseId = r.GetInt64("purchase_id"),
+                shipmentStatus = r.GetString("shipment_status"),
+                trackingStatus = r.GetString("tracking_status"),
+                deliveredAt = r.IsDBNull(r.GetOrdinal("delivered_at")) ? (System.DateTime?)null : r.GetDateTime("delivered_at"),
+                receivingRemarks = r.IsDBNull(r.GetOrdinal("receiving_remarks")) ? null : r.GetString("receiving_remarks"),
+            }, "Goods receipt confirmed successfully.");
+        }
+
+        public sealed class ConfirmGoodsReceiptRequest
+        {
+            public string? Remarks { get; set; }
+        }
     }
 }
