@@ -1,10 +1,15 @@
-import { useEffect, useState } from 'react';
-import { Truck, CheckCircle2, Clock, AlertCircle, Save, Send, PackageCheck } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Truck, CheckCircle2, Clock, AlertCircle, Save, Send, PackageCheck, Navigation, Pause, Play, Square } from 'lucide-react';
 import {
   fetchVendorOrderDispatch,
   saveVendorOrderDispatch,
   updateVendorOrderDispatchStatus,
   isAcceptedVendorOrder,
+  startVendorOrderTracking,
+  pauseVendorOrderTracking,
+  resumeVendorOrderTracking,
+  stopVendorOrderTracking,
+  pushVendorOrderTrackingLocation,
 } from '../../../services/vendorOrdersService';
 
 const EMPTY_FORM = {
@@ -48,6 +53,11 @@ export default function DispatchTransportSection({ order }) {
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [errors, setErrors] = useState({});
   const [feedback, setFeedback] = useState(null);
+  const [trackingState, setTrackingState] = useState(null);
+  const [trackingBusy, setTrackingBusy] = useState(false);
+  const [gpsError, setGpsError] = useState(null);
+  const watchIdRef = useRef(null);
+  const lastPushRef = useRef(0);
 
   useEffect(() => {
     if (!order || !isEligible) {
@@ -176,6 +186,77 @@ export default function DispatchTransportSection({ order }) {
   const stageIndex = STAGES.findIndex((s) => s.key === currentStage);
   const canDispatch = Boolean(dispatch) && currentStage === 'Transport Details Added';
   const canDeliver = Boolean(dispatch) && currentStage === 'Dispatched';
+
+  const effectiveTrackingStatus =
+    currentStage === 'Delivered'
+      ? 'Delivered'
+      : trackingState?.trackingStatus || dispatch?.trackingStatus || 'Tracking Not Started';
+
+  useEffect(() => {
+    if (effectiveTrackingStatus !== 'Live Tracking' || !order) {
+      if (watchIdRef.current !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+      return;
+    }
+
+    if (!navigator.geolocation) {
+      setGpsError('Browser GPS is not supported on this device.');
+      return;
+    }
+
+    setGpsError(null);
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      async (pos) => {
+        const now = Date.now();
+        if (now - lastPushRef.current < 10000) return;
+        lastPushRef.current = now;
+        try {
+          const updated = await pushVendorOrderTrackingLocation(order, {
+            sessionId: trackingState?.trackingSessionId || dispatch?.trackingSessionId || null,
+            latitude: Number(pos.coords.latitude.toFixed(7)),
+            longitude: Number(pos.coords.longitude.toFixed(7)),
+          });
+          setTrackingState(updated);
+          setGpsError(null);
+        } catch (err) {
+          setGpsError(err?.message || 'Failed to send GPS update.');
+        }
+      },
+      (err) => {
+        if (err.code === 1) {
+          setGpsError('Location permission denied. Please allow GPS access on the vehicle device.');
+        } else if (err.code === 2) {
+          setGpsError('Location temporarily unavailable.');
+        } else {
+          setGpsError('GPS signal timed out. Retrying...');
+        }
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    );
+
+    return () => {
+      if (watchIdRef.current !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+    };
+  }, [effectiveTrackingStatus, order?.id]);
+
+  const handleTrackingAction = async (actionFn) => {
+    if (trackingBusy) return;
+    setTrackingBusy(true);
+    setGpsError(null);
+    try {
+      const updated = await actionFn(order);
+      setTrackingState(updated);
+    } catch (err) {
+      setGpsError(err?.message || 'Failed to update tracking status.');
+    } finally {
+      setTrackingBusy(false);
+    }
+  };
 
   const stageTimestamp = (key) => {
     if (key === 'Order Accepted') return formatTimestamp(order.orderDate);
@@ -410,6 +491,86 @@ export default function DispatchTransportSection({ order }) {
             </button>
           </div>
         </form>
+      )}
+
+      {dispatch && (
+        <div className="pt-3 border-t border-[#CCFBF1] space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Navigation className="w-4 h-4 text-[#0F766E]" />
+              <span className="text-xs font-semibold text-slate-900">Live Vehicle Tracking</span>
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#CCFBF1] text-[#0F766E]">
+                {gpsError && effectiveTrackingStatus === 'Live Tracking'
+                  ? 'Location Temporarily Unavailable'
+                  : effectiveTrackingStatus}
+              </span>
+            </div>
+            {(trackingState?.lastLocationAt || dispatch?.lastLocationAt) && (
+              <span className="text-[11px] text-slate-500">
+                Last GPS: {formatTimestamp(trackingState?.lastLocationAt || dispatch?.lastLocationAt)}
+              </span>
+            )}
+          </div>
+
+          {gpsError && (
+            <div className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs bg-amber-50 border border-amber-200 text-amber-800">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{gpsError}</span>
+            </div>
+          )}
+
+          {currentStage !== 'Delivered' && (
+            <div className="flex flex-wrap items-center gap-2">
+              {(effectiveTrackingStatus === 'Tracking Not Started' || effectiveTrackingStatus === 'Tracking Stopped') && (
+                <button
+                  type="button"
+                  disabled={trackingBusy}
+                  onClick={() => handleTrackingAction(startVendorOrderTracking)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0F766E] hover:bg-[#0D655E] text-white disabled:opacity-50 cursor-pointer"
+                >
+                  <Navigation className="w-3.5 h-3.5" />
+                  Start Live Tracking
+                </button>
+              )}
+
+              {effectiveTrackingStatus === 'Live Tracking' && (
+                <button
+                  type="button"
+                  disabled={trackingBusy}
+                  onClick={() => handleTrackingAction(pauseVendorOrderTracking)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white disabled:opacity-50 cursor-pointer"
+                >
+                  <Pause className="w-3.5 h-3.5" />
+                  Pause Tracking
+                </button>
+              )}
+
+              {effectiveTrackingStatus === 'Paused' && (
+                <button
+                  type="button"
+                  disabled={trackingBusy}
+                  onClick={() => handleTrackingAction(resumeVendorOrderTracking)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#14B8A6] hover:bg-[#0F766E] text-white disabled:opacity-50 cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  Resume Tracking
+                </button>
+              )}
+
+              {(effectiveTrackingStatus === 'Live Tracking' || effectiveTrackingStatus === 'Paused') && (
+                <button
+                  type="button"
+                  disabled={trackingBusy}
+                  onClick={() => handleTrackingAction(stopVendorOrderTracking)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-600 hover:bg-red-700 text-white disabled:opacity-50 cursor-pointer"
+                >
+                  <Square className="w-3.5 h-3.5" />
+                  Stop Tracking
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import CustomerModal from './CustomerModal';
 import CustomerStatusBadge from './CustomerStatusBadge';
+import LiveVehicleTrackingSection from './LiveVehicleTrackingSection';
 import { formatCurrency } from '../../../utils/formatCurrency';
 import { formatDate } from '../../../utils/formatDate';
 import { API_BASE_URL, getStoredAuthToken } from '../../../API/Config';
@@ -479,6 +480,8 @@ export function CustomerOrderDetailsModal({
             </div>
           </div>
         )}
+        {/* Live Vehicle Tracking */}
+        <LiveVehicleTrackingSection order={order} isOpen={isOpen} />
       </div>
     </CustomerModal>
   );

@@ -463,5 +463,111 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
                 // Non-blocking notification
             }
         }
+
+        [HttpPost("{id}/tracking/start")]
+        public async Task<IActionResult> StartTracking(string id, CancellationToken ct)
+        {
+            var vendorId = await VendorIdAsync(ct);
+            var numericId = ParseNumericId(id);
+            var sessionId = Guid.NewGuid().ToString("N");
+            return Success(await ExecuteTrackingSpAsync("sp_vp_order_tracking_start", vendorId, numericId, sessionId, null, null, ct), "Live tracking started.");
+        }
+
+        [HttpPost("{id}/tracking/pause")]
+        public async Task<IActionResult> PauseTracking(string id, CancellationToken ct)
+        {
+            var vendorId = await VendorIdAsync(ct);
+            var numericId = ParseNumericId(id);
+            return Success(await ExecuteTrackingSpAsync("sp_vp_order_tracking_pause", vendorId, numericId, null, null, null, ct), "Live tracking paused.");
+        }
+
+        [HttpPost("{id}/tracking/resume")]
+        public async Task<IActionResult> ResumeTracking(string id, CancellationToken ct)
+        {
+            var vendorId = await VendorIdAsync(ct);
+            var numericId = ParseNumericId(id);
+            return Success(await ExecuteTrackingSpAsync("sp_vp_order_tracking_resume", vendorId, numericId, null, null, null, ct), "Live tracking resumed.");
+        }
+
+        [HttpPost("{id}/tracking/stop")]
+        public async Task<IActionResult> StopTracking(string id, CancellationToken ct)
+        {
+            var vendorId = await VendorIdAsync(ct);
+            var numericId = ParseNumericId(id);
+            return Success(await ExecuteTrackingSpAsync("sp_vp_order_tracking_stop", vendorId, numericId, null, null, null, ct), "Live tracking stopped.");
+        }
+
+        [HttpPost("{id}/tracking/location")]
+        public async Task<IActionResult> PushTrackingLocation(string id, [FromBody] PushTrackingLocationRequest request, CancellationToken ct)
+        {
+            if (request.Latitude < -90 || request.Latitude > 90 || request.Longitude < -180 || request.Longitude > 180)
+                throw new VendorPortalException(400, "Invalid GPS coordinates.");
+
+            var vendorId = await VendorIdAsync(ct);
+            var numericId = ParseNumericId(id);
+            return Success(await ExecuteTrackingSpAsync("sp_vp_order_tracking_push_location", vendorId, numericId, request.SessionId, request.Latitude, request.Longitude, ct));
+        }
+
+        private async Task<VendorTrackingDto> ExecuteTrackingSpAsync(
+            string spName, long vendorId, long orderId, string? sessionId, decimal? lat, decimal? lng, CancellationToken ct)
+        {
+            await using var conn = new MySqlConnection(_connectionString);
+            await conn.OpenAsync(ct);
+
+            var sql = spName switch
+            {
+                "sp_vp_order_tracking_start" => "CALL sp_vp_order_tracking_start(@p_vendor, @p_order_id, @p_session_id);",
+                "sp_vp_order_tracking_push_location" => "CALL sp_vp_order_tracking_push_location(@p_vendor, @p_order_id, @p_session_id, @p_lat, @p_lng);",
+                _ => $"CALL {spName}(@p_vendor, @p_order_id);"
+            };
+
+            await using var cmd = new MySqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@p_vendor", vendorId);
+            cmd.Parameters.AddWithValue("@p_order_id", orderId);
+            if (spName is "sp_vp_order_tracking_start" or "sp_vp_order_tracking_push_location")
+                cmd.Parameters.AddWithValue("@p_session_id", (object?)sessionId ?? DBNull.Value);
+            if (spName == "sp_vp_order_tracking_push_location")
+            {
+                cmd.Parameters.AddWithValue("@p_lat", lat!.Value);
+                cmd.Parameters.AddWithValue("@p_lng", lng!.Value);
+            }
+
+            try
+            {
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                if (!await reader.ReadAsync(ct))
+                    throw new VendorPortalException(404, "Dispatch record not found.");
+                return new VendorTrackingDto
+                {
+                    OrderId = reader.GetInt64("order_id"),
+                    TrackingStatus = reader.GetString("tracking_status"),
+                    TrackingSessionId = reader.IsDBNull(reader.GetOrdinal("tracking_session_id")) ? null : reader.GetString("tracking_session_id"),
+                    LastLatitude = reader.IsDBNull(reader.GetOrdinal("last_latitude")) ? null : reader.GetDecimal("last_latitude"),
+                    LastLongitude = reader.IsDBNull(reader.GetOrdinal("last_longitude")) ? null : reader.GetDecimal("last_longitude"),
+                    LastLocationAt = reader.IsDBNull(reader.GetOrdinal("last_location_at")) ? null : reader.GetDateTime("last_location_at"),
+                };
+            }
+            catch (MySqlException ex) when (ex.SqlState == "45000")
+            {
+                throw ParseSpException(ex.Message);
+            }
+        }
+
+        public sealed class PushTrackingLocationRequest
+        {
+            public string? SessionId { get; set; }
+            public decimal Latitude { get; set; }
+            public decimal Longitude { get; set; }
+        }
+
+        public sealed class VendorTrackingDto
+        {
+            public long OrderId { get; set; }
+            public string TrackingStatus { get; set; } = string.Empty;
+            public string? TrackingSessionId { get; set; }
+            public decimal? LastLatitude { get; set; }
+            public decimal? LastLongitude { get; set; }
+            public DateTime? LastLocationAt { get; set; }
+        }
     }
 }

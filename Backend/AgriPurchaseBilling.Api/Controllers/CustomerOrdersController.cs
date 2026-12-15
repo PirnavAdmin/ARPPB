@@ -22,11 +22,14 @@ namespace AgriPurchaseBilling.Api.Controllers
     {
         private readonly ICustomerOrderService _orderService;
         private readonly AppDbContext _dbContext;
+        private readonly string _connectionString;
 
-        public CustomerOrdersController(ICustomerOrderService orderService, AppDbContext dbContext)
+        public CustomerOrdersController(ICustomerOrderService orderService, AppDbContext dbContext, IConfiguration configuration)
         {
             _orderService = orderService;
             _dbContext = dbContext;
+            _connectionString = configuration.GetConnectionString("DefaultConnection")
+                ?? throw new InvalidOperationException("DefaultConnection is not configured.");
         }
 
         /// <summary>
@@ -501,7 +504,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<IActionResult> GetOrderTracking(string id, CancellationToken cancellationToken)
+        public async Task<IActionResult> GetLiveVehicleTracking(string id, CancellationToken cancellationToken)
         {
             if (!TryGetAuthenticatedCustomerUserId(out long customerUserId))
             {
@@ -609,6 +612,112 @@ namespace AgriPurchaseBilling.Api.Controllers
                 expectedDeliveryDate,
                 actualDeliveryDate = deliveredAt,
                 milestones
+            }));
+        }
+
+        [HttpGet("{id}/live-tracking")]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetOrderLiveTracking(string id, CancellationToken cancellationToken)
+        {
+            if (!TryGetAuthenticatedCustomerUserId(out long customerUserId))
+            {
+                return Unauthorized(ApiResponse<object>.Fail("Invalid or missing customer authentication claim."));
+            }
+
+            if (!long.TryParse(id, out long orderId))
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(id ?? "", @"(\d+)$");
+                if (!m.Success || !long.TryParse(m.Groups[1].Value, out orderId))
+                    return NotFound(ApiResponse<object>.Fail("Order not found."));
+            }
+
+            await using var conn = new MySqlConnector.MySqlConnection(_connectionString);
+            await conn.OpenAsync(cancellationToken);
+
+            await using var cmd = new MySqlConnector.MySqlCommand("CALL sp_customer_order_tracking_get(@p_customer, @p_order_id);", conn);
+            cmd.Parameters.AddWithValue("@p_customer", customerUserId);
+            cmd.Parameters.AddWithValue("@p_order_id", orderId);
+
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                return NotFound(ApiResponse<object>.Fail("Order not found for this customer."));
+            }
+
+            var sessionId = reader.IsDBNull(reader.GetOrdinal("tracking_session_id")) ? null : reader.GetString("tracking_session_id");
+            var lastLocationAt = reader.IsDBNull(reader.GetOrdinal("last_location_at")) ? (DateTime?)null : reader.GetDateTime("last_location_at");
+            var rawStatus = reader.GetString("tracking_status");
+            var isStale = string.Equals(rawStatus, "Live Tracking", StringComparison.OrdinalIgnoreCase)
+                && (!lastLocationAt.HasValue || (DateTime.UtcNow - DateTime.SpecifyKind(lastLocationAt.Value, DateTimeKind.Utc)).TotalSeconds > 90);
+
+            var payload = new
+            {
+                orderId = reader.GetInt64("order_id"),
+                orderCode = reader.GetString("order_code"),
+                deliveryAddress = reader.IsDBNull(reader.GetOrdinal("delivery_address")) ? null : reader.GetString("delivery_address"),
+                transporterName = reader.IsDBNull(reader.GetOrdinal("transporter_name")) ? null : reader.GetString("transporter_name"),
+                vehicleNumber = reader.IsDBNull(reader.GetOrdinal("vehicle_number")) ? null : reader.GetString("vehicle_number"),
+                driverName = reader.IsDBNull(reader.GetOrdinal("driver_name")) ? null : reader.GetString("driver_name"),
+                driverContact = reader.IsDBNull(reader.GetOrdinal("driver_contact")) ? null : reader.GetString("driver_contact"),
+                lrNumber = reader.IsDBNull(reader.GetOrdinal("lr_number")) ? null : reader.GetString("lr_number"),
+                dispatchDate = reader.IsDBNull(reader.GetOrdinal("dispatch_date")) ? null : reader.GetDateTime("dispatch_date").ToString("yyyy-MM-dd"),
+                expectedDeliveryDate = reader.IsDBNull(reader.GetOrdinal("expected_delivery_date")) ? null : reader.GetDateTime("expected_delivery_date").ToString("yyyy-MM-dd"),
+                shipmentStatus = reader.IsDBNull(reader.GetOrdinal("shipment_status")) ? null : reader.GetString("shipment_status"),
+                trackingStatus = isStale ? "Location Temporarily Unavailable" : rawStatus,
+                rawTrackingStatus = rawStatus,
+                isStale,
+                lastLatitude = reader.IsDBNull(reader.GetOrdinal("last_latitude")) ? (decimal?)null : reader.GetDecimal("last_latitude"),
+                lastLongitude = reader.IsDBNull(reader.GetOrdinal("last_longitude")) ? (decimal?)null : reader.GetDecimal("last_longitude"),
+                lastLocationAt,
+                dispatchedAt = reader.IsDBNull(reader.GetOrdinal("dispatched_at")) ? (DateTime?)null : reader.GetDateTime("dispatched_at"),
+                deliveredAt = reader.IsDBNull(reader.GetOrdinal("delivered_at")) ? (DateTime?)null : reader.GetDateTime("delivered_at"),
+            };
+            await reader.CloseAsync();
+
+            var routePoints = new List<object>();
+            if (!string.IsNullOrWhiteSpace(sessionId))
+            {
+                await using var ptsCmd = new MySqlConnector.MySqlCommand(
+                    "SELECT latitude, longitude, recorded_at FROM vendor_order_tracking_points WHERE order_id = @p_order_id AND tracking_session_id = @p_session_id ORDER BY recorded_at ASC LIMIT 500;",
+                    conn);
+                ptsCmd.Parameters.AddWithValue("@p_order_id", orderId);
+                ptsCmd.Parameters.AddWithValue("@p_session_id", sessionId);
+                await using var ptsReader = await ptsCmd.ExecuteReaderAsync(cancellationToken);
+                while (await ptsReader.ReadAsync(cancellationToken))
+                {
+                    routePoints.Add(new
+                    {
+                        latitude = ptsReader.GetDecimal("latitude"),
+                        longitude = ptsReader.GetDecimal("longitude"),
+                        recordedAt = ptsReader.GetDateTime("recorded_at"),
+                    });
+                }
+            }
+
+            return Ok(ApiResponse<object>.Ok(new
+            {
+                payload.orderId,
+                payload.orderCode,
+                payload.deliveryAddress,
+                payload.transporterName,
+                payload.vehicleNumber,
+                payload.driverName,
+                payload.driverContact,
+                payload.lrNumber,
+                payload.dispatchDate,
+                payload.expectedDeliveryDate,
+                payload.shipmentStatus,
+                payload.trackingStatus,
+                payload.rawTrackingStatus,
+                payload.isStale,
+                payload.lastLatitude,
+                payload.lastLongitude,
+                payload.lastLocationAt,
+                payload.dispatchedAt,
+                payload.deliveredAt,
+                routePoints,
             }));
         }
 

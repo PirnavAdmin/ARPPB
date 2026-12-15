@@ -350,3 +350,58 @@ export async function updateVendorOrderDispatchStatus(orderOrId, status) {
     throw buildApiError(err, 'Failed to update shipment status.');
   }
 }
+
+export async function startVendorOrderTracking(orderOrId) {
+  const cleanId = resolveBackendOrderId(orderOrId);
+  if (!cleanId) throw new Error('Invalid order identifier.');
+  try {
+    const res = await api.post(Endpoints.VendorOrders.startTracking(cleanId));
+    return res?.data?.data ?? res?.data;
+  } catch (err) {
+    throw buildApiError(err, 'Failed to start live tracking.');
+  }
+}
+
+export async function pauseVendorOrderTracking(orderOrId) {
+  const cleanId = resolveBackendOrderId(orderOrId);
+  if (!cleanId) throw new Error('Invalid order identifier.');
+  try {
+    const res = await api.post(Endpoints.VendorOrders.pauseTracking(cleanId));
+    return res?.data?.data ?? res?.data;
+  } catch (err) {
+    throw buildApiError(err, 'Failed to pause live tracking.');
+  }
+}
+
+export async function resumeVendorOrderTracking(orderOrId) {
+  const cleanId = resolveBackendOrderId(orderOrId);
+  if (!cleanId) throw new Error('Invalid order identifier.');
+  try {
+    const res = await api.post(Endpoints.VendorOrders.resumeTracking(cleanId));
+    return res?.data?.data ?? res?.data;
+  } catch (err) {
+    throw buildApiError(err, 'Failed to resume live tracking.');
+  }
+}
+
+export async function stopVendorOrderTracking(orderOrId) {
+  const cleanId = resolveBackendOrderId(orderOrId);
+  if (!cleanId) throw new Error('Invalid order identifier.');
+  try {
+    const res = await api.post(Endpoints.VendorOrders.stopTracking(cleanId));
+    return res?.data?.data ?? res?.data;
+  } catch (err) {
+    throw buildApiError(err, 'Failed to stop live tracking.');
+  }
+}
+
+export async function pushVendorOrderTrackingLocation(orderOrId, payload) {
+  const cleanId = resolveBackendOrderId(orderOrId);
+  if (!cleanId) throw new Error('Invalid order identifier.');
+  try {
+    const res = await api.post(Endpoints.VendorOrders.pushTrackingLocation(cleanId), payload);
+    return res?.data?.data ?? res?.data;
+  } catch (err) {
+    throw buildApiError(err, 'Failed to send GPS location.');
+  }
+}

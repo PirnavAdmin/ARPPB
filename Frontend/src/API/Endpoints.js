@@ -448,6 +448,11 @@ export const VendorOrders = {
   getDispatch: endpoint("GET", "/api/v1/vendor/orders/{id}/dispatch"),
   saveDispatch: endpoint("PUT", "/api/v1/vendor/orders/{id}/dispatch"),
   updateDispatchStatus: endpoint("PUT", "/api/v1/vendor/orders/{id}/dispatch/status"),
+  startTracking: endpoint("POST", "/api/v1/vendor/orders/{id}/tracking/start"),
+  pauseTracking: endpoint("POST", "/api/v1/vendor/orders/{id}/tracking/pause"),
+  resumeTracking: endpoint("POST", "/api/v1/vendor/orders/{id}/tracking/resume"),
+  stopTracking: endpoint("POST", "/api/v1/vendor/orders/{id}/tracking/stop"),
+  pushTrackingLocation: endpoint("POST", "/api/v1/vendor/orders/{id}/tracking/location"),
 };
 
 // --------------------------------------------------
