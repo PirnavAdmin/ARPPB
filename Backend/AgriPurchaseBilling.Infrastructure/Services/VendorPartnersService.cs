@@ -438,8 +438,15 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     BusinessName = SafeString(reader["BusinessName"]),
                     Gstin = SafeString(reader["Gstin"]),
                     MarketYardLocation = SafeString(reader["MarketYardLocation"]),
+                    PremisesAddress = SafeOptionalNullableString(reader, "PremisesAddress"),
+                    VillageArea = SafeOptionalNullableString(reader, "VillageArea"),
+                    Mandal = SafeOptionalNullableString(reader, "Mandal"),
                     District = SafeString(reader["District"]),
                     State = SafeString(reader["State"]),
+                    PinCode = SafeOptionalNullableString(reader, "PinCode"),
+                    Country = SafeOptionalNullableString(reader, "Country"),
+                    Latitude = SafeOptionalNullableDecimal(reader, "Latitude"),
+                    Longitude = SafeOptionalNullableDecimal(reader, "Longitude"),
                     TotalTransactions = SafeInt(reader["TotalTransactions"]),
                     TotalTransactionQuantity = SafeDecimal(reader["TotalTransactionQuantity"]),
                     QuantityUnit = SafeString(reader["QuantityUnit"]),
@@ -631,9 +638,15 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 Gstin = SafeString(reader["Gstin"]),
                 Pan = SafeString(reader["Pan"]),
                 MarketYardLocation = SafeString(reader["MarketYardLocation"]),
+                PremisesAddress = SafeOptionalNullableString(reader, "PremisesAddress"),
+                VillageArea = SafeOptionalNullableString(reader, "VillageArea"),
+                Mandal = SafeOptionalNullableString(reader, "Mandal"),
                 District = SafeString(reader["District"]),
                 State = SafeString(reader["State"]),
                 PinCode = SafeNullableString(reader["PinCode"]),
+                Country = SafeOptionalNullableString(reader, "Country"),
+                Latitude = SafeOptionalNullableDecimal(reader, "Latitude"),
+                Longitude = SafeOptionalNullableDecimal(reader, "Longitude"),
                 OpeningBalance = SafeDecimal(reader["OpeningBalance"]),
                 BankAccountNumber = SafeNullableString(reader["BankAccountNumber"]),
                 AccountHolderName = SafeNullableString(reader["AccountHolderName"]),
@@ -1274,6 +1287,58 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             return resolved;
         }
 
+        private sealed record MiddlemanLocationSnapshot(
+            string? PremisesAddress,
+            string? VillageArea,
+            string? Mandal,
+            string? District,
+            string? State,
+            string? PinCode,
+            string? Country,
+            decimal? Latitude,
+            decimal? Longitude);
+
+        private async Task<Dictionary<long, MiddlemanLocationSnapshot>> LoadMiddlemanLocationsByUserIdsAsync(
+            DbConnection conn, IEnumerable<long> middlemanUserIds, CancellationToken cancellationToken)
+        {
+            var result = new Dictionary<long, MiddlemanLocationSnapshot>();
+            var ids = middlemanUserIds.Where(id => id > 0).Distinct().ToList();
+            if (ids.Count == 0) return result;
+
+            await using var cmd = conn.CreateCommand();
+            var paramNames = new List<string>(ids.Count);
+            for (int i = 0; i < ids.Count; i++)
+            {
+                var pName = $"@p_loc_uid_{i}";
+                paramNames.Add(pName);
+                AddParam(cmd, pName, ids[i]);
+            }
+
+            cmd.CommandText = $@"
+                SELECT `UserId`, `PremisesAddress`, `VillageArea`, `Mandal`,
+                       `District`, `State`, `PinCode`, `Country`, `Latitude`, `Longitude`
+                FROM `MiddlemanProfiles`
+                WHERE `UserId` IN ({string.Join(",", paramNames)});";
+
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var uid = SafeLong(reader["UserId"]);
+                result[uid] = new MiddlemanLocationSnapshot(
+                    SafeNullableString(reader["PremisesAddress"]),
+                    SafeNullableString(reader["VillageArea"]),
+                    SafeNullableString(reader["Mandal"]),
+                    SafeNullableString(reader["District"]),
+                    SafeNullableString(reader["State"]),
+                    SafeNullableString(reader["PinCode"]),
+                    SafeNullableString(reader["Country"]),
+                    SafeOptionalNullableDecimal(reader, "Latitude"),
+                    SafeOptionalNullableDecimal(reader, "Longitude"));
+            }
+
+            return result;
+        }
+
         private async Task EnrichMiddlemenInventoryAsync(DbConnection conn, long vendorId, List<VendorMiddlemanSummaryDto> middlemen, CancellationToken cancellationToken)
         {
             if (middlemen.Count == 0) return;
@@ -1285,6 +1350,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 cancellationToken);
 
             var invByUser = await LoadMiddlemanInventoryByUserIdsAsync(conn, idMap.Values, syncBeforeRead: false, cancellationToken);
+            var locByUser = await LoadMiddlemanLocationsByUserIdsAsync(conn, idMap.Values, cancellationToken);
 
             foreach (var m in middlemen)
             {
@@ -1294,6 +1360,29 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     if (invByUser.TryGetValue(portalUid, out var products))
                     {
                         m.AvailableProducts = products;
+                    }
+                    if (locByUser.TryGetValue(portalUid, out var loc))
+                    {
+                        if (!string.IsNullOrWhiteSpace(loc.PremisesAddress))
+                        {
+                            m.PremisesAddress = loc.PremisesAddress;
+                            m.MarketYardLocation = loc.PremisesAddress;
+                        }
+                        else if (!string.IsNullOrWhiteSpace(loc.VillageArea))
+                        {
+                            m.MarketYardLocation = loc.VillageArea;
+                        }
+                        if (!string.IsNullOrWhiteSpace(loc.VillageArea)) m.VillageArea = loc.VillageArea;
+                        if (!string.IsNullOrWhiteSpace(loc.Mandal)) m.Mandal = loc.Mandal;
+                        if (!string.IsNullOrWhiteSpace(loc.District)) m.District = loc.District;
+                        if (!string.IsNullOrWhiteSpace(loc.State)) m.State = loc.State;
+                        if (!string.IsNullOrWhiteSpace(loc.PinCode)) m.PinCode = loc.PinCode;
+                        if (!string.IsNullOrWhiteSpace(loc.Country)) m.Country = loc.Country;
+                        if (loc.Latitude.HasValue && loc.Longitude.HasValue)
+                        {
+                            m.Latitude = loc.Latitude;
+                            m.Longitude = loc.Longitude;
+                        }
                     }
                 }
             }
@@ -1315,7 +1404,51 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 {
                     detail.AvailableProducts = products;
                 }
+                var locByUser = await LoadMiddlemanLocationsByUserIdsAsync(conn, new[] { portalUid }, cancellationToken);
+                if (locByUser.TryGetValue(portalUid, out var loc))
+                {
+                    if (!string.IsNullOrWhiteSpace(loc.PremisesAddress))
+                    {
+                        detail.PremisesAddress = loc.PremisesAddress;
+                        detail.MarketYardLocation = loc.PremisesAddress;
+                    }
+                    else if (!string.IsNullOrWhiteSpace(loc.VillageArea))
+                    {
+                        detail.MarketYardLocation = loc.VillageArea;
+                    }
+                    if (!string.IsNullOrWhiteSpace(loc.VillageArea)) detail.VillageArea = loc.VillageArea;
+                    if (!string.IsNullOrWhiteSpace(loc.Mandal)) detail.Mandal = loc.Mandal;
+                    if (!string.IsNullOrWhiteSpace(loc.District)) detail.District = loc.District;
+                    if (!string.IsNullOrWhiteSpace(loc.State)) detail.State = loc.State;
+                    if (!string.IsNullOrWhiteSpace(loc.PinCode)) detail.PinCode = loc.PinCode;
+                    if (!string.IsNullOrWhiteSpace(loc.Country)) detail.Country = loc.Country;
+                    if (loc.Latitude.HasValue && loc.Longitude.HasValue)
+                    {
+                        detail.Latitude = loc.Latitude;
+                        detail.Longitude = loc.Longitude;
+                    }
+                }
             }
+        }
+
+        private static bool HasColumn(DbDataReader reader, string columnName)
+        {
+            for (int i = 0; i < reader.FieldCount; i++)
+            {
+                if (string.Equals(reader.GetName(i), columnName, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        private static string? SafeOptionalNullableString(DbDataReader reader, string columnName) =>
+            HasColumn(reader, columnName) ? SafeNullableString(reader[columnName]) : null;
+
+        private static decimal? SafeOptionalNullableDecimal(DbDataReader reader, string columnName)
+        {
+            if (!HasColumn(reader, columnName)) return null;
+            var val = reader[columnName];
+            return val == null || val is DBNull ? null : Convert.ToDecimal(val, CultureInfo.InvariantCulture);
         }
 
         private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

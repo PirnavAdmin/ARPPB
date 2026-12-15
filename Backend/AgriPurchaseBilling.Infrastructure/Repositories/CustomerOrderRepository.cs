@@ -297,6 +297,9 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             string? sellerName = null;
             string? sellerDistrict = null;
             string? sellerState = null;
+            string? sellerLocation = null;
+            decimal? sellerLatitude = null;
+            decimal? sellerLongitude = null;
 
             if (sale.VendorId == 0 && sale.MiddlemanId.HasValue && sale.MiddlemanId.Value > 0)
             {
@@ -310,6 +313,25 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                         : (!string.IsNullOrWhiteSpace(mmProfile.OwnerName) && mmProfile.OwnerName != "string" ? mmProfile.OwnerName : null);
                     sellerDistrict = mmProfile.District;
                     sellerState = mmProfile.State;
+                    sellerLatitude = mmProfile.Latitude;
+                    sellerLongitude = mmProfile.Longitude;
+
+                    var locParts = new[]
+                    {
+                        mmProfile.PremisesAddress,
+                        mmProfile.VillageArea,
+                        mmProfile.Mandal,
+                        mmProfile.District,
+                        mmProfile.State,
+                        mmProfile.PinCode,
+                        mmProfile.Country
+                    }
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Select(x => x!.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase);
+
+                    sellerLocation = string.Join(", ", locParts);
+                    if (string.IsNullOrWhiteSpace(sellerLocation)) sellerLocation = null;
                 }
                 if (string.IsNullOrWhiteSpace(sellerName))
                 {
@@ -342,6 +364,8 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
 
                 sellerDistrict = vendorProfile?.District;
                 sellerState = vendorProfile?.State;
+                sellerLocation = string.Join(", ", new[] { sellerDistrict, sellerState }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                if (string.IsNullOrWhiteSpace(sellerLocation)) sellerLocation = null;
             }
 
             // Categories lookup for items
@@ -421,6 +445,9 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 DeliveryAddress = sale.DeliveryAddress,
                 CancellationReason = sale.CancelReason,
                 SellerName = sellerName,
+                SellerLocation = sellerLocation,
+                SellerLatitude = sellerLatitude,
+                SellerLongitude = sellerLongitude,
                 Product = primaryProduct,
                 Category = primaryCategory,
                 BatchReference = firstItem?.BatchCode ?? firstItem?.ProcessingBatchRef,

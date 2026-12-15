@@ -212,8 +212,15 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorOperations
         public string BusinessName { get; set; } = string.Empty;
         public string Gstin { get; set; } = string.Empty;
         public string MarketYardLocation { get; set; } = string.Empty;
+        public string? PremisesAddress { get; set; }
+        public string? VillageArea { get; set; }
+        public string? Mandal { get; set; }
         public string District { get; set; } = string.Empty;
         public string State { get; set; } = string.Empty;
+        public string? PinCode { get; set; }
+        public string? Country { get; set; }
+        public decimal? Latitude { get; set; }
+        public decimal? Longitude { get; set; }
         public int TotalTransactions { get; set; }
         public decimal TotalTransactionQuantity { get; set; }
         public string QuantityUnit { get; set; } = "Qtl";
@@ -235,9 +242,15 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorOperations
         public string Gstin { get; set; } = string.Empty;
         public string Pan { get; set; } = string.Empty;
         public string MarketYardLocation { get; set; } = string.Empty;
+        public string? PremisesAddress { get; set; }
+        public string? VillageArea { get; set; }
+        public string? Mandal { get; set; }
         public string District { get; set; } = string.Empty;
         public string State { get; set; } = string.Empty;
         public string? PinCode { get; set; }
+        public string? Country { get; set; }
+        public decimal? Latitude { get; set; }
+        public decimal? Longitude { get; set; }
         public decimal OpeningBalance { get; set; }
         public string? BankAccountNumber { get; set; }
         public string? AccountHolderName { get; set; }

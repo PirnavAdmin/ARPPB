@@ -91,8 +91,15 @@ namespace AgriPurchaseBilling.Application.DTOs
         [JsonIgnore]
         public string SellerName { get => VendorBusinessName; set => VendorBusinessName = value; }
 
+        public string? PremisesAddress { get; set; }
+        public string? VillageArea { get; set; }
+        public string? Mandal { get; set; }
         public string? District { get; set; }
         public string? State { get; set; }
+        public string? PinCode { get; set; }
+        public string? Country { get; set; }
+        public decimal? Latitude { get; set; }
+        public decimal? Longitude { get; set; }
 
         [JsonPropertyName("location")]
         public string? Location => District;

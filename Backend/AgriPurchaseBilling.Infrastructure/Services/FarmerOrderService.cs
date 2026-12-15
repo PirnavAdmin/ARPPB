@@ -570,39 +570,46 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 result.Add(MapSellProductToOrder(p, link));
             }
 
-            // Enrich Middleman orders missing PickupLocation (or containing only punctuation like ",") from MiddlemanProfiles
+            // Enrich Middleman orders with the latest synced MiddlemanProfiles business location & GPS coordinates
             static bool HasMeaningfulAddress(string? value) =>
                 !string.IsNullOrWhiteSpace(value) && value.Any(char.IsLetterOrDigit);
 
-            var middlemanOrdersMissingAddress = result
-                .Where(o => string.Equals(o.OrderCategory, "Middleman", StringComparison.OrdinalIgnoreCase)
-                         && !HasMeaningfulAddress(o.PickupLocation))
+            var middlemanOrders = result
+                .Where(o => string.Equals(o.OrderCategory, "Middleman", StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
-            if (middlemanOrdersMissingAddress.Count > 0)
+            if (middlemanOrders.Count > 0)
             {
                 var middlemanProfiles = await _context.MiddlemanProfiles
                     .AsNoTracking()
                     .Select(mp => new
                     {
+                        mp.UserId,
                         mp.Mobile,
                         mp.RegisteredBusinessName,
                         mp.OwnerName,
                         mp.PremisesAddress,
                         mp.VillageArea,
+                        mp.Mandal,
                         mp.District,
                         mp.State,
-                        mp.PinCode
+                        mp.PinCode,
+                        mp.Country,
+                        mp.Latitude,
+                        mp.Longitude
                     })
                     .ToListAsync(ct);
 
-                foreach (var order in middlemanOrdersMissingAddress)
+                foreach (var order in middlemanOrders)
                 {
                     var mobile = order.BuyerMobile?.Trim();
                     var name = order.BuyerName?.Trim();
+                    var bizName = order.BuyerBusinessName?.Trim();
 
                     var profile = middlemanProfiles.FirstOrDefault(mp =>
+                        (order.BuyerUserId.HasValue && order.BuyerUserId.Value > 0 && mp.UserId == order.BuyerUserId.Value) ||
                         (!string.IsNullOrWhiteSpace(mobile) && string.Equals(mp.Mobile?.Trim(), mobile, StringComparison.OrdinalIgnoreCase)) ||
+                        (!string.IsNullOrWhiteSpace(bizName) && string.Equals(mp.RegisteredBusinessName?.Trim(), bizName, StringComparison.OrdinalIgnoreCase)) ||
                         (!string.IsNullOrWhiteSpace(name) && (
                             string.Equals(mp.RegisteredBusinessName?.Trim(), name, StringComparison.OrdinalIgnoreCase) ||
                             string.Equals(mp.OwnerName?.Trim(), name, StringComparison.OrdinalIgnoreCase)
@@ -614,17 +621,30 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         {
                             profile.PremisesAddress,
                             profile.VillageArea,
+                            profile.Mandal,
                             profile.District,
                             profile.State,
-                            profile.PinCode
+                            profile.PinCode,
+                            profile.Country
                         }
                         .Where(x => !string.IsNullOrWhiteSpace(x))
-                        .Select(x => x!.Trim());
+                        .Select(x => x!.Trim())
+                        .Distinct(StringComparer.OrdinalIgnoreCase);
 
                         var formatted = string.Join(", ", parts);
                         if (!string.IsNullOrWhiteSpace(formatted))
                         {
-                            order.PickupLocation = formatted;
+                            order.BuyerBusinessLocation = formatted;
+                            if (!HasMeaningfulAddress(order.PickupLocation))
+                            {
+                                order.PickupLocation = formatted;
+                            }
+                        }
+
+                        if (profile.Latitude.HasValue && profile.Longitude.HasValue)
+                        {
+                            order.BuyerLatitude = profile.Latitude;
+                            order.BuyerLongitude = profile.Longitude;
                         }
                     }
                 }

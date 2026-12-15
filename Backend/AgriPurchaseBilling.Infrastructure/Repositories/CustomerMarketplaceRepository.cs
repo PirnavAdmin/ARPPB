@@ -226,8 +226,15 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 MiddlemanInventoryId = row.MiddlemanInventoryId,
                 MiddlemanUserId = row.MiddlemanUserId,
                 VendorBusinessName = ResolveVendorBusinessName(row.ProfileBusinessName, row.UserFullName),
+                PremisesAddress = string.IsNullOrWhiteSpace(row.PremisesAddress) ? null : row.PremisesAddress,
+                VillageArea = string.IsNullOrWhiteSpace(row.VillageArea) ? null : row.VillageArea,
+                Mandal = string.IsNullOrWhiteSpace(row.Mandal) ? null : row.Mandal,
                 District = string.IsNullOrWhiteSpace(row.District) ? null : row.District,
                 State = string.IsNullOrWhiteSpace(row.State) ? null : row.State,
+                PinCode = string.IsNullOrWhiteSpace(row.PinCode) ? null : row.PinCode,
+                Country = string.IsNullOrWhiteSpace(row.Country) ? null : row.Country,
+                Latitude = row.Latitude,
+                Longitude = row.Longitude,
                 CreatedAt = row.CreatedAt,
                 UpdatedAt = row.UpdatedAt
             };
@@ -282,6 +289,13 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                                   VendorIsVerified = vp != null && vp.IsVerified,
                                   District = vp != null ? vp.District : null,
                                   State = vp != null ? vp.State : null,
+                                  PremisesAddress = (string?)null,
+                                  VillageArea = (string?)null,
+                                  Mandal = (string?)null,
+                                  PinCode = (string?)null,
+                                  Country = (string?)null,
+                                  Latitude = (decimal?)null,
+                                  Longitude = (decimal?)null,
                                   SellerType = "Vendor",
                                   FarmerCropId = null,
                                   MiddlemanInventoryId = null,
@@ -325,6 +339,13 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                                   VendorIsVerified = true,
                                   District = f.District,
                                   State = f.State,
+                                  PremisesAddress = (string?)null,
+                                  VillageArea = (string?)null,
+                                  Mandal = (string?)null,
+                                  PinCode = (string?)null,
+                                  Country = (string?)null,
+                                  Latitude = (decimal?)null,
+                                  Longitude = (decimal?)null,
                                   SellerType = "Farmer",
                                   FarmerCropId = fc.Id,
                                   MiddlemanInventoryId = null,
@@ -367,6 +388,13 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                                      VendorIsVerified = true,
                                      District = mp != null ? EF.Functions.Collate(mp.District ?? mp.VillageArea, "utf8mb4_unicode_ci") : null,
                                      State = mp != null ? EF.Functions.Collate(mp.State, "utf8mb4_unicode_ci") : null,
+                                     PremisesAddress = mp != null ? EF.Functions.Collate(mp.PremisesAddress, "utf8mb4_unicode_ci") : null,
+                                     VillageArea = mp != null ? EF.Functions.Collate(mp.VillageArea, "utf8mb4_unicode_ci") : null,
+                                     Mandal = mp != null ? EF.Functions.Collate(mp.Mandal, "utf8mb4_unicode_ci") : null,
+                                     PinCode = mp != null ? EF.Functions.Collate(mp.PinCode, "utf8mb4_unicode_ci") : null,
+                                     Country = mp != null ? EF.Functions.Collate(mp.Country, "utf8mb4_unicode_ci") : null,
+                                     Latitude = mp != null ? mp.Latitude : null,
+                                     Longitude = mp != null ? mp.Longitude : null,
                                      SellerType = "Middleman",
                                      FarmerCropId = null,
                                      MiddlemanInventoryId = mi.Id,
@@ -395,8 +423,15 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 MiddlemanInventoryId = row.MiddlemanInventoryId,
                 MiddlemanUserId = row.MiddlemanUserId,
                 VendorBusinessName = ResolveVendorBusinessName(row.ProfileBusinessName, row.UserFullName),
+                PremisesAddress = string.IsNullOrWhiteSpace(row.PremisesAddress) ? null : row.PremisesAddress,
+                VillageArea = string.IsNullOrWhiteSpace(row.VillageArea) ? null : row.VillageArea,
+                Mandal = string.IsNullOrWhiteSpace(row.Mandal) ? null : row.Mandal,
                 District = string.IsNullOrWhiteSpace(row.District) ? null : row.District,
                 State = string.IsNullOrWhiteSpace(row.State) ? null : row.State,
+                PinCode = string.IsNullOrWhiteSpace(row.PinCode) ? null : row.PinCode,
+                Country = string.IsNullOrWhiteSpace(row.Country) ? null : row.Country,
+                Latitude = row.Latitude,
+                Longitude = row.Longitude,
                 CreatedAt = row.CreatedAt
             };
         }
@@ -471,8 +506,15 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             public string UserFullName { get; set; } = string.Empty;
             public string? ProfileBusinessName { get; set; }
             public bool VendorIsVerified { get; set; }
+            public string? PremisesAddress { get; set; }
+            public string? VillageArea { get; set; }
+            public string? Mandal { get; set; }
             public string? District { get; set; }
             public string? State { get; set; }
+            public string? PinCode { get; set; }
+            public string? Country { get; set; }
+            public decimal? Latitude { get; set; }
+            public decimal? Longitude { get; set; }
             public string SellerType { get; set; } = "Vendor";
             public long? FarmerCropId { get; set; }
             public long? MiddlemanInventoryId { get; set; }

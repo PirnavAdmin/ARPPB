@@ -91,6 +91,9 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string? DeliveryAddress { get; set; }
         public string? CancellationReason { get; set; }
         public string? SellerName { get; set; }
+        public string? SellerLocation { get; set; }
+        public decimal? SellerLatitude { get; set; }
+        public decimal? SellerLongitude { get; set; }
         public string Product { get; set; } = string.Empty;
         public string? Category { get; set; }
         public string? BatchReference { get; set; }

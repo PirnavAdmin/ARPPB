@@ -103,6 +103,9 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string PaymentStatus { get; set; } = "Pending";
         public string OrderStatus { get; set; } = "New";
         public string? PickupLocation { get; set; }
+        public string? BuyerBusinessLocation { get; set; }
+        public decimal? BuyerLatitude { get; set; }
+        public decimal? BuyerLongitude { get; set; }
         public string? CancellationReason { get; set; }
         public DateTime? DecisionAt { get; set; }
         public string StockAllocation { get; set; } = "Allocated";
