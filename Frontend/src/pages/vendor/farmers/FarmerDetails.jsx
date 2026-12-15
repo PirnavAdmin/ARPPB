@@ -260,7 +260,10 @@ export function FarmerDetails({
         <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
           <button
             type="button"
-            onClick={() => setSelectedPurchaseId(row.id)}
+            onClick={() => {
+              setSelectedPurchaseId(row.id);
+              setActiveTab('transactions');
+            }}
             title="View Complete Purchase Details"
             className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-semibold bg-brand-light text-brand-primary border border-brand-secondary/30 hover:bg-brand-primary hover:text-white transition-colors cursor-pointer shrink-0"
           >

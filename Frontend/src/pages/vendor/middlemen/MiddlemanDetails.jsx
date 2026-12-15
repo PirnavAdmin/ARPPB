@@ -264,7 +264,10 @@ export function MiddlemanDetails({
         <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
           <button
             type="button"
-            onClick={() => setSelectedPurchaseId(row.id)}
+            onClick={() => {
+              setSelectedPurchaseId(row.id);
+              setActiveTab('transactions');
+            }}
             title="View Complete Transaction Details"
             className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-semibold bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/30 hover:bg-[#0F766E] hover:text-white transition-colors cursor-pointer shrink-0"
           >
