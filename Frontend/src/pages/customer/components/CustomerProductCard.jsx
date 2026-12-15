@@ -96,7 +96,7 @@ export const CustomerProductCard = memo(function CustomerProductCard({
             className={`font-bold text-[#0F172A] group-hover:text-[#0F766E] transition-colors ${
               compact
                 ? 'text-sm leading-snug line-clamp-2 min-h-[2.35rem] mt-0.5'
-                : 'text-sm sm:text-base line-clamp-1 mt-0.5'
+                : 'text-sm sm:text-base leading-snug line-clamp-2 min-h-[2.5rem] mt-0.5'
             }`}
           >
             {product.name}
@@ -168,7 +168,7 @@ export const CustomerProductCard = memo(function CustomerProductCard({
               {compact ? 'Stock' : 'Available Stock'}
             </span>
             <span
-              className={`inline-flex items-center gap-1 font-bold ${
+              className={`inline-flex items-center justify-end gap-1 font-bold whitespace-nowrap ${
                 compact ? 'text-[11px]' : 'text-xs'
               } ${isOutOfStock ? 'text-[#DC2626]' : 'text-[#0F172A]'}`}
             >
@@ -221,12 +221,12 @@ export const CustomerProductCard = memo(function CustomerProductCard({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => onViewDetails?.(product)}
-              className={`inline-flex items-center justify-center gap-1.5 h-10 font-semibold bg-[#F0FDFA] text-[#0F766E] border border-[#0F766E]/35 hover:bg-[#CCFBF1]/70 hover:border-[#0F766E] transition-colors cursor-pointer whitespace-nowrap rounded-xl ${
-                compact ? 'px-2 text-[11px]' : 'px-3 text-xs'
+              className={`inline-flex items-center justify-center gap-1.5 min-h-[2.5rem] py-2 font-semibold bg-[#F0FDFA] text-[#0F766E] border border-[#0F766E]/35 hover:bg-[#CCFBF1]/70 hover:border-[#0F766E] transition-colors cursor-pointer rounded-xl min-w-0 ${
+                compact ? 'px-2 text-[11px]' : 'px-2.5 text-xs'
               }`}
             >
               <Eye className="w-3.5 h-3.5 shrink-0" />
@@ -253,8 +253,8 @@ export const CustomerProductCard = memo(function CustomerProductCard({
                   onAddToCart?.(product, qty);
                   setQty(1);
                 }}
-                className={`inline-flex items-center justify-center gap-1.5 h-10 font-bold bg-[#0F766E] text-white hover:bg-[#115E59] disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-xs whitespace-nowrap rounded-xl ${
-                  compact ? 'px-2 text-[11px]' : 'px-3 text-xs'
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[2.5rem] py-2 font-bold bg-[#0F766E] text-white hover:bg-[#115E59] disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-xs rounded-xl min-w-0 ${
+                  compact ? 'px-2 text-[11px]' : 'px-2.5 text-xs'
                 }`}
               >
                 <ShoppingCart className="w-3.5 h-3.5 shrink-0" />

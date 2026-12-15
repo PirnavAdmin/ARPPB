@@ -7,7 +7,7 @@ export const ROLE_TOKENS_STORAGE_KEY = "arppb_role_tokens_v1";
 
 export const COMMON_API_BASE_URL = (
     import.meta.env?.VITE_API_BASE_URL ||
-    "https://flatterer-exalted-anthem.ngrok-free.dev"
+    "https://chosen-rug-subsiding.ngrok-free.dev"
 ).replace(/\/+$/, "");
 export const FARMER_CROPS_API_BASE_URL = (
     import.meta.env?.VITE_FARMER_CROPS_API_BASE_URL ||

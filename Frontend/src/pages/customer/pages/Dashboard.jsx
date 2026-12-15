@@ -190,7 +190,7 @@ export function Dashboard() {
   return (
     <div className="space-y-4">
       {/* Personalized Welcome Banner + Product Search & Location Filter */}
-      <section className="rounded-xl bg-gradient-to-br from-[#0F766E] via-[#0D6B63] to-[#115E59] text-white p-4 sm:p-5 shadow-sm border border-[#14B8A6]/30">
+      <section className="rounded-xl bg-gradient-to-br from-[#0F766E] via-[#0D6B63] to-[#115E59] text-white p-3.5 sm:p-4 shadow-sm border border-[#14B8A6]/30">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="space-y-1 max-w-3xl">
             <h1 className="text-lg sm:text-xl lg:text-2xl font-extrabold tracking-tight leading-snug text-white">
@@ -383,35 +383,61 @@ export function Dashboard() {
           </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          {categories.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() =>
-                navigate('/customer/categories', { state: { selectedCategory: cat.name } })
-              }
-              className="group p-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]/60 hover:bg-[#CCFBF1]/40 hover:border-[#14B8A6] transition-all text-left flex flex-col gap-2 cursor-pointer"
-            >
-              <div className="w-full h-20 rounded-lg overflow-hidden border border-[#E2E8F0] bg-white">
-                <img
-                  src={resolveCategoryImage(cat.name) || cat.image}
-                  alt={cat.name}
-                  loading="lazy"
-                  decoding="async"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                />
-              </div>
-              <div>
-                <h3 className="text-xs font-bold text-[#0F172A] group-hover:text-[#0F766E] line-clamp-2">
-                  {cat.name}
-                </h3>
-                <span className="text-[11px] text-[#64748B] block mt-0.5">
-                  {categoryCounts[cat.name] || 0} products
-                </span>
-              </div>
-            </button>
-          ))}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {categories.map((cat) => {
+            const count = categoryCounts[cat.name] || 0;
+            const isEmpty = count === 0;
+            const countLabel = isEmpty
+              ? 'No products available'
+              : `${count} ${count === 1 ? 'product' : 'products'}`;
+
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                disabled={isEmpty}
+                aria-disabled={isEmpty}
+                onClick={() => {
+                  if (!isEmpty) {
+                    navigate('/customer/categories', { state: { selectedCategory: cat.name } });
+                  }
+                }}
+                className={`group h-full p-3.5 rounded-xl border border-[#E2E8F0] text-left flex flex-col gap-2.5 transition-all focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 ${
+                  isEmpty
+                    ? 'bg-slate-50/70 opacity-75 cursor-not-allowed'
+                    : 'bg-[#F8FAFC]/60 hover:bg-[#CCFBF1]/40 hover:border-[#14B8A6] cursor-pointer'
+                }`}
+              >
+                <div className="w-full aspect-[4/3] rounded-lg overflow-hidden border border-[#E2E8F0] bg-white shrink-0">
+                  <img
+                    src={resolveCategoryImage(cat.name) || cat.image}
+                    alt={cat.name}
+                    loading="lazy"
+                    decoding="async"
+                    className={`w-full h-full object-cover transition-transform duration-300 ${
+                      isEmpty ? 'grayscale-[30%]' : 'group-hover:scale-105'
+                    }`}
+                  />
+                </div>
+                <div className="min-w-0 flex-1 flex flex-col justify-between">
+                  <h3
+                    className={`text-xs sm:text-sm font-bold line-clamp-2 min-h-[2.25rem] ${
+                      isEmpty ? 'text-[#64748B]' : 'text-[#0F172A] group-hover:text-[#0F766E]'
+                    }`}
+                  >
+                    {cat.name}
+                  </h3>
+                  <span
+                    className={`text-[11px] block mt-1 ${
+                      isEmpty ? 'text-[#94A3B8] font-medium' : 'text-[#64748B]'
+                    }`}
+                  >
+                    {countLabel}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </section>
 

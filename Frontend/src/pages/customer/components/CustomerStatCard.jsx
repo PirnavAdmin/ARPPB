@@ -16,14 +16,14 @@ export function CustomerStatCard({
     <Wrapper
       type={onClick ? 'button' : undefined}
       onClick={onClick || undefined}
-      className={`group w-full min-h-[116px] text-left rounded-xl bg-white border border-[#E2E8F0] p-4 shadow-xs flex flex-col justify-between gap-2 transition-all duration-200 ${
+      className={`group w-full min-h-[120px] text-left rounded-xl bg-white border border-[#E2E8F0] p-3.5 sm:p-4 shadow-xs flex flex-col justify-between gap-2 transition-all duration-200 ${
         onClick
           ? 'hover:border-[#14B8A6] hover:shadow-md hover:-translate-y-0.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20'
           : ''
       }`}
     >
-      <div className="flex items-center justify-between gap-2 w-full">
-        <span className="text-[11px] font-bold uppercase tracking-wide text-[#64748B] leading-snug">
+      <div className="flex items-start justify-between gap-2 w-full">
+        <span className="text-[11px] font-bold uppercase tracking-wide text-[#64748B] leading-snug min-h-[2rem] line-clamp-2">
           {title}
         </span>
 
@@ -34,8 +34,8 @@ export function CustomerStatCard({
         )}
       </div>
 
-      <div className="w-full">
-        <p className="text-lg xl:text-xl font-bold text-[#0F766E] tracking-tight leading-snug tabular-nums whitespace-nowrap truncate">
+      <div className="w-full min-w-0">
+        <p className="text-lg sm:text-xl font-bold text-[#0F766E] tracking-tight leading-snug tabular-nums break-words">
           {value}
         </p>
       </div>
