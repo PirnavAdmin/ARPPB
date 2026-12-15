@@ -1,10 +1,6 @@
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AgriPurchaseBilling.Api.Controllers
@@ -27,8 +23,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// through the existing Middleman location endpoint without introducing duplicate routes.
         /// </summary>
         [HttpGet("reverse-geocode")]
-        [ProducesResponseType(typeof(ApiResponse<ReverseGeocodeDto>), StatusCodes.Status200OK)]
-        [ProducesResponseType(typeof(ApiResponse<List<ReverseGeocodeDto>>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<ReverseGeocodeDto>), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ApiResponse<ReverseGeocodeDto>), StatusCodes.Status502BadGateway)]
         public async Task<IActionResult> ReverseGeocode(
