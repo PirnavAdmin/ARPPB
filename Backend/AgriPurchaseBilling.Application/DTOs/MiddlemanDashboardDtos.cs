@@ -93,11 +93,32 @@ namespace AgriPurchaseBilling.Application.DTOs
         [JsonPropertyName("gstin")]
         public string Gstin { get; set; } = string.Empty;
 
+        [JsonPropertyName("premisesAddress")]
+        public string PremisesAddress { get; set; } = string.Empty;
+
+        [JsonPropertyName("villageArea")]
+        public string VillageArea { get; set; } = string.Empty;
+
+        [JsonPropertyName("mandal")]
+        public string Mandal { get; set; } = string.Empty;
+
         [JsonPropertyName("district")]
         public string District { get; set; } = string.Empty;
 
         [JsonPropertyName("state")]
         public string State { get; set; } = string.Empty;
+
+        [JsonPropertyName("pinCode")]
+        public string PinCode { get; set; } = string.Empty;
+
+        [JsonPropertyName("country")]
+        public string Country { get; set; } = string.Empty;
+
+        [JsonPropertyName("latitude")]
+        public decimal? Latitude { get; set; }
+
+        [JsonPropertyName("longitude")]
+        public decimal? Longitude { get; set; }
     }
 
     public class MiddlemanDashboardMetricsDto

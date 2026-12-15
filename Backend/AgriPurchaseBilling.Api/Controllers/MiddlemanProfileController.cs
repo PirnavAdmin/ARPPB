@@ -171,9 +171,15 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
                     Email = u.Email,
                     PremisesAddress = u.MiddlemanProfile != null ? u.MiddlemanProfile.PremisesAddress : null,
                     VillageArea = u.MiddlemanProfile != null ? u.MiddlemanProfile.VillageArea : null,
+                    Mandal = u.MiddlemanProfile != null ? u.MiddlemanProfile.Mandal : null,
                     District = u.MiddlemanProfile != null ? u.MiddlemanProfile.District : null,
                     State = u.MiddlemanProfile != null ? u.MiddlemanProfile.State : "Andhra Pradesh",
                     PinCode = u.MiddlemanProfile != null ? u.MiddlemanProfile.PinCode : null,
+                    Country = u.MiddlemanProfile != null && !string.IsNullOrWhiteSpace(u.MiddlemanProfile.Country)
+                        ? u.MiddlemanProfile.Country
+                        : "India",
+                    Latitude = u.MiddlemanProfile != null ? u.MiddlemanProfile.Latitude : null,
+                    Longitude = u.MiddlemanProfile != null ? u.MiddlemanProfile.Longitude : null,
                     AccountHolderName = u.MiddlemanProfile != null ? u.MiddlemanProfile.AccountHolderName : null,
                     BankName = u.MiddlemanProfile != null ? u.MiddlemanProfile.BankName : null,
                     AccountNumber = u.MiddlemanProfile != null ? u.MiddlemanProfile.AccountNumber : null,
@@ -274,39 +280,45 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             var numId = ResolveProfileId(id);
             if (numId <= 0) numId = userId;
 
-            var currentMobile = await _context.Users
-                .Where(x => x.Id == userId)
-                .Select(x => x.Mobile)
-                .FirstOrDefaultAsync(ct);
+            bool mobileChanged = false;
+            string newMobile = string.Empty;
 
-            var newMobile = (request.Mobile ?? string.Empty).Trim();
-            bool mobileChanged = !string.IsNullOrWhiteSpace(newMobile) &&
-                                 !string.IsNullOrWhiteSpace(currentMobile) &&
-                                 !string.Equals(currentMobile, newMobile, StringComparison.Ordinal);
-
-            if (mobileChanged)
+            if (!request.LocationOnly)
             {
-                if (await _context.Users.AnyAsync(
-                        x => x.Mobile == newMobile && x.Id != userId, ct))
-                    return Conflict(ApiResponse<MiddlemanProfileDto>.Fail(
-                        "Mobile number is already registered."));
+                var currentMobile = await _context.Users
+                    .Where(x => x.Id == userId)
+                    .Select(x => x.Mobile)
+                    .FirstOrDefaultAsync(ct);
 
-                bool otpVerified = await _otpService
-                    .IsMiddlemanMobileChangeOtpVerifiedAsync(userId, newMobile, ct);
+                newMobile = (request.Mobile ?? string.Empty).Trim();
+                mobileChanged = !string.IsNullOrWhiteSpace(newMobile) &&
+                                !string.IsNullOrWhiteSpace(currentMobile) &&
+                                !string.Equals(currentMobile, newMobile, StringComparison.Ordinal);
 
-                if (!otpVerified)
-                    return BadRequest(ApiResponse<MiddlemanProfileDto>.Fail(
-                        "Please verify the OTP sent to your new mobile number before updating your profile."));
-            }
+                if (mobileChanged)
+                {
+                    if (await _context.Users.AnyAsync(
+                            x => x.Mobile == newMobile && x.Id != userId, ct))
+                        return Conflict(ApiResponse<MiddlemanProfileDto>.Fail(
+                            "Mobile number is already registered."));
 
-            if (!string.IsNullOrWhiteSpace(request.Email))
-            {
-                var duplicateEmail = await _context.Users.AnyAsync(
-                    x => x.Email == request.Email && x.Id != userId, ct);
+                    bool otpVerified = await _otpService
+                        .IsMiddlemanMobileChangeOtpVerifiedAsync(userId, newMobile, ct);
 
-                if (duplicateEmail)
-                    return Conflict(ApiResponse<MiddlemanProfileDto>.Fail(
-                        "Email address is already registered."));
+                    if (!otpVerified)
+                        return BadRequest(ApiResponse<MiddlemanProfileDto>.Fail(
+                            "Please verify the OTP sent to your new mobile number before updating your profile."));
+                }
+
+                if (!string.IsNullOrWhiteSpace(request.Email))
+                {
+                    var duplicateEmail = await _context.Users.AnyAsync(
+                        x => x.Email == request.Email && x.Id != userId, ct);
+
+                    if (duplicateEmail)
+                        return Conflict(ApiResponse<MiddlemanProfileDto>.Fail(
+                            "Email address is already registered."));
+                }
             }
 
             var result = await _service.UpdateAsync(numId, userId, request, ct);
@@ -325,7 +337,10 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
                     userId, newMobile, ct);
 
             return Ok(ApiResponse<MiddlemanProfileDto>.Ok(
-                result, "Middleman profile updated successfully."));
+                result,
+                request.LocationOnly
+                    ? "Business location updated successfully."
+                    : "Middleman profile updated successfully."));
         }
     }
 }

@@ -33,31 +33,47 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 .FirstOrDefaultAsync(x => x.Id == profileId && x.UserId == userId, ct);
             if (profile == null) return null;
 
-            profile.RegisteredBusinessName = request.RegisteredBusinessName.Trim();
-            profile.RegistrationLicenseNo = Clean(request.RegistrationLicenseNo);
-            profile.Gstin = Clean(request.Gstin)?.ToUpperInvariant();
+            var now = DateTime.UtcNow;
+
+            // Update Principal Place of Business fields
             profile.PremisesAddress = Clean(request.PremisesAddress);
             profile.VillageArea = Clean(request.VillageArea);
+            profile.Mandal = Clean(request.Mandal);
             profile.District = Clean(request.District);
             profile.State = Clean(request.State);
             profile.PinCode = Clean(request.PinCode);
-            profile.Latitude = request.Latitude ?? profile.Latitude;
-            profile.Longitude = request.Longitude ?? profile.Longitude;
-            profile.AccountHolderName = Clean(request.AccountHolderName);
-            profile.BankName = Clean(request.BankName);
-            profile.AccountNumber = Clean(request.AccountNumber);
-            profile.IfscCode = Clean(request.IfscCode)?.ToUpperInvariant();
-            profile.BranchName = Clean(request.BranchName);
+            profile.Country = Clean(request.Country)
+                ?? (string.IsNullOrWhiteSpace(profile.Country) ? "India" : profile.Country);
+            if (request.Latitude.HasValue && request.Longitude.HasValue)
+            {
+                profile.Latitude = Math.Round(request.Latitude.Value, 7, MidpointRounding.AwayFromZero);
+                profile.Longitude = Math.Round(request.Longitude.Value, 7, MidpointRounding.AwayFromZero);
+            }
 
-            profile.OwnerName = request.OwnerName.Trim();
-            profile.Mobile = request.Mobile.Trim();
-            profile.Email = Clean(request.Email);
+            if (!request.LocationOnly)
+            {
+                if (!string.IsNullOrWhiteSpace(request.RegisteredBusinessName))
+                    profile.RegisteredBusinessName = request.RegisteredBusinessName.Trim();
+                profile.RegistrationLicenseNo = Clean(request.RegistrationLicenseNo);
+                profile.Gstin = Clean(request.Gstin)?.ToUpperInvariant();
+                profile.AccountHolderName = Clean(request.AccountHolderName);
+                profile.BankName = Clean(request.BankName);
+                profile.AccountNumber = Clean(request.AccountNumber);
+                profile.IfscCode = Clean(request.IfscCode)?.ToUpperInvariant();
+                profile.BranchName = Clean(request.BranchName);
 
-            profile.User.FullName = profile.OwnerName;
-            profile.User.Mobile = profile.Mobile;
-            profile.User.Email = profile.Email;
-            var now = DateTime.UtcNow;
-            profile.User.UpdatedAt = now;
+                if (!string.IsNullOrWhiteSpace(request.OwnerName))
+                    profile.OwnerName = request.OwnerName.Trim();
+                if (!string.IsNullOrWhiteSpace(request.Mobile))
+                    profile.Mobile = request.Mobile.Trim();
+                profile.Email = Clean(request.Email);
+
+                profile.User.FullName = profile.OwnerName;
+                profile.User.Mobile = profile.Mobile;
+                profile.User.Email = profile.Email;
+                profile.User.UpdatedAt = now;
+            }
+
             profile.UpdatedAt = now;
 
             var middleman = await _context.Middleman
@@ -85,9 +101,11 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             Email = p.Email,
             PremisesAddress = p.PremisesAddress,
             VillageArea = p.VillageArea,
+            Mandal = p.Mandal,
             District = p.District,
             State = p.State,
             PinCode = p.PinCode,
+            Country = string.IsNullOrWhiteSpace(p.Country) ? "India" : p.Country,
             Latitude = p.Latitude,
             Longitude = p.Longitude,
             AccountHolderName = p.AccountHolderName,

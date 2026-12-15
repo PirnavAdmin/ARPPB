@@ -16,9 +16,11 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string? Email { get; set; }
         public string? PremisesAddress { get; set; }
         public string? VillageArea { get; set; }
+        public string? Mandal { get; set; }
         public string? District { get; set; }
         public string? State { get; set; }
         public string? PinCode { get; set; }
+        public string? Country { get; set; }
         public decimal? Latitude { get; set; }
         public decimal? Longitude { get; set; }
         public string? AccountHolderName { get; set; }
@@ -54,23 +56,32 @@ namespace AgriPurchaseBilling.Application.DTOs
         public int TotalPages => PageSize > 0 ? (int)Math.Ceiling((double)TotalItems / PageSize) : 0;
     }
 
-    public class UpdateMiddlemanProfileRequest
+    public class UpdateMiddlemanProfileRequest : IValidatableObject
     {
-        [Required, StringLength(150)]
-        public string RegisteredBusinessName { get; set; } = string.Empty;
+        /// <summary>
+        /// When true, updates ONLY Principal Place of Business fields (address, village, mandal,
+        /// district, state, PIN code, country, latitude, longitude) without altering business
+        /// identity, owner/contact details, or bank details.
+        /// </summary>
+        public bool LocationOnly { get; set; }
+
+        [StringLength(150)]
+        public string? RegisteredBusinessName { get; set; }
 
         [StringLength(100)] public string? RegistrationLicenseNo { get; set; }
         [StringLength(15)] public string? Gstin { get; set; }
-        [Required, StringLength(100)] public string OwnerName { get; set; } = string.Empty;
-        [Required, RegularExpression(@"^[0-9]{10}$", ErrorMessage = "Mobile must contain exactly 10 digits.")]
-        public string Mobile { get; set; } = string.Empty;
+        [StringLength(100)] public string? OwnerName { get; set; }
+        [RegularExpression(@"^[0-9]{10}$", ErrorMessage = "Mobile must contain exactly 10 digits.")]
+        public string? Mobile { get; set; }
         [EmailAddress, StringLength(100)] public string? Email { get; set; }
         [StringLength(500)] public string? PremisesAddress { get; set; }
         [StringLength(100)] public string? VillageArea { get; set; }
+        [StringLength(100)] public string? Mandal { get; set; }
         [StringLength(100)] public string? District { get; set; }
         [StringLength(100)] public string? State { get; set; }
         [RegularExpression(@"^[0-9]{6}$", ErrorMessage = "PIN code must contain exactly 6 digits.")]
         public string? PinCode { get; set; }
+        [StringLength(100)] public string? Country { get; set; }
         public decimal? Latitude { get; set; }
         public decimal? Longitude { get; set; }
         [StringLength(150)] public string? AccountHolderName { get; set; }
@@ -79,6 +90,39 @@ namespace AgriPurchaseBilling.Application.DTOs
         [RegularExpression(@"^[A-Za-z]{4}0[A-Za-z0-9]{6}$", ErrorMessage = "Invalid IFSC code.")]
         public string? IfscCode { get; set; }
         [StringLength(100)] public string? BranchName { get; set; }
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            if (!LocationOnly)
+            {
+                if (string.IsNullOrWhiteSpace(RegisteredBusinessName))
+                    yield return new ValidationResult("Registered Business Name is required.", new[] { nameof(RegisteredBusinessName) });
+                if (string.IsNullOrWhiteSpace(OwnerName))
+                    yield return new ValidationResult("Owner Name is required.", new[] { nameof(OwnerName) });
+                if (string.IsNullOrWhiteSpace(Mobile))
+                    yield return new ValidationResult("Mobile number is required.", new[] { nameof(Mobile) });
+            }
+
+            if (Latitude.HasValue != Longitude.HasValue)
+            {
+                yield return new ValidationResult("Both latitude and longitude must be provided together.", new[] { nameof(Latitude), nameof(Longitude) });
+            }
+
+            if (Latitude.HasValue && (Latitude.Value < -90m || Latitude.Value > 90m))
+            {
+                yield return new ValidationResult("Latitude must be between -90 and 90.", new[] { nameof(Latitude) });
+            }
+
+            if (Longitude.HasValue && (Longitude.Value < -180m || Longitude.Value > 180m))
+            {
+                yield return new ValidationResult("Longitude must be between -180 and 180.", new[] { nameof(Longitude) });
+            }
+
+            if (Latitude.HasValue && Longitude.HasValue && Latitude.Value == 0m && Longitude.Value == 0m)
+            {
+                yield return new ValidationResult("Invalid GPS coordinates (0, 0).", new[] { nameof(Latitude), nameof(Longitude) });
+            }
+        }
     }
 }
 

@@ -318,9 +318,13 @@ namespace AgriPurchaseBilling.Infrastructure.Data
                 entity.Property(e => e.Gstin).HasMaxLength(15);
                 entity.Property(e => e.PremisesAddress).HasMaxLength(500);
                 entity.Property(e => e.VillageArea).HasMaxLength(100);
+                entity.Property(e => e.Mandal).HasMaxLength(100);
                 entity.Property(e => e.District).HasMaxLength(100);
                 entity.Property(e => e.State).HasMaxLength(100);
                 entity.Property(e => e.PinCode).HasMaxLength(6);
+                entity.Property(e => e.Country).HasMaxLength(100);
+                entity.Property(e => e.Latitude).HasPrecision(10, 7);
+                entity.Property(e => e.Longitude).HasPrecision(10, 7);
                 entity.Property(e => e.AccountHolderName).HasMaxLength(150);
                 entity.Property(e => e.BankName).HasMaxLength(100);
                 entity.Property(e => e.AccountNumber).HasMaxLength(34);
