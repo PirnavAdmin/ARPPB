@@ -159,8 +159,13 @@ export function mapMiddlemanNotificationDto(dto = {}, existing = {}) {
     description: dto.description || dto.message || existing.description || '',
     category: dto.category || dto.type || existing.category || 'Transaction Completed',
     relatedId:
-      dto.relatedId || dto.referenceId || dto.transactionId || existing.relatedId || '',
-    partyName: dto.partyName || existing.partyName || '',
+      dto.relatedId ||
+      dto.referenceNumber ||
+      dto.referenceId ||
+      dto.transactionId ||
+      existing.relatedId ||
+      '',
+    partyName: dto.partyName || dto.actorName || existing.partyName || '',
     timestamp:
       dto.timestamp ||
       (dto.createdAt
@@ -168,7 +173,12 @@ export function mapMiddlemanNotificationDto(dto = {}, existing = {}) {
         : existing.timestamp || new Date().toISOString().replace('T', ' ').slice(0, 16)),
     isRead: Boolean(dto.isRead ?? dto.read ?? existing.isRead ?? false),
     priority: String(dto.priority || existing.priority || 'medium').toLowerCase(),
-    actionUrl: dto.actionUrl || dto.targetPath || existing.actionUrl || '/middleman/dashboard',
+    actionUrl:
+      dto.actionUrl ||
+      dto.moduleUrl ||
+      dto.targetPath ||
+      existing.actionUrl ||
+      '/middleman/dashboard',
   };
 }
 

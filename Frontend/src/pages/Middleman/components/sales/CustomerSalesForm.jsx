@@ -121,7 +121,7 @@ export const CustomerSalesForm = ({
     <form onSubmit={(e) => handleSubmit(e, false)} className="space-y-6">
       {/* 1. Customer Selection */}
       <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
           1. Direct Customer Identification
         </h3>
 
@@ -167,7 +167,7 @@ export const CustomerSalesForm = ({
 
       {/* 2. Product Allocation */}
       <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
           2. Crop Allocation from Inventory
         </h3>
         <SalesProductSelector
@@ -183,7 +183,7 @@ export const CustomerSalesForm = ({
 
       {/* 3. Delivery Charges & Final Amount */}
       <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
           3. Delivery Surcharges
         </h3>
         <FormField label="Delivery / Shipping Charges (₹)" name="deliveryCharges">
@@ -201,7 +201,7 @@ export const CustomerSalesForm = ({
 
       {/* 4. Delivery & Payment Details */}
       <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
           4. Delivery &amp; Transaction Details
         </h3>
 

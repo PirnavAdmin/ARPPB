@@ -129,7 +129,7 @@ export const VendorSalesForm = ({
     <form onSubmit={(e) => handleSubmit(e, false)} className="space-y-6">
       {/* 1. Vendor Selection */}
       <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
           1. Vendor Commercial Details
         </h3>
 
@@ -177,7 +177,7 @@ export const VendorSalesForm = ({
 
       {/* 2. Product Details */}
       <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
           2. Produce Allocation from Inventory
         </h3>
         <SalesProductSelector
@@ -193,7 +193,7 @@ export const VendorSalesForm = ({
 
       {/* 3. Additional Charges */}
       <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
           3. Surcharges &amp; Logistics
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -225,7 +225,7 @@ export const VendorSalesForm = ({
 
       {/* 4. Transaction Dates & Delivery */}
       <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
           4. Delivery &amp; Payment Due Dates
         </h3>
 

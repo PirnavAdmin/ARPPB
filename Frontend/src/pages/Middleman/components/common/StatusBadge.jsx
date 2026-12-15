@@ -43,14 +43,14 @@ export const StatusBadge = ({ status = '', size = 'md', className = '' }) => {
 
   const sizeClasses =
     size === 'sm'
-      ? 'px-2 py-0.5 text-[11px] gap-1'
+      ? 'px-2 py-0.5 text-[11px] font-medium gap-1'
       : size === 'lg'
       ? 'px-3 py-1.5 text-xs font-semibold gap-1.5'
       : 'px-2.5 py-1 text-xs font-medium gap-1.5';
 
   return (
     <span
-      className={`inline-flex items-center rounded-full border whitespace-nowrap select-none font-medium transition-colors ${styles} ${sizeClasses} ${className}`}
+      className={`inline-flex items-center rounded-full border whitespace-nowrap select-none transition-colors ${styles} ${sizeClasses} ${className}`}
     >
       <Icon className={size === 'sm' ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
       <span>{text}</span>

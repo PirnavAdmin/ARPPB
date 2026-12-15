@@ -115,7 +115,7 @@ export const VendorsPage = ({ initialOpenRegister = false }) => {
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] shadow-sm cursor-pointer transition-all"
           >
             <Plus className="w-4 h-4" />
-            <span>+ Add Vendor</span>
+            <span>Add Vendor</span>
           </button>
         }
       />

@@ -132,7 +132,7 @@ export const PurchaseForm = ({
     <form onSubmit={(e) => handleSubmit(e, false)} className="space-y-6">
       {/* 1. Farmer Details Section */}
       <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
           1. Farmer Identification
         </h3>
         <FarmerSelector
@@ -145,7 +145,7 @@ export const PurchaseForm = ({
 
       {/* 2. Product Details Section */}
       <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
           2. Raw Produce &amp; Pricing
         </h3>
         <PurchaseProductDetails
@@ -159,7 +159,7 @@ export const PurchaseForm = ({
 
       {/* 3. Additional Charges Section */}
       <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
           3. Landed Logistics &amp; Surcharges
         </h3>
         <PurchaseCharges formData={formData} onChange={handleChange} />
@@ -167,7 +167,7 @@ export const PurchaseForm = ({
 
       {/* 4. Transaction Dates & Logistics Details */}
       <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-[#1F2937] uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
           4. Transaction Timeline &amp; Delivery Logistics
         </h3>
 

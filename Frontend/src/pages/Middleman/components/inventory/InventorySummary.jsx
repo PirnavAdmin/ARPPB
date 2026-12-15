@@ -48,7 +48,7 @@ export const InventorySummary = ({
       {/* 3. Available Stock */}
       <div className="p-4 rounded-2xl bg-white border border-[#E2E8F0] shadow-xs flex items-center justify-between">
         <div>
-          <span className="text-xs font-semibold text-[#0F766E] block font-bold">Available Stock</span>
+          <span className="text-xs font-bold text-[#0F766E] block">Available Stock</span>
           <span className="text-lg sm:text-xl font-extrabold text-[#0F766E] mt-1 block">
             {formatIndianNumber(availableStock)} Qtl
           </span>
@@ -62,7 +62,7 @@ export const InventorySummary = ({
       {/* 4. Low Stock Batches */}
       <div className="p-4 rounded-2xl bg-white border border-[#E2E8F0] shadow-xs flex items-center justify-between">
         <div>
-          <span className="text-xs font-semibold text-[#D97706] block font-bold">Low Stock Batches</span>
+          <span className="text-xs font-bold text-[#D97706] block">Low Stock Batches</span>
           <span className="text-lg sm:text-xl font-extrabold text-[#D97706] mt-1 block">
             {lowStockCount} Batches
           </span>

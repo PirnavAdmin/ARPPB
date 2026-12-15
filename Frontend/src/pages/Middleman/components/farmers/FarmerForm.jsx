@@ -117,14 +117,14 @@ export const FarmerForm = ({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {/* Mandal */}
-        <FormField label="Mandal" name="mandal">
+        {/* Mandal/Taluk */}
+        <FormField label="Mandal/Taluk" name="mandal">
           <input
             type="text"
             name="mandal"
             value={formData.mandal}
             onChange={handleChange}
-            placeholder="Mandal / Tehsil"
+            placeholder="Mandal/Taluk"
             className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
           />
         </FormField>

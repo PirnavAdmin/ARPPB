@@ -87,7 +87,7 @@ export const FarmerDetails = ({
         {/* Contact & Address Details */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
           <div className="space-y-2">
-            <h4 className="font-bold text-[#1F2937] text-xs uppercase tracking-wider text-[#64748B]">
+            <h4 className="font-bold text-xs uppercase tracking-wider text-[#64748B]">
               Contact Details
             </h4>
             <div className="p-3 bg-slate-50 rounded-xl space-y-2">
@@ -103,7 +103,7 @@ export const FarmerDetails = ({
           </div>
 
           <div className="space-y-2">
-            <h4 className="font-bold text-[#1F2937] text-xs uppercase tracking-wider text-[#64748B]">
+            <h4 className="font-bold text-xs uppercase tracking-wider text-[#64748B]">
               Location &amp; Address
             </h4>
             <div className="p-3 bg-slate-50 rounded-xl space-y-1">
@@ -154,7 +154,7 @@ export const FarmerDetails = ({
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] cursor-pointer"
           >
             <Edit2 className="w-3.5 h-3.5" />
-            <span>Edit Profile</span>
+            <span>Edit Farmer</span>
           </button>
 
           <button
