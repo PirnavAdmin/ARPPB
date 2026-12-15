@@ -7,17 +7,18 @@ import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import { LocateFixed, MapPin, Loader2, AlertCircle, X } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '../../../API/Config';
+import {
+  toFixedCoord,
+  formatAccuracyLabel,
+  detectRefinedBrowserLocation,
+  attachTileLayerWithFallback,
+} from '../../../utils/locationHelpers';
 
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: markerIcon2x,
   iconUrl: markerIcon,
   shadowUrl: markerShadow,
 });
-
-function toFixedCoord(val) {
-  const num = Number(val);
-  return Number.isFinite(num) ? Number(num.toFixed(7)) : null;
-}
 
 export function AddressLocationPicker({ latitude, longitude, onChange }) {
   const containerRef = useRef(null);
@@ -33,6 +34,16 @@ export function AddressLocationPicker({ latitude, longitude, onChange }) {
   const [isLocating, setIsLocating] = useState(false);
   const [geoError, setGeoError] = useState('');
   const [mapError, setMapError] = useState('');
+  const [coarseCandidate, setCoarseCandidate] = useState(null);
+  const tileLayerRef = useRef(null);
+  const accuracyCircleRef = useRef(null);
+
+  const clearAccuracyCircle = () => {
+    if (accuracyCircleRef.current) {
+      accuracyCircleRef.current.remove();
+      accuracyCircleRef.current = null;
+    }
+  };
 
   const notifyWithReverseGeocode = async (nextLat, nextLng) => {
     const requestId = ++geocodeRequestRef.current;
@@ -87,24 +98,21 @@ export function AddressLocationPicker({ latitude, longitude, onChange }) {
         scrollWheelZoom: true,
       });
 
-      const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors',
-        maxZoom: 19,
+      attachTileLayerWithFallback(map, {
+        mapView: 'standard',
+        currentLayerRef: tileLayerRef,
+        onTileLoad: () => setMapError(''),
+        onTileError: () =>
+          setMapError('Map tiles could not be loaded. You can still use GPS or retry later.'),
       });
-
-      tiles.on('tileerror', () => {
-        setMapError('Map tiles could not be loaded. You can still use GPS or retry later.');
-      });
-      tiles.on('load', () => {
-        setMapError('');
-      });
-      tiles.addTo(map);
 
       map.on('click', (e) => {
         const nextLat = toFixedCoord(e.latlng.lat);
         const nextLng = toFixedCoord(e.latlng.lng);
         if (nextLat !== null && nextLng !== null) {
           setGeoError('');
+          setCoarseCandidate(null);
+          clearAccuracyCircle();
           notifyWithReverseGeocode(nextLat, nextLng);
         }
       });
@@ -120,6 +128,7 @@ export function AddressLocationPicker({ latitude, longitude, onChange }) {
     }
 
     return () => {
+      clearAccuracyCircle();
       if (markerRef.current) {
         markerRef.current.remove();
         markerRef.current = null;
@@ -147,6 +156,8 @@ export function AddressLocationPicker({ latitude, longitude, onChange }) {
           const nextLng = toFixedCoord(pos.lng);
           if (nextLat !== null && nextLng !== null) {
             setGeoError('');
+            setCoarseCandidate(null);
+            clearAccuracyCircle();
             notifyWithReverseGeocode(nextLat, nextLng);
           }
         });
@@ -155,7 +166,8 @@ export function AddressLocationPicker({ latitude, longitude, onChange }) {
         markerRef.current.setLatLng([latNum, lngNum]);
       }
 
-      map.setView([latNum, lngNum], Math.max(map.getZoom(), 15));
+      map.setView([latNum, lngNum], Math.max(map.getZoom(), 15), { animate: false });
+      map.invalidateSize();
     } else {
       if (markerRef.current) {
         markerRef.current.remove();
@@ -165,56 +177,76 @@ export function AddressLocationPicker({ latitude, longitude, onChange }) {
     }
   }, [hasCoords, latitude, longitude]);
 
-  const handleUseCurrentLocation = () => {
+  const applyDetectedLocation = async (nextLat, nextLng, accuracyMeters = null) => {
+    clearAccuracyCircle();
+    setCoarseCandidate(null);
+    if (mapRef.current) {
+      mapRef.current.setView([nextLat, nextLng], 16, { animate: false });
+      mapRef.current.invalidateSize();
+    }
+    const resolved = await notifyWithReverseGeocode(nextLat, nextLng);
+    if (resolved) {
+      const accLabel = formatAccuracyLabel(accuracyMeters);
+      toast.success(accLabel ? `Current location detected (${accLabel}).` : 'Current location detected.');
+    }
+  };
+
+  const handleUseCurrentLocation = async () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setGeoError('Geolocation is not supported by your browser.');
       return;
     }
 
     setGeoError('');
+    setCoarseCandidate(null);
+    clearAccuracyCircle();
     setIsLocating(true);
 
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const nextLat = toFixedCoord(position.coords.latitude);
-        const nextLng = toFixedCoord(position.coords.longitude);
-        if (nextLat !== null && nextLng !== null) {
-          setGeoError('');
-          if (mapRef.current) {
-            mapRef.current.setView([nextLat, nextLng], 16);
-          }
-          notifyWithReverseGeocode(nextLat, nextLng)
-            .then((resolved) => {
-              if (resolved) toast.success('Current location detected.');
-            })
-            .finally(() => setIsLocating(false));
-        } else {
-          setIsLocating(false);
-          setGeoError('Received invalid coordinates from your device.');
+    try {
+      const { lat: nextLat, lng: nextLng, accuracy, isCoarse } = await detectRefinedBrowserLocation({
+        targetAccuracyMeters: 80,
+        maxWaitMs: 4000,
+        timeoutMs: 10000,
+      });
+
+      if (isCoarse) {
+        setCoarseCandidate({ lat: nextLat, lng: nextLng, accuracy });
+        if (mapRef.current) {
+          clearAccuracyCircle();
+          accuracyCircleRef.current = L.circle([nextLat, nextLng], {
+            radius: Math.min(accuracy || 3000, 25000),
+            color: '#D97706',
+            fillColor: '#F59E0B',
+            fillOpacity: 0.15,
+            weight: 1.5,
+          }).addTo(mapRef.current);
+          mapRef.current.setView([nextLat, nextLng], 12, { animate: false });
+          mapRef.current.invalidateSize();
         }
-      },
-      (err) => {
-        setIsLocating(false);
-        if (err.code === 1) {
-          setGeoError(
-            'Location permission was denied. Please allow location access or click on the map to pin your address.'
-          );
-        } else if (err.code === 2) {
-          setGeoError(
-            'Your current location is unavailable. Please check device location settings or click on the map.'
-          );
-        } else if (err.code === 3) {
-          setGeoError('Location request timed out. Please try again or pin your address on the map.');
-        } else {
-          setGeoError(err.message || 'Unable to retrieve your current location.');
-        }
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 0,
+        toast.warning(
+          `Browser returned an approximate network/IP location (${formatAccuracyLabel(accuracy)}). Click the map pin to pick your exact address.`
+        );
+        return;
       }
-    );
+
+      await applyDetectedLocation(nextLat, nextLng, accuracy);
+    } catch (err) {
+      if (err?.code === 1) {
+        setGeoError(
+          'Location permission was denied. Please allow location access or click on the map to pin your address.'
+        );
+      } else if (err?.code === 2) {
+        setGeoError(
+          'Your current location is unavailable. Please check device location settings or click on the map.'
+        );
+      } else if (err?.code === 3) {
+        setGeoError('Location request timed out. Please try again or pin your address on the map.');
+      } else {
+        setGeoError(err?.message || 'Unable to retrieve your current location.');
+      }
+    } finally {
+      setIsLocating(false);
+    }
   };
 
   return (
@@ -284,6 +316,29 @@ export function AddressLocationPicker({ latitude, longitude, onChange }) {
         <p className="text-[11px] text-[#64748B]">
           No coordinates pinned yet (optional — you can still save the address without pinning).
         </p>
+      )}
+
+      {coarseCandidate && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+          <span>
+            Approximate network/IP location detected ({formatAccuracyLabel(coarseCandidate.accuracy)}). Existing address was kept; click the map or drag the pin for exact delivery coordinates.
+          </span>
+          <button
+            type="button"
+            onClick={async () => {
+              const candidate = coarseCandidate;
+              setIsLocating(true);
+              try {
+                await applyDetectedLocation(candidate.lat, candidate.lng, candidate.accuracy);
+              } finally {
+                setIsLocating(false);
+              }
+            }}
+            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-600 text-white hover:bg-amber-700 cursor-pointer shrink-0"
+          >
+            Use Approximate Location
+          </button>
+        </div>
       )}
 
       {geoError && (
