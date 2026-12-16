@@ -336,6 +336,40 @@ function MySales({ initialCategory = 'All' }) {
       ),
     },
     {
+      key: 'paymentStatus',
+      label: 'Payment Status',
+      render: (val) => {
+        const raw = String(val || 'Pending').trim();
+        const norm = raw.toLowerCase();
+        const isPaid = norm === 'paid' || norm === 'settled';
+        const isPartial = norm === 'partial' || norm === 'partially paid';
+        const isUnpaid = norm === 'unpaid' || norm === 'overdue';
+        const label = isPaid ? 'Paid' : isPartial ? 'Partial' : isUnpaid ? 'Unpaid' : 'Pending';
+        const badgeStyle = isPaid
+          ? { background: '#dcfce7', color: '#15803d', border: '1px solid #bbf7d0' }
+          : isPartial
+            ? { background: '#ffedd5', color: '#c2410c', border: '1px solid #fed7aa' }
+            : isUnpaid
+              ? { background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca' }
+              : { background: '#f1f5f9', color: '#475569', border: '1px solid #e2e8f0' };
+        return (
+          <span
+            style={{
+              ...badgeStyle,
+              display: 'inline-block',
+              padding: '2px 10px',
+              borderRadius: '9999px',
+              fontSize: '0.75rem',
+              fontWeight: 700,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {label}
+          </span>
+        );
+      },
+    },
+    {
       key: 'action',
       label: 'Actions',
       align: 'center',
