@@ -1034,7 +1034,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                 </div>
                 <input
                   type="number"
-                  step="0.01"
+                  step="any"
                   min="0.01"
                   name="sellingQuantity"
                   placeholder={`Max: ${selectedCrop?.availableQuantity || 0}`}
@@ -1064,7 +1064,7 @@ function SalesForm({ initialCategory, onSaleCreated }) {
                 </div>
                 <input
                   type="number"
-                  step="1"
+                  step="any"
                   min="0.01"
                   name="rate"
                   placeholder="Price in INR"

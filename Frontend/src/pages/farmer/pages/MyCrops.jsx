@@ -586,7 +586,7 @@ function MyCrops() {
                 <label>Additional Harvested Quantity ({stockModalCrop.unit}) *</label>
                 <input
                   type="number"
-                  step="0.01"
+                  step="any"
                   min="0.01"
                   placeholder="e.g. 50"
                   value={harvestYieldInput}

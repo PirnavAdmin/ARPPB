@@ -369,7 +369,7 @@ function CropForm({ initialData = null, onSave, onCancel }) {
             <div style={{ display: 'flex', gap: 8 }}>
               <input
                 type="number"
-                step="0.01"
+                step="any"
                 min="0.01"
                 name="availableQuantity"
                 placeholder="Quantity"
