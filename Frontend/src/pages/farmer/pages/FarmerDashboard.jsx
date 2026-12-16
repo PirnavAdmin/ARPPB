@@ -17,6 +17,8 @@ import {
   MapPin,
   Receipt,
   Eye,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useFarmer } from '../context/FarmerContext';
@@ -66,6 +68,7 @@ export default function FarmerDashboard() {
   } = useFarmer();
 
   const [activeChartMetric, setActiveChartMetric] = useState('value'); // 'value' or 'orders'
+  const [kpiPage, setKpiPage] = useState(0);
   const [dashboardNow] = useState(() => new Date());
   const [lastRefreshed, setLastRefreshed] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -453,50 +456,82 @@ export default function FarmerDashboard() {
           <h3 className="text-sm font-bold text-[#0F172A]">Farm overview</h3>
           <p className="text-xs text-[#64748B] mt-0.5">Key inventory, sales and verification figures from your records</p>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-          <FarmerStatCard
-            title="Total Crops"
-            value={`${totalCropTypes} Types`}
-            subtitle="Registered crops"
-            icon={Sprout}
-            onClick={() => navigateTo('crops')}
-          />
-          <FarmerStatCard
-            title="Available Stock"
-            value={availableStockLabel}
-            subtitle="Ready for dispatch"
-            icon={Boxes}
-            onClick={() => navigateTo('crops')}
-          />
-          <FarmerStatCard
-            title="Quantity Sold"
-            value={soldQuantityLabel}
-            subtitle="Recorded crop quantities"
-            icon={CheckCircle2}
-            onClick={() => navigateTo('sales')}
-          />
-          <FarmerStatCard
-            title="Gross Sales"
-            value={formatCurrency(totalSalesAmount)}
-            subtitle="Total confirmed sales"
-            icon={TrendingUp}
-            onClick={() => navigateTo('sales')}
-          />
-          <FarmerStatCard
-            title="Receivables"
-            value={formatCurrency(expectedReceivables)}
-            subtitle="Pending settlement"
-            icon={CreditCard}
-            onClick={() => navigateTo('sales')}
-          />
-          <FarmerStatCard
-            title="Buyer OTP Pending"
-            value={`${pendingOtpList.length} Pending`}
-            subtitle="Awaiting authorization"
-            icon={ShieldCheck}
-            trend={pendingOtpList.length > 0 ? { value: 'Action needed', direction: 'down' } : null}
-            onClick={() => navigateTo('otp')}
-          />
+        <div className="relative flex items-center gap-3">
+          {kpiPage > 0 && (
+            <button
+              type="button"
+              onClick={() => setKpiPage(0)}
+              className="hidden xl:flex w-9 h-9 rounded-full bg-white border border-slate-200 shadow-sm items-center justify-center text-slate-600 hover:text-[#0F766E] hover:border-[#0F766E]/40 transition-colors cursor-pointer shrink-0"
+              aria-label="Previous metrics"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          )}
+          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+            {kpiPage === 0 ? (
+              <>
+                <FarmerStatCard
+                  title="Total Crops"
+                  value={`${totalCropTypes} Types`}
+                  subtitle="Registered crops"
+                  icon={Sprout}
+                  onClick={() => navigateTo('crops')}
+                />
+                <FarmerStatCard
+                  title="Available Stock"
+                  value={availableStockLabel}
+                  subtitle="Ready for dispatch"
+                  icon={Boxes}
+                  onClick={() => navigateTo('crops')}
+                />
+                <FarmerStatCard
+                  title="Quantity Sold"
+                  value={soldQuantityLabel}
+                  subtitle="Recorded crop quantities"
+                  icon={CheckCircle2}
+                  onClick={() => navigateTo('sales')}
+                />
+                <FarmerStatCard
+                  title="Gross Sales"
+                  value={formatCurrency(totalSalesAmount)}
+                  subtitle="Total confirmed sales"
+                  icon={TrendingUp}
+                  onClick={() => navigateTo('sales')}
+                />
+                <FarmerStatCard
+                  title="Receivables"
+                  value={formatCurrency(expectedReceivables)}
+                  subtitle="Pending settlement"
+                  icon={CreditCard}
+                  onClick={() => navigateTo('sales')}
+                />
+              </>
+            ) : (
+              <FarmerStatCard
+                title="Buyer OTP Pending"
+                value={`${pendingOtpList.length} Pending`}
+                subtitle="Awaiting authorization"
+                icon={ShieldCheck}
+                trend={pendingOtpList.length > 0 ? { value: 'Action needed', direction: 'down' } : null}
+                onClick={() => navigateTo('otp')}
+              />
+            )}
+          </div>
+          {kpiPage === 0 && (
+            <button
+              type="button"
+              onClick={() => setKpiPage(1)}
+              className="hidden xl:flex w-9 h-9 rounded-full bg-white border border-slate-200 shadow-sm items-center justify-center text-slate-600 hover:text-[#0F766E] hover:border-[#0F766E]/40 transition-colors cursor-pointer shrink-0"
+              aria-label="Next metrics"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+        <div className="hidden xl:flex items-center justify-end gap-2 mt-2 text-xs text-slate-500">
+          <span>Primary Metrics – {kpiPage + 1}/2</span>
+          <span className={`h-1.5 rounded-full transition-all ${kpiPage === 0 ? 'w-4 bg-[#0F766E]' : 'w-1.5 bg-slate-300'}`} />
+          <span className={`h-1.5 rounded-full transition-all ${kpiPage === 1 ? 'w-4 bg-[#0F766E]' : 'w-1.5 bg-slate-300'}`} />
         </div>
       </div>
 

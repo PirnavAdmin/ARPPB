@@ -1023,25 +1023,45 @@ export default function MarketPrices() {
                   </div>
                 ) : chartPoints.length > 0 ? (
                   <div className="flex items-end gap-2.5 h-32 pt-2 pb-2 px-3 bg-slate-50 rounded-xl border border-slate-200">
-                    {chartPoints.map((pt, idx) => (
-                      <div
-                        key={pt.dayIndex ?? idx}
-                        className="flex-1 flex flex-col items-center justify-end h-full gap-1"
-                        title={`${pt.formattedDate || pt.dayLabel}: ${pt.rateFormatted || formatCurrency(pt.rate)}`}
-                      >
-                        <span className="text-[10px] font-bold text-[#0F172A] opacity-90 font-mono">
-                          {pt.rateFormatted || formatCurrency(pt.rate)}
-                        </span>
-                        <div
-                          style={{ height: `${Math.max(20, pt.percentageHeight || 50)}%` }}
-                          className={`w-full rounded-t-md transition-all duration-300 ${pt.isLatest || pt.isToday ? 'bg-[#0F766E]' : 'bg-[#A3E6B4] hover:bg-[#14B8A6]'
-                            }`}
-                        />
-                        <span className={`text-[10px] font-semibold ${pt.isLatest || pt.isToday ? 'text-[#0F766E] font-bold' : 'text-[#64748B]'}`}>
-                          {pt.dayLabel || pt.formattedDate || `D${idx + 1}`}
-                        </span>
-                      </div>
-                    ))}
+                    {(() => {
+                      const rates = chartPoints.map((p) => Number(p.rate ?? 0));
+                      const minR = Math.min(...rates);
+                      const maxR = Math.max(...rates);
+                      const rangeR = maxR - minR;
+                      return chartPoints.map((pt, idx) => {
+                        const rate = Number(pt.rate ?? 0);
+                        const prevRate = idx > 0 ? Number(chartPoints[idx - 1].rate ?? rate) : rate;
+                        const isDown = idx > 0 && rate < prevRate;
+                        const heightPct =
+                          rangeR > 0
+                            ? Math.round(25 + ((rate - minR) / rangeR) * 75)
+                            : 60;
+                        const barColor =
+                          pt.isLatest || pt.isToday
+                            ? 'bg-[#0F766E]'
+                            : isDown
+                              ? 'bg-amber-400 hover:bg-amber-500'
+                              : 'bg-[#A3E6B4] hover:bg-[#14B8A6]';
+                        return (
+                          <div
+                            key={pt.dayIndex ?? idx}
+                            className="flex-1 flex flex-col items-center justify-end h-full gap-1"
+                            title={`${pt.formattedDate || pt.dayLabel}: ${pt.rateFormatted || formatCurrency(pt.rate)}`}
+                          >
+                            <span className="text-[10px] font-bold text-[#0F172A] opacity-90 font-mono">
+                              {pt.rateFormatted || formatCurrency(pt.rate)}
+                            </span>
+                            <div
+                              style={{ height: `${heightPct}%` }}
+                              className={`w-full rounded-t-md transition-all duration-300 ${barColor}`}
+                            />
+                            <span className={`text-[10px] font-semibold ${pt.isLatest || pt.isToday ? 'text-[#0F766E] font-bold' : 'text-[#64748B]'}`}>
+                              {pt.dayLabel || pt.formattedDate || `D${idx + 1}`}
+                            </span>
+                          </div>
+                        );
+                      });
+                    })()}
                   </div>
                 ) : chartHistory.length > 0 ? (
                   <div className="flex items-end gap-2.5 h-32 pt-2 pb-2 px-3 bg-slate-50 rounded-xl border border-slate-200">

@@ -556,44 +556,44 @@ function MySales({ initialCategory = 'All' }) {
           marginBottom: 20,
         }}
       >
-        <div className="farmer-card" style={{ padding: '16px 20px' }}>
-          <span style={{ fontSize: '0.78rem', color: 'var(--farmer-secondary)' }}>TOTAL ORDERS</span>
-          <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--farmer-text)', margin: '4px 0 2px' }}>
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">TOTAL ORDERS</span>
+          <div className="text-xl font-bold text-[#0F766E] mt-2 mb-3">
             {filteredSales.length} Transactions
           </div>
-          <small style={{ color: 'var(--farmer-secondary)' }}>Across all buyer categories</small>
+          <div className="pt-2.5 border-t border-slate-100 text-xs text-[#64748B]">Across all buyer categories</div>
         </div>
 
-        <div className="farmer-card" style={{ padding: '16px 20px' }}>
-          <span style={{ fontSize: '0.78rem', color: 'var(--farmer-secondary)' }}>QUANTITY DISPATCHED</span>
-          <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--farmer-primary)', margin: '4px 0 2px' }}>
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">QUANTITY DISPATCHED</span>
+          <div className="text-xl font-bold text-[#0F766E] mt-2 mb-3">
             {totalVolume} qtl
           </div>
-          <small style={{ color: 'var(--farmer-secondary)' }}>Total produce traded</small>
+          <div className="pt-2.5 border-t border-slate-100 text-xs text-[#64748B]">Total produce traded</div>
         </div>
 
-        <div className="farmer-card" style={{ padding: '16px 20px' }}>
-          <span style={{ fontSize: '0.78rem', color: 'var(--farmer-secondary)' }}>CONFIRMED REVENUE</span>
-          <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--farmer-dark)', margin: '4px 0 2px' }}>
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">CONFIRMED REVENUE</span>
+          <div className="text-xl font-bold text-[#0F766E] mt-2 mb-3">
             {formatCurrency(totalTurnover)}
           </div>
-          <small style={{ color: 'var(--farmer-secondary)' }}>Verified transactions</small>
+          <div className="pt-2.5 border-t border-slate-100 text-xs text-[#64748B]">Verified transactions</div>
         </div>
 
-        <div className="farmer-card" style={{ padding: '16px 20px' }}>
-          <span style={{ fontSize: '0.78rem', color: 'var(--farmer-secondary)' }}>PENDING OTP CONFIRMATION</span>
-          <div style={{ fontSize: '1.5rem', fontWeight: 800, color: pendingCount > 0 ? 'var(--farmer-warning)' : 'var(--farmer-success)', margin: '4px 0 2px' }}>
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">PENDING OTP CONFIRMATION</span>
+          <div className="text-xl font-bold text-[#0F766E] mt-2 mb-3">
             {pendingCount} Orders
           </div>
-          <small style={{ color: 'var(--farmer-secondary)' }}>Stock reserved</small>
+          <div className="pt-2.5 border-t border-slate-100 text-xs text-[#64748B]">Stock reserved</div>
         </div>
 
-        <div className="farmer-card" style={{ padding: '16px 20px' }}>
-          <span style={{ fontSize: '0.78rem', color: 'var(--farmer-secondary)' }}>COMPLETED / CONFIRMED</span>
-          <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--farmer-success)', margin: '4px 0 2px' }}>
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">COMPLETED / CONFIRMED</span>
+          <div className="text-xl font-bold text-[#0F766E] mt-2 mb-3">
             {categoryCounts.Completed} Orders
           </div>
-          <small style={{ color: 'var(--farmer-secondary)' }}>Verified & fulfilled</small>
+          <div className="pt-2.5 border-t border-slate-100 text-xs text-[#64748B]">Verified &amp; fulfilled</div>
         </div>
       </div>
 
@@ -850,8 +850,7 @@ function MySales({ initialCategory = 'All' }) {
 
         <button
           type="button"
-          className="farmer-btn farmer-btn-outline farmer-btn-sm"
-          style={{ marginLeft: 'auto' }}
+          className="ml-auto inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-[#0F766E] bg-white text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]/40 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 transition-colors cursor-pointer shrink-0"
           onClick={() => {
             setCategoryFilter(initialCategory);
             setCropFilter('All');
@@ -862,7 +861,8 @@ function MySales({ initialCategory = 'All' }) {
             setDateTo('');
           }}
         >
-          Reset Filters
+          <span aria-hidden="true">↻</span>
+          <span>Clear Filters</span>
         </button>
       </div>
 
