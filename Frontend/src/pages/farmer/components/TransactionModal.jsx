@@ -185,7 +185,7 @@ function TransactionModal({ transaction, onClose }) {
           )}
 
           {/* 2. Dispatch & Transport Details + Live Vehicle Tracking */}
-          {['middleman', 'vendor'].includes(String(transaction.buyerCategory || '').toLowerCase()) && (
+          {['middleman', 'vendor', 'customer'].includes(String(transaction.buyerCategory || '').toLowerCase()) && (
             <MiddlemanOrderTransportTrackingSection transaction={transaction} />
           )}
 

@@ -214,6 +214,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
                 // Non-blocking notification
             }
         }
+        [HttpGet("customers/{id}/dispatch")]
         [HttpGet("vendors/{id}/dispatch")]
         [HttpGet("middlemen/{id}/dispatch")]
         public async Task<IActionResult> GetMiddlemanOrderDispatch([FromRoute] string id, CancellationToken ct = default)
@@ -272,6 +273,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             return Ok(ApiResponse<object>.Ok(new { dispatch, points }, "Transport details retrieved."));
         }
 
+        [HttpPut("customers/{id}/dispatch")]
         [HttpPut("vendors/{id}/dispatch")]
         [HttpPut("middlemen/{id}/dispatch")]
         public async Task<IActionResult> SaveMiddlemanOrderDispatch(
@@ -330,36 +332,43 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             return Ok(ApiResponse<object>.Ok(ReadFmDispatchDto(r), "Transport details saved successfully."));
         }
 
+        [HttpPost("customers/{id}/dispatch/mark-dispatched")]
         [HttpPost("vendors/{id}/dispatch/mark-dispatched")]
         [HttpPost("middlemen/{id}/dispatch/mark-dispatched")]
         public Task<IActionResult> MarkMiddlemanOrderDispatched([FromRoute] string id, CancellationToken ct = default) =>
             ExecuteFmTransportSpAsync("sp_fm_order_dispatch_mark_dispatched", id, null, null, null, "Order marked as Dispatched.", ct);
 
+        [HttpPost("customers/{id}/dispatch/mark-delivered")]
         [HttpPost("vendors/{id}/dispatch/mark-delivered")]
         [HttpPost("middlemen/{id}/dispatch/mark-delivered")]
         public Task<IActionResult> MarkMiddlemanOrderDelivered([FromRoute] string id, CancellationToken ct = default) =>
             ExecuteFmTransportSpAsync("sp_fm_order_dispatch_mark_delivered", id, null, null, null, "Order marked as Delivered.", ct);
 
+        [HttpPost("customers/{id}/tracking/start")]
         [HttpPost("vendors/{id}/tracking/start")]
         [HttpPost("middlemen/{id}/tracking/start")]
         public Task<IActionResult> StartMiddlemanOrderTracking([FromRoute] string id, CancellationToken ct = default) =>
             ExecuteFmTransportSpAsync("sp_fm_order_tracking_start", id, System.Guid.NewGuid().ToString("N"), null, null, "Live tracking started.", ct);
 
+        [HttpPost("customers/{id}/tracking/pause")]
         [HttpPost("vendors/{id}/tracking/pause")]
         [HttpPost("middlemen/{id}/tracking/pause")]
         public Task<IActionResult> PauseMiddlemanOrderTracking([FromRoute] string id, CancellationToken ct = default) =>
             ExecuteFmTransportSpAsync("sp_fm_order_tracking_pause", id, null, null, null, "Live tracking paused.", ct);
 
+        [HttpPost("customers/{id}/tracking/resume")]
         [HttpPost("vendors/{id}/tracking/resume")]
         [HttpPost("middlemen/{id}/tracking/resume")]
         public Task<IActionResult> ResumeMiddlemanOrderTracking([FromRoute] string id, CancellationToken ct = default) =>
             ExecuteFmTransportSpAsync("sp_fm_order_tracking_resume", id, null, null, null, "Live tracking resumed.", ct);
 
+        [HttpPost("customers/{id}/tracking/stop")]
         [HttpPost("vendors/{id}/tracking/stop")]
         [HttpPost("middlemen/{id}/tracking/stop")]
         public Task<IActionResult> StopMiddlemanOrderTracking([FromRoute] string id, CancellationToken ct = default) =>
             ExecuteFmTransportSpAsync("sp_fm_order_tracking_stop", id, null, null, null, "Live tracking stopped.", ct);
 
+        [HttpPost("customers/{id}/tracking/location")]
         [HttpPost("vendors/{id}/tracking/location")]
         [HttpPost("middlemen/{id}/tracking/location")]
         public Task<IActionResult> PushMiddlemanOrderTrackingLocation(
