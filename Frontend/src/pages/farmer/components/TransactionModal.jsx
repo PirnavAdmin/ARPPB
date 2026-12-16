@@ -134,7 +134,62 @@ function TransactionModal({ transaction, onClose }) {
 
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          {/* 3 Equal-Width Info Cards */}
+          {/* 1. Order Progress */}
+          {!isCancelledOrRejected && (
+            <div className="bg-white rounded-xl border border-slate-200 p-4">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F766E] mb-4">
+                Order Progress
+              </h4>
+              <div className="overflow-x-auto pb-1">
+                <div className="flex items-center justify-between min-w-[600px]">
+                  {ORDER_STAGES.map((stage, idx) => {
+                    const isCompleted = idx < currentStageIdx;
+                    const isCurrent = idx === currentStageIdx;
+                    const isLineCompleted = idx < currentStageIdx;
+
+                    return (
+                      <div key={stage} className="flex items-center flex-1 last:flex-none">
+                        <div className="flex flex-col items-center">
+                          <div
+                            className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors ${
+                              isCompleted
+                                ? 'bg-[#0F766E] border-[#0F766E] text-white'
+                                : isCurrent
+                                ? 'bg-[#CCFBF1] border-[#0F766E] text-[#0F766E]'
+                                : 'bg-white border-slate-300 text-slate-400'
+                            }`}
+                          >
+                            {isCompleted ? <Check className="w-3.5 h-3.5" /> : idx + 1}
+                          </div>
+                          <span
+                            className={`mt-1.5 text-[11px] font-semibold whitespace-nowrap ${
+                              isCompleted || isCurrent ? 'text-[#0F766E]' : 'text-slate-400'
+                            }`}
+                          >
+                            {stage}
+                          </span>
+                        </div>
+                        {idx < ORDER_STAGES.length - 1 && (
+                          <div
+                            className={`flex-1 h-0.5 mx-2 -mt-5 ${
+                              isLineCompleted ? 'bg-[#0F766E]' : 'bg-slate-200'
+                            }`}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 2. Dispatch & Transport Details + Live Vehicle Tracking */}
+          {String(transaction.buyerCategory || '').toLowerCase() === 'middleman' && (
+            <MiddlemanOrderTransportTrackingSection transaction={transaction} />
+          )}
+
+          {/* 3. Existing Three Information Containers */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {/* Card 1: Buyer Information */}
             <div className="bg-slate-50/70 rounded-xl border border-slate-200 p-4 space-y-2.5">
@@ -262,61 +317,7 @@ function TransactionModal({ transaction, onClose }) {
             </div>
           </div>
 
-          {String(transaction.buyerCategory || '').toLowerCase() === 'middleman' && (
-            <MiddlemanOrderTransportTrackingSection transaction={transaction} />
-          )}
-
-          {/* Horizontal Order Progress Tracker */}
-          {!isCancelledOrRejected && (
-            <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F766E] mb-4">
-                Order Progress
-              </h4>
-              <div className="overflow-x-auto pb-1">
-                <div className="flex items-center justify-between min-w-[600px]">
-                  {ORDER_STAGES.map((stage, idx) => {
-                    const isCompleted = idx < currentStageIdx;
-                    const isCurrent = idx === currentStageIdx;
-                    const isLineCompleted = idx < currentStageIdx;
-
-                    return (
-                      <div key={stage} className="flex-1 flex items-center last:flex-none">
-                        <div className="flex flex-col items-center gap-1.5">
-                          <div
-                            className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
-                              isCompleted
-                                ? 'bg-[#0F766E] text-white'
-                                : isCurrent
-                                  ? 'bg-[#CCFBF1] text-[#0F766E] border-2 border-[#0F766E]'
-                                  : 'bg-slate-200 text-slate-500'
-                            }`}
-                          >
-                            {isCompleted ? <Check className="w-4 h-4" /> : idx + 1}
-                          </div>
-                          <span
-                            className={`text-[11px] font-semibold whitespace-nowrap ${
-                              isCompleted || isCurrent ? 'text-[#0F766E]' : 'text-slate-400'
-                            }`}
-                          >
-                            {stage}
-                          </span>
-                        </div>
-                        {idx < ORDER_STAGES.length - 1 && (
-                          <div
-                            className={`flex-1 h-0.5 mx-2 -mt-5 ${
-                              isLineCompleted ? 'bg-[#0F766E]' : 'bg-slate-200'
-                            }`}
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Ordered Items Table */}
+          {/* 4. Ordered Items Table */}
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F766E] mb-2.5">
               Ordered Items
