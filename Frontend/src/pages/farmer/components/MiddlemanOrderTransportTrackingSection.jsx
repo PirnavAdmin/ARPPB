@@ -52,7 +52,11 @@ function formatTs(ts) {
 
 export default function MiddlemanOrderTransportTrackingSection({ transaction }) {
   const orderId = transaction?.orderId || transaction?.id;
-  const basePath = `/api/v1/farmer/orders/middlemen/${encodeURIComponent(orderId || '')}`;
+  const segment =
+    String(transaction?.buyerCategory || '').toLowerCase() === 'vendor'
+      ? 'vendors'
+      : 'middlemen';
+  const basePath = `/api/v1/farmer/orders/${segment}/${encodeURIComponent(orderId || '')}`;
 
   const [dispatch, setDispatch] = useState(null);
   const [points, setPoints] = useState([]);
