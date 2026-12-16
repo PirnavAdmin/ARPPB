@@ -214,5 +214,248 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
                 // Non-blocking notification
             }
         }
+        [HttpGet("middlemen/{id}/dispatch")]
+        public async Task<IActionResult> GetMiddlemanOrderDispatch([FromRoute] string id, CancellationToken ct = default)
+        {
+            long userId = ResolveUserId(null, allowExplicitUserId: false);
+            if (userId <= 0) return Unauthorized(ApiResponse<object>.Fail("Unable to determine authenticated farmer."));
+
+            var orderRes = await _orderService.GetOrderByIdAsync(userId, id, ct);
+            if (!orderRes.Success || orderRes.Data == null)
+                return NotFound(ApiResponse<object>.Fail("Middleman order not found or unauthorized."));
+
+            var connStr = HttpContext.RequestServices.GetService<Microsoft.Extensions.Configuration.IConfiguration>()?.GetSection("ConnectionStrings")["DefaultConnection"];
+            if (string.IsNullOrWhiteSpace(connStr))
+                return StatusCode(500, ApiResponse<object>.Fail("Database connection string is not configured."));
+
+            await using var conn = new MySqlConnector.MySqlConnection(connStr);
+            await conn.OpenAsync(ct);
+
+            object? dispatch = null;
+            string? sessionId = null;
+            await using (var cmd = new MySqlConnector.MySqlCommand("CALL sp_fm_order_dispatch_get(@p_fid, @p_oid);", conn))
+            {
+                cmd.Parameters.AddWithValue("@p_fid", userId);
+                cmd.Parameters.AddWithValue("@p_oid", orderRes.Data.Id);
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                if (await r.ReadAsync(ct))
+                {
+                    sessionId = r.IsDBNull(r.GetOrdinal("tracking_session_id")) ? null : r.GetString("tracking_session_id");
+                    dispatch = ReadFmDispatchDto(r);
+                }
+            }
+
+            if (dispatch == null)
+                return Ok(ApiResponse<object?>.Ok(null, "No transport details added yet."));
+
+            var points = new System.Collections.Generic.List<object>();
+            if (!string.IsNullOrWhiteSpace(sessionId))
+            {
+                await using var ptsCmd = new MySqlConnector.MySqlCommand(
+                    "SELECT latitude, longitude, recorded_at FROM farmer_middleman_order_tracking_points WHERE order_id = @p_oid AND tracking_session_id = @p_sid ORDER BY recorded_at ASC LIMIT 200;",
+                    conn);
+                ptsCmd.Parameters.AddWithValue("@p_oid", orderRes.Data.Id);
+                ptsCmd.Parameters.AddWithValue("@p_sid", sessionId);
+                await using var pr = await ptsCmd.ExecuteReaderAsync(ct);
+                while (await pr.ReadAsync(ct))
+                {
+                    points.Add(new
+                    {
+                        latitude = pr.GetDecimal("latitude"),
+                        longitude = pr.GetDecimal("longitude"),
+                        recordedAt = pr.GetDateTime("recorded_at"),
+                    });
+                }
+            }
+
+            return Ok(ApiResponse<object>.Ok(new { dispatch, points }, "Transport details retrieved."));
+        }
+
+        [HttpPut("middlemen/{id}/dispatch")]
+        public async Task<IActionResult> SaveMiddlemanOrderDispatch(
+            [FromRoute] string id,
+            [FromBody] FmUpsertDispatchRequest request,
+            CancellationToken ct = default)
+        {
+            long userId = ResolveUserId(null, allowExplicitUserId: false);
+            if (userId <= 0) return Unauthorized(ApiResponse<object>.Fail("Unable to determine authenticated farmer."));
+
+            var orderRes = await _orderService.GetOrderByIdAsync(userId, id, ct);
+            if (!orderRes.Success || orderRes.Data == null)
+                return NotFound(ApiResponse<object>.Fail("Middleman order not found or unauthorized."));
+
+            if (string.IsNullOrWhiteSpace(request.TransporterName) ||
+                string.IsNullOrWhiteSpace(request.VehicleNumber) ||
+                string.IsNullOrWhiteSpace(request.DriverName) ||
+                string.IsNullOrWhiteSpace(request.DriverContact) ||
+                string.IsNullOrWhiteSpace(request.LrNumber))
+            {
+                return BadRequest(ApiResponse<object>.Fail("Transporter, vehicle number, driver name, driver contact, and LR number are required."));
+            }
+
+            if (request.DispatchDate == default || request.ExpectedDeliveryDate == default)
+                return BadRequest(ApiResponse<object>.Fail("Dispatch Date and Expected Delivery Date are required."));
+
+            if (request.ExpectedDeliveryDate.Date < request.DispatchDate.Date)
+                return BadRequest(ApiResponse<object>.Fail("Expected Delivery Date cannot be earlier than Dispatch Date."));
+
+            if (request.TransportCharges < 0)
+                return BadRequest(ApiResponse<object>.Fail("Transport charges cannot be negative."));
+
+            var connStr = HttpContext.RequestServices.GetService<Microsoft.Extensions.Configuration.IConfiguration>()?.GetSection("ConnectionStrings")["DefaultConnection"];
+            await using var conn = new MySqlConnector.MySqlConnection(connStr);
+            await conn.OpenAsync(ct);
+            await using var cmd = new MySqlConnector.MySqlCommand(
+                "CALL sp_fm_order_dispatch_upsert(@p_fid, @p_oid, @p_code, @p_transporter, @p_vehicle, @p_driver, @p_contact, @p_lr, @p_ddate, @p_edate, @p_charges, @p_notes);",
+                conn);
+            cmd.Parameters.AddWithValue("@p_fid", userId);
+            cmd.Parameters.AddWithValue("@p_oid", orderRes.Data.Id);
+            cmd.Parameters.AddWithValue("@p_code", (object?)id ?? System.DBNull.Value);
+            cmd.Parameters.AddWithValue("@p_transporter", request.TransporterName.Trim());
+            cmd.Parameters.AddWithValue("@p_vehicle", request.VehicleNumber.Trim().ToUpperInvariant());
+            cmd.Parameters.AddWithValue("@p_driver", request.DriverName.Trim());
+            cmd.Parameters.AddWithValue("@p_contact", request.DriverContact.Trim());
+            cmd.Parameters.AddWithValue("@p_lr", request.LrNumber.Trim());
+            cmd.Parameters.AddWithValue("@p_ddate", request.DispatchDate.Date);
+            cmd.Parameters.AddWithValue("@p_edate", request.ExpectedDeliveryDate.Date);
+            cmd.Parameters.AddWithValue("@p_charges", request.TransportCharges);
+            cmd.Parameters.AddWithValue("@p_notes", (object?)request.Notes?.Trim() ?? System.DBNull.Value);
+
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            if (!await r.ReadAsync(ct))
+                return StatusCode(500, ApiResponse<object>.Fail("Failed to save transport details."));
+
+            return Ok(ApiResponse<object>.Ok(ReadFmDispatchDto(r), "Transport details saved successfully."));
+        }
+
+        [HttpPost("middlemen/{id}/dispatch/mark-dispatched")]
+        public Task<IActionResult> MarkMiddlemanOrderDispatched([FromRoute] string id, CancellationToken ct = default) =>
+            ExecuteFmTransportSpAsync("sp_fm_order_dispatch_mark_dispatched", id, null, null, null, "Order marked as Dispatched.", ct);
+
+        [HttpPost("middlemen/{id}/dispatch/mark-delivered")]
+        public Task<IActionResult> MarkMiddlemanOrderDelivered([FromRoute] string id, CancellationToken ct = default) =>
+            ExecuteFmTransportSpAsync("sp_fm_order_dispatch_mark_delivered", id, null, null, null, "Order marked as Delivered.", ct);
+
+        [HttpPost("middlemen/{id}/tracking/start")]
+        public Task<IActionResult> StartMiddlemanOrderTracking([FromRoute] string id, CancellationToken ct = default) =>
+            ExecuteFmTransportSpAsync("sp_fm_order_tracking_start", id, System.Guid.NewGuid().ToString("N"), null, null, "Live tracking started.", ct);
+
+        [HttpPost("middlemen/{id}/tracking/pause")]
+        public Task<IActionResult> PauseMiddlemanOrderTracking([FromRoute] string id, CancellationToken ct = default) =>
+            ExecuteFmTransportSpAsync("sp_fm_order_tracking_pause", id, null, null, null, "Live tracking paused.", ct);
+
+        [HttpPost("middlemen/{id}/tracking/resume")]
+        public Task<IActionResult> ResumeMiddlemanOrderTracking([FromRoute] string id, CancellationToken ct = default) =>
+            ExecuteFmTransportSpAsync("sp_fm_order_tracking_resume", id, null, null, null, "Live tracking resumed.", ct);
+
+        [HttpPost("middlemen/{id}/tracking/stop")]
+        public Task<IActionResult> StopMiddlemanOrderTracking([FromRoute] string id, CancellationToken ct = default) =>
+            ExecuteFmTransportSpAsync("sp_fm_order_tracking_stop", id, null, null, null, "Live tracking stopped.", ct);
+
+        [HttpPost("middlemen/{id}/tracking/location")]
+        public Task<IActionResult> PushMiddlemanOrderTrackingLocation(
+            [FromRoute] string id,
+            [FromBody] FmPushLocationRequest request,
+            CancellationToken ct = default)
+        {
+            if (request.Latitude < -90m || request.Latitude > 90m || request.Longitude < -180m || request.Longitude > 180m)
+                return Task.FromResult<IActionResult>(BadRequest(ApiResponse<object>.Fail("Invalid GPS coordinates.")));
+
+            return ExecuteFmTransportSpAsync("sp_fm_order_tracking_push_location", id, request.SessionId, request.Latitude, request.Longitude, "Location updated.", ct);
+        }
+
+        private async Task<IActionResult> ExecuteFmTransportSpAsync(
+            string spName,
+            string id,
+            string? sessionId,
+            decimal? lat,
+            decimal? lng,
+            string successMessage,
+            CancellationToken ct)
+        {
+            long userId = ResolveUserId(null, allowExplicitUserId: false);
+            if (userId <= 0) return Unauthorized(ApiResponse<object>.Fail("Unable to determine authenticated farmer."));
+
+            var orderRes = await _orderService.GetOrderByIdAsync(userId, id, ct);
+            if (!orderRes.Success || orderRes.Data == null)
+                return NotFound(ApiResponse<object>.Fail("Middleman order not found or unauthorized."));
+
+            var connStr = HttpContext.RequestServices.GetService<Microsoft.Extensions.Configuration.IConfiguration>()?.GetSection("ConnectionStrings")["DefaultConnection"];
+            await using var conn = new MySqlConnector.MySqlConnection(connStr);
+            await conn.OpenAsync(ct);
+
+            var sql = spName switch
+            {
+                "sp_fm_order_tracking_start" => "CALL sp_fm_order_tracking_start(@p_fid, @p_oid, @p_sid);",
+                "sp_fm_order_tracking_push_location" => "CALL sp_fm_order_tracking_push_location(@p_fid, @p_oid, @p_sid, @p_lat, @p_lng);",
+                _ => $"CALL {spName}(@p_fid, @p_oid);"
+            };
+
+            await using var cmd = new MySqlConnector.MySqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@p_fid", userId);
+            cmd.Parameters.AddWithValue("@p_oid", orderRes.Data.Id);
+            if (spName is "sp_fm_order_tracking_start" or "sp_fm_order_tracking_push_location")
+                cmd.Parameters.AddWithValue("@p_sid", (object?)sessionId ?? System.DBNull.Value);
+            if (spName == "sp_fm_order_tracking_push_location")
+            {
+                cmd.Parameters.AddWithValue("@p_lat", lat ?? 0m);
+                cmd.Parameters.AddWithValue("@p_lng", lng ?? 0m);
+            }
+
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            if (!await r.ReadAsync(ct))
+                return NotFound(ApiResponse<object>.Fail("Transport details must be saved before this action."));
+
+            return Ok(ApiResponse<object>.Ok(ReadFmDispatchDto(r), successMessage));
+        }
+
+        private static object ReadFmDispatchDto(MySqlConnector.MySqlDataReader r) => new
+        {
+            id = r.GetInt64("id"),
+            orderId = r.GetInt64("order_id"),
+            orderCode = r.IsDBNull(r.GetOrdinal("order_code")) ? null : r.GetString("order_code"),
+            farmerUserId = r.GetInt64("farmer_user_id"),
+            transporterName = r.GetString("transporter_name"),
+            vehicleNumber = r.GetString("vehicle_number"),
+            driverName = r.GetString("driver_name"),
+            driverContact = r.GetString("driver_contact"),
+            lrNumber = r.GetString("lr_number"),
+            dispatchDate = r.GetDateTime("dispatch_date").ToString("yyyy-MM-dd"),
+            expectedDeliveryDate = r.GetDateTime("expected_delivery_date").ToString("yyyy-MM-dd"),
+            transportCharges = r.GetDecimal("transport_charges"),
+            notes = r.IsDBNull(r.GetOrdinal("notes")) ? null : r.GetString("notes"),
+            shipmentStatus = r.GetString("shipment_status"),
+            detailsSavedAt = r.IsDBNull(r.GetOrdinal("details_saved_at")) ? (System.DateTime?)null : r.GetDateTime("details_saved_at"),
+            dispatchedAt = r.IsDBNull(r.GetOrdinal("dispatched_at")) ? (System.DateTime?)null : r.GetDateTime("dispatched_at"),
+            deliveredAt = r.IsDBNull(r.GetOrdinal("delivered_at")) ? (System.DateTime?)null : r.GetDateTime("delivered_at"),
+            trackingStatus = r.GetString("tracking_status"),
+            trackingSessionId = r.IsDBNull(r.GetOrdinal("tracking_session_id")) ? null : r.GetString("tracking_session_id"),
+            trackingStartedAt = r.IsDBNull(r.GetOrdinal("tracking_started_at")) ? (System.DateTime?)null : r.GetDateTime("tracking_started_at"),
+            trackingPausedAt = r.IsDBNull(r.GetOrdinal("tracking_paused_at")) ? (System.DateTime?)null : r.GetDateTime("tracking_paused_at"),
+            trackingStoppedAt = r.IsDBNull(r.GetOrdinal("tracking_stopped_at")) ? (System.DateTime?)null : r.GetDateTime("tracking_stopped_at"),
+            lastLatitude = r.IsDBNull(r.GetOrdinal("last_latitude")) ? (decimal?)null : r.GetDecimal("last_latitude"),
+            lastLongitude = r.IsDBNull(r.GetOrdinal("last_longitude")) ? (decimal?)null : r.GetDecimal("last_longitude"),
+            lastLocationAt = r.IsDBNull(r.GetOrdinal("last_location_at")) ? (System.DateTime?)null : r.GetDateTime("last_location_at"),
+        };
+
+        public sealed class FmUpsertDispatchRequest
+        {
+            public string TransporterName { get; set; } = string.Empty;
+            public string VehicleNumber { get; set; } = string.Empty;
+            public string DriverName { get; set; } = string.Empty;
+            public string DriverContact { get; set; } = string.Empty;
+            public string LrNumber { get; set; } = string.Empty;
+            public System.DateTime DispatchDate { get; set; }
+            public System.DateTime ExpectedDeliveryDate { get; set; }
+            public decimal TransportCharges { get; set; }
+            public string? Notes { get; set; }
+        }
+
+        public sealed class FmPushLocationRequest
+        {
+            public string? SessionId { get; set; }
+            public decimal Latitude { get; set; }
+            public decimal Longitude { get; set; }
+        }
     }
 }

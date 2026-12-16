@@ -8,6 +8,7 @@ import {
   updateFarmerOrderStatus,
 } from '../../../services/farmerOrdersService';
 import StatusBadge from './StatusBadge';
+import MiddlemanOrderTransportTrackingSection from './MiddlemanOrderTransportTrackingSection';
 
 const ORDER_STAGES = [
   'New',
@@ -260,6 +261,10 @@ function TransactionModal({ transaction, onClose }) {
               </div>
             </div>
           </div>
+
+          {String(transaction.buyerCategory || '').toLowerCase() === 'middleman' && (
+            <MiddlemanOrderTransportTrackingSection transaction={transaction} />
+          )}
 
           {/* Horizontal Order Progress Tracker */}
           {!isCancelledOrRejected && (
