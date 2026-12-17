@@ -364,16 +364,25 @@ export default function OrderDetails({ order, isOpen, onClose }) {
             </div>
             <div>
               <span className="text-brand-muted block">UTR Number</span>
-              {order.utrNumber ? (
-                <span
-                  className="font-mono font-semibold text-brand-text break-all"
-                  title={order.utrNumber}
-                >
-                  {order.utrNumber}
-                </span>
-              ) : (
-                <span className="text-brand-muted">N/A</span>
-              )}
+              {(() => {
+                const utrVal =
+                  order.utrNumber ||
+                  order.utr ||
+                  order.paymentReference ||
+                  order.referenceNumber ||
+                  order.transactionReference ||
+                  '';
+                return utrVal ? (
+                  <span
+                    className="font-mono font-semibold text-brand-text break-all"
+                    title={utrVal}
+                  >
+                    {utrVal}
+                  </span>
+                ) : (
+                  <span className="text-brand-muted">N/A</span>
+                );
+              })()}
             </div>
           </div>
 
@@ -412,25 +421,36 @@ export default function OrderDetails({ order, isOpen, onClose }) {
               <span>Total Order Value</span>
               <span>{formatCurrency(order.totalAmount)}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-brand-muted">Amount Received</span>
-              <span className="font-semibold text-brand-success">
-                {formatCurrency(order.receivedAmount ?? order.amountReceived ?? 0)}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-brand-muted">Outstanding Balance</span>
-              <span className="font-semibold text-brand-text">
-                {formatCurrency(
-                  order.dueAmount ??
-                    Math.max(
-                      0,
-                      Number(order.totalAmount || 0) -
-                        Number(order.receivedAmount ?? order.amountReceived ?? 0)
-                    )
-                )}
-              </span>
-            </div>
+            {(() => {
+              const totalVal = Number(order.totalAmount ?? 0);
+              const rawPaid = Number(order.receivedAmount ?? order.amountReceived ?? order.paidAmount ?? 0);
+              const receivedVal =
+                rawPaid > 0
+                  ? rawPaid
+                  : String(order.paymentStatus || '').toLowerCase() === 'paid'
+                    ? totalVal
+                    : 0;
+              const dueVal =
+                order.dueAmount != null && Number(order.dueAmount) !== totalVal
+                  ? Number(order.dueAmount)
+                  : Math.max(0, totalVal - receivedVal);
+              return (
+                <>
+                  <div className="flex justify-between">
+                    <span className="text-brand-muted">Amount Received</span>
+                    <span className="font-semibold text-brand-success">
+                      {formatCurrency(receivedVal)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-brand-muted">Outstanding Balance</span>
+                    <span className="font-semibold text-brand-text">
+                      {formatCurrency(dueVal)}
+                    </span>
+                  </div>
+                </>
+              );
+            })()}
             <div className="pt-2 border-t border-brand-border/60 flex items-center justify-between">
               <span className="text-brand-muted">OTP Status:</span>
               <VendorStatusBadge status={order.otpStatus} />
