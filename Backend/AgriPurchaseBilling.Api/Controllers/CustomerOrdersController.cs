@@ -754,7 +754,119 @@ namespace AgriPurchaseBilling.Api.Controllers
             await using var mmReader = await mmCmd.ExecuteReaderAsync(cancellationToken);
             if (!await mmReader.ReadAsync(cancellationToken))
             {
-                return NotFound(ApiResponse<object>.Fail("Order not found for this customer."));
+                await mmReader.CloseAsync();
+
+                // Fallback 2: Farmer-to-Customer order tracking
+                await using var fmCmd = new MySqlConnector.MySqlCommand(@"
+                    SELECT
+                        d.order_id,
+                        COALESCE(d.order_code, CONCAT('FS-', d.order_id)) AS order_code,
+                        d.transporter_name,
+                        d.vehicle_number,
+                        d.driver_name,
+                        d.driver_contact,
+                        d.lr_number,
+                        d.dispatch_date,
+                        d.expected_delivery_date,
+                        d.shipment_status,
+                        CASE
+                            WHEN d.shipment_status = 'Delivered' THEN 'Delivered'
+                            ELSE COALESCE(d.tracking_status, 'Tracking Not Started')
+                        END AS tracking_status,
+                        d.tracking_session_id,
+                        d.last_latitude,
+                        d.last_longitude,
+                        d.last_location_at,
+                        d.dispatched_at,
+                        d.delivered_at
+                    FROM farmer_middleman_order_dispatches d
+                    WHERE (d.order_code IS NOT NULL AND d.order_code = @p_raw_id)
+                       OR d.order_id = @p_order_id
+                    ORDER BY d.id DESC
+                    LIMIT 1;", conn);
+                fmCmd.Parameters.AddWithValue("@p_raw_id", id?.Trim() ?? string.Empty);
+                fmCmd.Parameters.AddWithValue("@p_order_id", orderId);
+
+                await using var fmReader = await fmCmd.ExecuteReaderAsync(cancellationToken);
+                if (!await fmReader.ReadAsync(cancellationToken))
+                {
+                    return NotFound(ApiResponse<object>.Fail("Order not found for this customer."));
+                }
+
+                var fmSessionId = fmReader.IsDBNull(fmReader.GetOrdinal("tracking_session_id")) ? null : fmReader.GetString("tracking_session_id");
+                var fmLastLocAt = fmReader.IsDBNull(fmReader.GetOrdinal("last_location_at")) ? (DateTime?)null : fmReader.GetDateTime("last_location_at");
+                var fmRawStatus = fmReader.GetString("tracking_status");
+                var fmIsStale = string.Equals(fmRawStatus, "Live Tracking", StringComparison.OrdinalIgnoreCase)
+                    && (!fmLastLocAt.HasValue || (DateTime.UtcNow - DateTime.SpecifyKind(fmLastLocAt.Value, DateTimeKind.Utc)).TotalSeconds > 90);
+                var fmOrderId = fmReader.GetInt64("order_id");
+
+                var fmPayload = new
+                {
+                    orderId = fmOrderId,
+                    orderCode = fmReader.GetString("order_code"),
+                    deliveryAddress = (string?)null,
+                    transporterName = fmReader.IsDBNull(fmReader.GetOrdinal("transporter_name")) ? null : fmReader.GetString("transporter_name"),
+                    vehicleNumber = fmReader.IsDBNull(fmReader.GetOrdinal("vehicle_number")) ? null : fmReader.GetString("vehicle_number"),
+                    driverName = fmReader.IsDBNull(fmReader.GetOrdinal("driver_name")) ? null : fmReader.GetString("driver_name"),
+                    driverContact = fmReader.IsDBNull(fmReader.GetOrdinal("driver_contact")) ? null : fmReader.GetString("driver_contact"),
+                    lrNumber = fmReader.IsDBNull(fmReader.GetOrdinal("lr_number")) ? null : fmReader.GetString("lr_number"),
+                    dispatchDate = fmReader.IsDBNull(fmReader.GetOrdinal("dispatch_date")) ? null : fmReader.GetDateTime("dispatch_date").ToString("yyyy-MM-dd"),
+                    expectedDeliveryDate = fmReader.IsDBNull(fmReader.GetOrdinal("expected_delivery_date")) ? null : fmReader.GetDateTime("expected_delivery_date").ToString("yyyy-MM-dd"),
+                    shipmentStatus = fmReader.IsDBNull(fmReader.GetOrdinal("shipment_status")) ? null : fmReader.GetString("shipment_status"),
+                    trackingStatus = fmIsStale ? "Location Temporarily Unavailable" : fmRawStatus,
+                    rawTrackingStatus = fmRawStatus,
+                    isStale = fmIsStale,
+                    lastLatitude = fmReader.IsDBNull(fmReader.GetOrdinal("last_latitude")) ? (decimal?)null : fmReader.GetDecimal("last_latitude"),
+                    lastLongitude = fmReader.IsDBNull(fmReader.GetOrdinal("last_longitude")) ? (decimal?)null : fmReader.GetDecimal("last_longitude"),
+                    lastLocationAt = fmLastLocAt,
+                    dispatchedAt = fmReader.IsDBNull(fmReader.GetOrdinal("dispatched_at")) ? (DateTime?)null : fmReader.GetDateTime("dispatched_at"),
+                    deliveredAt = fmReader.IsDBNull(fmReader.GetOrdinal("delivered_at")) ? (DateTime?)null : fmReader.GetDateTime("delivered_at"),
+                };
+                await fmReader.CloseAsync();
+
+                var fmRoutePoints = new List<object>();
+                if (!string.IsNullOrWhiteSpace(fmSessionId))
+                {
+                    await using var fmPtsCmd = new MySqlConnector.MySqlCommand(
+                        "SELECT latitude, longitude, recorded_at FROM farmer_middleman_order_tracking_points WHERE order_id = @p_order_id AND tracking_session_id = @p_session_id ORDER BY recorded_at ASC LIMIT 500;",
+                        conn);
+                    fmPtsCmd.Parameters.AddWithValue("@p_order_id", fmOrderId);
+                    fmPtsCmd.Parameters.AddWithValue("@p_session_id", fmSessionId);
+                    await using var fmPtsReader = await fmPtsCmd.ExecuteReaderAsync(cancellationToken);
+                    while (await fmPtsReader.ReadAsync(cancellationToken))
+                    {
+                        fmRoutePoints.Add(new
+                        {
+                            latitude = fmPtsReader.GetDecimal("latitude"),
+                            longitude = fmPtsReader.GetDecimal("longitude"),
+                            recordedAt = fmPtsReader.GetDateTime("recorded_at"),
+                        });
+                    }
+                }
+
+                return Ok(ApiResponse<object>.Ok(new
+                {
+                    fmPayload.orderId,
+                    fmPayload.orderCode,
+                    fmPayload.deliveryAddress,
+                    fmPayload.transporterName,
+                    fmPayload.vehicleNumber,
+                    fmPayload.driverName,
+                    fmPayload.driverContact,
+                    fmPayload.lrNumber,
+                    fmPayload.dispatchDate,
+                    fmPayload.expectedDeliveryDate,
+                    fmPayload.shipmentStatus,
+                    fmPayload.trackingStatus,
+                    fmPayload.rawTrackingStatus,
+                    fmPayload.isStale,
+                    fmPayload.lastLatitude,
+                    fmPayload.lastLongitude,
+                    fmPayload.lastLocationAt,
+                    fmPayload.dispatchedAt,
+                    fmPayload.deliveredAt,
+                    routePoints = fmRoutePoints,
+                }));
             }
 
             var mmSessionId = mmReader.IsDBNull(mmReader.GetOrdinal("tracking_session_id")) ? null : mmReader.GetString("tracking_session_id");
