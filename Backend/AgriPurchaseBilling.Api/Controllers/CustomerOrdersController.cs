@@ -723,7 +723,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             await using var mmCmd = new MySqlConnector.MySqlCommand(@"
                 SELECT
                     d.sale_id AS order_id,
-                    COALESCE(d.order_code, CONCAT('MM-', d.sale_id)) AS order_code,
+                    COALESCE(d.sale_code, CONCAT('MM-', d.sale_id)) AS order_code,
                     d.transporter_name,
                     d.vehicle_number,
                     d.driver_name,
@@ -731,6 +731,8 @@ namespace AgriPurchaseBilling.Api.Controllers
                     d.lr_number,
                     d.dispatch_date,
                     d.expected_delivery_date,
+                    d.transport_charges,
+                    d.notes,
                     d.shipment_status,
                     CASE
                         WHEN d.shipment_status = 'Delivered' THEN 'Delivered'
@@ -744,8 +746,10 @@ namespace AgriPurchaseBilling.Api.Controllers
                     d.delivered_at
                 FROM middleman_customer_order_dispatches d
                 WHERE d.sale_id = @p_order_id
+                  AND d.customer_id = @p_customer
                 LIMIT 1;", conn);
             mmCmd.Parameters.AddWithValue("@p_order_id", orderId);
+            mmCmd.Parameters.AddWithValue("@p_customer", customerUserId);
 
             await using var mmReader = await mmCmd.ExecuteReaderAsync(cancellationToken);
             if (!await mmReader.ReadAsync(cancellationToken))
@@ -771,6 +775,8 @@ namespace AgriPurchaseBilling.Api.Controllers
                 lrNumber = mmReader.IsDBNull(mmReader.GetOrdinal("lr_number")) ? null : mmReader.GetString("lr_number"),
                 dispatchDate = mmReader.IsDBNull(mmReader.GetOrdinal("dispatch_date")) ? null : mmReader.GetDateTime("dispatch_date").ToString("yyyy-MM-dd"),
                 expectedDeliveryDate = mmReader.IsDBNull(mmReader.GetOrdinal("expected_delivery_date")) ? null : mmReader.GetDateTime("expected_delivery_date").ToString("yyyy-MM-dd"),
+                transportCharges = mmReader.IsDBNull(mmReader.GetOrdinal("transport_charges")) ? 0m : mmReader.GetDecimal("transport_charges"),
+                notes = mmReader.IsDBNull(mmReader.GetOrdinal("notes")) ? null : mmReader.GetString("notes"),
                 shipmentStatus = mmReader.IsDBNull(mmReader.GetOrdinal("shipment_status")) ? null : mmReader.GetString("shipment_status"),
                 trackingStatus = mmIsStale ? "Location Temporarily Unavailable" : mmRawStatus,
                 rawTrackingStatus = mmRawStatus,
