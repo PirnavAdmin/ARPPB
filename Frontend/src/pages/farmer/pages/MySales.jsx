@@ -35,6 +35,7 @@ function MySales({ initialCategory = 'All' }) {
   const [paymentFilter, setPaymentFilter] = useState('All');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [kpiFilter, setKpiFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [busyOrderId, setBusyOrderId] = useState(null);
   const [acceptModalOrder, setAcceptModalOrder] = useState(null);
@@ -210,9 +211,22 @@ function MySales({ initialCategory = 'All' }) {
       const matchDateFrom = !dateFrom || (itemDateStr && itemDateStr >= dateFrom);
       const matchDateTo = !dateTo || (itemDateStr && itemDateStr <= dateTo);
 
-      return matchSearch && matchCrop && matchStatus && matchOtp && matchPayment && matchDateFrom && matchDateTo;
+      const stLower = rawStatus;
+      const otpLower = String(item.otpStatus || '').trim().toLowerCase();
+      const matchKpi =
+        kpiFilter === 'all' ||
+        (kpiFilter === 'dispatched' &&
+          Number(item.quantity || 0) > 0 &&
+          !['cancelled', 'rejected'].includes(stLower)) ||
+        (kpiFilter === 'revenue' &&
+          (otpLower === 'verified' ||
+            ['confirmed', 'accepted', 'processing', 'packed', 'shipped', 'delivered', 'completed'].includes(stLower))) ||
+        (kpiFilter === 'pendingOtp' && otpLower === 'pending') ||
+        (kpiFilter === 'completed' && ['confirmed', 'completed', 'delivered'].includes(stLower));
+
+      return matchSearch && matchCrop && matchStatus && matchOtp && matchPayment && matchDateFrom && matchDateTo && matchKpi;
     });
-  }, [categoryScopedSales, searchQuery, cropFilter, statusFilter, otpFilter, paymentFilter, dateFrom, dateTo]);
+  }, [categoryScopedSales, searchQuery, cropFilter, statusFilter, otpFilter, paymentFilter, dateFrom, dateTo, kpiFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredSales.length / pageSize));
   const paginatedSales = useMemo(() => {
@@ -581,47 +595,73 @@ function MySales({ initialCategory = 'All' }) {
         </div>
       ) : (
         <>
-      {/* Summary KPI Strip (Single Row of 5 on Desktop) */}
+      {/* Summary KPI Strip (Single Row of 5 on Desktop - Clickable to Filter Table) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 mb-5 items-stretch">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm min-w-0 h-full flex flex-col justify-between">
-          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase truncate">TOTAL ORDERS</span>
-          <div className="text-lg font-bold text-[#0F766E] mt-1.5 mb-2 truncate">
-            {filteredSales.length} Transactions
-          </div>
-          <div className="pt-2 border-t border-slate-100 text-[11px] text-[#64748B] truncate">Across all buyer categories</div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm min-w-0 h-full flex flex-col justify-between">
-          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase truncate">QUANTITY DISPATCHED</span>
-          <div className="text-lg font-bold text-[#0F766E] mt-1.5 mb-2 truncate">
-            {totalVolume} qtl
-          </div>
-          <div className="pt-2 border-t border-slate-100 text-[11px] text-[#64748B] truncate">Total produce traded</div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm min-w-0 h-full flex flex-col justify-between">
-          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase truncate">CONFIRMED REVENUE</span>
-          <div className="text-lg font-bold text-[#0F766E] mt-1.5 mb-2 truncate">
-            {formatCurrency(totalTurnover)}
-          </div>
-          <div className="pt-2 border-t border-slate-100 text-[11px] text-[#64748B] truncate">Verified transactions</div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm min-w-0 h-full flex flex-col justify-between">
-          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase truncate">PENDING OTP CONFIRMATION</span>
-          <div className="text-lg font-bold text-[#0F766E] mt-1.5 mb-2 truncate">
-            {pendingCount} Orders
-          </div>
-          <div className="pt-2 border-t border-slate-100 text-[11px] text-[#64748B] truncate">Stock reserved</div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm min-w-0 h-full flex flex-col justify-between">
-          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase truncate">COMPLETED / CONFIRMED</span>
-          <div className="text-lg font-bold text-[#0F766E] mt-1.5 mb-2 truncate">
-            {categoryCounts.Completed} Orders
-          </div>
-          <div className="pt-2 border-t border-slate-100 text-[11px] text-[#64748B] truncate">Verified &amp; fulfilled</div>
-        </div>
+        {[
+          {
+            key: 'all',
+            title: 'TOTAL ORDERS',
+            value: `${categoryScopedSales.length} Transactions`,
+            sub: 'Across all buyer categories',
+          },
+          {
+            key: 'dispatched',
+            title: 'QUANTITY DISPATCHED',
+            value: `${totalVolume} qtl`,
+            sub: 'Total produce traded',
+          },
+          {
+            key: 'revenue',
+            title: 'CONFIRMED REVENUE',
+            value: formatCurrency(totalTurnover),
+            sub: 'Verified transactions',
+          },
+          {
+            key: 'pendingOtp',
+            title: 'PENDING OTP CONFIRMATION',
+            value: `${pendingCount} Orders`,
+            sub: 'Stock reserved',
+          },
+          {
+            key: 'completed',
+            title: 'COMPLETED / CONFIRMED',
+            value: `${categoryCounts.Completed} Orders`,
+            sub: 'Verified & fulfilled',
+          },
+        ].map((card) => {
+          const isSelected = kpiFilter === card.key && (card.key !== 'all' || (statusFilter === 'All' && otpFilter === 'All'));
+          return (
+            <button
+              key={card.key}
+              type="button"
+              onClick={() => {
+                if (card.key === 'all') {
+                  setKpiFilter('all');
+                  setStatusFilter('All');
+                  setOtpFilter('All');
+                } else {
+                  setKpiFilter((prev) => (prev === card.key ? 'all' : card.key));
+                }
+                setCurrentPage(1);
+              }}
+              className={`text-left bg-white rounded-2xl border p-3.5 shadow-sm min-w-0 h-full flex flex-col justify-between transition-all cursor-pointer ${
+                isSelected
+                  ? 'border-[#0F766E] ring-2 ring-[#0F766E]/25 bg-[#F0FDFA]/40'
+                  : 'border-slate-200/80 hover:border-[#0F766E]/50 hover:shadow-md'
+              }`}
+            >
+              <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase truncate w-full">
+                {card.title}
+              </span>
+              <div className="text-lg font-bold text-[#0F766E] mt-1.5 mb-2 truncate w-full">
+                {card.value}
+              </div>
+              <div className="pt-2 border-t border-slate-100 text-[11px] text-[#64748B] truncate w-full">
+                {card.sub}
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       {/* Order Category Tabs (Shown on My Sales / All view) */}
@@ -851,6 +891,7 @@ function MySales({ initialCategory = 'All' }) {
               setPaymentFilter('All');
               setDateFrom('');
               setDateTo('');
+              setKpiFilter('all');
             }}
           >
             <span aria-hidden="true">↻</span>
