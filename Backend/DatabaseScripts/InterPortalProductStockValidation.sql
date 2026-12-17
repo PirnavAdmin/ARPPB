@@ -608,9 +608,12 @@ BEGIN
         );
     END IF;
 
-    COMMIT;
-
+    -- FV-2: Keep farmer_sell_products inside the transaction (atomic) + notify Farmer (FV-6)
     IF v_reg_farmer_id IS NOT NULL AND v_clean_status <> 'Draft' THEN
+        UPDATE `vendor_farmer_purchases`
+           SET `OrderStatus` = 'Pending'
+         WHERE `Id` = v_new_id;
+
         INSERT IGNORE INTO `farmer_sell_products` (
             `sale_code`, `farmer_id`, `crop_id`, `buyer_category`, `buyer_name`, `buyer_mobile`,
             `crop_name`, `crop_variety`, `quality_grade`, `selling_quantity`, `unit`,
@@ -644,7 +647,18 @@ BEGIN
         LEFT JOIN `vendor_profiles` vp ON vp.`vendor_id` = v.`Id`
         WHERE v.`Id` = p_vendor_id
         LIMIT 1;
+
+        INSERT INTO `farmer_notifications` (`farmer_id`, `title`, `message`, `category`, `severity`, `target_section`, `reference_code`, `is_read`, `created_at`, `updated_at`)
+        SELECT f.`UserId`,
+               CONCAT('New Vendor Order - ', p_purchase_code),
+               CONCAT('Vendor placed purchase order ', p_purchase_code, ' for ', p_quantity, ' ', COALESCE(NULLIF(TRIM(p_unit), ''), 'Quintal'), ' of ', TRIM(p_crop_name), '.'),
+               'orders', 'info', 'orders', p_purchase_code, 0, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
+          FROM `Farmers` f
+         WHERE f.`Id` = v_reg_farmer_id
+         LIMIT 1;
     END IF;
+
+    COMMIT;
 
     SELECT
         p.`Id`, p.`PurchaseCode`, 'Farmer' AS SupplierCategory,
@@ -905,6 +919,17 @@ BEGIN
         v_order_status, p_payment_status, IF(v_order_status = 'Pending', 'Pending', 'Verified'), NULL,
         p_purchase_date, IF(v_order_status = 'Accepted', UTC_TIMESTAMP(6), NULL)
     );
+
+    -- MV-6: Notify Middleman Portal of incoming Vendor purchase order
+    IF v_mm_portal_user_id IS NOT NULL AND v_mm_portal_user_id > 0 THEN
+        INSERT INTO `middleman_notifications` (`middleman_id`, `title`, `message`, `type`, `priority`, `related_id`, `is_read`, `created_at`)
+        VALUES (
+            v_mm_portal_user_id,
+            CONCAT('New Vendor Purchase Order - ', p_purchase_code),
+            CONCAT(COALESCE(v_vendor_name, 'Vendor'), ' placed order ', p_purchase_code, ' for ', p_quantity, ' ', v_clean_unit, ' of ', TRIM(p_crop_name), '.'),
+            'order', 'high', p_purchase_code, 0, UTC_TIMESTAMP(6)
+        );
+    END IF;
 
     SELECT
         p.`Id`, p.`PurchaseCode`, 'Middleman' AS SupplierCategory, m.`Id` AS SupplierId,
@@ -1914,6 +1939,16 @@ BEGIN
     UPDATE `vp_otp_confirmations`
        SET `otp_status` = 'Verified', `confirmed_at` = UTC_TIMESTAMP(6), `updated_at` = UTC_TIMESTAMP(6)
      WHERE `vendor_id` = v_vendor_id AND LOWER(TRIM(`transaction_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_order_code)) COLLATE utf8mb4_unicode_ci;
+
+    UPDATE `vendor_middleman_otp_logs`
+       SET `Status` = 'Verified', `VerifiedAt` = UTC_TIMESTAMP(6)
+     WHERE `MiddlemanId` = v_mid_id AND `ActionDetails` LIKE CONCAT('%', v_order_code, '%')
+       AND LOWER(COALESCE(`Status`, '')) NOT IN ('verified', 'confirmed');
+
+    INSERT INTO `vp_notifications` (`vendor_id`, `title`, `description`, `category`, `priority`, `reference_code`, `module_link`, `is_read`, `created_at`)
+    VALUES (v_vendor_id, CONCAT('Purchase Accepted - ', v_order_code),
+            CONCAT(COALESCE(v_mid_name, 'Middleman'), ' accepted purchase order ', v_order_code, ' (', v_qty, ' ', v_unit, ' ', v_crop_name, ').'),
+            'Purchase', 'Medium', v_order_code, '/vendor/purchases', 0, UTC_TIMESTAMP(6));
 
     CALL `sp_VM_UpsertCentralizedTransaction`(
         v_order_code, 'VendorPurchase', NULL,

@@ -1,8 +1,6 @@
 using AgriPurchaseBilling.Application.DTOs.VendorPortal;
 using AgriPurchaseBilling.Application.Interfaces.VendorPortal;
-using AgriPurchaseBilling.Infrastructure.Data;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
 {
@@ -18,17 +16,14 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
 
         private readonly IVendorOrdersRepository _orders;
         private readonly IVendorSalesRepository _sales;
-        private readonly AppDbContext _db;
 
         public VendorOrdersController(
             IVendorResolver resolver,
             IVendorOrdersRepository orders,
-            IVendorSalesRepository sales,
-            AppDbContext db) : base(resolver)
+            IVendorSalesRepository sales) : base(resolver)
         {
             _orders = orders;
             _sales = sales;
-            _db = db;
         }
 
         /// <summary>Pipeline KPI cards and status-tab counts.</summary>
@@ -180,6 +175,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
                 // The saved reason is only what the vendor typed; the procedure refuses a blank one.
                 ? await _orders.RejectAsync(vendorId, numericId, request.Reason ?? string.Empty, ct)
                 : await _orders.CancelAsync(vendorId, numericId, request.Reason, ct);
+            await TryNotifyCustomerOrderStatusAsync(sale, ct);
             return Success(await ToOrderAsync(vendorId, sale, ct), "Order cancelled.");
         }
 
@@ -223,52 +219,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         {
             long vendorId = await VendorIdAsync(ct);
             long saleId = ParseNumericId(id);
-            var sale = await _db.VpSales.AsNoTracking()
-                .FirstOrDefaultAsync(s => s.Id == saleId && s.VendorId == vendorId, ct);
-            if (sale == null) return NotFound(new { success = false, message = "Order not found." });
-
-            var payment = await _db.CustomerPayments.AsNoTracking()
-                .FirstOrDefaultAsync(p => p.SellerType == "Vendor" && p.SellerId == vendorId && (p.SaleId == sale.Id || p.OrderCode == sale.OrderCode), ct);
-
-            var attempts = payment == null
-                ? new List<AgriPurchaseBilling.Domain.Entities.CustomerPaymentAttempt>()
-                : await _db.CustomerPaymentAttempts.AsNoTracking()
-                    .Where(a => a.CustomerPaymentId == payment.Id)
-                    .OrderByDescending(a => a.SubmittedAt)
-                    .ToListAsync(ct);
-
-            decimal confirmedPaid = payment == null
-                ? sale.AmountReceived
-                : payment.LegacyConfirmedBaseline + attempts
-                    .Where(a => a.AttemptStatus == "Verified" && (!payment.BaselineCutoffAttemptId.HasValue || a.Id > payment.BaselineCutoffAttemptId.Value))
-                    .Sum(a => a.Amount);
-            decimal pendingAmount = attempts.Where(a => a.AttemptStatus == "Pending Verification").Sum(a => a.Amount);
-            decimal remaining = Math.Max(0m, sale.TotalAmount - confirmedPaid);
-
-            return Success(new
-            {
-                orderId = sale.Id,
-                orderCode = sale.OrderCode,
-                orderTotal = sale.TotalAmount,
-                verifiedPaidAmount = confirmedPaid,
-                pendingVerificationAmount = pendingAmount,
-                remainingBalance = remaining,
-                paymentMode = payment?.PaymentMode ?? "Full",
-                paymentStatus = payment?.PaymentStatus ?? sale.PaymentStatus,
-                attempts = attempts.Select(a => new
-                {
-                    id = a.Id,
-                    attemptNumber = a.AttemptNumber,
-                    paymentMethod = a.PaymentMethod,
-                    amount = a.Amount,
-                    transactionReference = a.TransactionReference,
-                    transactionDate = a.TransactionDate,
-                    attemptStatus = a.AttemptStatus,
-                    rejectionReason = a.RejectionReason,
-                    submittedAt = a.SubmittedAt,
-                    reviewedAt = a.ReviewedAt
-                })
-            });
+            return Success(await _orders.GetOrderPaymentsAsync(vendorId, saleId, ct));
         }
 
         [HttpPost("{id}/payments/{attemptId:long}/verify")]
@@ -276,126 +227,36 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         {
             long vendorId = await VendorIdAsync(ct);
             long saleId = ParseNumericId(id);
-            var now = DateTime.UtcNow;
-
-            await using var tx = await _db.Database.BeginTransactionAsync(ct);
-            var sale = await _db.VpSales.FirstOrDefaultAsync(s => s.Id == saleId && s.VendorId == vendorId, ct);
-            if (sale == null) return NotFound(new { success = false, message = "Order not found." });
-
-            var payment = await _db.CustomerPayments
-                .FromSqlRaw("SELECT * FROM customer_payments WHERE seller_type = 'Vendor' AND seller_id = {0} AND (sale_id = {1} OR order_code = {2}) FOR UPDATE", vendorId, sale.Id, sale.OrderCode)
-                .FirstOrDefaultAsync(ct);
-            if (payment == null) return NotFound(new { success = false, message = "Payment record not found." });
-
-            var attempt = await _db.CustomerPaymentAttempts
-                .FirstOrDefaultAsync(a => a.Id == attemptId && a.CustomerPaymentId == payment.Id, ct);
-            if (attempt == null) return NotFound(new { success = false, message = "Payment attempt not found." });
-
-            if (attempt.AttemptStatus == "Verified")
+            var result = await _orders.VerifyPaymentAttemptAsync(vendorId, saleId, attemptId, ct);
+            if (!result.AlreadyVerified)
             {
-                await tx.CommitAsync(ct);
-                return Success(new { attemptId = attempt.Id, attemptStatus = attempt.AttemptStatus, paymentStatus = payment.PaymentStatus }, "Payment already verified.");
+                var sale = await _sales.GetSaleAsync(vendorId, saleId, "orders", ct);
+                await TryNotifyCustomerCustomAsync(
+                    sale,
+                    $"Payment Verified ({sale?.OrderCode})",
+                    $"Your payment on order {sale?.OrderCode} has been verified. Current payment status: {result.PaymentStatus}.",
+                    "Payment",
+                    "High",
+                    ct);
             }
-            if (attempt.AttemptStatus != "Pending Verification")
-            {
-                return BadRequest(new { success = false, message = $"Cannot verify attempt in status '{attempt.AttemptStatus}'." });
-            }
-
-            attempt.AttemptStatus = "Verified";
-            attempt.ReviewedAt = now;
-            await _db.SaveChangesAsync(ct);
-
-            var allAttempts = await _db.CustomerPaymentAttempts.AsNoTracking()
-                .Where(a => a.CustomerPaymentId == payment.Id)
-                .ToListAsync(ct);
-            decimal confirmedPaid = payment.LegacyConfirmedBaseline + allAttempts
-                .Where(a => a.AttemptStatus == "Verified" && (!payment.BaselineCutoffAttemptId.HasValue || a.Id > payment.BaselineCutoffAttemptId.Value))
-                .Sum(a => a.Amount);
-            bool hasPending = allAttempts.Any(a => a.AttemptStatus == "Pending Verification");
-            string newStatus = confirmedPaid >= sale.TotalAmount
-                ? "Paid"
-                : (confirmedPaid > 0m ? "Partial" : (hasPending ? "Pending Verification" : "Unpaid"));
-
-            payment.PaymentStatus = newStatus;
-            payment.VerifiedAt = now;
-            payment.UpdatedAt = now;
-            sale.AmountReceived = Math.Min(sale.TotalAmount, confirmedPaid);
-            sale.PaymentStatus = newStatus;
-            sale.UpdatedAt = now;
-
-            await _db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-
-            return Success(new
-            {
-                attemptId = attempt.Id,
-                attemptStatus = attempt.AttemptStatus,
-                paymentStatus = newStatus,
-                verifiedPaidAmount = confirmedPaid,
-                remainingBalance = Math.Max(0m, sale.TotalAmount - confirmedPaid)
-            }, "Payment verified.");
+            return Success(result, result.AlreadyVerified ? "Payment already verified." : "Payment verified.");
         }
-
-        public sealed class RejectPaymentAttemptRequest { public string? Reason { get; set; } }
 
         [HttpPost("{id}/payments/{attemptId:long}/reject")]
         public async Task<IActionResult> RejectPaymentAttempt(string id, long attemptId, [FromBody] RejectPaymentAttemptRequest? request, CancellationToken ct)
         {
             long vendorId = await VendorIdAsync(ct);
             long saleId = ParseNumericId(id);
-            var now = DateTime.UtcNow;
-
-            await using var tx = await _db.Database.BeginTransactionAsync(ct);
-            var sale = await _db.VpSales.FirstOrDefaultAsync(s => s.Id == saleId && s.VendorId == vendorId, ct);
-            if (sale == null) return NotFound(new { success = false, message = "Order not found." });
-
-            var payment = await _db.CustomerPayments
-                .FromSqlRaw("SELECT * FROM customer_payments WHERE seller_type = 'Vendor' AND seller_id = {0} AND (sale_id = {1} OR order_code = {2}) FOR UPDATE", vendorId, sale.Id, sale.OrderCode)
-                .FirstOrDefaultAsync(ct);
-            if (payment == null) return NotFound(new { success = false, message = "Payment record not found." });
-
-            var attempt = await _db.CustomerPaymentAttempts
-                .FirstOrDefaultAsync(a => a.Id == attemptId && a.CustomerPaymentId == payment.Id, ct);
-            if (attempt == null) return NotFound(new { success = false, message = "Payment attempt not found." });
-
-            if (attempt.AttemptStatus != "Pending Verification")
-            {
-                return BadRequest(new { success = false, message = $"Cannot reject attempt in status '{attempt.AttemptStatus}'." });
-            }
-
-            attempt.AttemptStatus = "Rejected";
-            attempt.RejectionReason = string.IsNullOrWhiteSpace(request?.Reason) ? "Rejected by vendor" : request.Reason.Trim();
-            attempt.ReviewedAt = now;
-            await _db.SaveChangesAsync(ct);
-
-            var allAttempts = await _db.CustomerPaymentAttempts.AsNoTracking()
-                .Where(a => a.CustomerPaymentId == payment.Id)
-                .ToListAsync(ct);
-            decimal confirmedPaid = payment.LegacyConfirmedBaseline + allAttempts
-                .Where(a => a.AttemptStatus == "Verified" && (!payment.BaselineCutoffAttemptId.HasValue || a.Id > payment.BaselineCutoffAttemptId.Value))
-                .Sum(a => a.Amount);
-            bool hasPending = allAttempts.Any(a => a.AttemptStatus == "Pending Verification");
-            string newStatus = confirmedPaid >= sale.TotalAmount
-                ? "Paid"
-                : (confirmedPaid > 0m ? "Partial" : (hasPending ? "Pending Verification" : "Rejected"));
-
-            payment.PaymentStatus = newStatus;
-            payment.RejectionReason = attempt.RejectionReason;
-            payment.UpdatedAt = now;
-            sale.PaymentStatus = newStatus;
-            sale.UpdatedAt = now;
-
-            await _db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-
-            return Success(new
-            {
-                attemptId = attempt.Id,
-                attemptStatus = attempt.AttemptStatus,
-                paymentStatus = newStatus,
-                verifiedPaidAmount = confirmedPaid,
-                remainingBalance = Math.Max(0m, sale.TotalAmount - confirmedPaid)
-            }, "Payment rejected.");
+            var result = await _orders.RejectPaymentAttemptAsync(vendorId, saleId, attemptId, request?.Reason, ct);
+            var sale = await _sales.GetSaleAsync(vendorId, saleId, "orders", ct);
+            await TryNotifyCustomerCustomAsync(
+                sale,
+                $"Payment Rejected ({sale?.OrderCode})",
+                $"Your payment reference on order {sale?.OrderCode} was rejected. Reason: {(string.IsNullOrWhiteSpace(request?.Reason) ? "Rejected by vendor" : request.Reason.Trim())}.",
+                "Payment",
+                "High",
+                ct);
+            return Success(result, "Payment rejected.");
         }
 
         private async Task AttachUtrNumbersAsync(long vendorId, IReadOnlyList<OrderDto> orders, CancellationToken ct)
@@ -515,7 +376,49 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
             var dispatch = await _orders.UpdateDispatchStatusAsync(vendorId, numericId, request.Status, ct);
+            var sale = await _sales.GetSaleAsync(vendorId, numericId, "orders", ct);
+            await TryNotifyCustomerCustomAsync(
+                sale,
+                $"Order {sale?.OrderCode} {request.Status.Trim()}",
+                $"Your shipment for order {sale?.OrderCode} has been marked as {request.Status.Trim()}.",
+                "Order Status",
+                "Medium",
+                ct);
             return Success(dispatch, $"Order marked as {request.Status.Trim()}.");
+        }
+
+        private async Task TryNotifyCustomerCustomAsync(
+            AgriPurchaseBilling.Application.DTOs.VendorPortal.SaleDto? sale,
+            string title,
+            string message,
+            string type,
+            string priority,
+            CancellationToken ct)
+        {
+            if (sale == null || sale.CustomerUserId <= 0) return;
+
+            try
+            {
+                var notifRepo = HttpContext.RequestServices.GetService<AgriPurchaseBilling.Application.Interfaces.ICustomerNotificationRepository>();
+                if (notifRepo == null) return;
+
+                await notifRepo.AddAsync(new AgriPurchaseBilling.Domain.Entities.CustomerNotification
+                {
+                    CustomerUserId = sale.CustomerUserId,
+                    Title = title,
+                    Message = message,
+                    Type = type,
+                    Priority = priority,
+                    OrderCode = sale.OrderCode,
+                    TransactionCode = sale.SaleCode,
+                    IsRead = false,
+                    CreatedAt = DateTime.UtcNow
+                }, ct);
+            }
+            catch
+            {
+                // Non-blocking notification
+            }
         }
 
         private async Task TryNotifyCustomerOrderStatusAsync(AgriPurchaseBilling.Application.DTOs.VendorPortal.SaleDto? sale, CancellationToken ct)

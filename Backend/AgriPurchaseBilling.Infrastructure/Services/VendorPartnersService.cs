@@ -1305,7 +1305,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 middlemen.Select(m => (m.Id, m.MiddlemanCode, m.MobileNumber)).ToList(),
                 cancellationToken);
 
-            var invByUser = await LoadMiddlemanInventoryByUserIdsAsync(conn, idMap.Values, syncBeforeRead: false, cancellationToken);
+            var invByUser = await LoadMiddlemanInventoryByUserIdsAsync(conn, idMap.Values, syncBeforeRead: true, cancellationToken);
             var locByUser = await LoadMiddlemanLocationsByUserIdsAsync(conn, idMap.Values, cancellationToken);
 
             foreach (var m in middlemen)

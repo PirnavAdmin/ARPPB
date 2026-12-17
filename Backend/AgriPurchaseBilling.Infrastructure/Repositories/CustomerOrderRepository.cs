@@ -610,22 +610,21 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 return (true, false, "Cash on Delivery orders do not accept bank transfer reference submission.", null);
             }
 
-            // Partial payments: add the amount paid with this UTR to the amount received so the vendor
-            // screens show the paid amount and the (automatically derived) outstanding balance.
+            // Validate amount against remaining balance without prematurely crediting AmountReceived
+            // before Vendor verification (sp_vp_order_payment_attempt_verify credits verified amounts).
             decimal outstandingBefore = Math.Max(0m, sale.TotalAmount - sale.AmountReceived);
-            if (amount.HasValue)
+            decimal submittedAmount = amount.HasValue ? Math.Round(amount.Value, 2) : outstandingBefore;
+            if (submittedAmount <= 0m)
             {
-                if (amount.Value > outstandingBefore + 0.01m)
-                {
-                    return (true, false, $"Payment amount cannot exceed the outstanding balance of {outstandingBefore:0.##}.", null);
-                }
-
-                sale.AmountReceived = Math.Round(Math.Min(sale.TotalAmount, sale.AmountReceived + amount.Value), 2);
+                return (true, false, "Payment amount must be greater than zero.", null);
+            }
+            if (submittedAmount > outstandingBefore + 0.01m)
+            {
+                return (true, false, $"Payment amount cannot exceed the outstanding balance of {outstandingBefore:0.##}.", null);
             }
 
-            bool isPartial = amount.HasValue && sale.AmountReceived < sale.TotalAmount;
-            string newPaymentStatus = isPartial ? "Partial" : "Pending Verification";
-            sale.PaymentStatus = newPaymentStatus;
+            bool isPartial = submittedAmount < sale.TotalAmount;
+            sale.PaymentStatus = "Pending Verification";
             sale.UpdatedAt = DateTime.UtcNow;
 
             var now = DateTime.UtcNow;
@@ -648,8 +647,10 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     SaleId = sale.Id,
                     CustomerUserId = customerUserId,
                     PaymentMethod = resolvedMethod,
+                    PaymentMode = isPartial ? "Partial" : "Full",
                     PaymentStatus = "Pending Verification",
                     Amount = sale.TotalAmount,
+                    LegacyConfirmedBaseline = sale.AmountReceived,
                     LatestTransactionReference = transactionReference,
                     LatestTransactionDate = transactionDate,
                     CreatedAt = now,
@@ -661,6 +662,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             else
             {
                 payment.PaymentMethod = resolvedMethod;
+                if (isPartial) payment.PaymentMode = "Partial";
                 payment.PaymentStatus = "Pending Verification";
                 payment.LatestTransactionReference = transactionReference;
                 payment.LatestTransactionDate = transactionDate;
@@ -675,15 +677,35 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             _context.CustomerPaymentAttempts.Add(new Domain.Entities.CustomerPaymentAttempt
             {
                 CustomerPaymentId = payment.Id,
+                SellerType = paymentSellerType,
+                SellerId = paymentSellerId,
                 AttemptNumber = lastAttempt + 1,
                 PaymentMethod = resolvedMethod,
+                Amount = submittedAmount,
                 TransactionReference = transactionReference,
                 TransactionDate = transactionDate,
                 AttemptStatus = "Pending Verification",
+                AttemptSource = "OrderDetail",
                 SubmittedAt = now
             });
 
             await _context.SaveChangesAsync(cancellationToken);
+
+            if (string.Equals(paymentSellerType, "Vendor", StringComparison.OrdinalIgnoreCase) && paymentSellerId > 0)
+            {
+                try
+                {
+                    await _context.Database.ExecuteSqlInterpolatedAsync($@"
+                        INSERT INTO `vp_notifications` (`vendor_id`, `title`, `description`, `category`, `priority`, `reference_code`, `module_link`, `is_read`, `created_at`)
+                        VALUES ({paymentSellerId}, {$"Payment Reference Submitted - {sale.OrderCode}"},
+                                {$"Customer submitted UTR {transactionReference} for Rs. {submittedAmount:0.00} on order {sale.OrderCode}. Pending your verification."},
+                                'Payments', 'High', {sale.OrderCode}, '/vendor/orders', 0, {now});", cancellationToken);
+                }
+                catch
+                {
+                    // Non-blocking notification
+                }
+            }
 
             return (true, true, null, new SubmitOrderPaymentReferenceResponseDto
             {

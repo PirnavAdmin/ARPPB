@@ -47,51 +47,61 @@ namespace AgriPurchaseBilling.Infrastructure.Configuration
                     await conn.OpenAsync();
                 }
 
-                string scriptPath = Path.Combine(AppContext.BaseDirectory, "DatabaseScripts", "VendorPortalDataAccessStoredProcedures.sql");
-                if (!File.Exists(scriptPath))
+                string[] scriptNames =
                 {
-                    scriptPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "DatabaseScripts", "VendorPortalDataAccessStoredProcedures.sql"));
-                }
+                    "VendorPortalDataAccessStoredProcedures.sql",
+                    "VendorOrderPaymentVerificationStoredProcedures.sql",
+                    "VendorCrossPortalIntegrationFixes.sql"
+                };
 
-                if (!File.Exists(scriptPath))
+                foreach (var scriptName in scriptNames)
                 {
-                    logger?.LogWarning("[VendorPortalDataAccess] Stored procedures script not found at {Path}", scriptPath);
-                    return;
-                }
-
-                string sql = await File.ReadAllTextAsync(scriptPath);
-                var rawBlocks = sql.Split(new[] { "DELIMITER $$", "DELIMITER ;", "$$" }, StringSplitOptions.RemoveEmptyEntries);
-
-                foreach (var block in rawBlocks)
-                {
-                    var nonCommentLines = block
-                        .Split(new[] { "\r\n", "\n" }, StringSplitOptions.None)
-                        .Where(line => !line.TrimStart().StartsWith("--"));
-                    var trimmed = string.Join(Environment.NewLine, nonCommentLines).Trim();
-                    if (string.IsNullOrWhiteSpace(trimmed)) continue;
-
-                    if (trimmed.StartsWith("CREATE PROCEDURE", StringComparison.OrdinalIgnoreCase))
+                    string scriptPath = Path.Combine(AppContext.BaseDirectory, "DatabaseScripts", scriptName);
+                    if (!File.Exists(scriptPath))
                     {
-                        using var cmd = conn.CreateCommand();
-                        cmd.CommandText = trimmed;
-                        await cmd.ExecuteNonQueryAsync();
+                        scriptPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "DatabaseScripts", scriptName));
                     }
-                    else
-                    {
-                        var statements = trimmed.Split(';', StringSplitOptions.RemoveEmptyEntries);
-                        foreach (var stmt in statements)
-                        {
-                            var s = stmt.Trim();
-                            if (string.IsNullOrWhiteSpace(s)) continue;
 
+                    if (!File.Exists(scriptPath))
+                    {
+                        logger?.LogWarning("[VendorPortalDataAccess] Stored procedures script not found at {Path}", scriptPath);
+                        continue;
+                    }
+
+                    string sql = await File.ReadAllTextAsync(scriptPath);
+                    var rawBlocks = sql.Split(new[] { "DELIMITER $$", "DELIMITER ;", "$$" }, StringSplitOptions.RemoveEmptyEntries);
+
+                    foreach (var block in rawBlocks)
+                    {
+                        var nonCommentLines = block
+                            .Split(new[] { "\r\n", "\n" }, StringSplitOptions.None)
+                            .Where(line => !line.TrimStart().StartsWith("--"));
+                        var trimmed = string.Join(Environment.NewLine, nonCommentLines).Trim();
+                        if (string.IsNullOrWhiteSpace(trimmed)) continue;
+
+                        if (trimmed.StartsWith("CREATE PROCEDURE", StringComparison.OrdinalIgnoreCase))
+                        {
                             using var cmd = conn.CreateCommand();
-                            cmd.CommandText = s;
+                            cmd.CommandText = trimmed;
                             await cmd.ExecuteNonQueryAsync();
                         }
-                    }
-                }
+                        else
+                        {
+                            var statements = trimmed.Split(';', StringSplitOptions.RemoveEmptyEntries);
+                            foreach (var stmt in statements)
+                            {
+                                var s = stmt.Trim();
+                                if (string.IsNullOrWhiteSpace(s)) continue;
 
-                logger?.LogInformation("[VendorPortalDataAccess] Stored procedures initialized successfully.");
+                                using var cmd = conn.CreateCommand();
+                                cmd.CommandText = s;
+                                await cmd.ExecuteNonQueryAsync();
+                            }
+                        }
+                    }
+
+                    logger?.LogInformation("[VendorPortalDataAccess] Initialized {ScriptName} successfully.", scriptName);
+                }
             }
             catch (Exception ex)
             {

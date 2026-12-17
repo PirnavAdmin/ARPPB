@@ -599,6 +599,107 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             LastLongitude = reader.IsDBNull(reader.GetOrdinal("last_longitude")) ? null : reader.GetDecimal(reader.GetOrdinal("last_longitude")),
             LastLocationAt = reader.IsDBNull(reader.GetOrdinal("last_location_at")) ? null : reader.GetDateTime(reader.GetOrdinal("last_location_at"))
         };
+
+        public async Task<OrderPaymentsSummaryDto> GetOrderPaymentsAsync(long vendorId, long saleId, CancellationToken ct) =>
+            await _db.ProcAsync(
+                "sp_vp_order_payments_get",
+                new (string, object?)[]
+                {
+                    ("p_vendor_id", vendorId),
+                    ("p_sale_id", saleId)
+                },
+                async r =>
+                {
+                    if (!await r.ReadAsync(ct))
+                    {
+                        throw new VendorPortalException(404, "Order not found.");
+                    }
+
+                    var summary = new OrderPaymentsSummaryDto
+                    {
+                        OrderId = r.GetInt64(r.GetOrdinal("order_id")),
+                        OrderCode = r.GetString(r.GetOrdinal("order_code")),
+                        OrderTotal = r.GetDecimal(r.GetOrdinal("order_total")),
+                        VerifiedPaidAmount = r.GetDecimal(r.GetOrdinal("verified_paid_amount")),
+                        PendingVerificationAmount = r.GetDecimal(r.GetOrdinal("pending_verification_amount")),
+                        RemainingBalance = r.GetDecimal(r.GetOrdinal("remaining_balance")),
+                        PaymentMode = r.IsDBNull(r.GetOrdinal("payment_mode")) ? "Full" : r.GetString(r.GetOrdinal("payment_mode")),
+                        PaymentStatus = r.IsDBNull(r.GetOrdinal("payment_status")) ? string.Empty : r.GetString(r.GetOrdinal("payment_status"))
+                    };
+
+                    if (await r.NextResultAsync(ct))
+                    {
+                        var idOrd = r.GetOrdinal("id");
+                        var numOrd = r.GetOrdinal("attempt_number");
+                        var methodOrd = r.GetOrdinal("payment_method");
+                        var amountOrd = r.GetOrdinal("amount");
+                        var refOrd = r.GetOrdinal("transaction_reference");
+                        var dateOrd = r.GetOrdinal("transaction_date");
+                        var statusOrd = r.GetOrdinal("attempt_status");
+                        var reasonOrd = r.GetOrdinal("rejection_reason");
+                        var subOrd = r.GetOrdinal("submitted_at");
+                        var revOrd = r.GetOrdinal("reviewed_at");
+
+                        while (await r.ReadAsync(ct))
+                        {
+                            summary.Attempts.Add(new OrderPaymentAttemptDto
+                            {
+                                Id = r.GetInt64(idOrd),
+                                AttemptNumber = r.GetInt32(numOrd),
+                                PaymentMethod = r.GetString(methodOrd),
+                                Amount = r.GetDecimal(amountOrd),
+                                TransactionReference = r.IsDBNull(refOrd) ? null : r.GetString(refOrd),
+                                TransactionDate = r.IsDBNull(dateOrd) ? null : r.GetDateTime(dateOrd),
+                                AttemptStatus = r.GetString(statusOrd),
+                                RejectionReason = r.IsDBNull(reasonOrd) ? null : r.GetString(reasonOrd),
+                                SubmittedAt = r.GetDateTime(subOrd),
+                                ReviewedAt = r.IsDBNull(revOrd) ? null : r.GetDateTime(revOrd)
+                            });
+                        }
+                    }
+
+                    return summary;
+                },
+                ct);
+
+        public async Task<PaymentAttemptReviewResultDto> VerifyPaymentAttemptAsync(
+            long vendorId, long saleId, long attemptId, CancellationToken ct) =>
+            await _db.ProcAsync(
+                "sp_vp_order_payment_attempt_verify",
+                new (string, object?)[]
+                {
+                    ("p_vendor_id", vendorId),
+                    ("p_sale_id", saleId),
+                    ("p_attempt_id", attemptId)
+                },
+                async r => await r.ReadAsync(ct) ? ReadPaymentReviewResult(r) : null,
+                ct)
+            ?? throw new VendorPortalException(500, "Failed to verify payment attempt.");
+
+        public async Task<PaymentAttemptReviewResultDto> RejectPaymentAttemptAsync(
+            long vendorId, long saleId, long attemptId, string? reason, CancellationToken ct) =>
+            await _db.ProcAsync(
+                "sp_vp_order_payment_attempt_reject",
+                new (string, object?)[]
+                {
+                    ("p_vendor_id", vendorId),
+                    ("p_sale_id", saleId),
+                    ("p_attempt_id", attemptId),
+                    ("p_reason", string.IsNullOrWhiteSpace(reason) ? null : reason.Trim())
+                },
+                async r => await r.ReadAsync(ct) ? ReadPaymentReviewResult(r) : null,
+                ct)
+            ?? throw new VendorPortalException(500, "Failed to reject payment attempt.");
+
+        private static PaymentAttemptReviewResultDto ReadPaymentReviewResult(System.Data.Common.DbDataReader r) => new()
+        {
+            AttemptId = r.GetInt64(r.GetOrdinal("attempt_id")),
+            AttemptStatus = r.GetString(r.GetOrdinal("attempt_status")),
+            PaymentStatus = r.GetString(r.GetOrdinal("payment_status")),
+            VerifiedPaidAmount = r.GetDecimal(r.GetOrdinal("verified_paid_amount")),
+            RemainingBalance = r.GetDecimal(r.GetOrdinal("remaining_balance")),
+            AlreadyVerified = Convert.ToInt32(r.GetValue(r.GetOrdinal("already_verified"))) == 1
+        };
     }
 
     // =============================================================

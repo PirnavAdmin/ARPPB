@@ -384,7 +384,9 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             }
 
             var orderCode = resolvedCode ?? idOrCode;
-            await NotifyAsync(userId, "Order Accepted", $"You accepted Order {orderCode}.", "orders", "success", "orders", orderCode, ct);
+            var actionTitle = string.Equals(targetStatus, "Cancelled", StringComparison.OrdinalIgnoreCase) ? "Order Cancelled" : "Order Rejected";
+            var actionVerb = string.Equals(targetStatus, "Cancelled", StringComparison.OrdinalIgnoreCase) ? "cancelled" : "rejected";
+            await NotifyAsync(userId, actionTitle, $"You {actionVerb} Order {orderCode}.", "orders", "warning", "orders", orderCode, ct);
             return await GetOrderByIdAsync(userId, orderCode, ct);
         }
 

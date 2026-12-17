@@ -13,7 +13,7 @@ namespace AgriPurchaseBilling.Domain.Entities
 
         public string SellerType { get; set; } = string.Empty;
 
-        public int SellerId { get; set; }
+        public long SellerId { get; set; }
 
         public int AttemptNumber { get; set; }
 

@@ -950,4 +950,47 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
         public decimal Amount { get; set; }
         public string? PaymentStatus { get; set; }
     }
+
+    public sealed class OrderPaymentAttemptDto
+    {
+        public long Id { get; set; }
+        public int AttemptNumber { get; set; }
+        public string PaymentMethod { get; set; } = string.Empty;
+        public decimal Amount { get; set; }
+        public string? TransactionReference { get; set; }
+        public DateTime? TransactionDate { get; set; }
+        public string AttemptStatus { get; set; } = string.Empty;
+        public string? RejectionReason { get; set; }
+        public DateTime SubmittedAt { get; set; }
+        public DateTime? ReviewedAt { get; set; }
+    }
+
+    public sealed class OrderPaymentsSummaryDto
+    {
+        public long OrderId { get; set; }
+        public string OrderCode { get; set; } = string.Empty;
+        public decimal OrderTotal { get; set; }
+        public decimal VerifiedPaidAmount { get; set; }
+        public decimal PendingVerificationAmount { get; set; }
+        public decimal RemainingBalance { get; set; }
+        public string PaymentMode { get; set; } = "Full";
+        public string PaymentStatus { get; set; } = string.Empty;
+        public List<OrderPaymentAttemptDto> Attempts { get; set; } = new();
+    }
+
+    public sealed class RejectPaymentAttemptRequest
+    {
+        public string? Reason { get; set; }
+    }
+
+    public sealed class PaymentAttemptReviewResultDto
+    {
+        public long AttemptId { get; set; }
+        public string AttemptStatus { get; set; } = string.Empty;
+        public string PaymentStatus { get; set; } = string.Empty;
+        public decimal VerifiedPaidAmount { get; set; }
+        public decimal RemainingBalance { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool AlreadyVerified { get; set; }
+    }
 }

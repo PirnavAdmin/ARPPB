@@ -223,8 +223,8 @@ BEGIN
 
   UPDATE vp_ledger_entries SET status = 'Cancelled', updated_at = UTC_TIMESTAMP(6) WHERE vendor_id = p_vendor AND sale_id = p_id;
   UPDATE vp_otp_confirmations SET otp_status = 'Failed', updated_at = UTC_TIMESTAMP(6)
-   WHERE vendor_id = p_vendor AND sale_id = p_id AND otp_status = 'Sent';
-  UPDATE vp_sales SET otp_status = IF(otp_status = 'Sent', 'Failed', otp_status), order_status = 'Cancelled',
+   WHERE vendor_id = p_vendor AND sale_id = p_id AND otp_status IN ('Sent', 'Pending');
+  UPDATE vp_sales SET otp_status = IF(otp_status IN ('Sent', 'Pending'), 'Failed', otp_status), order_status = 'Cancelled',
          cancel_reason = NULLIF(TRIM(p_reason), ''), updated_at = UTC_TIMESTAMP(6)
    WHERE id = p_id;
   UPDATE vendor_customer_orders o

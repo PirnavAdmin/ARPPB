@@ -21,7 +21,13 @@ BEGIN
         cp.`sale_id` AS `SaleId`,
         cp.`order_code` AS `OrderCode`,
         cp.`latest_transaction_reference` AS `LatestTransactionReference`,
-        cp.`amount` AS `Amount`,
+        COALESCE(cp.`legacy_confirmed_baseline`, 0.00) + COALESCE((
+            SELECT SUM(a.`amount`)
+              FROM `customer_payment_attempts` a
+             WHERE a.`customer_payment_id` = cp.`id`
+               AND a.`attempt_status` = 'Verified'
+               AND (cp.`baseline_cutoff_attempt_id` IS NULL OR a.`id` > cp.`baseline_cutoff_attempt_id`)
+        ), 0.00) AS `Amount`,
         cp.`payment_status` AS `PaymentStatus`
     FROM `customer_payments` cp
     WHERE cp.`seller_type` = 'Vendor'
@@ -66,10 +72,68 @@ BEGIN
         d.`last_longitude`,
         d.`last_location_at`
     FROM `farmer_middleman_order_dispatches` d
-    WHERE (d.`order_code` IS NOT NULL AND p_purchase_code IS NOT NULL AND p_purchase_code <> '' AND d.`order_code` = p_purchase_code)
-       OR d.`order_id` = p_purchase_id
+    WHERE d.`order_code` IS NOT NULL
+      AND p_purchase_code IS NOT NULL
+      AND TRIM(p_purchase_code) <> ''
+      AND d.`order_code` = TRIM(p_purchase_code)
     ORDER BY d.`id` DESC
     LIMIT 1;
+END$$
+
+-- ----------------------------------------------------------------------------
+-- 2b. Confirm goods receipt for a dispatched Farmer purchase
+-- ----------------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS `sp_vp_purchase_farmer_confirm_receipt`$$
+CREATE PROCEDURE `sp_vp_purchase_farmer_confirm_receipt`(
+    IN p_purchase_code VARCHAR(64),
+    IN p_purchase_id BIGINT,
+    IN p_remarks VARCHAR(500)
+)
+BEGIN
+    DECLARE v_dispatch_id BIGINT DEFAULT NULL;
+    DECLARE v_status VARCHAR(40) DEFAULT NULL;
+    DECLARE v_now DATETIME(6) DEFAULT UTC_TIMESTAMP(6);
+
+    SELECT d.`id`, d.`shipment_status`
+      INTO v_dispatch_id, v_status
+      FROM `farmer_middleman_order_dispatches` d
+     WHERE d.`order_code` IS NOT NULL
+       AND p_purchase_code IS NOT NULL
+       AND TRIM(p_purchase_code) <> ''
+       AND d.`order_code` = TRIM(p_purchase_code)
+     ORDER BY d.`id` DESC
+     LIMIT 1;
+
+    IF v_dispatch_id IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '404|Dispatch record not found for this farmer purchase.';
+    END IF;
+
+    IF v_status <> 'Dispatched' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '400|Goods can only be confirmed after dispatch.';
+    END IF;
+
+    UPDATE `farmer_middleman_order_dispatches`
+       SET `shipment_status` = 'Delivered',
+           `delivered_at` = COALESCE(`delivered_at`, v_now),
+           `tracking_status` = 'Delivered',
+           `tracking_stopped_at` = COALESCE(`tracking_stopped_at`, v_now),
+           `notes` = CASE
+               WHEN NULLIF(TRIM(COALESCE(p_remarks, '')), '') IS NOT NULL
+               THEN CONCAT(COALESCE(`notes`, ''), IF(COALESCE(`notes`, '') = '', '', ' | '), 'Vendor receipt: ', TRIM(p_remarks))
+               ELSE `notes`
+           END,
+           `updated_at` = v_now
+     WHERE `id` = v_dispatch_id;
+
+    SELECT
+        p_purchase_id AS `purchase_id`,
+        `shipment_status`,
+        `tracking_status`,
+        `delivered_at`,
+        NULLIF(TRIM(COALESCE(p_remarks, '')), '') AS `receiving_remarks`
+      FROM `farmer_middleman_order_dispatches`
+     WHERE `id` = v_dispatch_id
+     LIMIT 1;
 END$$
 
 -- ----------------------------------------------------------------------------

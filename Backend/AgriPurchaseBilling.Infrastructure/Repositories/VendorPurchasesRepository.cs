@@ -362,6 +362,30 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 },
                 ct);
 
+        public Task<ConfirmGoodsReceiptResultDto?> ConfirmFarmerGoodsReceiptAsync(
+            long purchaseId, string? purchaseCode, string? remarks, CancellationToken ct) =>
+            _db.ProcAsync(
+                "sp_vp_purchase_farmer_confirm_receipt",
+                new (string, object?)[]
+                {
+                    ("p_purchase_code", purchaseCode ?? string.Empty),
+                    ("p_purchase_id", purchaseId),
+                    ("p_remarks", remarks)
+                },
+                async r =>
+                {
+                    if (!await r.ReadAsync(ct)) return null;
+                    return new ConfirmGoodsReceiptResultDto
+                    {
+                        PurchaseId = r.GetInt64(r.GetOrdinal("purchase_id")),
+                        ShipmentStatus = r.GetString(r.GetOrdinal("shipment_status")),
+                        TrackingStatus = r.GetString(r.GetOrdinal("tracking_status")),
+                        DeliveredAt = r.IsDBNull(r.GetOrdinal("delivered_at")) ? null : r.GetDateTime(r.GetOrdinal("delivered_at")),
+                        ReceivingRemarks = r.IsDBNull(r.GetOrdinal("receiving_remarks")) ? null : r.GetString(r.GetOrdinal("receiving_remarks"))
+                    };
+                },
+                ct);
+
         private static async Task<List<PurchaseTrackingPointDto>> ReadTrackingPointsAsync(System.Data.Common.DbDataReader reader)
         {
             var points = new List<PurchaseTrackingPointDto>();

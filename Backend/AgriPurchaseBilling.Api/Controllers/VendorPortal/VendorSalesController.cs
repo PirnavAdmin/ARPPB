@@ -144,6 +144,10 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         {
             var (otp, hash) = _otp.Generate();
             var result = await _sales.SaveSaleAsync(await VendorIdAsync(ct), null, request, hash, _otp.ExpiryMinutes, ct);
+            if (request.Submit)
+            {
+                await TryNotifyCustomerSaleAsync(result.Sale, $"New Order {result.Sale?.OrderCode} Created", $"Vendor created sales order {result.Sale?.OrderCode} (Rs. {result.Sale?.TotalAmount:N2}). Please confirm with OTP.", "Order Created", "High", ct);
+            }
             var response = AgriPurchaseBilling.Application.DTOs.ApiResponse<SaleSaveResultDto>.Ok(
                 result,
                 request.Submit ? "Sales order submitted and OTP sent." : "Draft saved.");
@@ -158,6 +162,10 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             var numericId = ParseNumericId(id);
             var (otp, hash) = _otp.Generate();
             var result = await _sales.SaveSaleAsync(await VendorIdAsync(ct), numericId, request, hash, _otp.ExpiryMinutes, ct);
+            if (request.Submit)
+            {
+                await TryNotifyCustomerSaleAsync(result.Sale, $"Order {result.Sale?.OrderCode} Submitted", $"Vendor submitted sales order {result.Sale?.OrderCode}. Please confirm with OTP.", "Order Created", "High", ct);
+            }
             return Success(
                 result,
                 request.Submit ? "Sales order submitted and OTP sent." : "Draft updated.",
@@ -171,6 +179,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             var numericId = ParseNumericId(id);
             var (otp, hash) = _otp.Generate();
             var result = await _sales.SubmitSaleAsync(await VendorIdAsync(ct), numericId, hash, _otp.ExpiryMinutes, ct);
+            await TryNotifyCustomerSaleAsync(result.Sale, $"Order {result.Sale?.OrderCode} Submitted", $"Vendor submitted sales order {result.Sale?.OrderCode}. Please confirm with OTP.", "Order Created", "High", ct);
             return Success(
                 result,
                 "Sales order submitted and OTP sent.",
@@ -222,6 +231,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
                 ct);
 
             var sale = await _sales.GetSaleAsync(vendorId, numericId, "sales", ct);
+            await TryNotifyCustomerSaleAsync(sale, $"Payment Receipt Recorded ({sale?.OrderCode})", $"Vendor recorded a receipt of Rs. {request.Amount:N2} ({mode}) for order {sale?.OrderCode}.", "Payment", "Medium", ct);
             return Success(new SaleReceiptResultDto { Receipt = receipt, Sale = sale }, "Customer receipt recorded.");
         }
 
@@ -241,6 +251,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
 
             var confirmation = await _confirmations.VerifyAsync(vendorId, confirmationId, request.Otp, ct);
             var sale = await _sales.GetSaleAsync(vendorId, numericId, "sales", ct);
+            await TryNotifyCustomerSaleAsync(sale, $"Order {sale?.OrderCode} Confirmed", $"OTP confirmed for order {sale?.OrderCode}. Status: {sale?.OrderStatus}.", "Order Status", "High", ct);
             return Success(new SaleOtpResultDto { Sale = sale, Confirmation = confirmation }, "Customer order confirmed.");
         }
 
@@ -255,10 +266,40 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             var (otp, hash) = _otp.Generate();
             var confirmation = await _confirmations.ResendAsync(vendorId, confirmationId, hash, _otp.ExpiryMinutes, ct);
             var sale = await _sales.GetSaleAsync(vendorId, numericId, "sales", ct);
+            await TryNotifyCustomerSaleAsync(sale, $"New OTP Sent ({sale?.OrderCode})", $"Vendor issued a fresh confirmation OTP for order {sale?.OrderCode}.", "OTP Resent", "High", ct);
             return Success(
                 new SaleOtpResultDto { Sale = sale, Confirmation = confirmation },
                 "A new OTP has been sent.",
                 _environment.IsDevelopment() ? otp : null);
+        }
+
+        private async Task TryNotifyCustomerSaleAsync(
+            SaleDto? sale, string title, string message, string type, string priority, CancellationToken ct)
+        {
+            if (sale == null || sale.CustomerUserId <= 0) return;
+
+            try
+            {
+                var notifRepo = HttpContext.RequestServices.GetService<AgriPurchaseBilling.Application.Interfaces.ICustomerNotificationRepository>();
+                if (notifRepo == null) return;
+
+                await notifRepo.AddAsync(new AgriPurchaseBilling.Domain.Entities.CustomerNotification
+                {
+                    CustomerUserId = sale.CustomerUserId,
+                    Title = title,
+                    Message = message,
+                    Type = type,
+                    Priority = priority,
+                    OrderCode = sale.OrderCode,
+                    TransactionCode = sale.SaleCode,
+                    IsRead = false,
+                    CreatedAt = DateTime.UtcNow
+                }, ct);
+            }
+            catch
+            {
+                // Non-blocking notification
+            }
         }
 
         /// <summary>Resolves the customer OTP confirmation of a submitted sale (drafts have none).</summary>

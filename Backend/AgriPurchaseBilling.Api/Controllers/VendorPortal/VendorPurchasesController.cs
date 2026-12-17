@@ -122,16 +122,13 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
 
         /// <summary>Get transport details and live vehicle tracking for a Middleman or Farmer purchase.</summary>
         [HttpGet("{id}/transport-tracking")]
-        public async Task<IActionResult> GetTransportTracking(string id, CancellationToken ct)
+        public async Task<IActionResult> GetTransportTracking(
+            string id,
+            [FromQuery] string? supplierCategory = null,
+            CancellationToken ct = default)
         {
             var vendorId = await VendorIdAsync(ct);
-            var purchase = await _purchases.GetPurchaseByIdAsync(vendorId, id, "Middleman", ct);
-            var isFarmerPurchase = false;
-            if (purchase == null)
-            {
-                purchase = await _purchases.GetPurchaseByIdAsync(vendorId, id, "Farmer", ct);
-                isFarmerPurchase = purchase != null;
-            }
+            var (purchase, isFarmerPurchase) = await ResolvePurchaseAsync(vendorId, id, supplierCategory, ct);
             if (purchase == null)
             {
                 return NotFoundResponse("Purchase record not found.");
@@ -151,27 +148,55 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
                 : Success(tracking, "Transport and tracking details retrieved.");
         }
 
-        /// <summary>Confirm goods received by Vendor for a dispatched Middleman purchase.</summary>
+        /// <summary>Confirm goods received by Vendor for a dispatched Middleman or Farmer purchase.</summary>
         [HttpPost("{id}/confirm-receipt")]
         public async Task<IActionResult> ConfirmGoodsReceipt(
             string id,
             [FromBody] ConfirmGoodsReceiptRequest? request,
-            CancellationToken ct)
+            [FromQuery] string? supplierCategory = null,
+            CancellationToken ct = default)
         {
             var vendorId = await VendorIdAsync(ct);
-            var purchase = await _purchases.GetPurchaseByIdAsync(vendorId, id, "Middleman", ct);
+            var (purchase, isFarmerPurchase) = await ResolvePurchaseAsync(vendorId, id, supplierCategory, ct);
             if (purchase == null)
             {
-                return NotFoundResponse("Middleman purchase record not found.");
+                return NotFoundResponse("Purchase record not found.");
             }
 
-            var result = await _purchases.ConfirmMiddlemanGoodsReceiptAsync(vendorId, purchase.Id, request?.Remarks, ct);
+            var result = isFarmerPurchase
+                ? await _purchases.ConfirmFarmerGoodsReceiptAsync(purchase.Id, purchase.PurchaseCode, request?.Remarks, ct)
+                : await _purchases.ConfirmMiddlemanGoodsReceiptAsync(vendorId, purchase.Id, request?.Remarks, ct);
+
             if (result == null)
             {
                 return BadRequest(new { success = false, message = "Goods can only be confirmed after dispatch." });
             }
 
             return Success(result, "Goods receipt confirmed successfully.");
+        }
+
+        private async Task<(VendorPurchaseItemDto? Purchase, bool IsFarmer)> ResolvePurchaseAsync(
+            long vendorId, string id, string? supplierCategory, CancellationToken ct)
+        {
+            if (string.Equals(supplierCategory, "Farmer", System.StringComparison.OrdinalIgnoreCase)
+                || id.StartsWith("PUR-F-", System.StringComparison.OrdinalIgnoreCase))
+            {
+                var fp = await _purchases.GetPurchaseByIdAsync(vendorId, id, "Farmer", ct);
+                if (fp != null) return (fp, true);
+            }
+
+            if (string.Equals(supplierCategory, "Middleman", System.StringComparison.OrdinalIgnoreCase)
+                || id.StartsWith("PUR-M-", System.StringComparison.OrdinalIgnoreCase))
+            {
+                var mp = await _purchases.GetPurchaseByIdAsync(vendorId, id, "Middleman", ct);
+                if (mp != null) return (mp, false);
+            }
+
+            var middleman = await _purchases.GetPurchaseByIdAsync(vendorId, id, "Middleman", ct);
+            if (middleman != null) return (middleman, false);
+
+            var farmer = await _purchases.GetPurchaseByIdAsync(vendorId, id, "Farmer", ct);
+            return (farmer, farmer != null);
         }
     }
 }

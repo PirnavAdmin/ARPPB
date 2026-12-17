@@ -668,6 +668,34 @@ namespace AgriPurchaseBilling.Api.Controllers
             }));
         }
 
+        [HttpPost("{id}/payment-reference")]
+        [ProducesResponseType(typeof(ApiResponse<SubmitOrderPaymentReferenceResponseDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<SubmitOrderPaymentReferenceResponseDto>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> SubmitPaymentReference(
+            string id,
+            [FromBody] SubmitOrderPaymentReferenceRequestDto request,
+            CancellationToken cancellationToken)
+        {
+            if (!TryGetAuthenticatedCustomerUserId(out long customerUserId))
+            {
+                return Unauthorized(ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Invalid or missing customer authentication claim."));
+            }
+
+            var response = await _orderService.SubmitPaymentReferenceAsync(customerUserId, id, request, cancellationToken);
+            if (!response.Success)
+            {
+                if (string.Equals(response.Message, "Order not found.", StringComparison.OrdinalIgnoreCase))
+                {
+                    return NotFound(response);
+                }
+                return BadRequest(response);
+            }
+
+            return Ok(response);
+        }
+
         [HttpGet("{id}/live-tracking")]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -679,9 +707,28 @@ namespace AgriPurchaseBilling.Api.Controllers
                 return Unauthorized(ApiResponse<object>.Fail("Invalid or missing customer authentication claim."));
             }
 
-            if (!long.TryParse(id, out long orderId))
+            string cleanId = (id ?? string.Empty).Trim();
+            long orderId = 0;
+            bool parsedNumeric = long.TryParse(cleanId, out long parsedId);
+            var matchedSaleId = await _dbContext.VpSales.AsNoTracking()
+                .Where(s => s.CustomerUserId == customerUserId
+                         && ((parsedNumeric && s.Id == parsedId)
+                             || s.OrderCode == cleanId
+                             || s.SaleCode == cleanId))
+                .Select(s => (long?)s.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (matchedSaleId.HasValue)
             {
-                var m = System.Text.RegularExpressions.Regex.Match(id ?? "", @"(\d+)$");
+                orderId = matchedSaleId.Value;
+            }
+            else if (parsedNumeric)
+            {
+                orderId = parsedId;
+            }
+            else
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(cleanId, @"(\d+)$");
                 if (!m.Success || !long.TryParse(m.Groups[1].Value, out orderId))
                     return NotFound(ApiResponse<object>.Fail("Order not found."));
             }
