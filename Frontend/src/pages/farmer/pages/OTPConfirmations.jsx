@@ -185,7 +185,8 @@ export default function OTPConfirmations() {
           subtitle="Awaiting your 6-digit OTP"
           icon={Clock}
           trend={tabCounts.Pending > 0 ? { value: 'Action req.', direction: 'down' } : null}
-          onClick={() => setActiveTab('Pending')}
+          isActive={activeTab === 'Pending'}
+          onClick={() => setActiveTab((prev) => (prev === 'Pending' ? 'All' : 'Pending'))}
         />
         <FarmerStatCard
           title="Confirmed Transactions"
@@ -193,20 +194,23 @@ export default function OTPConfirmations() {
           subtitle="Verified & stock released"
           icon={CheckCircle2}
           trend={{ value: 'Verified', direction: 'up' }}
-          onClick={() => setActiveTab('Confirmed')}
+          isActive={activeTab === 'Confirmed'}
+          onClick={() => setActiveTab((prev) => (prev === 'Confirmed' ? 'All' : 'Confirmed'))}
         />
         <FarmerStatCard
           title="Rejected / Expired"
           value={`${tabCounts.Rejected + tabCounts.Expired} Total`}
           subtitle="Declined or timed out"
           icon={XCircle}
-          onClick={() => setActiveTab('Rejected')}
+          isActive={activeTab === 'Rejected'}
+          onClick={() => setActiveTab((prev) => (prev === 'Rejected' ? 'All' : 'Rejected'))}
         />
         <FarmerStatCard
           title="Total Protected Value"
           value={formatCurrency(totalSecuredValue)}
           subtitle="Secured by OTP handshake"
           icon={ShieldCheck}
+          isActive={activeTab === 'All'}
           onClick={() => setActiveTab('All')}
         />
       </div>

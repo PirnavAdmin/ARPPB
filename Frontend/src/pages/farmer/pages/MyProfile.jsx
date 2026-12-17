@@ -1215,6 +1215,21 @@ export default function MyProfile() {
           />
         </div>
 
+        <div>
+          <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
+            Address
+          </label>
+          <input
+            type="text"
+            name="address"
+            value={formData.address || ''}
+            onChange={handleChange}
+            disabled={!isEditing}
+            placeholder=""
+            className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-[#0F172A] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] transition-all disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
+          />
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
