@@ -204,6 +204,87 @@ export function VendorPaymentSelector({
                 ))}
               </div>
 
+              {/* Full / Partial Payment Mode (Online methods only) */}
+              {effectiveMethod !== CUSTOMER_PAYMENT_METHODS.COD && (() => {
+                const mode = sel.paymentMode === 'Partial' ? 'Partial' : 'Full';
+                const totalAmt = Number(group.subtotal) || 0;
+                const rawPaid = mode === 'Partial' ? Number(sel.paymentAmount) : totalAmt;
+                const validPaid = Number.isFinite(rawPaid) ? Math.max(0, Math.min(totalAmt, rawPaid)) : 0;
+                const remainingAmt = Math.max(0, totalAmt - validPaid);
+                return (
+                  <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-4">
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#0F172A] cursor-pointer">
+                        <input
+                          type="radio"
+                          name={`paymentMode-${group.groupKey}`}
+                          checked={mode === 'Full'}
+                          onChange={() =>
+                            onChangeSelection?.(group.groupKey, {
+                              paymentMode: 'Full',
+                              paymentAmount: totalAmt,
+                            })
+                          }
+                          className="accent-[#0F766E]"
+                        />
+                        Full Payment ({formatCurrency(totalAmt)})
+                      </label>
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#0F172A] cursor-pointer">
+                        <input
+                          type="radio"
+                          name={`paymentMode-${group.groupKey}`}
+                          checked={mode === 'Partial'}
+                          onChange={() =>
+                            onChangeSelection?.(group.groupKey, {
+                              paymentMode: 'Partial',
+                              paymentAmount: sel.paymentAmount ?? '',
+                            })
+                          }
+                          className="accent-[#0F766E]"
+                        />
+                        Partial Payment
+                      </label>
+                    </div>
+                    {mode === 'Partial' && (
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                          Enter Amount to Pay (₹)
+                        </label>
+                        <input
+                          type="number"
+                          min="0.01"
+                          max={totalAmt}
+                          step="0.01"
+                          value={sel.paymentAmount ?? ''}
+                          onChange={(e) =>
+                            onChangeSelection?.(group.groupKey, {
+                              paymentMode: 'Partial',
+                              paymentAmount: e.target.value,
+                            })
+                          }
+                          placeholder={`Enter amount up to ${totalAmt.toFixed(2)}`}
+                          className="w-full sm:w-56 px-3 py-1.5 text-xs rounded-lg border border-[#CBD5E1] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
+                        />
+                      </div>
+                    )}
+                    <div className="grid grid-cols-3 gap-2 pt-1 border-t border-[#E2E8F0] text-[11px]">
+                      <div>
+                        <span className="block text-[#64748B]">Total Amount</span>
+                        <strong className="text-[#0F172A]">{formatCurrency(totalAmt)}</strong>
+                      </div>
+                      <div>
+                        <span className="block text-[#64748B]">Amount to Pay</span>
+                        <strong className="text-[#0F766E]">{formatCurrency(validPaid)}</strong>
+                      </div>
+                      <div>
+                        <span className="block text-[#64748B]">Remaining Balance</span>
+                        <strong className="text-[#B45309]">{formatCurrency(remainingAmt)}</strong>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Independent Payment Method Selector */}
               <div>
                 <span className="block text-[11px] font-semibold text-[#64748B] mb-1.5">
@@ -227,7 +308,7 @@ export function VendorPaymentSelector({
                           onChangeSelection?.(group.groupKey, {
                             paymentMethod: opt.id,
                             ...(opt.id === CUSTOMER_PAYMENT_METHODS.COD
-                              ? { transactionReference: '' }
+                              ? { transactionReference: '', paymentMode: 'Full', paymentAmount: group.subtotal }
                               : {}),
                           });
                         }}
