@@ -11,9 +11,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Backend.AgriPurchaseBilling.Api.Controllers
 {
     [ApiController]
-    [Route("api/v1/notifications")]
     [Route("api/v1/middleman/notifications")]
-    [Route("api/v1/middleman-notifications")]
     [Authorize(Roles = "Middleman,Admin")]
     [Produces("application/json")]
     [Tags("Middleman - Notifications")]
@@ -91,23 +89,6 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             dto.Id = id;
             dto.CreatedAt = DateTime.UtcNow;
             return Ok(new { success = true, message = "Notification created successfully.", data = dto, id });
-        }
-
-        [HttpGet("status")]
-        [ApiExplorerSettings(IgnoreApi = true)]
-        public async Task<IActionResult> Status(CancellationToken ct)
-        {
-            var userId = CurrentUserId;
-            return Ok(await service.GetStatsAsync(userId, ct));
-        }
-
-        // Used by the bell/dropdown. Default: latest five.
-        [HttpGet("latest")]
-        [ApiExplorerSettings(IgnoreApi = true)]
-        public async Task<IActionResult> Latest([FromQuery] int take = 5, CancellationToken ct = default)
-        {
-            var userId = CurrentUserId;
-            return Ok(await service.GetLatestAsync(userId, take, ct));
         }
 
         [HttpPatch("{id}/read")]

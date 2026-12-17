@@ -12,7 +12,6 @@ namespace AgriPurchaseBilling.Api.Controllers
 {
     [ApiController]
     [Route("api/v1/middleman/inventory")]
-    [Route("api/v1/middleman/my-inventory")]
     [Tags("Middleman - Inventory")]
     [Authorize(Roles = "Middleman,Admin")]
     public class MiddlemanInventoryController : ControllerBase
@@ -68,38 +67,9 @@ namespace AgriPurchaseBilling.Api.Controllers
             });
         }
 
-        [HttpGet("summary")]
-        [ApiExplorerSettings(IgnoreApi = true)]
-        public async Task<IActionResult> GetSummary()
-        {
-            var userId = GetUserId();
-            var summary = await _inventoryService.GetSummaryAsync(userId);
-            return Ok(new { success = true, data = summary });
-        }
-
-        [HttpGet("batches")]
-        [ApiExplorerSettings(IgnoreApi = true)]
-        public async Task<IActionResult> GetBatches([FromQuery] MiddlemanInventoryQueryDto query)
-        {
-            var userId = GetUserId();
-            var page = await _inventoryService.GetBatchesAsync(userId, query);
-            return Ok(new { success = true, data = page });
-        }
-
-        [HttpGet("batches/{id}")]
-        [ApiExplorerSettings(IgnoreApi = true)]
-        public async Task<IActionResult> GetBatchById(string id)
-        {
-            var userId = GetUserId();
-            var batch = await _inventoryService.GetBatchByIdAsync(userId, id);
-            if (batch == null) return NotFound(new { success = false, message = $"Stock batch '{id}' not found." });
-            return Ok(new { success = true, data = batch });
-        }
-
         /// <summary>
         /// Procure new stock / create new inventory batch.
         /// POST /api/v1/middleman/inventory/batches
-        /// POST /api/v1/middleman/my-inventory/batches
         /// </summary>
         [HttpPost("batches")]
         [EndpointSummary("Create a new stock batch")]
@@ -112,7 +82,7 @@ namespace AgriPurchaseBilling.Api.Controllers
 
             var userId = GetUserId();
             var created = await _inventoryService.CreateBatchAsync(userId, request);
-            return CreatedAtAction(nameof(GetBatchById), new { id = created.StockId }, new { success = true, message = "Stock batch created successfully.", data = created });
+            return CreatedAtAction(nameof(GetInventory), new { id = created.StockId }, new { success = true, message = "Stock batch created successfully.", data = created });
         }
 
         /// <summary>

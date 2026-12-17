@@ -961,18 +961,6 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             };
         }
 
-        public async Task<MiddlemanOtpSummaryDto> GetSummaryAsync(long middlemanId)
-        {
-            var list = await BuildMergedConfirmationsAsync(middlemanId);
-            return BuildSummaryFromList(list);
-        }
-
-        public async Task<MiddlemanOtpPageDto> GetConfirmationsAsync(long middlemanId, MiddlemanOtpQueryDto query)
-        {
-            var list = await BuildMergedConfirmationsAsync(middlemanId);
-            return BuildPageFromList(list, query);
-        }
-
         public async Task<(MiddlemanOtpSummaryDto Summary, MiddlemanOtpPageDto Page)> GetConfirmationsWithSummaryAsync(long middlemanId, MiddlemanOtpQueryDto query)
         {
             var list = await BuildMergedConfirmationsAsync(middlemanId);

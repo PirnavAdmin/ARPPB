@@ -12,8 +12,6 @@ namespace AgriPurchaseBilling.Api.Controllers
 {
     [ApiController]
     [Route("api/v1/middleman/confirmations")]
-    [Route("api/v1/middleman/otp-confirmations")]
-    [Route("api/v1/middleman/otp")]
     [Tags("Middleman - OTP Confirmations")]
     [Authorize(Roles = "Middleman,Admin")]
     public class MiddlemanConfirmationsController : ControllerBase
@@ -99,36 +97,6 @@ namespace AgriPurchaseBilling.Api.Controllers
                 customerPending = summary.CustomerCount,
                 data = page
             });
-        }
-
-        /// <summary>
-        /// Backward-compatible OTP Confirmations Summary endpoint.
-        /// </summary>
-        [HttpGet("summary")]
-        [ApiExplorerSettings(IgnoreApi = true)]
-        public async Task<IActionResult> GetSummary()
-        {
-            var userId = GetUserId();
-            if (userId <= 0) return Unauthorized(new { success = false, message = "Invalid or missing middleman authentication claim." });
-            var summary = await _confirmationsService.GetSummaryAsync(userId);
-            return Ok(new { success = true, data = summary });
-        }
-
-        /// <summary>
-        /// Backward-compatible single OTP confirmation details by ID.
-        /// </summary>
-        [HttpGet("{id}")]
-        [ApiExplorerSettings(IgnoreApi = true)]
-        public async Task<IActionResult> GetConfirmationById(string id)
-        {
-            var userId = GetUserId();
-            if (userId <= 0) return Unauthorized(new { success = false, message = "Invalid or missing middleman authentication claim." });
-            var item = await _confirmationsService.GetConfirmationByIdAsync(userId, id);
-            if (item == null)
-            {
-                return NotFound(new { success = false, message = $"OTP confirmation '{id}' not found." });
-            }
-            return Ok(new { success = true, data = item });
         }
 
         /// <summary>

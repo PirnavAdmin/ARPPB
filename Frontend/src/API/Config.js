@@ -84,7 +84,7 @@ export function getRequiredRoleForUrl(url = "") {
     if (isPublicAuthEndpoint(u)) return null;
     if (u.startsWith("/api/v1/role-access/farmer") || u.startsWith("/api/v1/farmer/")) return "Farmer";
     if (u.startsWith("/api/v1/role-access/customer") || u.startsWith("/api/customer/") || u.startsWith("/api/v1/customer/")) return "Customer";
-    if (u.startsWith("/api/v1/role-access/middleman") || u.startsWith("/api/v1/middleman") || u.startsWith("/api/v1/notifications")) return "Middleman";
+    if (u.startsWith("/api/v1/role-access/middleman") || u.startsWith("/api/v1/middleman")) return "Middleman";
     if (u.startsWith("/api/v1/role-access/vendor") || u.startsWith("/api/v1/vendor/") || u.startsWith("/api/vendor-profile")) return "Vendor";
     return null;
 }
