@@ -407,6 +407,11 @@ namespace AgriPurchaseBilling.Api.Controllers
         public async Task<IActionResult> MarkOrderDispatched([FromRoute] string source, [FromRoute] string orderId, CancellationToken ct) =>
             await ExecuteOrderTransportSpAsync(source, "order_dispatch_mark_dispatched", orderId, null, null, null, "Order marked as Dispatched.", ct);
 
+        [HttpPost("{source}/{orderId}/dispatch/mark-delivered")]
+        [EndpointSummary("Mark incoming order as Delivered (vendor | customer)")]
+        public async Task<IActionResult> MarkOrderDelivered([FromRoute] string source, [FromRoute] string orderId, CancellationToken ct) =>
+            await ExecuteOrderTransportSpAsync(source, "order_dispatch_mark_delivered", orderId, null, null, null, "Order marked as Delivered.", ct);
+
         [HttpPost("{source}/{orderId}/tracking/{action}")]
         [EndpointSummary("Control live GPS tracking (start | pause | resume | stop) for an incoming order (vendor | customer)")]
         public async Task<IActionResult> UpdateOrderTrackingStatus(
@@ -498,11 +503,23 @@ namespace AgriPurchaseBilling.Api.Controllers
                 cmd.Parameters.AddWithValue("@p_lng", lng ?? 0m);
             }
 
-            await using var reader = await cmd.ExecuteReaderAsync(ct);
-            if (!await reader.ReadAsync(ct))
-                return NotFound(ApiResponse<object>.Fail("Transport details must be saved before this action."));
+            try
+            {
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                if (!await reader.ReadAsync(ct))
+                    return NotFound(ApiResponse<object>.Fail("Transport details must be saved before this action."));
 
-            return Ok(ApiResponse<object>.Ok(ReadMvDispatchDto(reader), successMessage));
+                return Ok(ApiResponse<object>.Ok(ReadMvDispatchDto(reader), successMessage));
+            }
+            catch (MySqlConnector.MySqlException ex) when (ex.Number == 1644)
+            {
+                var raw = ex.Message ?? "Unable to update dispatch status.";
+                if (raw.StartsWith("404|", StringComparison.Ordinal))
+                    return NotFound(ApiResponse<object>.Fail(raw.Substring(4)));
+                if (raw.StartsWith("400|", StringComparison.Ordinal))
+                    return BadRequest(ApiResponse<object>.Fail(raw.Substring(4)));
+                return BadRequest(ApiResponse<object>.Fail(raw));
+            }
         }
 
         private static object ReadMvDispatchDto(MySqlConnector.MySqlDataReader r) => new

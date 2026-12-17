@@ -26,6 +26,7 @@ import { PurchaseHistoryTable } from '../components/history/PurchaseHistoryTable
 import { VendorSalesTable } from '../components/history/VendorSalesTable';
 import { CustomerSalesTable } from '../components/history/CustomerSalesTable';
 import { VendorOrderTransportSection } from '../components/history/VendorOrderTransportSection';
+import { FarmerTransportTrackingSection } from '../components/history/FarmerTransportTrackingSection';
 import { SearchInput } from '../components/common/SearchInput';
 import { FilterDropdown } from '../components/common/FilterDropdown';
 import { Pagination } from '../components/common/Pagination';
@@ -1048,10 +1049,10 @@ export const SalesHistoryPage = () => {
         </>
       )}
 
-      {/* Complete Purchase Detail Modal (Tab 1 Preserved Unchanged) */}
+      {/* Complete Purchase Detail Modal (Tab 1) */}
       {selectedPurchase && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
-          <div className="w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             {(() => {
               const total = Number(selectedPurchase.totalAmount) || 0;
               const paid = Number(selectedPurchase.paidAmount) || 0;
@@ -1266,6 +1267,10 @@ export const SalesHistoryPage = () => {
                       <span className="font-semibold text-[#64748B] block mb-0.5">Notes:</span>
                       <p className="text-[#1F2937]">{selectedPurchase.notes}</p>
                     </div>
+                  )}
+
+                  {selectedPurchase.status !== 'Draft' && (
+                    <FarmerTransportTrackingSection purchase={selectedPurchase} />
                   )}
 
                   <div className="flex justify-end pt-2 border-t border-[#E2E8F0]">

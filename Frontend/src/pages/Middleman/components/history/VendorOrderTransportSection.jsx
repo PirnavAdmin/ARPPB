@@ -3,6 +3,7 @@ import {
   Truck,
   Save,
   Send,
+  PackageCheck,
   Navigation,
   Pause,
   Play,
@@ -47,6 +48,7 @@ export const VendorOrderTransportSection = ({ order, isAccepted }) => {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dispatching, setDispatching] = useState(false);
+  const [delivering, setDelivering] = useState(false);
   const [trackingBusy, setTrackingBusy] = useState(false);
   const [errors, setErrors] = useState({});
   const [feedback, setFeedback] = useState(null);
@@ -212,6 +214,21 @@ export const VendorOrderTransportSection = ({ order, isAccepted }) => {
       setFeedback({ type: 'error', text: err?.response?.data?.message || 'Save transport details before dispatching.' });
     } finally {
       setDispatching(false);
+    }
+  };
+
+  const handleMarkDelivered = async () => {
+    setDelivering(true);
+    setFeedback(null);
+    try {
+      const res = await api.post(`${basePath}/dispatch/mark-delivered`);
+      stopGpsWatcher();
+      setDispatch(res?.data?.data ?? null);
+      setFeedback({ type: 'success', text: res?.data?.message || 'Order marked as Delivered.' });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err?.response?.data?.message || 'Unable to mark order as Delivered.' });
+    } finally {
+      setDelivering(false);
     }
   };
 
@@ -420,6 +437,18 @@ export const VendorOrderTransportSection = ({ order, isAccepted }) => {
                 </button>
               )}
 
+              {isDispatched && !isDelivered && (
+                <button
+                  type="button"
+                  disabled={delivering}
+                  onClick={handleMarkDelivered}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-teal-700 text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
+                >
+                  <PackageCheck className="w-3.5 h-3.5" />
+                  <span>{delivering ? 'Updating...' : 'Mark as Delivered'}</span>
+                </button>
+              )}
+
               {isDispatched && (trackingStatus === 'Tracking Not Started' || trackingStatus === 'Tracking Stopped') && (
                 <button
                   type="button"
@@ -477,6 +506,18 @@ export const VendorOrderTransportSection = ({ order, isAccepted }) => {
                   </button>
                 </>
               )}
+            </div>
+          )}
+
+          {isDelivered && (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+              <div>
+                <div className="font-bold">Delivered on {formatTs(dispatch?.deliveredAt)}</div>
+                {dispatch?.receivingRemarks && (
+                  <div className="mt-0.5">Buyer Remarks: {dispatch.receivingRemarks}</div>
+                )}
+              </div>
             </div>
           )}
         </>

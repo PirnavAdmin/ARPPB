@@ -274,6 +274,8 @@ export const MiddlemanPurchases = {
   getById: endpoint("GET", "/api/v1/middleman/purchases/{id}"),
   update: endpoint("PUT", "/api/v1/middleman/purchases/{id}"),
   delete: endpoint("DELETE", "/api/v1/middleman/purchases/{id}"),
+  transportTracking: endpoint("GET", "/api/v1/middleman/purchases/{id}/transport-tracking"),
+  confirmReceipt: endpoint("POST", "/api/v1/middleman/purchases/{id}/confirm-receipt"),
 };
 
 // --------------------------------------------------
