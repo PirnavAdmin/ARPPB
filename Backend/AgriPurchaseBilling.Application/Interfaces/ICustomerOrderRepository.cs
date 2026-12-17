@@ -35,6 +35,7 @@ namespace AgriPurchaseBilling.Application.Interfaces
             string? paymentMethod,
             string transactionReference,
             DateTime transactionDate,
+            decimal? amount,
             CancellationToken cancellationToken = default);
     }
 }
