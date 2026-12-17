@@ -309,6 +309,8 @@ export const SalesHistoryPage = () => {
         (s.vendorId && s.vendorId.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.vendorName && s.vendorName.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.productName && s.productName.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (s.utrNumber && s.utrNumber.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (s.transactionReference && s.transactionReference.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.mobile && s.mobile.includes(searchTerm));
 
       const matchCrop =
@@ -336,6 +338,8 @@ export const SalesHistoryPage = () => {
         (s.customerId && s.customerId.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.customerName && s.customerName.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.productName && s.productName.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (s.utrNumber && s.utrNumber.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (s.transactionReference && s.transactionReference.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.mobile && s.mobile.includes(searchTerm));
 
       const matchCrop =
@@ -453,7 +457,16 @@ export const SalesHistoryPage = () => {
         (item.orderCode && selectedSale.orderCode && item.orderCode === selectedSale.orderCode)
     );
     if (!latestFromList) return selectedSale;
-    return { ...latestFromList, ...selectedSale, orderStatus: latestFromList.orderStatus, decisionStatus: latestFromList.orderStatus, rejectionReason: latestFromList.rejectionReason || selectedSale.rejectionReason };
+    return {
+      ...latestFromList,
+      ...selectedSale,
+      utrNumber: selectedSale.utrNumber || latestFromList.utrNumber || '',
+      transactionReference: selectedSale.transactionReference || latestFromList.transactionReference || '',
+      transactionDate: selectedSale.transactionDate || latestFromList.transactionDate || null,
+      orderStatus: latestFromList.orderStatus,
+      decisionStatus: latestFromList.orderStatus,
+      rejectionReason: latestFromList.rejectionReason || selectedSale.rejectionReason,
+    };
   }, [selectedSale, customerOrders, vendorOrders]);
 
   // Open Accept Confirmation Dialog (Pending orders only)
@@ -1496,11 +1509,19 @@ export const SalesHistoryPage = () => {
                   </div>
 
                   {/* Payment & Decision Metadata */}
-                  <div className="p-3 bg-slate-50 rounded-xl border border-[#E2E8F0]/70 space-y-1.5 text-xs">
+                  {(() => {
+                    const resolvedUtr =
+                      liveSelectedSale.utrNumber ||
+                      liveSelectedSale.transactionReference ||
+                      liveSelectedSale.paymentReference ||
+                      liveSelectedSale.referenceNumber ||
+                      '';
+                    return (
+                  <div className="p-3.5 bg-slate-50 rounded-xl border border-[#E2E8F0]/70 space-y-2 text-xs">
                     <span className="font-bold text-[#64748B] uppercase tracking-wider block text-[10px]">
                       Payment &amp; Decision Information
                     </span>
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#64748B]">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-[#64748B]">
                       <span>
                         Payment Status: <strong className="text-[#1F2937]">{payStatus}</strong>
                       </span>
@@ -1533,7 +1554,25 @@ export const SalesHistoryPage = () => {
                         </span>
                       )}
                     </div>
+
+                    {(liveSelectedSale.isCustomer || Boolean(resolvedUtr)) && (
+                      <div className="pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-[#64748B] font-semibold">UTR Number</span>
+                        {resolvedUtr ? (
+                          <span
+                            className="font-mono font-bold text-[#0F766E] bg-[#CCFBF1]/60 border border-[#14B8A6]/30 px-2.5 py-0.5 rounded-lg break-all"
+                            title={resolvedUtr}
+                          >
+                            {resolvedUtr}
+                          </span>
+                        ) : (
+                          <span className="text-[#64748B] font-medium">N/A</span>
+                        )}
+                      </div>
+                    )}
                   </div>
+                    );
+                  })()}
 
                   {/* Order Notes & Supporting Documents */}
                   {(liveSelectedSale.orderNotes || liveSelectedSale.supportingDocuments) && (

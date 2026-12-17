@@ -88,6 +88,19 @@ export function mapMiddlemanIncomingOrderDto(dto = {}, source = 'vendor') {
     // Status & Decision metadata
     paymentStatus: dto.paymentStatus || 'Pending',
     paymentMethod: dto.paymentMethod || '',
+    utrNumber:
+      dto.utrNumber ||
+      dto.transactionReference ||
+      dto.paymentReference ||
+      dto.referenceNumber ||
+      '',
+    transactionReference:
+      dto.transactionReference ||
+      dto.utrNumber ||
+      dto.paymentReference ||
+      dto.referenceNumber ||
+      '',
+    transactionDate: dto.transactionDate || null,
     orderStatus: normalizedOrderStatus,
     decisionStatus: normalizedOrderStatus,
     status: normalizedOrderStatus,
