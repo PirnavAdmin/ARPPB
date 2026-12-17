@@ -249,38 +249,53 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
 
             if (rows.Count == 0) return;
 
-            var bySaleId = new Dictionary<long, (string? Utr, decimal Amount, string? Status)>();
-            var byOrderCode = new Dictionary<string, (string? Utr, decimal Amount, string? Status)>(StringComparer.OrdinalIgnoreCase);
+            var successfulStatuses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "Paid", "Partial", "Partially Paid", "Verified", "Completed", "Success"
+            };
+
+            var utrBySaleId = new Dictionary<long, string>();
+            var utrByOrderCode = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var paidBySaleId = new Dictionary<long, decimal>();
+            var paidByOrderCode = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var row in rows)
             {
-                var info = (row.LatestTransactionReference, row.Amount, row.PaymentStatus);
-                if (row.SaleId.HasValue && !bySaleId.ContainsKey(row.SaleId.Value))
+                if (!string.IsNullOrWhiteSpace(row.LatestTransactionReference))
                 {
-                    bySaleId[row.SaleId.Value] = info;
+                    var utr = row.LatestTransactionReference.Trim();
+                    if (row.SaleId.HasValue && !utrBySaleId.ContainsKey(row.SaleId.Value))
+                        utrBySaleId[row.SaleId.Value] = utr;
+                    if (!string.IsNullOrWhiteSpace(row.OrderCode) && !utrByOrderCode.ContainsKey(row.OrderCode))
+                        utrByOrderCode[row.OrderCode] = utr;
                 }
-                if (!string.IsNullOrWhiteSpace(row.OrderCode) && !byOrderCode.ContainsKey(row.OrderCode))
+
+                if (row.Amount > 0m && !string.IsNullOrWhiteSpace(row.PaymentStatus) && successfulStatuses.Contains(row.PaymentStatus.Trim()))
                 {
-                    byOrderCode[row.OrderCode] = info;
+                    if (row.SaleId.HasValue)
+                        paidBySaleId[row.SaleId.Value] = paidBySaleId.GetValueOrDefault(row.SaleId.Value) + row.Amount;
+                    else if (!string.IsNullOrWhiteSpace(row.OrderCode))
+                        paidByOrderCode[row.OrderCode] = paidByOrderCode.GetValueOrDefault(row.OrderCode) + row.Amount;
                 }
             }
 
             foreach (var order in orders)
             {
-                if (!bySaleId.TryGetValue(order.Id, out var info)
-                    && (string.IsNullOrWhiteSpace(order.OrderCode) || !byOrderCode.TryGetValue(order.OrderCode, out info)))
+                if (utrBySaleId.TryGetValue(order.Id, out var utr)
+                    || (!string.IsNullOrWhiteSpace(order.OrderCode) && utrByOrderCode.TryGetValue(order.OrderCode, out utr)))
                 {
-                    continue;
+                    order.UtrNumber = utr;
                 }
 
-                if (!string.IsNullOrWhiteSpace(info.Utr))
+                decimal verifiedPaid = paidBySaleId.GetValueOrDefault(order.Id);
+                if (!string.IsNullOrWhiteSpace(order.OrderCode))
                 {
-                    order.UtrNumber = info.Utr.Trim();
+                    verifiedPaid += paidByOrderCode.GetValueOrDefault(order.OrderCode);
                 }
 
-                if (order.AmountReceived <= 0m && info.Amount > 0m)
+                if (order.AmountReceived <= 0m && verifiedPaid > 0m)
                 {
-                    order.AmountReceived = Math.Min(order.TotalAmount > 0m ? order.TotalAmount : info.Amount, info.Amount);
+                    order.AmountReceived = order.TotalAmount > 0m ? Math.Min(order.TotalAmount, verifiedPaid) : verifiedPaid;
                     order.OutstandingBalance = string.Equals(order.OrderStatus, "Cancelled", StringComparison.OrdinalIgnoreCase)
                         ? 0m
                         : Math.Max(0m, order.TotalAmount - order.AmountReceived);
