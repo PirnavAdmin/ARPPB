@@ -1054,15 +1054,24 @@ export const SalesHistoryPage = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
           <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             {(() => {
+              const pStatus = String(selectedPurchase.status || '').trim().toLowerCase();
+              const pOtpStatus = String(selectedPurchase.otpStatus || '').trim().toLowerCase();
+              const isPurchaseCancelledOrRejected =
+                pStatus === 'rejected' ||
+                pStatus === 'cancelled' ||
+                pOtpStatus === 'rejected' ||
+                pOtpStatus === 'cancelled';
               const total = Number(selectedPurchase.totalAmount) || 0;
               const paid = Number(selectedPurchase.paidAmount) || 0;
-              const due =
-                selectedPurchase.outstandingAmount !== undefined &&
-                selectedPurchase.outstandingAmount !== null
+              const due = isPurchaseCancelledOrRejected
+                ? 0
+                : selectedPurchase.outstandingAmount !== undefined &&
+                  selectedPurchase.outstandingAmount !== null
                   ? Number(selectedPurchase.outstandingAmount)
                   : Math.max(0, total - paid);
-              const payStatus =
-                selectedPurchase.paymentStatus || calculatePaymentStatus(total, paid, due);
+              const payStatus = isPurchaseCancelledOrRejected
+                ? 'Cancelled'
+                : selectedPurchase.paymentStatus || calculatePaymentStatus(total, paid, due);
               const history = selectedPurchase.paymentHistory || [];
 
               return (
@@ -1294,15 +1303,18 @@ export const SalesHistoryPage = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
           <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-5 sm:p-6 space-y-4 max-h-[88vh] overflow-y-auto">
             {(() => {
+              const decisionStatus = normalizeIncomingOrderStatus(liveSelectedSale.orderStatus);
+              const isCancelledOrRejected = decisionStatus === 'Rejected' || decisionStatus === 'Cancelled';
               const total = Number(liveSelectedSale.totalAmount ?? liveSelectedSale.finalAmount ?? 0);
               const received = Number(liveSelectedSale.paidAmount ?? 0);
-              const due =
-                liveSelectedSale.dueAmount !== undefined && liveSelectedSale.dueAmount !== null
+              const due = isCancelledOrRejected
+                ? 0
+                : liveSelectedSale.dueAmount !== undefined && liveSelectedSale.dueAmount !== null
                   ? Number(liveSelectedSale.dueAmount)
                   : Math.max(0, total - received);
-              const payStatus =
-                liveSelectedSale.paymentStatus || calculatePaymentStatus(total, received, due);
-              const decisionStatus = normalizeIncomingOrderStatus(liveSelectedSale.orderStatus);
+              const payStatus = isCancelledOrRejected
+                ? 'Cancelled'
+                : liveSelectedSale.paymentStatus || calculatePaymentStatus(total, received, due);
               const isPending = decisionStatus === 'Pending';
               const isOrderBusy = Boolean(
                 processingOrderId &&

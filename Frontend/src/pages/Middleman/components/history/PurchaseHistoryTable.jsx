@@ -47,12 +47,23 @@ export const PurchaseHistoryTable = ({
         ) : (
         <tbody className="divide-y divide-[#E2E8F0] text-[13px] text-[#1F2937]">
           {purchases.map((p) => {
+            const orderSt = String(p.status || '').trim().toLowerCase();
+            const otpSt = String(p.otpStatus || '').trim().toLowerCase();
+            const isCancelledOrRejected =
+              orderSt === 'rejected' ||
+              orderSt === 'cancelled' ||
+              otpSt === 'rejected' ||
+              otpSt === 'cancelled';
             const total = Number(p.totalAmount) || 0;
             const paid = Number(p.paidAmount) || 0;
-            const due = p.outstandingAmount !== undefined && p.outstandingAmount !== null
-              ? Number(p.outstandingAmount)
-              : Math.max(0, total - paid);
-            const payStatus = p.paymentStatus || calculatePaymentStatus(total, paid, due);
+            const due = isCancelledOrRejected
+              ? 0
+              : p.outstandingAmount !== undefined && p.outstandingAmount !== null
+                ? Number(p.outstandingAmount)
+                : Math.max(0, total - paid);
+            const payStatus = isCancelledOrRejected
+              ? 'Cancelled'
+              : p.paymentStatus || calculatePaymentStatus(total, paid, due);
 
             return (
               <tr key={p.purchaseId} className="hover:bg-slate-50/60 transition-colors">

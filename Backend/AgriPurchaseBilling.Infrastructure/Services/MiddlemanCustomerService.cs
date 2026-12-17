@@ -689,6 +689,15 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     dto.PaymentStatus = dto.FinalAmount > 0 ? "Unpaid" : "Paid";
                 }
 
+                if (string.Equals(dto.Status, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(dto.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(dto.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(dto.OtpStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
+                {
+                    dto.OutstandingAmount = 0;
+                    dto.PaymentStatus = "Cancelled";
+                }
+
                 if (paymentMap.TryGetValue(codeKey, out var pmts))
                 {
                     dto.PaymentHistory = pmts.Select(MapPaymentToDto).ToList();
@@ -877,6 +886,15 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 dto.PaidAmount = 0;
                 dto.OutstandingAmount = dto.FinalAmount;
                 dto.PaymentStatus = dto.FinalAmount > 0 ? "Unpaid" : "Paid";
+            }
+
+            if (string.Equals(dto.Status, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(dto.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(dto.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(dto.OtpStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
+            {
+                dto.OutstandingAmount = 0;
+                dto.PaymentStatus = "Cancelled";
             }
 
             var pmts = await _context.MiddlemanPayments.AsNoTracking()

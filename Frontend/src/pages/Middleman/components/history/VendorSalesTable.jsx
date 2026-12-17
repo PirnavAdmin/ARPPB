@@ -68,14 +68,18 @@ export const VendorSalesTable = ({
         ) : (
           <tbody className="divide-y divide-[#E2E8F0] text-[13px] text-[#1F2937]">
             {sales.map((s) => {
+              const decisionStatus = resolveVendorDecisionStatus(s);
+              const isCancelledOrRejected = decisionStatus === 'Rejected' || decisionStatus === 'Cancelled';
               const total = Number(s.totalAmount ?? s.finalAmount ?? 0);
               const received = Number(s.paidAmount ?? 0);
-              const due =
-                s.outstandingAmount !== undefined && s.outstandingAmount !== null
+              const due = isCancelledOrRejected
+                ? 0
+                : s.outstandingAmount !== undefined && s.outstandingAmount !== null
                   ? Number(s.outstandingAmount)
                   : Math.max(0, total - received);
-              const payStatus = s.paymentStatus || calculatePaymentStatus(total, received, due);
-              const decisionStatus = resolveVendorDecisionStatus(s);
+              const payStatus = isCancelledOrRejected
+                ? 'Cancelled'
+                : s.paymentStatus || calculatePaymentStatus(total, received, due);
               const isPending = decisionStatus === 'Pending';
               const isRowBusy = Boolean(
                 processingOrderId &&

@@ -22,7 +22,7 @@
 export function calculatePaymentStatus(totalAmount = 0, paidAmount = 0, outstandingAmount = null, rawStatus = '') {
   const raw = (rawStatus || '').toLowerCase().trim();
   if (raw === 'failed') return 'Failed';
-  if (raw === 'cancelled' || raw === 'canceled') return 'Cancelled';
+  if (raw === 'cancelled' || raw === 'canceled' || raw === 'rejected') return 'Cancelled';
 
   const total = Number(totalAmount) || 0;
   const paid = Number(paidAmount) || 0;
@@ -64,7 +64,7 @@ export function getPaymentStatusBadgeClasses(status) {
   if (s === 'failed') {
     return 'bg-red-50 text-red-700 border border-red-200 font-semibold';
   }
-  if (s === 'cancelled' || s === 'canceled') {
+  if (s === 'cancelled' || s === 'canceled' || s === 'rejected') {
     return 'bg-slate-100 text-slate-700 border border-slate-300 font-semibold';
   }
   return 'bg-slate-50 text-slate-700 border border-slate-200';
