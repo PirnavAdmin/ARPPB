@@ -533,7 +533,59 @@ namespace AgriPurchaseBilling.Api.Controllers
 
             if (sale == null)
             {
-                return NotFound(ApiResponse<object>.Fail("Order not found."));
+                await using var mmConn = new MySqlConnector.MySqlConnection(_connectionString);
+                await mmConn.OpenAsync(cancellationToken);
+                await using var mmCmd = new MySqlConnector.MySqlCommand(@"
+                    SELECT d.sale_id, d.sale_code, d.transporter_name, d.vehicle_number,
+                           d.driver_name, d.driver_contact, d.lr_number, d.dispatch_date,
+                           d.expected_delivery_date, d.shipment_status,
+                           d.details_saved_at, d.dispatched_at, d.delivered_at
+                    FROM middleman_customer_order_dispatches d
+                    WHERE d.sale_id = @p_num
+                       OR (d.sale_code IS NOT NULL AND d.sale_code = @p_raw)
+                    ORDER BY d.id DESC
+                    LIMIT 1;", mmConn);
+                mmCmd.Parameters.AddWithValue("@p_num", numericId);
+                mmCmd.Parameters.AddWithValue("@p_raw", trimmed);
+
+                await using var mr = await mmCmd.ExecuteReaderAsync(cancellationToken);
+                if (!await mr.ReadAsync(cancellationToken))
+                {
+                    return NotFound(ApiResponse<object>.Fail("Order not found."));
+                }
+
+                var mmShipment = mr.IsDBNull(mr.GetOrdinal("shipment_status")) ? null : mr.GetString("shipment_status");
+                var mmSavedAt = mr.IsDBNull(mr.GetOrdinal("details_saved_at")) ? (DateTime?)null : DateTime.SpecifyKind(mr.GetDateTime("details_saved_at"), DateTimeKind.Utc);
+                var mmDispatchedAt = mr.IsDBNull(mr.GetOrdinal("dispatched_at")) ? (DateTime?)null : DateTime.SpecifyKind(mr.GetDateTime("dispatched_at"), DateTimeKind.Utc);
+                var mmDeliveredAt = mr.IsDBNull(mr.GetOrdinal("delivered_at")) ? (DateTime?)null : DateTime.SpecifyKind(mr.GetDateTime("delivered_at"), DateTimeKind.Utc);
+                var mmSaleId = mr.GetInt64("sale_id");
+                var mmSaleCode = mr.IsDBNull(mr.GetOrdinal("sale_code")) ? trimmed : mr.GetString("sale_code");
+
+                var mmMilestones = new[]
+                {
+                    new { key = "accepted", label = "Order Accepted", completed = true, timestamp = mmSavedAt },
+                    new { key = "transport_added", label = "Transport Details Added", completed = mmSavedAt.HasValue, timestamp = mmSavedAt },
+                    new { key = "dispatched", label = "Dispatched", completed = mmDispatchedAt.HasValue || string.Equals(mmShipment, "Dispatched", StringComparison.OrdinalIgnoreCase) || string.Equals(mmShipment, "Delivered", StringComparison.OrdinalIgnoreCase), timestamp = mmDispatchedAt },
+                    new { key = "delivered", label = "Delivered", completed = mmDeliveredAt.HasValue || string.Equals(mmShipment, "Delivered", StringComparison.OrdinalIgnoreCase), timestamp = mmDeliveredAt }
+                };
+
+                return Ok(ApiResponse<object>.Ok(new
+                {
+                    orderId = mmSaleId,
+                    orderCode = mmSaleCode,
+                    saleCode = mmSaleCode,
+                    orderStatus = mmShipment ?? "Accepted",
+                    shipmentStatus = mmShipment,
+                    transporterName = mr.IsDBNull(mr.GetOrdinal("transporter_name")) ? null : mr.GetString("transporter_name"),
+                    vehicleNumber = mr.IsDBNull(mr.GetOrdinal("vehicle_number")) ? null : mr.GetString("vehicle_number"),
+                    driverName = mr.IsDBNull(mr.GetOrdinal("driver_name")) ? null : mr.GetString("driver_name"),
+                    driverContact = mr.IsDBNull(mr.GetOrdinal("driver_contact")) ? null : mr.GetString("driver_contact"),
+                    lrNumber = mr.IsDBNull(mr.GetOrdinal("lr_number")) ? null : mr.GetString("lr_number"),
+                    dispatchDate = mr.IsDBNull(mr.GetOrdinal("dispatch_date")) ? null : mr.GetDateTime("dispatch_date").ToString("yyyy-MM-dd"),
+                    expectedDeliveryDate = mr.IsDBNull(mr.GetOrdinal("expected_delivery_date")) ? null : mr.GetDateTime("expected_delivery_date").ToString("yyyy-MM-dd"),
+                    actualDeliveryDate = mmDeliveredAt,
+                    milestones = mmMilestones
+                }));
             }
 
             string? transporterName = null;
