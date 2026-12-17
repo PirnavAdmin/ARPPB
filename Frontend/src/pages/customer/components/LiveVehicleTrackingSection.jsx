@@ -117,10 +117,10 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
   }, [isOpen]);
 
   if (!isOpen || !order) return null;
-  if (!loading && !tracking?.vehicleNumber && !tracking?.transporterName) return null;
 
   const statusText = tracking?.trackingStatus || 'Tracking Not Started';
   const hasCoords = tracking?.lastLatitude != null && tracking?.lastLongitude != null;
+  const hasTransport = Boolean(tracking?.vehicleNumber || tracking?.transporterName);
 
   return (
     <div className="bg-[#F5FAF8] border border-[#CCFBF1] rounded-xl p-4 space-y-3">
@@ -148,6 +148,10 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
 
       {loading ? (
         <div className="text-xs text-slate-500 py-4 text-center">Loading live vehicle tracking...</div>
+      ) : !hasTransport ? (
+        <div className="rounded-xl border border-dashed border-[#14B8A6]/40 bg-white p-4 text-center text-xs text-slate-500">
+          Transport &amp; dispatch details have not been added by the seller yet.
+        </div>
       ) : (
         <>
           {hasCoords ? (
