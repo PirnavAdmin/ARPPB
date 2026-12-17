@@ -70,7 +70,7 @@ export default function OrderDetails({ order, isOpen, onClose }) {
     setPaymentError('');
     setPaymentSuccess('');
     try {
-      await apiClient.post(`/api/v1/vendor/orders/${order.id}/payments/${attempt.id}/verify`);
+      await apiClient.post(`/api/v1/vendor/orders/${order.id}/payments/${attempt.id}/verify`, {});
       setConfirmVerifyAttempt(null);
       setPaymentSuccess(`Verified UTR ${attempt.transactionReference || ''} (${formatCurrency(attempt.amount)}).`);
       await fetchOrderPayments();
