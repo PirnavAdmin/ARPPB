@@ -457,6 +457,148 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             rows.ForEach(r => r.Timestamp = r.EventAt.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture));
             return rows;
         }
+
+        public async Task<List<OrderCustomerPaymentInfoDto>> GetCustomerPaymentsAsync(
+            IEnumerable<long> saleIds, IEnumerable<string> orderCodes, CancellationToken ct)
+        {
+            var idsCsv = string.Join(",", saleIds.Where(id => id > 0).Distinct());
+            var codesCsv = string.Join(",", orderCodes.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()).Distinct(StringComparer.OrdinalIgnoreCase));
+            if (idsCsv.Length == 0 && codesCsv.Length == 0)
+            {
+                return new List<OrderCustomerPaymentInfoDto>();
+            }
+
+            return await _db.ProcAsync(
+                "sp_vp_order_customer_payments_by_orders",
+                new (string, object?)[]
+                {
+                    ("p_sale_ids", idsCsv.Length == 0 ? null : idsCsv),
+                    ("p_order_codes", codesCsv.Length == 0 ? null : codesCsv)
+                },
+                RowMapper.ReadListAsync<OrderCustomerPaymentInfoDto>,
+                ct);
+        }
+
+        public Task<OrderDispatchDto?> GetDispatchAsync(long vendorId, long orderId, CancellationToken ct) =>
+            _db.ProcAsync(
+                "sp_vp_order_dispatch_get",
+                new (string, object?)[] { ("p_vendor", vendorId), ("p_order_id", orderId) },
+                async r => await r.ReadAsync(ct) ? ReadDispatchDto(r) : null,
+                ct);
+
+        public async Task<OrderDispatchDto> SaveDispatchAsync(
+            long vendorId, long orderId, UpsertOrderDispatchRequest request, CancellationToken ct) =>
+            await _db.ProcAsync(
+                "sp_vp_order_dispatch_upsert",
+                new (string, object?)[]
+                {
+                    ("p_vendor", vendorId),
+                    ("p_order_id", orderId),
+                    ("p_transporter_name", request.TransporterName.Trim()),
+                    ("p_vehicle_number", request.VehicleNumber.Trim()),
+                    ("p_driver_name", request.DriverName.Trim()),
+                    ("p_driver_contact", request.DriverContact.Trim()),
+                    ("p_lr_number", request.LrNumber.Trim()),
+                    ("p_dispatch_date", request.DispatchDate.Date),
+                    ("p_expected_delivery_date", request.ExpectedDeliveryDate.Date),
+                    ("p_transport_charges", request.TransportCharges),
+                    ("p_notes", string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim())
+                },
+                async r => await r.ReadAsync(ct) ? ReadDispatchDto(r) : null,
+                ct)
+            ?? throw new VendorPortalException(500, "Failed to save dispatch details.");
+
+        public async Task<OrderDispatchDto> UpdateDispatchStatusAsync(
+            long vendorId, long orderId, string status, CancellationToken ct) =>
+            await _db.ProcAsync(
+                "sp_vp_order_dispatch_update_status",
+                new (string, object?)[]
+                {
+                    ("p_vendor", vendorId),
+                    ("p_order_id", orderId),
+                    ("p_status", status.Trim())
+                },
+                async r => await r.ReadAsync(ct) ? ReadDispatchDto(r) : null,
+                ct)
+            ?? throw new VendorPortalException(500, "Failed to update shipment status.");
+
+        public Task<VendorTrackingDto> StartTrackingAsync(long vendorId, long orderId, string sessionId, CancellationToken ct) =>
+            ExecuteTrackingProcAsync(
+                "sp_vp_order_tracking_start",
+                new (string, object?)[] { ("p_vendor", vendorId), ("p_order_id", orderId), ("p_session_id", sessionId) },
+                ct);
+
+        public Task<VendorTrackingDto> PauseTrackingAsync(long vendorId, long orderId, CancellationToken ct) =>
+            ExecuteTrackingProcAsync(
+                "sp_vp_order_tracking_pause",
+                new (string, object?)[] { ("p_vendor", vendorId), ("p_order_id", orderId) },
+                ct);
+
+        public Task<VendorTrackingDto> ResumeTrackingAsync(long vendorId, long orderId, CancellationToken ct) =>
+            ExecuteTrackingProcAsync(
+                "sp_vp_order_tracking_resume",
+                new (string, object?)[] { ("p_vendor", vendorId), ("p_order_id", orderId) },
+                ct);
+
+        public Task<VendorTrackingDto> StopTrackingAsync(long vendorId, long orderId, CancellationToken ct) =>
+            ExecuteTrackingProcAsync(
+                "sp_vp_order_tracking_stop",
+                new (string, object?)[] { ("p_vendor", vendorId), ("p_order_id", orderId) },
+                ct);
+
+        public Task<VendorTrackingDto> PushTrackingLocationAsync(
+            long vendorId, long orderId, string? sessionId, decimal latitude, decimal longitude, CancellationToken ct) =>
+            ExecuteTrackingProcAsync(
+                "sp_vp_order_tracking_push_location",
+                new (string, object?)[]
+                {
+                    ("p_vendor", vendorId),
+                    ("p_order_id", orderId),
+                    ("p_session_id", sessionId),
+                    ("p_lat", latitude),
+                    ("p_lng", longitude)
+                },
+                ct);
+
+        private async Task<VendorTrackingDto> ExecuteTrackingProcAsync(
+            string procName, (string Name, object? Value)[] args, CancellationToken ct) =>
+            await _db.ProcAsync(
+                procName,
+                args,
+                async r => await r.ReadAsync(ct) ? ReadTrackingDto(r) : null,
+                ct)
+            ?? throw new VendorPortalException(404, "Dispatch record not found.");
+
+        private static OrderDispatchDto ReadDispatchDto(System.Data.Common.DbDataReader reader) => new()
+        {
+            Id = reader.GetInt64(reader.GetOrdinal("id")),
+            OrderId = reader.GetInt64(reader.GetOrdinal("order_id")),
+            VendorId = reader.GetInt64(reader.GetOrdinal("vendor_id")),
+            TransporterName = reader.GetString(reader.GetOrdinal("transporter_name")),
+            VehicleNumber = reader.GetString(reader.GetOrdinal("vehicle_number")),
+            DriverName = reader.GetString(reader.GetOrdinal("driver_name")),
+            DriverContact = reader.GetString(reader.GetOrdinal("driver_contact")),
+            LrNumber = reader.GetString(reader.GetOrdinal("lr_number")),
+            DispatchDate = reader.GetDateTime(reader.GetOrdinal("dispatch_date")).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            ExpectedDeliveryDate = reader.GetDateTime(reader.GetOrdinal("expected_delivery_date")).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            TransportCharges = reader.GetDecimal(reader.GetOrdinal("transport_charges")),
+            Notes = reader.IsDBNull(reader.GetOrdinal("notes")) ? null : reader.GetString(reader.GetOrdinal("notes")),
+            ShipmentStatus = reader.GetString(reader.GetOrdinal("shipment_status")),
+            DetailsSavedAt = reader.IsDBNull(reader.GetOrdinal("details_saved_at")) ? null : reader.GetDateTime(reader.GetOrdinal("details_saved_at")),
+            DispatchedAt = reader.IsDBNull(reader.GetOrdinal("dispatched_at")) ? null : reader.GetDateTime(reader.GetOrdinal("dispatched_at")),
+            DeliveredAt = reader.IsDBNull(reader.GetOrdinal("delivered_at")) ? null : reader.GetDateTime(reader.GetOrdinal("delivered_at")),
+            UpdatedAt = reader.GetDateTime(reader.GetOrdinal("updated_at"))
+        };
+
+        private static VendorTrackingDto ReadTrackingDto(System.Data.Common.DbDataReader reader) => new()
+        {
+            OrderId = reader.GetInt64(reader.GetOrdinal("order_id")),
+            TrackingStatus = reader.GetString(reader.GetOrdinal("tracking_status")),
+            TrackingSessionId = reader.IsDBNull(reader.GetOrdinal("tracking_session_id")) ? null : reader.GetString(reader.GetOrdinal("tracking_session_id")),
+            LastLatitude = reader.IsDBNull(reader.GetOrdinal("last_latitude")) ? null : reader.GetDecimal(reader.GetOrdinal("last_latitude")),
+            LastLongitude = reader.IsDBNull(reader.GetOrdinal("last_longitude")) ? null : reader.GetDecimal(reader.GetOrdinal("last_longitude")),
+            LastLocationAt = reader.IsDBNull(reader.GetOrdinal("last_location_at")) ? null : reader.GetDateTime(reader.GetOrdinal("last_location_at"))
+        };
     }
 
     // =============================================================

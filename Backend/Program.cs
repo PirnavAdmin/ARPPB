@@ -301,6 +301,9 @@ await app.EnsureDailyMarketPricesStoredProceduresAsync();
 // ENSURE FARMER DASHBOARD STORED PROCEDURES EXIST
 await app.EnsureFarmerDashboardStoredProceduresAsync();
 
+// ENSURE VENDOR PORTAL DATA ACCESS STORED PROCEDURES EXIST
+await app.EnsureVendorPortalDataAccessStoredProceduresAsync();
+
 // RUN
 app.Run();
 

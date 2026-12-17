@@ -882,4 +882,72 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
     {
         public int Updated { get; set; }
     }
+
+    // -----------------------------------------------------------------
+    // Order Dispatch, Live Vehicle Tracking & Customer Payment Lookup
+    // -----------------------------------------------------------------
+    public sealed class OrderDispatchDto
+    {
+        public long Id { get; set; }
+        public long OrderId { get; set; }
+        public long VendorId { get; set; }
+        public string TransporterName { get; set; } = string.Empty;
+        public string VehicleNumber { get; set; } = string.Empty;
+        public string DriverName { get; set; } = string.Empty;
+        public string DriverContact { get; set; } = string.Empty;
+        public string LrNumber { get; set; } = string.Empty;
+        public string DispatchDate { get; set; } = string.Empty;
+        public string ExpectedDeliveryDate { get; set; } = string.Empty;
+        public decimal TransportCharges { get; set; }
+        public string? Notes { get; set; }
+        public string ShipmentStatus { get; set; } = string.Empty;
+        public DateTime? DetailsSavedAt { get; set; }
+        public DateTime? DispatchedAt { get; set; }
+        public DateTime? DeliveredAt { get; set; }
+        public DateTime UpdatedAt { get; set; }
+    }
+
+    public sealed class UpsertOrderDispatchRequest
+    {
+        public string TransporterName { get; set; } = string.Empty;
+        public string VehicleNumber { get; set; } = string.Empty;
+        public string DriverName { get; set; } = string.Empty;
+        public string DriverContact { get; set; } = string.Empty;
+        public string LrNumber { get; set; } = string.Empty;
+        public DateTime DispatchDate { get; set; }
+        public DateTime ExpectedDeliveryDate { get; set; }
+        public decimal TransportCharges { get; set; }
+        public string? Notes { get; set; }
+    }
+
+    public sealed class UpdateOrderDispatchStatusRequest
+    {
+        public string Status { get; set; } = string.Empty;
+    }
+
+    public sealed class PushTrackingLocationRequest
+    {
+        public string? SessionId { get; set; }
+        public decimal Latitude { get; set; }
+        public decimal Longitude { get; set; }
+    }
+
+    public sealed class VendorTrackingDto
+    {
+        public long OrderId { get; set; }
+        public string TrackingStatus { get; set; } = string.Empty;
+        public string? TrackingSessionId { get; set; }
+        public decimal? LastLatitude { get; set; }
+        public decimal? LastLongitude { get; set; }
+        public DateTime? LastLocationAt { get; set; }
+    }
+
+    public sealed class OrderCustomerPaymentInfoDto
+    {
+        public long? SaleId { get; set; }
+        public string? OrderCode { get; set; }
+        public string? LatestTransactionReference { get; set; }
+        public decimal Amount { get; set; }
+        public string? PaymentStatus { get; set; }
+    }
 }

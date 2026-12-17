@@ -104,4 +104,59 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
         public string? PaymentStatus { get; set; }
         public decimal? DueAmount { get; set; }
     }
+
+    public sealed class PurchaseTransportDto
+    {
+        public long Id { get; set; }
+        public long PurchaseId { get; set; }
+        public string? PurchaseCode { get; set; }
+        public string TransporterName { get; set; } = string.Empty;
+        public string VehicleNumber { get; set; } = string.Empty;
+        public string DriverName { get; set; } = string.Empty;
+        public string DriverContact { get; set; } = string.Empty;
+        public string LrNumber { get; set; } = string.Empty;
+        public string DispatchDate { get; set; } = string.Empty;
+        public string ExpectedDeliveryDate { get; set; } = string.Empty;
+        public decimal TransportCharges { get; set; }
+        public string? Notes { get; set; }
+        public string ShipmentStatus { get; set; } = string.Empty;
+        public DateTime? DispatchedAt { get; set; }
+        public DateTime? DeliveredAt { get; set; }
+        public string TrackingStatus { get; set; } = string.Empty;
+        public string? TrackingSessionId { get; set; }
+        public DateTime? TrackingStartedAt { get; set; }
+        public DateTime? TrackingPausedAt { get; set; }
+        public DateTime? TrackingStoppedAt { get; set; }
+        public decimal? LastLatitude { get; set; }
+        public decimal? LastLongitude { get; set; }
+        public DateTime? LastLocationAt { get; set; }
+        public string? ReceivingRemarks { get; set; }
+    }
+
+    public sealed class PurchaseTrackingPointDto
+    {
+        public decimal Latitude { get; set; }
+        public decimal Longitude { get; set; }
+        public DateTime RecordedAt { get; set; }
+    }
+
+    public sealed class PurchaseTransportTrackingResponseDto
+    {
+        public PurchaseTransportDto Transport { get; set; } = new();
+        public List<PurchaseTrackingPointDto> Points { get; set; } = new();
+    }
+
+    public sealed class ConfirmGoodsReceiptRequest
+    {
+        public string? Remarks { get; set; }
+    }
+
+    public sealed class ConfirmGoodsReceiptResultDto
+    {
+        public long PurchaseId { get; set; }
+        public string ShipmentStatus { get; set; } = string.Empty;
+        public string TrackingStatus { get; set; } = string.Empty;
+        public DateTime? DeliveredAt { get; set; }
+        public string? ReceivingRemarks { get; set; }
+    }
 }

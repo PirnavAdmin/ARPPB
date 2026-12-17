@@ -1017,15 +1017,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var cropsByMobile = new Dictionary<string, List<VendorFarmerCropDto>>(StringComparer.OrdinalIgnoreCase);
 
             await using var cmd = conn.CreateCommand();
-            cmd.CommandText = @"
-                SELECT fc.`id`, fc.`crop_name`, fc.`crop_variety`, fc.`quality_grade`, fc.`unit`, fc.`expected_selling_price`,
-                       COALESCE(NULLIF(TRIM(f.`FarmerCode`), ''), CONCAT('FAR-', YEAR(u.`CreatedAt`), '-', LPAD(u.`Id`, 4, '0'))) AS `FarmerCode`,
-                       COALESCE(NULLIF(TRIM(u.`Mobile`), ''), COALESCE(f.`Mobile`, '')) AS `Mobile`
-                FROM `farmer_crops` fc
-                INNER JOIN `Farmers` f ON f.`Id` = fc.`farmer_id`
-                INNER JOIN `Users` u ON u.`Id` = f.`UserId` AND u.`Role` = 'Farmer'
-                WHERE fc.`is_active` = 1 AND NULLIF(TRIM(fc.`crop_name`), '') IS NOT NULL
-                ORDER BY fc.`crop_name` ASC, fc.`id` DESC;";
+            cmd.CommandText = "CALL sp_VendorPartners_GetActiveFarmerCrops();";
 
             await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
@@ -1136,23 +1128,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var rawRows = new List<(long MiddlemanId, long Id, string CropName, string CropVariety, decimal AvailableQty, string Unit, decimal AvgRate, string QualityGrade)>();
             await using (var cmd = conn.CreateCommand())
             {
-                var paramNames = new List<string>(ids.Count);
-                for (int i = 0; i < ids.Count; i++)
-                {
-                    var pName = $"@m{i}";
-                    paramNames.Add(pName);
-                    AddParam(cmd, pName, ids[i]);
-                }
-
-                cmd.CommandText = $@"
-                    SELECT `id`, `middleman_id`, `crop_name`, `crop_variety`, `available_quantity`, `unit`,
-                           CASE WHEN `average_cost` > 0 THEN `average_cost` ELSE `purchase_rate` END AS `rate`,
-                           COALESCE(NULLIF(TRIM(`quality_grade`), ''), 'Grade A') AS `quality_grade`
-                    FROM `middleman_inventory`
-                    WHERE `middleman_id` IN ({string.Join(",", paramNames)})
-                      AND `available_quantity` > 0
-                      AND NULLIF(TRIM(`crop_name`), '') IS NOT NULL
-                    ORDER BY `crop_name` ASC, `id` ASC;";
+                cmd.CommandText = "CALL sp_VendorPartners_GetMiddlemanInventoryByUserIds(@p_user_ids);";
+                AddParam(cmd, "@p_user_ids", string.Join(",", ids));
 
                 await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
                 while (await reader.ReadAsync(cancellationToken))
@@ -1226,12 +1203,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             await using (var cmd = conn.CreateCommand())
             {
-                cmd.CommandText = @"
-                    SELECT vml.`VendorMiddlemanId`, vml.`MiddlemanId`
-                    FROM `vendor_middleman_links` vml
-                    INNER JOIN `vendor_middlemen` vm ON vm.`Id` = vml.`VendorMiddlemanId`
-                    WHERE vm.`VendorId` = @p_vid;";
-                AddParam(cmd, "@p_vid", vendorId);
+                cmd.CommandText = "CALL sp_VendorPartners_GetMiddlemanLinksByVendor(@p_vendor_id);";
+                AddParam(cmd, "@p_vendor_id", vendorId);
                 await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
                 while (await reader.ReadAsync(cancellationToken))
                 {
@@ -1241,13 +1214,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             await using (var cmd = conn.CreateCommand())
             {
-                cmd.CommandText = @"
-                    SELECT u.`Id`,
-                           COALESCE(NULLIF(TRIM(mp.`MiddlemanPortalId`), ''), CONCAT('MID-', YEAR(u.`CreatedAt`), '-', LPAD(u.`Id`, 4, '0'))) AS `PortalCode`,
-                           COALESCE(NULLIF(TRIM(u.`Mobile`), ''), COALESCE(mp.`Mobile`, '')) AS `Mobile`
-                    FROM `Users` u
-                    LEFT JOIN `MiddlemanProfiles` mp ON mp.`UserId` = u.`Id`
-                    WHERE u.`Role` IN ('Middleman', '2') AND u.`IsActive` = 1;";
+                cmd.CommandText = "CALL sp_VendorPartners_GetActiveMiddlemanPortalUsers();";
                 await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
                 while (await reader.ReadAsync(cancellationToken))
                 {
@@ -1306,19 +1273,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             if (ids.Count == 0) return result;
 
             await using var cmd = conn.CreateCommand();
-            var paramNames = new List<string>(ids.Count);
-            for (int i = 0; i < ids.Count; i++)
-            {
-                var pName = $"@p_loc_uid_{i}";
-                paramNames.Add(pName);
-                AddParam(cmd, pName, ids[i]);
-            }
-
-            cmd.CommandText = $@"
-                SELECT `UserId`, `PremisesAddress`, `VillageArea`, `Mandal`,
-                       `District`, `State`, `PinCode`, `Country`, `Latitude`, `Longitude`
-                FROM `MiddlemanProfiles`
-                WHERE `UserId` IN ({string.Join(",", paramNames)});";
+            cmd.CommandText = "CALL sp_VendorPartners_GetMiddlemanLocationsByUserIds(@p_user_ids);";
+            AddParam(cmd, "@p_user_ids", string.Join(",", ids));
 
             await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
