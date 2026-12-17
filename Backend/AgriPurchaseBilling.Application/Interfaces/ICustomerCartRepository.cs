@@ -31,7 +31,8 @@ namespace AgriPurchaseBilling.Application.Interfaces
             List<VpOtpConfirmation> confirmations,
             List<CustomerNotification> notifications,
             Dictionary<long, decimal> stockDeltas,
-            CancellationToken cancellationToken = default);
+            CancellationToken cancellationToken = default,
+            List<(VpSale Order, string PaymentMethod, string TransactionReference)>? checkoutPayments = null);
     }
 }
 

@@ -22,9 +22,15 @@ namespace AgriPurchaseBilling.Domain.Entities
 
         public string PaymentMethod { get; set; } = string.Empty;
 
+        public string PaymentMode { get; set; } = "Full";
+
         public string PaymentStatus { get; set; } = string.Empty;
 
         public decimal Amount { get; set; }
+
+        public decimal LegacyConfirmedBaseline { get; set; }
+
+        public int? BaselineCutoffAttemptId { get; set; }
 
         public string? LatestTransactionReference { get; set; }
 

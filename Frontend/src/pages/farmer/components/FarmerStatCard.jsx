@@ -8,6 +8,7 @@ export function FarmerStatCard({
   icon: Icon,
   trend = null, // { value: '+8.4%', direction: 'up' | 'down' } or null
   onClick = null,
+  isActive = false,
 }) {
   const Wrapper = onClick ? 'button' : 'div';
   const subText = description || subtitle;
@@ -16,7 +17,11 @@ export function FarmerStatCard({
     <Wrapper
       type={onClick ? 'button' : undefined}
       onClick={onClick || undefined}
-      className={`group w-full min-h-[116px] text-left rounded-xl bg-white border border-[#E2E8F0] p-4 shadow-xs flex flex-col justify-between gap-2 transition-all duration-200 ${
+      className={`group w-full min-h-[116px] text-left rounded-xl bg-white border p-4 shadow-xs flex flex-col justify-between gap-2 transition-all duration-200 ${
+        isActive
+          ? 'border-[#0F766E] ring-2 ring-[#0F766E]/25 bg-[#F0FDFA]/40'
+          : 'border-[#E2E8F0]'
+      } ${
         onClick
           ? 'hover:border-[#14B8A6] hover:shadow-md hover:-translate-y-0.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20'
           : ''

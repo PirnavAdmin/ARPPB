@@ -570,6 +570,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 PaidAmount = paid,
                 OutstandingAmount = outstanding,
                 PaymentStatus = paySt,
+                PaymentMethod = v.PaymentTerms,
                 ConfirmationDate = isConfirmed ? v.UpdatedAt : null,
                 OrderSource = "Customer Portal",
                 RejectionReason = v.CancelReason,
@@ -701,6 +702,17 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 if (paymentMap.TryGetValue(codeKey, out var pmts))
                 {
                     dto.PaymentHistory = pmts.Select(MapPaymentToDto).ToList();
+                    var latestWithRef = pmts
+                        .OrderByDescending(p => p.PaymentDate)
+                        .ThenByDescending(p => p.Id)
+                        .FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.ReferenceNo));
+                    if (latestWithRef != null)
+                    {
+                        dto.UtrNumber = latestWithRef.ReferenceNo!.Trim();
+                        dto.TransactionReference = dto.UtrNumber;
+                        dto.TransactionDate = latestWithRef.PaymentDate;
+                        dto.PaymentMethod ??= latestWithRef.PaymentMode;
+                    }
                 }
 
                 allItems.Add(dto);
@@ -721,6 +733,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 if (!string.IsNullOrEmpty(orderCodeKey)) seenCodes.Add(orderCodeKey);
                 allItems.Add(MapVpSaleToCustomerDto(v, effectiveId));
             }
+
+            await AttachCustomerPaymentUtrAsync(effectiveId, allItems);
 
             IEnumerable<MiddlemanCustomerSaleDto> filtered = allItems;
 
@@ -793,6 +807,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     x.CustomerId.ToLower().Contains(s) ||
                     x.CustomerName.ToLower().Contains(s) ||
                     x.CropName.ToLower().Contains(s) ||
+                    (x.UtrNumber != null && x.UtrNumber.ToLower().Contains(s)) ||
                     (x.Mobile != null && x.Mobile.Contains(s)));
             }
 
@@ -836,7 +851,10 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         v.VendorId == 0 &&
                         v.OrderStatus != "Draft" &&
                         (v.SaleCode == cleanSaleId || v.OrderCode == cleanSaleId || v.Id.ToString() == cleanSaleId));
-                return vpIncoming != null ? MapVpSaleToCustomerDto(vpIncoming, effectiveId) : null;
+                if (vpIncoming == null) return null;
+                var vpDto = MapVpSaleToCustomerDto(vpIncoming, effectiveId);
+                await AttachCustomerPaymentUtrAsync(effectiveId, new[] { vpDto });
+                return vpDto;
             }
 
             var dto = MapToSaleDto(sale);
@@ -902,8 +920,89 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 .OrderBy(p => p.PaymentDate)
                 .ToListAsync();
             dto.PaymentHistory = pmts.Select(MapPaymentToDto).ToList();
+            var latestRefPmt = pmts
+                .OrderByDescending(p => p.PaymentDate)
+                .ThenByDescending(p => p.Id)
+                .FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.ReferenceNo));
+            if (latestRefPmt != null)
+            {
+                dto.UtrNumber = latestRefPmt.ReferenceNo!.Trim();
+                dto.TransactionReference = dto.UtrNumber;
+                dto.TransactionDate = latestRefPmt.PaymentDate;
+                dto.PaymentMethod ??= latestRefPmt.PaymentMode;
+            }
 
+            await AttachCustomerPaymentUtrAsync(effectiveId, new[] { dto });
             return dto;
+        }
+
+        private async Task AttachCustomerPaymentUtrAsync(long middlemanId, IReadOnlyList<MiddlemanCustomerSaleDto> sales)
+        {
+            if (sales == null || sales.Count == 0) return;
+            try
+            {
+                var saleIds = sales.Select(s => s.Id).Where(id => id > 0).Distinct().ToList();
+                var saleCodes = sales
+                    .Select(s => s.SaleId?.Trim())
+                    .Where(c => !string.IsNullOrWhiteSpace(c))
+                    .Select(c => c!)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                if (saleIds.Count == 0 && saleCodes.Count == 0) return;
+
+                var cpRows = await _context.CustomerPayments
+                    .AsNoTracking()
+                    .Where(p => (p.SellerType == "Middleman" || p.SellerId == middlemanId)
+                             && ((p.SaleId.HasValue && saleIds.Contains(p.SaleId.Value))
+                                 || (p.OrderCode != null && saleCodes.Contains(p.OrderCode))))
+                    .OrderByDescending(p => p.UpdatedAt)
+                    .ThenByDescending(p => p.Id)
+                    .Select(p => new
+                    {
+                        p.SaleId,
+                        p.OrderCode,
+                        p.LatestTransactionReference,
+                        p.LatestTransactionDate,
+                        p.PaymentMethod
+                    })
+                    .ToListAsync();
+
+                var bySaleId = new Dictionary<long, (string Utr, DateTime? Date, string? Method)>();
+                var byCode = new Dictionary<string, (string Utr, DateTime? Date, string? Method)>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var row in cpRows)
+                {
+                    if (string.IsNullOrWhiteSpace(row.LatestTransactionReference)) continue;
+                    var info = (row.LatestTransactionReference.Trim(), row.LatestTransactionDate, row.PaymentMethod);
+                    if (row.SaleId.HasValue && !bySaleId.ContainsKey(row.SaleId.Value))
+                        bySaleId[row.SaleId.Value] = info;
+                    if (!string.IsNullOrWhiteSpace(row.OrderCode) && !byCode.ContainsKey(row.OrderCode.Trim()))
+                        byCode[row.OrderCode.Trim()] = info;
+                }
+
+                foreach (var sale in sales)
+                {
+                    (string Utr, DateTime? Date, string? Method) matched = default;
+                    bool found = bySaleId.TryGetValue(sale.Id, out matched)
+                        || (!string.IsNullOrWhiteSpace(sale.SaleId) && byCode.TryGetValue(sale.SaleId.Trim(), out matched));
+
+                    if (found && !string.IsNullOrWhiteSpace(matched.Utr))
+                    {
+                        sale.UtrNumber = matched.Utr;
+                        sale.TransactionReference = matched.Utr;
+                        sale.TransactionDate ??= matched.Date;
+                        if (string.IsNullOrWhiteSpace(sale.PaymentMethod) && !string.IsNullOrWhiteSpace(matched.Method))
+                        {
+                            sale.PaymentMethod = matched.Method;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Non-blocking enrichment
+            }
         }
 
         public async Task<MiddlemanCustomerSaleDto> CreateCustomerSaleAsync(long middlemanId, CreateMiddlemanCustomerSaleRequest request)

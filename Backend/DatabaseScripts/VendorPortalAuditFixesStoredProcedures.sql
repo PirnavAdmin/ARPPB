@@ -1335,8 +1335,9 @@ BEGIN
         `MobileNumber` VARCHAR(20), `BillNumber` VARCHAR(50), `CropName` VARCHAR(100),
         `CropVariety` VARCHAR(100), `Quantity` DECIMAL(12,2), `Unit` VARCHAR(20),
         `RatePerUnit` DECIMAL(12,2), `TotalAmount` DECIMAL(14,2), `DueAmount` DECIMAL(14,2),
-        `PaidAmount` DECIMAL(14,2), `PaymentStatus` VARCHAR(30), `PurchaseDate` DATETIME(6),
-        `CreatedAt` DATETIME(6)
+        `PaidAmount` DECIMAL(14,2), `PaymentStatus` VARCHAR(30), `OrderStatus` VARCHAR(30),
+        `RejectionReason` VARCHAR(500), `DecisionAt` DATETIME(6),
+        `PurchaseDate` DATETIME(6), `CreatedAt` DATETIME(6)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
     IF p_supplier_category IS NULL OR LOWER(p_supplier_category) = 'all' OR LOWER(p_supplier_category) = 'farmer' THEN
@@ -1344,6 +1345,7 @@ BEGIN
         SELECT p.`Id`, p.`PurchaseCode`, 'Farmer', f.`Id`, f.`FarmerCode`, f.`FullName`, f.`MobileNumber`,
                p.`BillNumber`, p.`CropName`, p.`CropVariety`, p.`Quantity`, p.`Unit`, p.`RatePerUnit`,
                p.`TotalAmount`, p.`DueAmount`, (p.`TotalAmount` - p.`DueAmount`), p.`PaymentStatus`,
+               COALESCE(NULLIF(TRIM(p.`OrderStatus`), ''), 'Accepted'), p.`RejectionReason`, p.`DecisionAt`,
                p.`PurchaseDate`, p.`CreatedAt`
         FROM `vendor_farmer_purchases` p
         INNER JOIN `vendor_farmers` f ON p.`FarmerId` = f.`Id`
@@ -1369,6 +1371,7 @@ BEGIN
                COALESCE(NULLIF(TRIM(m.`BusinessName`), ''), m.`FullName`), m.`MobileNumber`,
                p.`BillNumber`, p.`CropName`, p.`CropVariety`, p.`Quantity`, p.`Unit`, p.`RatePerUnit`,
                p.`TotalAmount`, p.`DueAmount`, (p.`TotalAmount` - p.`DueAmount`), p.`PaymentStatus`,
+               COALESCE(NULLIF(TRIM(p.`OrderStatus`), ''), 'Pending'), p.`RejectionReason`, p.`DecisionAt`,
                p.`PurchaseDate`, p.`CreatedAt`
         FROM `vendor_middleman_purchases` p
         INNER JOIN `vendor_middlemen` m ON p.`MiddlemanId` = m.`Id`
@@ -1445,6 +1448,20 @@ BEGIN
     FROM vendor_customers vc
    WHERE vc.VendorId = p_vendor AND vc.Id = p_customer_user
    LIMIT 1;
+
+  -- CV-5: If selected from vendor_customers, resolve the platform Users.Id (by mobile/email) so Customer Portal sees the sale
+  IF v_target_customer_id IS NOT NULL THEN
+    SELECT COALESCE((
+      SELECT u.Id
+        FROM Users u
+       WHERE u.Role = 'Customer' AND u.IsActive = 1
+         AND (
+               (v_mobile IS NOT NULL AND v_mobile <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(u.Mobile, ''), '[^0-9]', ''), 10) = RIGHT(REGEXP_REPLACE(v_mobile, '[^0-9]', ''), 10))
+            OR (v_email IS NOT NULL AND v_email <> '' AND LOWER(TRIM(COALESCE(u.Email, ''))) = LOWER(TRIM(v_email)))
+         )
+       LIMIT 1
+    ), p_customer_user) INTO p_customer_user;
+  END IF;
 
   -- 2. Fallback to platform Customers table (only active customers)
   IF v_cust_code IS NULL THEN

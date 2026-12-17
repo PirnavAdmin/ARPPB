@@ -2,7 +2,6 @@ using AgriPurchaseBilling.Application.DTOs.VendorPortal;
 using AgriPurchaseBilling.Application.Interfaces.VendorPortal;
 using AgriPurchaseBilling.Infrastructure.Data;
 using Microsoft.AspNetCore.Mvc;
-using MySqlConnector;
 using Microsoft.EntityFrameworkCore;
 
 namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
@@ -19,20 +18,16 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
 
         private readonly IVendorOrdersRepository _orders;
         private readonly IVendorSalesRepository _sales;
-        private readonly string _connectionString;
         private readonly AppDbContext _db;
 
         public VendorOrdersController(
             IVendorResolver resolver,
             IVendorOrdersRepository orders,
             IVendorSalesRepository sales,
-            IConfiguration configuration,
             AppDbContext db) : base(resolver)
         {
             _orders = orders;
             _sales = sales;
-            _connectionString = configuration.GetConnectionString("DefaultConnection")
-                ?? throw new InvalidOperationException("DefaultConnection is not configured.");
             _db = db;
         }
 
@@ -223,6 +218,209 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             return dto;
         }
 
+        private async Task<AgriPurchaseBilling.Domain.Entities.VpSale?> FindVendorSaleAsync(long vendorId, string id, bool asNoTracking, CancellationToken ct)
+        {
+            string clean = (id ?? string.Empty).Trim();
+            bool isNumeric = long.TryParse(clean, out long numericId);
+            var query = asNoTracking ? _db.VpSales.AsNoTracking() : _db.VpSales.AsQueryable();
+            return await query.FirstOrDefaultAsync(
+                s => s.VendorId == vendorId && (isNumeric ? s.Id == numericId : s.OrderCode == clean),
+                ct);
+        }
+
+        [HttpGet("{id}/payments")]
+        public async Task<IActionResult> GetOrderPayments(string id, CancellationToken ct)
+        {
+            long vendorId = await VendorIdAsync(ct);
+            var sale = await FindVendorSaleAsync(vendorId, id, asNoTracking: true, ct);
+            if (sale == null) return NotFound(new { success = false, message = "Order not found." });
+
+            var payment = await _db.CustomerPayments.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.SellerType == "Vendor" && p.SellerId == vendorId && (p.SaleId == sale.Id || p.OrderCode == sale.OrderCode), ct);
+
+            var attempts = payment == null
+                ? new List<AgriPurchaseBilling.Domain.Entities.CustomerPaymentAttempt>()
+                : await _db.CustomerPaymentAttempts.AsNoTracking()
+                    .Where(a => a.CustomerPaymentId == payment.Id)
+                    .OrderByDescending(a => a.SubmittedAt)
+                    .ToListAsync(ct);
+
+            decimal confirmedPaid = payment == null
+                ? sale.AmountReceived
+                : payment.LegacyConfirmedBaseline + attempts
+                    .Where(a => a.AttemptStatus == "Verified" && (!payment.BaselineCutoffAttemptId.HasValue || a.Id > payment.BaselineCutoffAttemptId.Value))
+                    .Sum(a => a.Amount);
+            decimal pendingAmount = attempts.Where(a => a.AttemptStatus == "Pending Verification").Sum(a => a.Amount);
+            decimal remaining = Math.Max(0m, sale.TotalAmount - confirmedPaid);
+
+            return Success(new
+            {
+                orderId = sale.Id,
+                orderCode = sale.OrderCode,
+                orderTotal = sale.TotalAmount,
+                verifiedPaidAmount = confirmedPaid,
+                pendingVerificationAmount = pendingAmount,
+                remainingBalance = remaining,
+                paymentMode = payment?.PaymentMode ?? "Full",
+                paymentStatus = payment?.PaymentStatus ?? sale.PaymentStatus,
+                attempts = attempts.Select(a => new
+                {
+                    id = a.Id,
+                    attemptNumber = a.AttemptNumber,
+                    paymentMethod = a.PaymentMethod,
+                    amount = a.Amount,
+                    transactionReference = a.TransactionReference,
+                    transactionDate = a.TransactionDate,
+                    attemptStatus = a.AttemptStatus,
+                    rejectionReason = a.RejectionReason,
+                    submittedAt = a.SubmittedAt,
+                    reviewedAt = a.ReviewedAt
+                })
+            });
+        }
+
+        [HttpPost("{id}/payments/{attemptId:long}/verify")]
+        public async Task<IActionResult> VerifyPaymentAttempt(string id, long attemptId, CancellationToken ct)
+        {
+            long vendorId = await VendorIdAsync(ct);
+            var now = DateTime.UtcNow;
+
+            try
+            {
+                var strategy = _db.Database.CreateExecutionStrategy();
+                return await strategy.ExecuteAsync<IActionResult>(async () =>
+                {
+                    await using var tx = await _db.Database.BeginTransactionAsync(ct);
+                    var sale = await FindVendorSaleAsync(vendorId, id, asNoTracking: false, ct);
+                    if (sale == null) return NotFound(new { success = false, message = "Order not found." });
+
+                    var payment = (await _db.CustomerPayments
+                        .FromSqlRaw("SELECT * FROM customer_payments WHERE seller_type = 'Vendor' AND seller_id = {0} AND (sale_id = {1} OR order_code = {2}) LIMIT 1 FOR UPDATE", vendorId, sale.Id, sale.OrderCode)
+                        .ToListAsync(ct))
+                        .FirstOrDefault();
+                    if (payment == null) return NotFound(new { success = false, message = "Payment record not found." });
+
+                    var attempt = await _db.CustomerPaymentAttempts
+                        .FirstOrDefaultAsync(a => a.Id == attemptId && a.CustomerPaymentId == payment.Id, ct);
+                    if (attempt == null) return NotFound(new { success = false, message = "Payment attempt not found." });
+
+                    if (attempt.AttemptStatus == "Verified")
+                    {
+                        await tx.CommitAsync(ct);
+                        return Success(new { attemptId = attempt.Id, attemptStatus = attempt.AttemptStatus, paymentStatus = payment.PaymentStatus }, "Payment already verified.");
+                    }
+                    if (attempt.AttemptStatus != "Pending Verification")
+                    {
+                        return BadRequest(new { success = false, message = $"Cannot verify attempt in status '{attempt.AttemptStatus}'." });
+                    }
+
+                    attempt.AttemptStatus = "Verified";
+                    attempt.ReviewedAt = now;
+                    await _db.SaveChangesAsync(ct);
+
+                    var allAttempts = await _db.CustomerPaymentAttempts.AsNoTracking()
+                        .Where(a => a.CustomerPaymentId == payment.Id)
+                        .ToListAsync(ct);
+                    decimal confirmedPaid = payment.LegacyConfirmedBaseline + allAttempts
+                        .Where(a => a.AttemptStatus == "Verified" && (!payment.BaselineCutoffAttemptId.HasValue || a.Id > payment.BaselineCutoffAttemptId.Value))
+                        .Sum(a => a.Amount);
+                    bool hasPending = allAttempts.Any(a => a.AttemptStatus == "Pending Verification");
+                    string newStatus = confirmedPaid >= sale.TotalAmount
+                        ? "Paid"
+                        : (confirmedPaid > 0m ? "Partial" : (hasPending ? "Pending Verification" : "Unpaid"));
+
+                    payment.PaymentStatus = newStatus;
+                    payment.VerifiedAt = now;
+                    payment.UpdatedAt = now;
+                    sale.AmountReceived = Math.Min(sale.TotalAmount, confirmedPaid);
+                    sale.PaymentStatus = newStatus;
+                    sale.UpdatedAt = now;
+
+                    await _db.SaveChangesAsync(ct);
+                    await tx.CommitAsync(ct);
+
+                    return Success(new
+                    {
+                        attemptId = attempt.Id,
+                        attemptStatus = attempt.AttemptStatus,
+                        paymentStatus = newStatus,
+                        verifiedPaidAmount = confirmedPaid,
+                        remainingBalance = Math.Max(0m, sale.TotalAmount - confirmedPaid)
+                    }, "Payment verified.");
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { success = false, message = ex.InnerException?.Message ?? ex.Message });
+            }
+        }
+
+        public sealed class RejectPaymentAttemptRequest { public string? Reason { get; set; } }
+
+        [HttpPost("{id}/payments/{attemptId:long}/reject")]
+        public async Task<IActionResult> RejectPaymentAttempt(string id, long attemptId, [FromBody] RejectPaymentAttemptRequest? request, CancellationToken ct)
+        {
+            long vendorId = await VendorIdAsync(ct);
+            var now = DateTime.UtcNow;
+
+            var strategy = _db.Database.CreateExecutionStrategy();
+            return await strategy.ExecuteAsync<IActionResult>(async () =>
+            {
+                await using var tx = await _db.Database.BeginTransactionAsync(ct);
+                var sale = await FindVendorSaleAsync(vendorId, id, asNoTracking: false, ct);
+                if (sale == null) return NotFound(new { success = false, message = "Order not found." });
+
+                var payment = (await _db.CustomerPayments
+                    .FromSqlRaw("SELECT * FROM customer_payments WHERE seller_type = 'Vendor' AND seller_id = {0} AND (sale_id = {1} OR order_code = {2}) LIMIT 1 FOR UPDATE", vendorId, sale.Id, sale.OrderCode)
+                    .ToListAsync(ct))
+                    .FirstOrDefault();
+                if (payment == null) return NotFound(new { success = false, message = "Payment record not found." });
+
+                var attempt = await _db.CustomerPaymentAttempts
+                    .FirstOrDefaultAsync(a => a.Id == attemptId && a.CustomerPaymentId == payment.Id, ct);
+                if (attempt == null) return NotFound(new { success = false, message = "Payment attempt not found." });
+
+                if (attempt.AttemptStatus != "Pending Verification")
+                {
+                    return BadRequest(new { success = false, message = $"Cannot reject attempt in status '{attempt.AttemptStatus}'." });
+                }
+
+                attempt.AttemptStatus = "Rejected";
+                attempt.RejectionReason = string.IsNullOrWhiteSpace(request?.Reason) ? "Rejected by vendor" : request.Reason.Trim();
+                attempt.ReviewedAt = now;
+                await _db.SaveChangesAsync(ct);
+
+                var allAttempts = await _db.CustomerPaymentAttempts.AsNoTracking()
+                    .Where(a => a.CustomerPaymentId == payment.Id)
+                    .ToListAsync(ct);
+                decimal confirmedPaid = payment.LegacyConfirmedBaseline + allAttempts
+                    .Where(a => a.AttemptStatus == "Verified" && (!payment.BaselineCutoffAttemptId.HasValue || a.Id > payment.BaselineCutoffAttemptId.Value))
+                    .Sum(a => a.Amount);
+                bool hasPending = allAttempts.Any(a => a.AttemptStatus == "Pending Verification");
+                string newStatus = confirmedPaid >= sale.TotalAmount
+                    ? "Paid"
+                    : (confirmedPaid > 0m ? "Partial" : (hasPending ? "Pending Verification" : "Rejected"));
+
+                payment.PaymentStatus = newStatus;
+                payment.RejectionReason = attempt.RejectionReason;
+                payment.UpdatedAt = now;
+                sale.PaymentStatus = newStatus;
+                sale.UpdatedAt = now;
+
+                await _db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+
+                return Success(new
+                {
+                    attemptId = attempt.Id,
+                    attemptStatus = attempt.AttemptStatus,
+                    paymentStatus = newStatus,
+                    verifiedPaidAmount = confirmedPaid,
+                    remainingBalance = Math.Max(0m, sale.TotalAmount - confirmedPaid)
+                }, "Payment rejected.");
+            });
+        }
+
         private async Task AttachUtrNumbersAsync(long vendorId, IReadOnlyList<OrderDto> orders, CancellationToken ct)
         {
             if (orders.Count == 0) return;
@@ -230,22 +428,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             var orderCodes = orders.Select(o => o.OrderCode).Where(c => !string.IsNullOrWhiteSpace(c)).Distinct().ToList();
             if (saleIds.Count == 0 && orderCodes.Count == 0) return;
 
-            var rows = await _db.CustomerPayments
-                .AsNoTracking()
-                .Where(p => p.SellerType == "Vendor"
-                         && ((p.SaleId.HasValue && saleIds.Contains(p.SaleId.Value))
-                             || (p.OrderCode != null && orderCodes.Contains(p.OrderCode))))
-                .OrderByDescending(p => p.UpdatedAt)
-                .ThenByDescending(p => p.Id)
-                .Select(p => new
-                {
-                    p.SaleId,
-                    p.OrderCode,
-                    p.LatestTransactionReference,
-                    p.Amount,
-                    p.PaymentStatus
-                })
-                .ToListAsync(ct);
+            var rows = await _orders.GetCustomerPaymentsAsync(saleIds, orderCodes, ct);
 
             if (rows.Count == 0) return;
 
@@ -317,20 +500,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         {
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
-
-            await using var conn = new MySqlConnection(_connectionString);
-            await conn.OpenAsync(ct);
-            await using var cmd = new MySqlCommand("CALL sp_vp_order_dispatch_get(@p_vendor, @p_order_id);", conn);
-            cmd.Parameters.AddWithValue("@p_vendor", vendorId);
-            cmd.Parameters.AddWithValue("@p_order_id", numericId);
-
-            await using var reader = await cmd.ExecuteReaderAsync(ct);
-            if (!await reader.ReadAsync(ct))
-            {
-                return Success<OrderDispatchDto?>(null);
-            }
-
-            return Success<OrderDispatchDto?>(ReadDispatchDto(reader));
+            return Success(await _orders.GetDispatchAsync(vendorId, numericId, ct));
         }
 
         [HttpPut("{id}/dispatch")]
@@ -355,35 +525,8 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
 
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
-
-            await using var conn = new MySqlConnection(_connectionString);
-            await conn.OpenAsync(ct);
-            await using var cmd = new MySqlCommand(
-                "CALL sp_vp_order_dispatch_upsert(@p_vendor, @p_order_id, @p_transporter, @p_vehicle, @p_driver, @p_contact, @p_lr, @p_dispatch_date, @p_expected_date, @p_charges, @p_notes);",
-                conn);
-            cmd.Parameters.AddWithValue("@p_vendor", vendorId);
-            cmd.Parameters.AddWithValue("@p_order_id", numericId);
-            cmd.Parameters.AddWithValue("@p_transporter", request.TransporterName.Trim());
-            cmd.Parameters.AddWithValue("@p_vehicle", request.VehicleNumber.Trim());
-            cmd.Parameters.AddWithValue("@p_driver", request.DriverName.Trim());
-            cmd.Parameters.AddWithValue("@p_contact", request.DriverContact.Trim());
-            cmd.Parameters.AddWithValue("@p_lr", request.LrNumber.Trim());
-            cmd.Parameters.AddWithValue("@p_dispatch_date", request.DispatchDate.Date);
-            cmd.Parameters.AddWithValue("@p_expected_date", request.ExpectedDeliveryDate.Date);
-            cmd.Parameters.AddWithValue("@p_charges", request.TransportCharges);
-            cmd.Parameters.AddWithValue("@p_notes", (object?)request.Notes?.Trim() ?? DBNull.Value);
-
-            try
-            {
-                await using var reader = await cmd.ExecuteReaderAsync(ct);
-                if (!await reader.ReadAsync(ct))
-                    throw new VendorPortalException(500, "Failed to save dispatch details.");
-                return Success(ReadDispatchDto(reader), "Transport details saved successfully.");
-            }
-            catch (MySqlException ex) when (ex.SqlState == "45000")
-            {
-                throw ParseSpException(ex.Message);
-            }
+            var dispatch = await _orders.SaveDispatchAsync(vendorId, numericId, request, ct);
+            return Success(dispatch, "Transport details saved successfully.");
         }
 
         [HttpPut("{id}/dispatch/status")]
@@ -394,93 +537,8 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
 
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
-
-            await using var conn = new MySqlConnection(_connectionString);
-            await conn.OpenAsync(ct);
-            await using var cmd = new MySqlCommand("CALL sp_vp_order_dispatch_update_status(@p_vendor, @p_order_id, @p_status);", conn);
-            cmd.Parameters.AddWithValue("@p_vendor", vendorId);
-            cmd.Parameters.AddWithValue("@p_order_id", numericId);
-            cmd.Parameters.AddWithValue("@p_status", request.Status.Trim());
-
-            try
-            {
-                await using var reader = await cmd.ExecuteReaderAsync(ct);
-                if (!await reader.ReadAsync(ct))
-                    throw new VendorPortalException(500, "Failed to update shipment status.");
-                return Success(ReadDispatchDto(reader), $"Order marked as {request.Status.Trim()}.");
-            }
-            catch (MySqlException ex) when (ex.SqlState == "45000")
-            {
-                throw ParseSpException(ex.Message);
-            }
-        }
-
-        private static VendorPortalException ParseSpException(string message)
-        {
-            var parts = message.Split('|', 2);
-            if (parts.Length == 2 && int.TryParse(parts[0], out var code))
-                return new VendorPortalException(code, parts[1]);
-            return new VendorPortalException(400, message);
-        }
-
-        private static OrderDispatchDto ReadDispatchDto(MySqlDataReader reader) => new()
-        {
-            Id = reader.GetInt64("id"),
-            OrderId = reader.GetInt64("order_id"),
-            VendorId = reader.GetInt64("vendor_id"),
-            TransporterName = reader.GetString("transporter_name"),
-            VehicleNumber = reader.GetString("vehicle_number"),
-            DriverName = reader.GetString("driver_name"),
-            DriverContact = reader.GetString("driver_contact"),
-            LrNumber = reader.GetString("lr_number"),
-            DispatchDate = reader.GetDateTime("dispatch_date").ToString("yyyy-MM-dd"),
-            ExpectedDeliveryDate = reader.GetDateTime("expected_delivery_date").ToString("yyyy-MM-dd"),
-            TransportCharges = reader.GetDecimal("transport_charges"),
-            Notes = reader.IsDBNull(reader.GetOrdinal("notes")) ? null : reader.GetString("notes"),
-            ShipmentStatus = reader.GetString("shipment_status"),
-            DetailsSavedAt = reader.IsDBNull(reader.GetOrdinal("details_saved_at")) ? null : reader.GetDateTime("details_saved_at"),
-            DispatchedAt = reader.IsDBNull(reader.GetOrdinal("dispatched_at")) ? null : reader.GetDateTime("dispatched_at"),
-            DeliveredAt = reader.IsDBNull(reader.GetOrdinal("delivered_at")) ? null : reader.GetDateTime("delivered_at"),
-            UpdatedAt = reader.GetDateTime("updated_at")
-        };
-
-        public sealed class OrderDispatchDto
-        {
-            public long Id { get; set; }
-            public long OrderId { get; set; }
-            public long VendorId { get; set; }
-            public string TransporterName { get; set; } = string.Empty;
-            public string VehicleNumber { get; set; } = string.Empty;
-            public string DriverName { get; set; } = string.Empty;
-            public string DriverContact { get; set; } = string.Empty;
-            public string LrNumber { get; set; } = string.Empty;
-            public string DispatchDate { get; set; } = string.Empty;
-            public string ExpectedDeliveryDate { get; set; } = string.Empty;
-            public decimal TransportCharges { get; set; }
-            public string? Notes { get; set; }
-            public string ShipmentStatus { get; set; } = string.Empty;
-            public DateTime? DetailsSavedAt { get; set; }
-            public DateTime? DispatchedAt { get; set; }
-            public DateTime? DeliveredAt { get; set; }
-            public DateTime UpdatedAt { get; set; }
-        }
-
-        public sealed class UpsertOrderDispatchRequest
-        {
-            public string TransporterName { get; set; } = string.Empty;
-            public string VehicleNumber { get; set; } = string.Empty;
-            public string DriverName { get; set; } = string.Empty;
-            public string DriverContact { get; set; } = string.Empty;
-            public string LrNumber { get; set; } = string.Empty;
-            public DateTime DispatchDate { get; set; }
-            public DateTime ExpectedDeliveryDate { get; set; }
-            public decimal TransportCharges { get; set; }
-            public string? Notes { get; set; }
-        }
-
-        public sealed class UpdateOrderDispatchStatusRequest
-        {
-            public string Status { get; set; } = string.Empty;
+            var dispatch = await _orders.UpdateDispatchStatusAsync(vendorId, numericId, request.Status, ct);
+            return Success(dispatch, $"Order marked as {request.Status.Trim()}.");
         }
 
         private async Task TryNotifyCustomerOrderStatusAsync(AgriPurchaseBilling.Application.DTOs.VendorPortal.SaleDto? sale, CancellationToken ct)
@@ -520,7 +578,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
             var sessionId = Guid.NewGuid().ToString("N");
-            return Success(await ExecuteTrackingSpAsync("sp_vp_order_tracking_start", vendorId, numericId, sessionId, null, null, ct), "Live tracking started.");
+            return Success(await _orders.StartTrackingAsync(vendorId, numericId, sessionId, ct), "Live tracking started.");
         }
 
         [HttpPost("{id}/tracking/pause")]
@@ -528,7 +586,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         {
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
-            return Success(await ExecuteTrackingSpAsync("sp_vp_order_tracking_pause", vendorId, numericId, null, null, null, ct), "Live tracking paused.");
+            return Success(await _orders.PauseTrackingAsync(vendorId, numericId, ct), "Live tracking paused.");
         }
 
         [HttpPost("{id}/tracking/resume")]
@@ -536,7 +594,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         {
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
-            return Success(await ExecuteTrackingSpAsync("sp_vp_order_tracking_resume", vendorId, numericId, null, null, null, ct), "Live tracking resumed.");
+            return Success(await _orders.ResumeTrackingAsync(vendorId, numericId, ct), "Live tracking resumed.");
         }
 
         [HttpPost("{id}/tracking/stop")]
@@ -544,7 +602,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         {
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
-            return Success(await ExecuteTrackingSpAsync("sp_vp_order_tracking_stop", vendorId, numericId, null, null, null, ct), "Live tracking stopped.");
+            return Success(await _orders.StopTrackingAsync(vendorId, numericId, ct), "Live tracking stopped.");
         }
 
         [HttpPost("{id}/tracking/location")]
@@ -555,69 +613,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
 
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
-            return Success(await ExecuteTrackingSpAsync("sp_vp_order_tracking_push_location", vendorId, numericId, request.SessionId, request.Latitude, request.Longitude, ct));
-        }
-
-        private async Task<VendorTrackingDto> ExecuteTrackingSpAsync(
-            string spName, long vendorId, long orderId, string? sessionId, decimal? lat, decimal? lng, CancellationToken ct)
-        {
-            await using var conn = new MySqlConnection(_connectionString);
-            await conn.OpenAsync(ct);
-
-            var sql = spName switch
-            {
-                "sp_vp_order_tracking_start" => "CALL sp_vp_order_tracking_start(@p_vendor, @p_order_id, @p_session_id);",
-                "sp_vp_order_tracking_push_location" => "CALL sp_vp_order_tracking_push_location(@p_vendor, @p_order_id, @p_session_id, @p_lat, @p_lng);",
-                _ => $"CALL {spName}(@p_vendor, @p_order_id);"
-            };
-
-            await using var cmd = new MySqlCommand(sql, conn);
-            cmd.Parameters.AddWithValue("@p_vendor", vendorId);
-            cmd.Parameters.AddWithValue("@p_order_id", orderId);
-            if (spName is "sp_vp_order_tracking_start" or "sp_vp_order_tracking_push_location")
-                cmd.Parameters.AddWithValue("@p_session_id", (object?)sessionId ?? DBNull.Value);
-            if (spName == "sp_vp_order_tracking_push_location")
-            {
-                cmd.Parameters.AddWithValue("@p_lat", lat!.Value);
-                cmd.Parameters.AddWithValue("@p_lng", lng!.Value);
-            }
-
-            try
-            {
-                await using var reader = await cmd.ExecuteReaderAsync(ct);
-                if (!await reader.ReadAsync(ct))
-                    throw new VendorPortalException(404, "Dispatch record not found.");
-                return new VendorTrackingDto
-                {
-                    OrderId = reader.GetInt64("order_id"),
-                    TrackingStatus = reader.GetString("tracking_status"),
-                    TrackingSessionId = reader.IsDBNull(reader.GetOrdinal("tracking_session_id")) ? null : reader.GetString("tracking_session_id"),
-                    LastLatitude = reader.IsDBNull(reader.GetOrdinal("last_latitude")) ? null : reader.GetDecimal("last_latitude"),
-                    LastLongitude = reader.IsDBNull(reader.GetOrdinal("last_longitude")) ? null : reader.GetDecimal("last_longitude"),
-                    LastLocationAt = reader.IsDBNull(reader.GetOrdinal("last_location_at")) ? null : reader.GetDateTime("last_location_at"),
-                };
-            }
-            catch (MySqlException ex) when (ex.SqlState == "45000")
-            {
-                throw ParseSpException(ex.Message);
-            }
-        }
-
-        public sealed class PushTrackingLocationRequest
-        {
-            public string? SessionId { get; set; }
-            public decimal Latitude { get; set; }
-            public decimal Longitude { get; set; }
-        }
-
-        public sealed class VendorTrackingDto
-        {
-            public long OrderId { get; set; }
-            public string TrackingStatus { get; set; } = string.Empty;
-            public string? TrackingSessionId { get; set; }
-            public decimal? LastLatitude { get; set; }
-            public decimal? LastLongitude { get; set; }
-            public DateTime? LastLocationAt { get; set; }
+            return Success(await _orders.PushTrackingLocationAsync(vendorId, numericId, request.SessionId, request.Latitude, request.Longitude, ct));
         }
     }
 }

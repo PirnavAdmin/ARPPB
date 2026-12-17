@@ -169,7 +169,9 @@ namespace AgriPurchaseBilling.Application.DTOs
     {
         public long? VendorId { get; set; }
         public string? SellerName { get; set; }
+        public string? PaymentMode { get; set; }
         public string? PaymentMethod { get; set; }
+        public decimal? PaymentAmount { get; set; }
         public string? TransactionReference { get; set; }
     }
 

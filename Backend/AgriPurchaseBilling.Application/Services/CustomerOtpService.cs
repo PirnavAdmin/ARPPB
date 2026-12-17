@@ -193,8 +193,8 @@ namespace AgriPurchaseBilling.Application.Services
                 return ApiResponse<CustomerConfirmationDetailDto>.Fail("This OTP has expired. Please click Resend OTP to request a fresh code.");
             }
 
-            // Cryptographic constant-time verification
-            bool isValid = OtpSecurityHelper.VerifyOtp(cleanOtp, entity.OtpHash ?? string.Empty);
+            // Support both 4-segment PBKDF2 and 2-segment salt:sha256 hashes (cross-portal compatibility)
+            bool isValid = OtpSecurityHelper.VerifyAnyOtpFormat(cleanOtp, entity.OtpHash);
             if (!isValid)
             {
                 entity.Attempts += 1;
@@ -293,9 +293,9 @@ namespace AgriPurchaseBilling.Application.Services
                     $"Please wait {remainingSeconds} second{(remainingSeconds == 1 ? "" : "s")} before requesting a new OTP.");
             }
 
-            // Generate cryptographically secure OTP & hash
+            // Generate cryptographically secure OTP & 2-segment salt:sha256 hash compatible with both Customer & sp_vp_otp_verify
             string newOtp = OtpSecurityHelper.Generate6DigitOtp();
-            string newHash = OtpSecurityHelper.HashOtp(newOtp);
+            string newHash = OtpSecurityHelper.HashSaltedSha256Otp(newOtp);
 
             entity.OtpHash = newHash;
             entity.Attempts = 0;
