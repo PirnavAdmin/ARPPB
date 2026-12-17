@@ -192,13 +192,13 @@ export function CustomerSidebar({
           </div>
 
           {/* Navigation Links */}
-          <nav className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-2">
+          <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-2.5">
             {SIDEBAR_GROUPS.map((group) => {
               const isExpanded =
                 group.type === 'standalone' || expandedGroups[group.id] !== false;
 
               return (
-                <div key={group.id} className="space-y-0.5 select-none">
+                <div key={group.id} className="space-y-1 select-none">
                   {group.type === 'group' && !collapsed && (
                     <button
                       type="button"
@@ -216,7 +216,7 @@ export function CustomerSidebar({
                   )}
 
                   {(collapsed || isExpanded) && (
-                    <div className="space-y-0.5">
+                    <div className="space-y-1">
                       {group.items.map((nav) => {
                         const IconComponent = nav.icon;
                         const badgeCount = nav.badgeKey ? getBadgeValue(nav.badgeKey) : 0;
@@ -232,10 +232,10 @@ export function CustomerSidebar({
                                 ? `${nav.label}${badgeCount ? ` (${badgeCount})` : ''}`
                                 : undefined
                             }
-                            className={`relative group flex min-h-9 items-center gap-2.5 px-2.5 py-2 rounded-lg border-l-4 text-xs sm:text-[13px] font-medium leading-5 transition-all duration-150 select-none ${
+                            className={`relative group flex items-center gap-3 px-3 py-2.5 rounded-xl !text-xs sm:!text-sm !font-medium transition-all duration-150 select-none ${
                               isActive
-                                ? 'bg-[#CCFBF1] text-[#0F766E] font-semibold shadow-sm border-[#14B8A6]'
-                                : 'text-white bg-transparent border-transparent hover:bg-[#14B8A6]/20 hover:text-white'
+                                ? 'bg-[#CCFBF1] text-[#0F766E] !font-bold shadow-sm border-l-4 border-[#14B8A6]'
+                                : 'text-white bg-transparent hover:bg-[#14B8A6]/20 hover:text-white'
                             } ${collapsed ? 'justify-center px-2' : ''}`}
                           >
                             <IconComponent
