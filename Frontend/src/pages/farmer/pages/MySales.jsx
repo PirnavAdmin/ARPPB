@@ -581,53 +581,46 @@ function MySales({ initialCategory = 'All' }) {
         </div>
       ) : (
         <>
-      {/* Summary KPI Strip */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-          gap: 16,
-          marginBottom: 20,
-        }}
-      >
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
-          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">TOTAL ORDERS</span>
-          <div className="text-xl font-bold text-[#0F766E] mt-2 mb-3">
+      {/* Summary KPI Strip (Single Row of 5 on Desktop) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 mb-5 items-stretch">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm min-w-0 h-full flex flex-col justify-between">
+          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase truncate">TOTAL ORDERS</span>
+          <div className="text-lg font-bold text-[#0F766E] mt-1.5 mb-2 truncate">
             {filteredSales.length} Transactions
           </div>
-          <div className="pt-2.5 border-t border-slate-100 text-xs text-[#64748B]">Across all buyer categories</div>
+          <div className="pt-2 border-t border-slate-100 text-[11px] text-[#64748B] truncate">Across all buyer categories</div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
-          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">QUANTITY DISPATCHED</span>
-          <div className="text-xl font-bold text-[#0F766E] mt-2 mb-3">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm min-w-0 h-full flex flex-col justify-between">
+          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase truncate">QUANTITY DISPATCHED</span>
+          <div className="text-lg font-bold text-[#0F766E] mt-1.5 mb-2 truncate">
             {totalVolume} qtl
           </div>
-          <div className="pt-2.5 border-t border-slate-100 text-xs text-[#64748B]">Total produce traded</div>
+          <div className="pt-2 border-t border-slate-100 text-[11px] text-[#64748B] truncate">Total produce traded</div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
-          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">CONFIRMED REVENUE</span>
-          <div className="text-xl font-bold text-[#0F766E] mt-2 mb-3">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm min-w-0 h-full flex flex-col justify-between">
+          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase truncate">CONFIRMED REVENUE</span>
+          <div className="text-lg font-bold text-[#0F766E] mt-1.5 mb-2 truncate">
             {formatCurrency(totalTurnover)}
           </div>
-          <div className="pt-2.5 border-t border-slate-100 text-xs text-[#64748B]">Verified transactions</div>
+          <div className="pt-2 border-t border-slate-100 text-[11px] text-[#64748B] truncate">Verified transactions</div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
-          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">PENDING OTP CONFIRMATION</span>
-          <div className="text-xl font-bold text-[#0F766E] mt-2 mb-3">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm min-w-0 h-full flex flex-col justify-between">
+          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase truncate">PENDING OTP CONFIRMATION</span>
+          <div className="text-lg font-bold text-[#0F766E] mt-1.5 mb-2 truncate">
             {pendingCount} Orders
           </div>
-          <div className="pt-2.5 border-t border-slate-100 text-xs text-[#64748B]">Stock reserved</div>
+          <div className="pt-2 border-t border-slate-100 text-[11px] text-[#64748B] truncate">Stock reserved</div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
-          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">COMPLETED / CONFIRMED</span>
-          <div className="text-xl font-bold text-[#0F766E] mt-2 mb-3">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm min-w-0 h-full flex flex-col justify-between">
+          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase truncate">COMPLETED / CONFIRMED</span>
+          <div className="text-lg font-bold text-[#0F766E] mt-1.5 mb-2 truncate">
             {categoryCounts.Completed} Orders
           </div>
-          <div className="pt-2.5 border-t border-slate-100 text-xs text-[#64748B]">Verified &amp; fulfilled</div>
+          <div className="pt-2 border-t border-slate-100 text-[11px] text-[#64748B] truncate">Verified &amp; fulfilled</div>
         </div>
       </div>
 
@@ -722,19 +715,43 @@ function MySales({ initialCategory = 'All' }) {
           padding: '16px 20px',
           marginBottom: 20,
           display: 'flex',
-          gap: 14,
-          flexWrap: 'wrap',
-          alignItems: 'center',
+          flexDirection: 'column',
+          gap: 12,
         }}
       >
-        {initialCategory === 'All' && (
+        {/* Row 1: Crop, Confirmation, OTP, Payment, Reset Filters */}
+        <div className="flex flex-wrap items-center gap-3.5 w-full">
+          {initialCategory === 'All' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+                Buyer:
+              </span>
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 8,
+                  border: '1px solid var(--farmer-border)',
+                  background: '#FFFFFF',
+                  fontSize: '0.86rem',
+                }}
+              >
+                <option value="All">All Categories</option>
+                <option value="Middleman">Middleman / Mandi</option>
+                <option value="Vendor">Processing Vendor</option>
+                <option value="Customer">Direct Consumer</option>
+              </select>
+            </div>
+          )}
+
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
-              Buyer:
+              Crop:
             </span>
             <select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
+              value={cropFilter}
+              onChange={(e) => setCropFilter(e.target.value)}
               style={{
                 padding: '6px 12px',
                 borderRadius: 8,
@@ -743,161 +760,142 @@ function MySales({ initialCategory = 'All' }) {
                 fontSize: '0.86rem',
               }}
             >
-              <option value="All">All Categories</option>
-              <option value="Middleman">Middleman / Mandi</option>
-              <option value="Vendor">Processing Vendor</option>
-              <option value="Customer">Direct Consumer</option>
+              <option value="All">All Crops</option>
+              {uniqueCrops.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
             </select>
           </div>
-        )}
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
-            Crop:
-          </span>
-          <select
-            value={cropFilter}
-            onChange={(e) => setCropFilter(e.target.value)}
-            style={{
-              padding: '6px 12px',
-              borderRadius: 8,
-              border: '1px solid var(--farmer-border)',
-              background: '#FFFFFF',
-              fontSize: '0.86rem',
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+              Confirmation:
+            </span>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              style={{
+                padding: '6px 12px',
+                borderRadius: 8,
+                border: '1px solid var(--farmer-border)',
+                background: '#FFFFFF',
+                fontSize: '0.86rem',
+              }}
+            >
+              <option value="All">All Statuses</option>
+              <option value="New">New</option>
+              <option value="Accepted">Accepted</option>
+              <option value="Confirmed">Confirmed</option>
+              <option value="Pending Confirmation">Pending Confirmation</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+              OTP:
+            </span>
+            <select
+              value={otpFilter}
+              onChange={(e) => setOtpFilter(e.target.value)}
+              style={{
+                padding: '6px 12px',
+                borderRadius: 8,
+                border: '1px solid var(--farmer-border)',
+                background: '#FFFFFF',
+                fontSize: '0.86rem',
+              }}
+            >
+              <option value="All">All OTP States</option>
+              <option value="Verified">Verified</option>
+              <option value="Not Required">Not Required</option>
+              <option value="Pending">Pending</option>
+              <option value="Cancelled">Cancelled</option>
+              <option value="Expired">Expired</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+              Payment:
+            </span>
+            <select
+              value={paymentFilter}
+              onChange={(e) => setPaymentFilter(e.target.value)}
+              style={{
+                padding: '6px 12px',
+                borderRadius: 8,
+                border: '1px solid var(--farmer-border)',
+                background: '#FFFFFF',
+                fontSize: '0.86rem',
+              }}
+            >
+              <option value="All">All Payments</option>
+              <option value="Paid">Paid</option>
+              <option value="Pending">Pending</option>
+              <option value="Partial">Partial</option>
+            </select>
+          </div>
+
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-[#0F766E] bg-white text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]/40 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 transition-colors cursor-pointer shrink-0"
+            onClick={() => {
+              setCategoryFilter(initialCategory);
+              setCropFilter('All');
+              setStatusFilter('All');
+              setOtpFilter('All');
+              setPaymentFilter('All');
+              setDateFrom('');
+              setDateTo('');
             }}
           >
-            <option value="All">All Crops</option>
-            {uniqueCrops.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+            <span aria-hidden="true">↻</span>
+            <span>Clear Filters</span>
+          </button>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
-            Confirmation:
-          </span>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            style={{
-              padding: '6px 12px',
-              borderRadius: 8,
-              border: '1px solid var(--farmer-border)',
-              background: '#FFFFFF',
-              fontSize: '0.86rem',
-            }}
-          >
-            <option value="All">All Statuses</option>
-            <option value="New">New</option>
-            <option value="Accepted">Accepted</option>
-            <option value="Confirmed">Confirmed</option>
-            <option value="Pending Confirmation">Pending Confirmation</option>
-            <option value="Rejected">Rejected</option>
-          </select>
-        </div>
+        {/* Row 2: From Date, To Date (left-aligned) */}
+        <div className="flex flex-wrap items-center justify-start gap-3.5 w-full">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+              From Date:
+            </span>
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              style={{
+                padding: '5px 10px',
+                borderRadius: 8,
+                border: '1px solid var(--farmer-border)',
+                background: '#FFFFFF',
+                fontSize: '0.84rem',
+              }}
+            />
+          </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
-            OTP:
-          </span>
-          <select
-            value={otpFilter}
-            onChange={(e) => setOtpFilter(e.target.value)}
-            style={{
-              padding: '6px 12px',
-              borderRadius: 8,
-              border: '1px solid var(--farmer-border)',
-              background: '#FFFFFF',
-              fontSize: '0.86rem',
-            }}
-          >
-            <option value="All">All OTP States</option>
-            <option value="Verified">Verified</option>
-            <option value="Not Required">Not Required</option>
-            <option value="Pending">Pending</option>
-            <option value="Cancelled">Cancelled</option>
-            <option value="Expired">Expired</option>
-            <option value="Rejected">Rejected</option>
-          </select>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+              To Date:
+            </span>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              style={{
+                padding: '5px 10px',
+                borderRadius: 8,
+                border: '1px solid var(--farmer-border)',
+                background: '#FFFFFF',
+                fontSize: '0.84rem',
+              }}
+            />
+          </div>
         </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
-            Payment:
-          </span>
-          <select
-            value={paymentFilter}
-            onChange={(e) => setPaymentFilter(e.target.value)}
-            style={{
-              padding: '6px 12px',
-              borderRadius: 8,
-              border: '1px solid var(--farmer-border)',
-              background: '#FFFFFF',
-              fontSize: '0.86rem',
-            }}
-          >
-            <option value="All">All Payments</option>
-            <option value="Paid">Paid</option>
-            <option value="Pending">Pending</option>
-            <option value="Partial">Partial</option>
-          </select>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
-            From:
-          </span>
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            style={{
-              padding: '5px 10px',
-              borderRadius: 8,
-              border: '1px solid var(--farmer-border)',
-              background: '#FFFFFF',
-              fontSize: '0.84rem',
-            }}
-          />
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
-            To:
-          </span>
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            style={{
-              padding: '5px 10px',
-              borderRadius: 8,
-              border: '1px solid var(--farmer-border)',
-              background: '#FFFFFF',
-              fontSize: '0.84rem',
-            }}
-          />
-        </div>
-
-        <button
-          type="button"
-          className="ml-auto inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-[#0F766E] bg-white text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]/40 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 transition-colors cursor-pointer shrink-0"
-          onClick={() => {
-            setCategoryFilter(initialCategory);
-            setCropFilter('All');
-            setStatusFilter('All');
-            setOtpFilter('All');
-            setPaymentFilter('All');
-            setDateFrom('');
-            setDateTo('');
-          }}
-        >
-          <span aria-hidden="true">↻</span>
-          <span>Clear Filters</span>
-        </button>
       </div>
 
       {/* Main Table / Loading / Empty State */}

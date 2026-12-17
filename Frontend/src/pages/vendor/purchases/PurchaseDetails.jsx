@@ -435,7 +435,7 @@ export function PurchaseDetails({ purchase, onClose }) {
         </div>
       </div>
 
-      {purchase.supplierCategory === 'Middleman' && (
+      {(purchase.supplierCategory === 'Middleman' || purchase.supplierCategory === 'Farmer') && (
         <MiddlemanTransportTrackingSection purchase={purchase} />
       )}
 

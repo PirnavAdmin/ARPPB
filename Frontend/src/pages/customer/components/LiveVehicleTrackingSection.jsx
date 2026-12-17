@@ -35,6 +35,7 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
   const routeLineRef = useRef(null);
 
   const orderId = order?.rawId || order?.id;
+  const txnCode = order?.transactionCode || order?.transactionId || '';
 
   useEffect(() => {
     if (!isOpen || !orderId) return;
@@ -43,7 +44,8 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
     const loadTracking = async (initial = false) => {
       if (initial) setLoading(true);
       try {
-        const res = await api.get(`/api/v1/customer/orders/${encodeURIComponent(orderId)}/live-tracking`);
+        const qs = txnCode ? `?txn=${encodeURIComponent(txnCode)}` : '';
+        const res = await api.get(`/api/v1/customer/orders/${encodeURIComponent(orderId)}/live-tracking${qs}`);
         if (cancelled) return;
         const data = res?.data?.data ?? res?.data ?? null;
         setTracking(data);
@@ -117,10 +119,10 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
   }, [isOpen]);
 
   if (!isOpen || !order) return null;
-  if (!loading && !tracking?.vehicleNumber && !tracking?.transporterName) return null;
 
   const statusText = tracking?.trackingStatus || 'Tracking Not Started';
   const hasCoords = tracking?.lastLatitude != null && tracking?.lastLongitude != null;
+  const hasTransport = Boolean(tracking?.vehicleNumber || tracking?.transporterName);
 
   return (
     <div className="bg-[#F5FAF8] border border-[#CCFBF1] rounded-xl p-4 space-y-3">
@@ -148,6 +150,10 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
 
       {loading ? (
         <div className="text-xs text-slate-500 py-4 text-center">Loading live vehicle tracking...</div>
+      ) : !hasTransport ? (
+        <div className="rounded-xl border border-dashed border-[#14B8A6]/40 bg-white p-4 text-center text-xs text-slate-500">
+          Transport &amp; dispatch details have not been added by the seller yet.
+        </div>
       ) : (
         <>
           {hasCoords ? (
@@ -210,12 +216,28 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
               </div>
             </div>
             <div className="bg-white rounded-lg border border-slate-200 p-2.5">
+              <div className="text-[10px] text-slate-500">Current Shipment Status</div>
+              <div className="font-semibold text-[#0F766E] mt-0.5">{tracking?.shipmentStatus || '—'}</div>
+            </div>
+            <div className="bg-white rounded-lg border border-slate-200 p-2.5">
+              <div className="text-[10px] text-slate-500">Transport Charges</div>
+              <div className="font-semibold text-slate-900 mt-0.5">
+                {tracking?.transportCharges != null ? `₹${Number(tracking.transportCharges).toLocaleString('en-IN')}` : '—'}
+              </div>
+            </div>
+            <div className="bg-white rounded-lg border border-slate-200 p-2.5">
               <div className="text-[10px] text-slate-500">Delivery Address</div>
               <div className="font-semibold text-slate-900 mt-0.5 flex items-start gap-1">
                 <MapPin className="w-3.5 h-3.5 text-[#0F766E] shrink-0 mt-0.5" />
                 <span className="line-clamp-2">{tracking?.deliveryAddress || order?.deliveryAddress || '—'}</span>
               </div>
             </div>
+            {tracking?.notes && (
+              <div className="bg-white rounded-lg border border-slate-200 p-2.5 sm:col-span-2 lg:col-span-3">
+                <div className="text-[10px] text-slate-500">Additional Notes</div>
+                <div className="font-medium text-slate-800 mt-0.5">{tracking.notes}</div>
+              </div>
+            )}
           </div>
         </>
       )}

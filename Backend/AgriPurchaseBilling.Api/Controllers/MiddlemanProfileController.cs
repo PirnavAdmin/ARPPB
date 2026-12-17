@@ -13,7 +13,6 @@ using Microsoft.EntityFrameworkCore;
 namespace Backend.AgriPurchaseBilling.Api.Controllers
 {
     [ApiController]
-    [Route("api/v1/middleman-profile")]
     [Route("api/v1/middleman/profile")]
     [Authorize(Roles = "Middleman,Admin")]
     [Produces("application/json")]

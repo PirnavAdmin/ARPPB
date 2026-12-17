@@ -227,7 +227,6 @@ export const MiddlemanLedger = {
   settle: endpoint("POST", "/api/v1/middleman/ledger/{id}/settle"),
   settlePost: endpoint("POST", "/api/v1/middleman/ledger/{id}/settle"),
   payments: endpoint("GET", "/api/v1/middleman/ledger/{id}/payments"),
-  allPayments: endpoint("GET", "/api/v1/middleman/payments"),
 };
 
 // --------------------------------------------------

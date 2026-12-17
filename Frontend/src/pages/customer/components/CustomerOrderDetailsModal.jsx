@@ -50,11 +50,13 @@ export function CustomerOrderDetailsModal({
     }
     const orderKey = order.rawId || order.id || order.orderId;
     if (!orderKey) return;
+    const txnCode = order.transactionCode || order.transactionId || '';
+    const qs = txnCode ? `?txn=${encodeURIComponent(txnCode)}` : '';
 
     let cancelled = false;
     setTrackingLoading(true);
     const token = getStoredAuthToken('Customer') || '';
-    fetch(`${API_BASE_URL}/api/v1/customer/orders/${encodeURIComponent(orderKey)}/tracking`, {
+    fetch(`${API_BASE_URL}/api/v1/customer/orders/${encodeURIComponent(orderKey)}/tracking${qs}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then((res) => (res.ok ? res.json() : null))

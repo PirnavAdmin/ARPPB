@@ -15,8 +15,6 @@ namespace AgriPurchaseBilling.Api.Controllers
 {
     [ApiController]
     [Route("api/v1/middleman/transaction-history")]
-    [Route("api/v1/middleman/sales-history")]
-    [Route("api/v1/middleman/sales-order-history")]
     [Tags("Middleman - Transaction History")]
     [Authorize(Roles = "Middleman,Admin")]
     public class MiddlemanTransactionHistoryController : ControllerBase
@@ -169,68 +167,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             });
         }
 
-        /// <summary>
-        /// Get Farmer Produce Procurement Purchase History (Tab 1: Farmer Purchase History)
-        /// GET /api/v1/middleman/transaction-history/farmer-purchases
-        /// GET /api/v1/middleman/sales-history/farmer-purchases
-        /// </summary>
-        [HttpGet("farmer-purchases")]
-        [ApiExplorerSettings(IgnoreApi = true)]
-        public async Task<IActionResult> GetFarmerPurchases([FromQuery] MiddlemanPurchaseQueryDto query, [FromQuery] string? partyFilter = null)
-        {
-            var userId = GetUserId();
-            if (string.IsNullOrWhiteSpace(query.Search) && !string.IsNullOrWhiteSpace(partyFilter))
-            {
-                query.Search = partyFilter;
-            }
-            var result = await _purchaseService.GetPurchasesAsync(userId, query);
-            return Ok(new { success = true, data = result });
-        }
-
-        /// <summary>
-        /// Get Commercial Vendor Sales History (Tab 2: Sales to Vendors)
-        /// GET /api/v1/middleman/transaction-history/vendor-sales
-        /// GET /api/v1/middleman/sales-history/vendor-sales
-        /// </summary>
-        [HttpGet("vendor-sales")]
-        [ApiExplorerSettings(IgnoreApi = true)]
-        public async Task<IActionResult> GetVendorSales([FromQuery] MiddlemanVendorSaleQueryDto query, [FromQuery] string? partyFilter = null)
-        {
-            var userId = GetUserId();
-            if (string.IsNullOrWhiteSpace(query.Search) && !string.IsNullOrWhiteSpace(partyFilter))
-            {
-                query.Search = partyFilter;
-            }
-            var result = await _vendorService.GetVendorSalesAsync(userId, query);
-            return Ok(new { success = true, data = result });
-        }
-
-        /// <summary>
-        /// Get Retail Customer Sales History & Drafts (Tab 3: Sales to Customers)
-        /// GET /api/v1/middleman/transaction-history/customer-sales
-        /// GET /api/v1/middleman/sales-history/customer-sales
-        /// </summary>
-        [HttpGet("customer-sales")]
-        [ApiExplorerSettings(IgnoreApi = true)]
-        public async Task<IActionResult> GetCustomerSales([FromQuery] MiddlemanCustomerSaleQueryDto query, [FromQuery] string? partyFilter = null)
-        {
-            var userId = GetUserId();
-            if (string.IsNullOrWhiteSpace(query.Search) && !string.IsNullOrWhiteSpace(partyFilter))
-            {
-                query.Search = partyFilter;
-            }
-            var result = await _customerService.GetCustomerSalesAsync(userId, query);
-            return Ok(new { success = true, data = result });
-        }
-
-        /// <summary>
-        /// Get single transaction record details by ID (e.g., PUR-7213, SAL-0002, CUS-SAL-9692)
-        /// GET /api/v1/middleman/transaction-history/{id}
-        /// GET /api/v1/middleman/sales-history/{id}
-        /// </summary>
-        [HttpGet("{id}")]
-        [ApiExplorerSettings(IgnoreApi = true)]
-        public async Task<IActionResult> GetTransactionById(string id)
+        private async Task<IActionResult> GetTransactionById(string id)
         {
             var userId = GetUserId();
 
