@@ -387,6 +387,8 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
         public decimal OtherCharges { get; set; }
         public decimal TotalAmount { get; set; }
         public decimal AmountReceived { get; set; }
+        /// <summary>Total minus amount received (0 for cancelled orders); updates as the customer pays.</summary>
+        public decimal OutstandingBalance { get; set; }
 
         public DateTime OrderDate { get; set; }
         public DateTime? ExpectedDeliveryDate { get; set; }

@@ -293,12 +293,18 @@ namespace AgriPurchaseBilling.Application.Services
                 return ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Transaction date cannot be in the future.");
             }
 
+            if (request?.Amount is <= 0m)
+            {
+                return ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Payment amount must be greater than zero.");
+            }
+
             var (found, eligible, errorMessage, data) = await _orderRepository.SubmitPaymentReferenceAsync(
                 customerUserId,
                 orderIdentifier,
                 request?.PaymentMethod,
                 cleanRef,
                 txDate,
+                request?.Amount,
                 cancellationToken);
 
             if (!found)

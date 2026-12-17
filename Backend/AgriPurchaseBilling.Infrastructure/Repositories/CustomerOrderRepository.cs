@@ -581,6 +581,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             string? paymentMethod,
             string transactionReference,
             DateTime transactionDate,
+            decimal? amount,
             CancellationToken cancellationToken = default)
         {
             string cleanId = orderIdentifier.Trim().ToLowerInvariant();
@@ -609,7 +610,22 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 return (true, false, "Cash on Delivery orders do not accept bank transfer reference submission.", null);
             }
 
-            sale.PaymentStatus = "Pending Verification";
+            // Partial payments: add the amount paid with this UTR to the amount received so the vendor
+            // screens show the paid amount and the (automatically derived) outstanding balance.
+            decimal outstandingBefore = Math.Max(0m, sale.TotalAmount - sale.AmountReceived);
+            if (amount.HasValue)
+            {
+                if (amount.Value > outstandingBefore + 0.01m)
+                {
+                    return (true, false, $"Payment amount cannot exceed the outstanding balance of {outstandingBefore:0.##}.", null);
+                }
+
+                sale.AmountReceived = Math.Round(Math.Min(sale.TotalAmount, sale.AmountReceived + amount.Value), 2);
+            }
+
+            bool isPartial = amount.HasValue && sale.AmountReceived < sale.TotalAmount;
+            string newPaymentStatus = isPartial ? "Partial" : "Pending Verification";
+            sale.PaymentStatus = newPaymentStatus;
             sale.UpdatedAt = DateTime.UtcNow;
 
             var now = DateTime.UtcNow;
@@ -675,7 +691,9 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 PaymentMethod = resolvedMethod,
                 PaymentStatus = sale.PaymentStatus,
                 TransactionReference = transactionReference,
-                TransactionDate = transactionDate
+                TransactionDate = transactionDate,
+                AmountPaid = sale.AmountReceived,
+                RemainingBalance = Math.Max(0m, sale.TotalAmount - sale.AmountReceived)
             });
         }
     }
