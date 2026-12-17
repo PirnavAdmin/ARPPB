@@ -41,7 +41,7 @@ function formatTs(ts) {
 export const VendorOrderTransportSection = ({ order, isAccepted }) => {
   const orderId = order?.orderId ?? order?.orderCode ?? order?.saleId;
   const source = order?.isCustomer ? 'customer' : 'vendor';
-  const basePath = `/api/v1/middleman/sales-history/incoming/${source}/${encodeURIComponent(orderId || '')}`;
+  const basePath = `/api/v1/middleman/transaction-history/incoming/${source}/${encodeURIComponent(orderId || '')}`;
   const [dispatch, setDispatch] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [loading, setLoading] = useState(false);

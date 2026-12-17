@@ -50,62 +50,6 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             };
         }
 
-        public async Task<MiddlemanInventoryPageDto> GetBatchesAsync(long middlemanId, MiddlemanInventoryQueryDto query)
-        {
-            await SyncConfirmedPurchasesToInventoryAsync(middlemanId);
-            var queryable = _context.MiddlemanInventories
-                .AsNoTracking()
-                .Where(x => x.MiddlemanId == middlemanId);
-
-            // Filter: Crop
-            if (!string.IsNullOrWhiteSpace(query.Crop) && !string.Equals(query.Crop, "ALL", StringComparison.OrdinalIgnoreCase))
-            {
-                queryable = queryable.Where(x => x.CropName.ToLower() == query.Crop.ToLower());
-            }
-
-            // Filter: Quality
-            if (!string.IsNullOrWhiteSpace(query.Quality) && !string.Equals(query.Quality, "ALL", StringComparison.OrdinalIgnoreCase))
-            {
-                queryable = queryable.Where(x => x.QualityGrade != null && x.QualityGrade.ToLower() == query.Quality.ToLower());
-            }
-
-            // Filter: Status
-            if (!string.IsNullOrWhiteSpace(query.Status) && !string.Equals(query.Status, "ALL", StringComparison.OrdinalIgnoreCase))
-            {
-                queryable = queryable.Where(x => x.Status.ToLower() == query.Status.ToLower());
-            }
-
-            // Search filter
-            if (!string.IsNullOrWhiteSpace(query.Search))
-            {
-                var s = query.Search.Trim().ToLower();
-                queryable = queryable.Where(x =>
-                    x.StockCode.ToLower().Contains(s) ||
-                    x.CropName.ToLower().Contains(s) ||
-                    (x.CropVariety != null && x.CropVariety.ToLower().Contains(s)) ||
-                    (x.SupplierName != null && x.SupplierName.ToLower().Contains(s)) ||
-                    (x.PurchaseId != null && x.PurchaseId.ToLower().Contains(s)));
-            }
-
-            var totalItems = await queryable.CountAsync();
-            var page = query.Page > 0 ? query.Page : 1;
-            var pageSize = query.PageSize > 0 ? query.PageSize : 1000;
-
-            var items = await queryable
-                .OrderByDescending(x => x.Id)
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
-                .ToListAsync();
-
-            return new MiddlemanInventoryPageDto
-            {
-                Items = items.Select(MapToDto).ToList(),
-                TotalItems = totalItems,
-                Page = page,
-                PageSize = pageSize
-            };
-        }
-
         public async Task<MiddlemanInventoryBatchDto?> GetBatchByIdAsync(long middlemanId, string idOrCode)
         {
             await SyncConfirmedPurchasesToInventoryAsync(middlemanId);

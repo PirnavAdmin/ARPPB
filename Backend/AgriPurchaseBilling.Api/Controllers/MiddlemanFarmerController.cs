@@ -12,7 +12,6 @@ namespace AgriPurchaseBilling.Api.Controllers
 {
     [ApiController]
     [Route("api/v1/middleman/farmers")]
-    [Route("api/v1/middleman/farmer-management")]
     [Tags("Middleman - Farmers")]
     [Authorize(Roles = "Middleman,Admin")]
     public class MiddlemanFarmerController : ControllerBase

@@ -12,7 +12,6 @@ namespace AgriPurchaseBilling.Api.Controllers
 {
     [ApiController]
     [Route("api/v1/middleman/ledger")]
-    [Route("api/v1/middleman/my-ledger")]
     [Tags("Middleman - Ledger")]
     [Authorize(Roles = "Middleman,Admin")]
     public class MiddlemanLedgerController : ControllerBase
@@ -131,40 +130,6 @@ namespace AgriPurchaseBilling.Api.Controllers
         }
 
         /// <summary>
-        /// Get 8 standardized financial summary KPI cards and sub-ledger totals.
-        /// GET /api/v1/middleman/ledger/summary
-        /// </summary>
-        [HttpGet("summary")]
-        [ApiExplorerSettings(IgnoreApi = true)]
-        public async Task<IActionResult> GetSummary(
-            [FromQuery] string? partyFilter = null,
-            [FromQuery] string? partyId = null,
-            [FromQuery] string? partyName = null,
-            [FromQuery] string? partyCategory = null,
-            [FromQuery] string? category = null,
-            [FromQuery] string? status = null,
-            [FromQuery] string? search = null)
-        {
-            return await GetLedger(null, partyFilter, partyId, partyName, partyCategory, category, status, search);
-        }
-
-        /// <summary>
-        /// Get a single ledger entry voucher by numeric ID or code (e.g. 1 or LED-0001).
-        /// GET /api/v1/middleman/ledger/{id}
-        /// </summary>
-        [HttpGet("{id}")]
-        [ApiExplorerSettings(IgnoreApi = true)]
-        public async Task<IActionResult> GetById(string id)
-        {
-            var userId = GetUserId();
-            var numId = ResolveLedgerId(id);
-            if (numId <= 0) return NotFound(new { success = false, message = $"Ledger entry '{id}' not found." });
-            var entry = await _ledgerService.GetByIdAsync(numId, userId);
-            if (entry == null) return NotFound(new { success = false, message = $"Ledger entry '{id}' not found." });
-            return Ok(new { success = true, data = entry });
-        }
-
-        /// <summary>
         /// Create a new manual journal / ledger voucher entry.
         /// POST /api/v1/middleman/ledger
         /// </summary>
@@ -240,7 +205,6 @@ namespace AgriPurchaseBilling.Api.Controllers
         /// <summary>
         /// Get payment installment history for a specific ledger voucher or reference transaction ID.
         /// GET /api/v1/middleman/ledger/{id}/payments
-        /// GET /api/v1/middleman/payments
         /// </summary>
         [HttpGet("{id}/payments")]
         [EndpointSummary("Get payment history for a ledger entry")]
@@ -249,19 +213,6 @@ namespace AgriPurchaseBilling.Api.Controllers
             var userId = GetUserId();
             var numId = ResolveLedgerId(id);
             var history = await _ledgerService.GetPaymentHistoryAsync(userId, id, numId > 0 ? numId : null);
-            return Ok(new { success = true, data = history });
-        }
-
-        /// <summary>
-        /// Get all Middleman payment installment records (optionally filtered by transactionId).
-        /// GET /api/v1/middleman/payments
-        /// </summary>
-        [HttpGet("/api/v1/middleman/payments")]
-        [EndpointSummary("List middleman payment receipts")]
-        public async Task<IActionResult> GetPayments([FromQuery] string? transactionId = null)
-        {
-            var userId = GetUserId();
-            var history = await _ledgerService.GetPaymentHistoryAsync(userId, transactionId, null);
             return Ok(new { success = true, data = history });
         }
     }
