@@ -420,13 +420,7 @@ function MyCrops() {
           </button>
         </div>
       ) : viewMode === 'grid' ? (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-            gap: 20,
-          }}
-        >
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
           {filteredCrops.map((crop) => (
             <CropCard
               key={crop.id}
