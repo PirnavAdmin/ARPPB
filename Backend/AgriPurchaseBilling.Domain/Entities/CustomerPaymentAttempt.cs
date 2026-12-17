@@ -11,15 +11,27 @@ namespace AgriPurchaseBilling.Domain.Entities
 
         public long CustomerPaymentId { get; set; }
 
+        public string SellerType { get; set; } = string.Empty;
+
+        public int SellerId { get; set; }
+
         public int AttemptNumber { get; set; }
 
         public string PaymentMethod { get; set; } = string.Empty;
+
+        public decimal Amount { get; set; }
 
         public string? TransactionReference { get; set; }
 
         public DateTime? TransactionDate { get; set; }
 
         public string AttemptStatus { get; set; } = string.Empty;
+
+        public string AttemptSource { get; set; } = "Checkout";
+
+        public string? ClientRequestId { get; set; }
+
+        public string? ActiveUtrKey { get; set; }
 
         public string? RejectionReason { get; set; }
 
