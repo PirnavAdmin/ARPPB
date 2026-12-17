@@ -67,6 +67,9 @@ namespace AgriPurchaseBilling.Application.DTOs
         public decimal UnitPrice { get; set; }
         public decimal TotalAmount { get; set; }
         public string PaymentStatus { get; set; } = string.Empty;
+        public string? UtrNumber { get; set; }
+        public string? TransactionReference { get; set; }
+        public DateTime? TransactionDate { get; set; }
         public string OrderStatus { get; set; } = "Pending";
         public string? RejectionReason { get; set; }
         public DateTime? DecisionAt { get; set; }
@@ -106,6 +109,9 @@ namespace AgriPurchaseBilling.Application.DTOs
         public decimal UnitPrice { get; set; }
         public decimal TotalAmount { get; set; }
         public string PaymentStatus { get; set; } = string.Empty;
+        public string? UtrNumber { get; set; }
+        public string? TransactionReference { get; set; }
+        public DateTime? TransactionDate { get; set; }
         public string OrderStatus { get; set; } = "Pending";
         public string? RejectionReason { get; set; }
         public DateTime? DecisionAt { get; set; }
