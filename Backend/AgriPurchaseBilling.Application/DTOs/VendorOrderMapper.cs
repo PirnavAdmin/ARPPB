@@ -107,6 +107,9 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
                 OtherCharges = sale.OtherCharges,
                 TotalAmount = sale.TotalAmount,
                 AmountReceived = sale.AmountReceived,
+                OutstandingBalance = string.Equals(sale.OrderStatus, "Cancelled", StringComparison.OrdinalIgnoreCase)
+                    ? 0
+                    : Math.Max(0, sale.TotalAmount - sale.AmountReceived),
                 OrderDate = sale.SaleDate,
                 ExpectedDeliveryDate = sale.ExpectedDeliveryDate,
                 ExpectedPaymentDate = sale.ExpectedPaymentDate,
