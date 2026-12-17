@@ -227,37 +227,72 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         {
             if (orders.Count == 0) return;
             var saleIds = orders.Select(o => o.Id).Where(id => id > 0).Distinct().ToList();
-            if (saleIds.Count == 0) return;
+            var orderCodes = orders.Select(o => o.OrderCode).Where(c => !string.IsNullOrWhiteSpace(c)).Distinct().ToList();
+            if (saleIds.Count == 0 && orderCodes.Count == 0) return;
 
             var rows = await _db.CustomerPayments
                 .AsNoTracking()
                 .Where(p => p.SellerType == "Vendor"
-                         && p.SellerId == vendorId
-                         && p.SaleId.HasValue
-                         && saleIds.Contains(p.SaleId.Value)
-                         && p.LatestTransactionReference != null
-                         && p.LatestTransactionReference != "")
+                         && ((p.SaleId.HasValue && saleIds.Contains(p.SaleId.Value))
+                             || (p.OrderCode != null && orderCodes.Contains(p.OrderCode))))
                 .OrderByDescending(p => p.UpdatedAt)
                 .ThenByDescending(p => p.Id)
-                .Select(p => new { SaleId = p.SaleId!.Value, p.LatestTransactionReference })
+                .Select(p => new
+                {
+                    p.SaleId,
+                    p.OrderCode,
+                    p.LatestTransactionReference,
+                    p.Amount,
+                    p.PaymentStatus
+                })
                 .ToListAsync(ct);
 
             if (rows.Count == 0) return;
 
-            var utrBySaleId = new Dictionary<long, string>();
+            var bySaleId = new Dictionary<long, (string? Utr, decimal Amount, string? Status)>();
+            var byOrderCode = new Dictionary<string, (string? Utr, decimal Amount, string? Status)>(StringComparer.OrdinalIgnoreCase);
+
             foreach (var row in rows)
             {
-                if (!utrBySaleId.ContainsKey(row.SaleId) && !string.IsNullOrWhiteSpace(row.LatestTransactionReference))
+                var info = (row.LatestTransactionReference, row.Amount, row.PaymentStatus);
+                if (row.SaleId.HasValue && !bySaleId.ContainsKey(row.SaleId.Value))
                 {
-                    utrBySaleId[row.SaleId] = row.LatestTransactionReference;
+                    bySaleId[row.SaleId.Value] = info;
+                }
+                if (!string.IsNullOrWhiteSpace(row.OrderCode) && !byOrderCode.ContainsKey(row.OrderCode))
+                {
+                    byOrderCode[row.OrderCode] = info;
                 }
             }
 
             foreach (var order in orders)
             {
-                if (utrBySaleId.TryGetValue(order.Id, out var utr))
+                if (!bySaleId.TryGetValue(order.Id, out var info)
+                    && (string.IsNullOrWhiteSpace(order.OrderCode) || !byOrderCode.TryGetValue(order.OrderCode, out info)))
                 {
-                    order.UtrNumber = utr;
+                    continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(info.Utr))
+                {
+                    order.UtrNumber = info.Utr.Trim();
+                }
+
+                if (order.AmountReceived <= 0m && info.Amount > 0m)
+                {
+                    order.AmountReceived = Math.Min(order.TotalAmount > 0m ? order.TotalAmount : info.Amount, info.Amount);
+                    order.OutstandingBalance = string.Equals(order.OrderStatus, "Cancelled", StringComparison.OrdinalIgnoreCase)
+                        ? 0m
+                        : Math.Max(0m, order.TotalAmount - order.AmountReceived);
+
+                    if (order.TotalAmount > 0m && order.AmountReceived >= order.TotalAmount)
+                    {
+                        order.PaymentStatus = "Paid";
+                    }
+                    else if (order.AmountReceived > 0m)
+                    {
+                        order.PaymentStatus = "Partial";
+                    }
                 }
             }
         }
