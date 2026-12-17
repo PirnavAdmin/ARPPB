@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using AgriPurchaseBilling.Domain.Entities;
 
 namespace AgriPurchaseBilling.Infrastructure.Data
@@ -1066,8 +1066,11 @@ namespace AgriPurchaseBilling.Infrastructure.Data
                 entity.Property(e => e.SaleId).HasColumnName("sale_id");
                 entity.Property(e => e.CustomerUserId).HasColumnName("customer_user_id").IsRequired();
                 entity.Property(e => e.PaymentMethod).HasColumnName("payment_method").HasMaxLength(30).IsRequired();
+                entity.Property(e => e.PaymentMode).HasColumnName("payment_mode").HasMaxLength(20).IsRequired();
                 entity.Property(e => e.PaymentStatus).HasColumnName("payment_status").HasMaxLength(30).IsRequired();
                 entity.Property(e => e.Amount).HasColumnName("amount").HasPrecision(12, 2).IsRequired();
+                entity.Property(e => e.LegacyConfirmedBaseline).HasColumnName("legacy_confirmed_baseline").HasPrecision(18, 2).IsRequired();
+                entity.Property(e => e.BaselineCutoffAttemptId).HasColumnName("baseline_cutoff_attempt_id");
                 entity.Property(e => e.LatestTransactionReference).HasColumnName("latest_transaction_reference").HasMaxLength(128);
                 entity.Property(e => e.LatestTransactionDate).HasColumnName("latest_transaction_date");
                 entity.Property(e => e.RejectionReason).HasColumnName("rejection_reason").HasMaxLength(500);
@@ -1100,8 +1103,14 @@ namespace AgriPurchaseBilling.Infrastructure.Data
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.Id).HasColumnName("id");
                 entity.Property(e => e.CustomerPaymentId).HasColumnName("customer_payment_id").IsRequired();
+                entity.Property(e => e.SellerType).HasColumnName("seller_type").HasMaxLength(20).IsRequired();
+                entity.Property(e => e.SellerId).HasColumnName("seller_id").IsRequired();
                 entity.Property(e => e.AttemptNumber).HasColumnName("attempt_number").IsRequired();
                 entity.Property(e => e.PaymentMethod).HasColumnName("payment_method").HasMaxLength(30).IsRequired();
+                entity.Property(e => e.Amount).HasColumnName("amount").HasPrecision(18, 2).IsRequired();
+                entity.Property(e => e.AttemptSource).HasColumnName("attempt_source").HasMaxLength(30).IsRequired();
+                entity.Property(e => e.ClientRequestId).HasColumnName("client_request_id").HasMaxLength(64);
+                entity.Property(e => e.ActiveUtrKey).HasColumnName("active_utr_key").HasMaxLength(64).ValueGeneratedOnAddOrUpdate();
                 entity.Property(e => e.TransactionReference).HasColumnName("transaction_reference").HasMaxLength(128);
                 entity.Property(e => e.TransactionDate).HasColumnName("transaction_date");
                 entity.Property(e => e.AttemptStatus).HasColumnName("attempt_status").HasMaxLength(30).IsRequired();
