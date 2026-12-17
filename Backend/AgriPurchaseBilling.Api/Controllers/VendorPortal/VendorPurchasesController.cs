@@ -120,15 +120,21 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             return File(bytes, "text/csv", $"vendor_purchases_{System.DateTime.UtcNow:yyyyMMdd_HHmmss}.csv");
         }
 
-        /// <summary>Get transport details and live vehicle tracking for a Middleman purchase.</summary>
+        /// <summary>Get transport details and live vehicle tracking for a Middleman or Farmer purchase.</summary>
         [HttpGet("{id}/transport-tracking")]
         public async Task<IActionResult> GetTransportTracking(string id, CancellationToken ct)
         {
             var vendorId = await VendorIdAsync(ct);
             var purchase = await _purchases.GetPurchaseByIdAsync(vendorId, id, "Middleman", ct);
+            var isFarmerPurchase = false;
             if (purchase == null)
             {
-                return NotFoundResponse("Middleman purchase record not found.");
+                purchase = await _purchases.GetPurchaseByIdAsync(vendorId, id, "Farmer", ct);
+                isFarmerPurchase = purchase != null;
+            }
+            if (purchase == null)
+            {
+                return NotFoundResponse("Purchase record not found.");
             }
 
             var connStr = HttpContext.RequestServices.GetService<Microsoft.Extensions.Configuration.IConfiguration>()?.GetSection("ConnectionStrings")["DefaultConnection"];
@@ -142,6 +148,83 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
 
             object? transport = null;
             string? sessionId = null;
+
+            if (isFarmerPurchase)
+            {
+                await using var fCmd = new MySqlConnector.MySqlCommand(@"
+                    SELECT d.id, d.order_id, d.order_code, d.transporter_name, d.vehicle_number,
+                           d.driver_name, d.driver_contact, d.lr_number, d.dispatch_date,
+                           d.expected_delivery_date, d.transport_charges, d.notes,
+                           d.shipment_status, d.dispatched_at, d.delivered_at,
+                           d.tracking_status, d.tracking_session_id, d.tracking_started_at,
+                           d.tracking_paused_at, d.tracking_stopped_at,
+                           d.last_latitude, d.last_longitude, d.last_location_at
+                    FROM farmer_middleman_order_dispatches d
+                    WHERE (d.order_code IS NOT NULL AND d.order_code = @p_code)
+                       OR d.order_id = @p_pid
+                    ORDER BY d.id DESC
+                    LIMIT 1;", conn);
+                fCmd.Parameters.AddWithValue("@p_code", purchase.PurchaseCode ?? string.Empty);
+                fCmd.Parameters.AddWithValue("@p_pid", purchase.Id);
+                await using var fr = await fCmd.ExecuteReaderAsync(ct);
+                if (await fr.ReadAsync(ct))
+                {
+                    sessionId = fr.IsDBNull(fr.GetOrdinal("tracking_session_id")) ? null : fr.GetString("tracking_session_id");
+                    var fmOrderId = fr.GetInt64("order_id");
+                    transport = new
+                    {
+                        id = fr.GetInt64("id"),
+                        purchaseId = purchase.Id,
+                        purchaseCode = fr.IsDBNull(fr.GetOrdinal("order_code")) ? purchase.PurchaseCode : fr.GetString("order_code"),
+                        transporterName = fr.GetString("transporter_name"),
+                        vehicleNumber = fr.GetString("vehicle_number"),
+                        driverName = fr.GetString("driver_name"),
+                        driverContact = fr.GetString("driver_contact"),
+                        lrNumber = fr.GetString("lr_number"),
+                        dispatchDate = fr.GetDateTime("dispatch_date").ToString("yyyy-MM-dd"),
+                        expectedDeliveryDate = fr.GetDateTime("expected_delivery_date").ToString("yyyy-MM-dd"),
+                        transportCharges = fr.GetDecimal("transport_charges"),
+                        notes = fr.IsDBNull(fr.GetOrdinal("notes")) ? null : fr.GetString("notes"),
+                        shipmentStatus = fr.GetString("shipment_status"),
+                        dispatchedAt = fr.IsDBNull(fr.GetOrdinal("dispatched_at")) ? (System.DateTime?)null : fr.GetDateTime("dispatched_at"),
+                        deliveredAt = fr.IsDBNull(fr.GetOrdinal("delivered_at")) ? (System.DateTime?)null : fr.GetDateTime("delivered_at"),
+                        trackingStatus = fr.GetString("tracking_status"),
+                        trackingSessionId = sessionId,
+                        trackingStartedAt = fr.IsDBNull(fr.GetOrdinal("tracking_started_at")) ? (System.DateTime?)null : fr.GetDateTime("tracking_started_at"),
+                        trackingPausedAt = fr.IsDBNull(fr.GetOrdinal("tracking_paused_at")) ? (System.DateTime?)null : fr.GetDateTime("tracking_paused_at"),
+                        trackingStoppedAt = fr.IsDBNull(fr.GetOrdinal("tracking_stopped_at")) ? (System.DateTime?)null : fr.GetDateTime("tracking_stopped_at"),
+                        lastLatitude = fr.IsDBNull(fr.GetOrdinal("last_latitude")) ? (decimal?)null : fr.GetDecimal("last_latitude"),
+                        lastLongitude = fr.IsDBNull(fr.GetOrdinal("last_longitude")) ? (decimal?)null : fr.GetDecimal("last_longitude"),
+                        lastLocationAt = fr.IsDBNull(fr.GetOrdinal("last_location_at")) ? (System.DateTime?)null : fr.GetDateTime("last_location_at"),
+                        receivingRemarks = (string?)null,
+                    };
+                    await fr.CloseAsync();
+
+                    var fPoints = new System.Collections.Generic.List<object>();
+                    if (!string.IsNullOrWhiteSpace(sessionId))
+                    {
+                        await using var fPtsCmd = new MySqlConnector.MySqlCommand(
+                            "SELECT latitude, longitude, recorded_at FROM farmer_middleman_order_tracking_points WHERE order_id = @p_oid AND tracking_session_id = @p_sid ORDER BY recorded_at ASC LIMIT 200;",
+                            conn);
+                        fPtsCmd.Parameters.AddWithValue("@p_oid", fmOrderId);
+                        fPtsCmd.Parameters.AddWithValue("@p_sid", sessionId);
+                        await using var fpr = await fPtsCmd.ExecuteReaderAsync(ct);
+                        while (await fpr.ReadAsync(ct))
+                        {
+                            fPoints.Add(new
+                            {
+                                latitude = fpr.GetDecimal("latitude"),
+                                longitude = fpr.GetDecimal("longitude"),
+                                recordedAt = fpr.GetDateTime("recorded_at"),
+                            });
+                        }
+                    }
+
+                    return Success(new { transport, points = fPoints });
+                }
+
+                return Success<object?>(null, "No transport details available yet.");
+            }
             await using (var cmd = new MySqlConnector.MySqlCommand("CALL sp_mv_order_tracking_get_for_vendor(@p_vid, @p_pid);", conn))
             {
                 cmd.Parameters.AddWithValue("@p_vid", vendorId);
