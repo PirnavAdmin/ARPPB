@@ -35,6 +35,7 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
   const routeLineRef = useRef(null);
 
   const orderId = order?.rawId || order?.id;
+  const txnCode = order?.transactionCode || order?.transactionId || '';
 
   useEffect(() => {
     if (!isOpen || !orderId) return;
@@ -43,7 +44,8 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
     const loadTracking = async (initial = false) => {
       if (initial) setLoading(true);
       try {
-        const res = await api.get(`/api/v1/customer/orders/${encodeURIComponent(orderId)}/live-tracking`);
+        const qs = txnCode ? `?txn=${encodeURIComponent(txnCode)}` : '';
+        const res = await api.get(`/api/v1/customer/orders/${encodeURIComponent(orderId)}/live-tracking${qs}`);
         if (cancelled) return;
         const data = res?.data?.data ?? res?.data ?? null;
         setTracking(data);

@@ -619,7 +619,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<IActionResult> GetOrderLiveTracking(string id, CancellationToken cancellationToken)
+        public async Task<IActionResult> GetOrderLiveTracking(string id, [FromQuery] string? txn, CancellationToken cancellationToken)
         {
             if (!TryGetAuthenticatedCustomerUserId(out long customerUserId))
             {
@@ -746,10 +746,12 @@ namespace AgriPurchaseBilling.Api.Controllers
                     d.delivered_at
                 FROM middleman_customer_order_dispatches d
                 WHERE d.sale_id = @p_order_id
-                  AND d.customer_id = @p_customer
+                   OR (d.sale_code IS NOT NULL AND (d.sale_code = @p_raw_id OR (@p_txn <> '' AND d.sale_code = @p_txn)))
+                ORDER BY d.id DESC
                 LIMIT 1;", conn);
             mmCmd.Parameters.AddWithValue("@p_order_id", orderId);
-            mmCmd.Parameters.AddWithValue("@p_customer", customerUserId);
+            mmCmd.Parameters.AddWithValue("@p_raw_id", id?.Trim() ?? string.Empty);
+            mmCmd.Parameters.AddWithValue("@p_txn", txn?.Trim() ?? string.Empty);
 
             await using var mmReader = await mmCmd.ExecuteReaderAsync(cancellationToken);
             if (!await mmReader.ReadAsync(cancellationToken))
