@@ -504,7 +504,7 @@ namespace AgriPurchaseBilling.Api.Controllers
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<IActionResult> GetLiveVehicleTracking(string id, CancellationToken cancellationToken)
+        public async Task<IActionResult> GetLiveVehicleTracking(string id, [FromQuery] string? txn, CancellationToken cancellationToken)
         {
             if (!TryGetAuthenticatedCustomerUserId(out long customerUserId))
             {
@@ -542,11 +542,12 @@ namespace AgriPurchaseBilling.Api.Controllers
                            d.details_saved_at, d.dispatched_at, d.delivered_at
                     FROM middleman_customer_order_dispatches d
                     WHERE d.sale_id = @p_num
-                       OR (d.sale_code IS NOT NULL AND d.sale_code = @p_raw)
+                       OR (d.sale_code IS NOT NULL AND (d.sale_code = @p_raw OR (@p_txn <> '' AND d.sale_code = @p_txn)))
                     ORDER BY d.id DESC
                     LIMIT 1;", mmConn);
                 mmCmd.Parameters.AddWithValue("@p_num", numericId);
                 mmCmd.Parameters.AddWithValue("@p_raw", trimmed);
+                mmCmd.Parameters.AddWithValue("@p_txn", txn?.Trim() ?? string.Empty);
 
                 await using var mr = await mmCmd.ExecuteReaderAsync(cancellationToken);
                 if (!await mr.ReadAsync(cancellationToken))
