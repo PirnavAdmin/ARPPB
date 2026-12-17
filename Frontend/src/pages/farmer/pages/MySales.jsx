@@ -581,53 +581,46 @@ function MySales({ initialCategory = 'All' }) {
         </div>
       ) : (
         <>
-      {/* Summary KPI Strip */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-          gap: 16,
-          marginBottom: 20,
-        }}
-      >
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
-          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">TOTAL ORDERS</span>
-          <div className="text-xl font-bold text-[#0F766E] mt-2 mb-3">
+      {/* Summary KPI Strip (Single Row of 5 on Desktop) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 mb-5 items-stretch">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm min-w-0 h-full flex flex-col justify-between">
+          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase truncate">TOTAL ORDERS</span>
+          <div className="text-lg font-bold text-[#0F766E] mt-1.5 mb-2 truncate">
             {filteredSales.length} Transactions
           </div>
-          <div className="pt-2.5 border-t border-slate-100 text-xs text-[#64748B]">Across all buyer categories</div>
+          <div className="pt-2 border-t border-slate-100 text-[11px] text-[#64748B] truncate">Across all buyer categories</div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
-          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">QUANTITY DISPATCHED</span>
-          <div className="text-xl font-bold text-[#0F766E] mt-2 mb-3">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm min-w-0 h-full flex flex-col justify-between">
+          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase truncate">QUANTITY DISPATCHED</span>
+          <div className="text-lg font-bold text-[#0F766E] mt-1.5 mb-2 truncate">
             {totalVolume} qtl
           </div>
-          <div className="pt-2.5 border-t border-slate-100 text-xs text-[#64748B]">Total produce traded</div>
+          <div className="pt-2 border-t border-slate-100 text-[11px] text-[#64748B] truncate">Total produce traded</div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
-          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">CONFIRMED REVENUE</span>
-          <div className="text-xl font-bold text-[#0F766E] mt-2 mb-3">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm min-w-0 h-full flex flex-col justify-between">
+          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase truncate">CONFIRMED REVENUE</span>
+          <div className="text-lg font-bold text-[#0F766E] mt-1.5 mb-2 truncate">
             {formatCurrency(totalTurnover)}
           </div>
-          <div className="pt-2.5 border-t border-slate-100 text-xs text-[#64748B]">Verified transactions</div>
+          <div className="pt-2 border-t border-slate-100 text-[11px] text-[#64748B] truncate">Verified transactions</div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
-          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">PENDING OTP CONFIRMATION</span>
-          <div className="text-xl font-bold text-[#0F766E] mt-2 mb-3">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm min-w-0 h-full flex flex-col justify-between">
+          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase truncate">PENDING OTP CONFIRMATION</span>
+          <div className="text-lg font-bold text-[#0F766E] mt-1.5 mb-2 truncate">
             {pendingCount} Orders
           </div>
-          <div className="pt-2.5 border-t border-slate-100 text-xs text-[#64748B]">Stock reserved</div>
+          <div className="pt-2 border-t border-slate-100 text-[11px] text-[#64748B] truncate">Stock reserved</div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
-          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">COMPLETED / CONFIRMED</span>
-          <div className="text-xl font-bold text-[#0F766E] mt-2 mb-3">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm min-w-0 h-full flex flex-col justify-between">
+          <span className="block text-[11px] font-semibold tracking-wider text-[#64748B] uppercase truncate">COMPLETED / CONFIRMED</span>
+          <div className="text-lg font-bold text-[#0F766E] mt-1.5 mb-2 truncate">
             {categoryCounts.Completed} Orders
           </div>
-          <div className="pt-2.5 border-t border-slate-100 text-xs text-[#64748B]">Verified &amp; fulfilled</div>
+          <div className="pt-2 border-t border-slate-100 text-[11px] text-[#64748B] truncate">Verified &amp; fulfilled</div>
         </div>
       </div>
 
@@ -849,7 +842,7 @@ function MySales({ initialCategory = 'All' }) {
 
           <button
             type="button"
-            className="ml-auto inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-[#0F766E] bg-white text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]/40 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-[#0F766E] bg-white text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]/40 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 transition-colors cursor-pointer shrink-0"
             onClick={() => {
               setCategoryFilter(initialCategory);
               setCropFilter('All');
@@ -861,7 +854,7 @@ function MySales({ initialCategory = 'All' }) {
             }}
           >
             <span aria-hidden="true">↻</span>
-            <span>Reset Filters</span>
+            <span>Clear Filters</span>
           </button>
         </div>
 
