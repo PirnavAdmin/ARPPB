@@ -628,9 +628,44 @@ namespace AgriPurchaseBilling.Api.Controllers
                     dispatchedAt = reader.IsDBNull(reader.GetOrdinal("dispatched_at")) ? null : DateTime.SpecifyKind(reader.GetDateTime("dispatched_at"), DateTimeKind.Utc);
                     deliveredAt = reader.IsDBNull(reader.GetOrdinal("delivered_at")) ? null : DateTime.SpecifyKind(reader.GetDateTime("delivered_at"), DateTimeKind.Utc);
                 }
+                await reader.CloseAsync();
+
+                if (transporterName == null && sale.VendorId == 0)
+                {
+                    await using var mcCmd = new MySqlConnector.MySqlCommand(@"
+                        SELECT transporter_name, vehicle_number, driver_name, driver_contact,
+                               lr_number, dispatch_date, expected_delivery_date, shipment_status,
+                               details_saved_at, dispatched_at, delivered_at
+                        FROM middleman_customer_order_dispatches
+                        WHERE sale_id = @p_sid
+                           OR (sale_code IS NOT NULL AND (sale_code = @p_scode OR (@p_txn <> '' AND sale_code = @p_txn)))
+                        ORDER BY id DESC
+                        LIMIT 1;", conn);
+                    mcCmd.Parameters.AddWithValue("@p_sid", sale.Id);
+                    mcCmd.Parameters.AddWithValue("@p_scode", sale.SaleCode ?? string.Empty);
+                    mcCmd.Parameters.AddWithValue("@p_txn", txn?.Trim() ?? string.Empty);
+                    await using var mcr = await mcCmd.ExecuteReaderAsync(cancellationToken);
+                    if (await mcr.ReadAsync(cancellationToken))
+                    {
+                        transporterName = mcr.IsDBNull(mcr.GetOrdinal("transporter_name")) ? null : mcr.GetString("transporter_name");
+                        vehicleNumber = mcr.IsDBNull(mcr.GetOrdinal("vehicle_number")) ? null : mcr.GetString("vehicle_number");
+                        driverName = mcr.IsDBNull(mcr.GetOrdinal("driver_name")) ? null : mcr.GetString("driver_name");
+                        driverContact = mcr.IsDBNull(mcr.GetOrdinal("driver_contact")) ? null : mcr.GetString("driver_contact");
+                        lrNumber = mcr.IsDBNull(mcr.GetOrdinal("lr_number")) ? null : mcr.GetString("lr_number");
+                        dispatchDate = mcr.IsDBNull(mcr.GetOrdinal("dispatch_date")) ? null : mcr.GetDateTime("dispatch_date").ToString("yyyy-MM-dd");
+                        if (!mcr.IsDBNull(mcr.GetOrdinal("expected_delivery_date")))
+                        {
+                            expectedDeliveryDate = mcr.GetDateTime("expected_delivery_date").ToString("yyyy-MM-dd");
+                        }
+                        shipmentStatus = mcr.IsDBNull(mcr.GetOrdinal("shipment_status")) ? null : mcr.GetString("shipment_status");
+                        detailsSavedAt = mcr.IsDBNull(mcr.GetOrdinal("details_saved_at")) ? null : DateTime.SpecifyKind(mcr.GetDateTime("details_saved_at"), DateTimeKind.Utc);
+                        dispatchedAt = mcr.IsDBNull(mcr.GetOrdinal("dispatched_at")) ? null : DateTime.SpecifyKind(mcr.GetDateTime("dispatched_at"), DateTimeKind.Utc);
+                        deliveredAt = mcr.IsDBNull(mcr.GetOrdinal("delivered_at")) ? null : DateTime.SpecifyKind(mcr.GetDateTime("delivered_at"), DateTimeKind.Utc);
+                    }
+                }
             }
 
-            var acceptedStatuses = new[] { "Confirmed", "Processing", "Packed", "Shipped", "Delivered", "Completed" };
+            var acceptedStatuses = new[] { "Accepted", "Confirmed", "Processing", "Packed", "Shipped", "Delivered", "Completed" };
             bool isAccepted = acceptedStatuses.Contains(sale.OrderStatus, StringComparer.OrdinalIgnoreCase);
             bool hasTransportDetails = detailsSavedAt.HasValue;
             bool isDispatched = dispatchedAt.HasValue
@@ -743,6 +778,10 @@ namespace AgriPurchaseBilling.Api.Controllers
             await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
             if (await reader.ReadAsync(cancellationToken))
             {
+                var vpHasTransport = !reader.IsDBNull(reader.GetOrdinal("transporter_name"))
+                    || !reader.IsDBNull(reader.GetOrdinal("vehicle_number"));
+                if (vpHasTransport)
+                {
                 var sessionId = reader.IsDBNull(reader.GetOrdinal("tracking_session_id")) ? null : reader.GetString("tracking_session_id");
                 var lastLocationAt = reader.IsDBNull(reader.GetOrdinal("last_location_at")) ? (DateTime?)null : reader.GetDateTime("last_location_at");
                 var rawStatus = reader.GetString("tracking_status");
@@ -816,6 +855,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     payload.deliveredAt,
                     routePoints,
                 }));
+                }
             }
             await reader.CloseAsync();
 
