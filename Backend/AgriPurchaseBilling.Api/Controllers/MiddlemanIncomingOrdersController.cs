@@ -267,8 +267,10 @@ namespace AgriPurchaseBilling.Api.Controllers
 
                 if (orderIds.Count == 0 && orderCodes.Count == 0) return;
 
-                // Resolve any paired SaleCode / OrderCode from vp_sales so lookup matches regardless of which code is stored
+                // Resolve any paired SaleCode / OrderCode and live payment totals from vp_sales
                 var vpCodeBySaleId = new Dictionary<long, (string? OrderCode, string? SaleCode)>();
+                var vpFinancialBySaleId = new Dictionary<long, (decimal AmountReceived, string? PaymentStatus, string? OrderStatus)>();
+                var vpFinancialByCode = new Dictionary<string, (decimal AmountReceived, string? PaymentStatus, string? OrderStatus)>(StringComparer.OrdinalIgnoreCase);
                 var allLookupCodes = new HashSet<string>(orderCodes, StringComparer.OrdinalIgnoreCase);
 
                 var vpRows = await db.VpSales
@@ -278,7 +280,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                              && (orderIds.Contains(v.Id)
                                  || (v.OrderCode != null && orderCodes.Contains(v.OrderCode))
                                  || (v.SaleCode != null && orderCodes.Contains(v.SaleCode))))
-                    .Select(v => new { v.Id, v.OrderCode, v.SaleCode })
+                    .Select(v => new { v.Id, v.OrderCode, v.SaleCode, v.AmountReceived, v.PaymentStatus, v.OrderStatus })
                     .ToListAsync(ct);
 
                 var allLookupSaleIds = new HashSet<long>(orderIds);
@@ -286,8 +288,20 @@ namespace AgriPurchaseBilling.Api.Controllers
                 {
                     allLookupSaleIds.Add(v.Id);
                     vpCodeBySaleId[v.Id] = (v.OrderCode, v.SaleCode);
-                    if (!string.IsNullOrWhiteSpace(v.OrderCode)) allLookupCodes.Add(v.OrderCode.Trim());
-                    if (!string.IsNullOrWhiteSpace(v.SaleCode)) allLookupCodes.Add(v.SaleCode.Trim());
+                    var fin = (v.AmountReceived, v.PaymentStatus, v.OrderStatus);
+                    vpFinancialBySaleId[v.Id] = fin;
+                    if (!string.IsNullOrWhiteSpace(v.OrderCode))
+                    {
+                        var oc = v.OrderCode.Trim();
+                        allLookupCodes.Add(oc);
+                        vpFinancialByCode[oc] = fin;
+                    }
+                    if (!string.IsNullOrWhiteSpace(v.SaleCode))
+                    {
+                        var sc = v.SaleCode.Trim();
+                        allLookupCodes.Add(sc);
+                        vpFinancialByCode[sc] = fin;
+                    }
                 }
 
                 var saleIdList = allLookupSaleIds.ToList();
@@ -419,6 +433,51 @@ namespace AgriPurchaseBilling.Api.Controllers
                             detailDto.PaymentMethod = matched.Method;
                         }
                     }
+
+                    bool isCancelledOrRejected =
+                        string.Equals(order.OrderStatus, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(order.OrderStatus, "Cancelled", StringComparison.OrdinalIgnoreCase);
+
+                    if (isCancelledOrRejected)
+                    {
+                        order.DueAmount = 0m;
+                        order.PaymentStatus = "Cancelled";
+                    }
+                    else
+                    {
+                        (decimal AmountReceived, string? PaymentStatus, string? OrderStatus) fin = default;
+                        bool hasFin = vpFinancialBySaleId.TryGetValue(order.OrderId, out fin);
+                        if (!hasFin && !string.IsNullOrWhiteSpace(order.OrderCode))
+                        {
+                            hasFin = vpFinancialByCode.TryGetValue(order.OrderCode.Trim(), out fin);
+                        }
+
+                        if (hasFin)
+                        {
+                            decimal resolvedPaid = order.TotalAmount > 0m
+                                ? Math.Min(order.TotalAmount, Math.Max(order.PaidAmount, fin.AmountReceived))
+                                : Math.Max(order.PaidAmount, fin.AmountReceived);
+
+                            if (resolvedPaid <= 0m &&
+                                string.Equals(fin.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase) &&
+                                order.TotalAmount > 0m)
+                            {
+                                resolvedPaid = order.TotalAmount;
+                            }
+
+                            order.PaidAmount = resolvedPaid;
+                            order.DueAmount = Math.Max(0m, order.TotalAmount - resolvedPaid);
+
+                            if (!string.IsNullOrWhiteSpace(fin.PaymentStatus))
+                            {
+                                order.PaymentStatus = fin.PaymentStatus.Trim();
+                            }
+                        }
+                        else if (order.DueAmount <= 0m && order.TotalAmount > 0m && order.PaidAmount < order.TotalAmount)
+                        {
+                            order.DueAmount = Math.Max(0m, order.TotalAmount - order.PaidAmount);
+                        }
+                    }
                 }
             }
             catch
@@ -496,6 +555,555 @@ namespace AgriPurchaseBilling.Api.Controllers
             source == IncomingOrderSource.Vendor
                 ? "Vendor order not found or unauthorized."
                 : "Customer order not found or unauthorized.";
+
+        public sealed class MiddlemanRejectPaymentAttemptRequest
+        {
+            public string? Reason { get; set; }
+        }
+
+        private static decimal ResolveAttemptAmount(
+            AgriPurchaseBilling.Domain.Entities.CustomerPaymentAttempt attempt,
+            AgriPurchaseBilling.Domain.Entities.CustomerPayment payment,
+            decimal orderTotal)
+        {
+            if (attempt.Amount > 0m) return attempt.Amount;
+            if (payment.Amount > 0m) return payment.Amount;
+            return Math.Max(0m, orderTotal);
+        }
+
+        private static async Task<AgriPurchaseBilling.Domain.Entities.VpSale?> FindMiddlemanCustomerSaleAsync(
+            AppDbContext db,
+            long middlemanUserId,
+            string orderId,
+            bool asNoTracking,
+            CancellationToken ct)
+        {
+            string clean = (orderId ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(clean)) return null;
+
+            bool isNumeric = long.TryParse(clean, out long numericId);
+            var query = asNoTracking ? db.VpSales.AsNoTracking() : db.VpSales.AsQueryable();
+
+            return await query.FirstOrDefaultAsync(
+                s => s.MiddlemanId == middlemanUserId
+                  && s.VendorId == 0
+                  && (isNumeric
+                      ? s.Id == numericId
+                      : (s.OrderCode == clean || s.SaleCode == clean)),
+                ct);
+        }
+
+        private static bool IsCancelledOrRejectedOrder(AgriPurchaseBilling.Domain.Entities.VpSale sale)
+        {
+            string os = (sale.OrderStatus ?? string.Empty).Trim();
+            string otp = (sale.OtpStatus ?? string.Empty).Trim();
+            return os.Equals("Rejected", StringComparison.OrdinalIgnoreCase)
+                || os.Equals("Cancelled", StringComparison.OrdinalIgnoreCase)
+                || otp.Equals("Rejected", StringComparison.OrdinalIgnoreCase)
+                || otp.Equals("Cancelled", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Retrieves Customer payment summary and UTR attempt history for a Middleman incoming customer order.
+        /// Mirrors Vendor Portal's GET /api/v1/vendor/orders/{id}/payments strictly scoped to the authenticated Middleman.
+        /// </summary>
+        [HttpGet("customer/{orderId}/payments")]
+        [EndpointSummary("Get customer payment summary and UTR verification attempts for a Middleman customer order")]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<IActionResult> GetCustomerOrderPayments(
+            [FromRoute] string orderId,
+            CancellationToken ct)
+        {
+            if (!TryGetAuthenticatedMiddlemanUserId(out long middlemanUserId))
+                return Unauthorized(ApiResponse<object>.Fail("Invalid or missing middleman authentication claim."));
+
+            var db = HttpContext.RequestServices.GetService<AppDbContext>();
+            if (db == null)
+                return StatusCode(500, ApiResponse<object>.Fail("Database context is unavailable."));
+
+            var sale = await FindMiddlemanCustomerSaleAsync(db, middlemanUserId, orderId, asNoTracking: true, ct);
+            if (sale == null)
+                return NotFound(ApiResponse<object>.Fail("Customer order not found or unauthorized."));
+
+            var payment = await db.CustomerPayments.AsNoTracking()
+                .Where(p => p.SellerType == "Middleman"
+                         && p.SellerId == middlemanUserId
+                         && (p.SaleId == sale.Id || p.OrderCode == sale.OrderCode || p.OrderCode == sale.SaleCode))
+                .OrderByDescending(p => p.UpdatedAt)
+                .ThenByDescending(p => p.Id)
+                .FirstOrDefaultAsync(ct);
+
+            var attempts = payment == null
+                ? new List<AgriPurchaseBilling.Domain.Entities.CustomerPaymentAttempt>()
+                : await db.CustomerPaymentAttempts.AsNoTracking()
+                    .Where(a => a.CustomerPaymentId == payment.Id)
+                    .OrderByDescending(a => a.SubmittedAt)
+                    .ThenByDescending(a => a.Id)
+                    .ToListAsync(ct);
+
+            bool isCancelledOrRejected = IsCancelledOrRejectedOrder(sale);
+
+            decimal confirmedPaid = payment == null
+                ? sale.AmountReceived
+                : payment.LegacyConfirmedBaseline + attempts
+                    .Where(a => a.AttemptStatus == "Verified" && (!payment.BaselineCutoffAttemptId.HasValue || a.Id > payment.BaselineCutoffAttemptId.Value))
+                    .Sum(a => ResolveAttemptAmount(a, payment, sale.TotalAmount));
+
+            if (confirmedPaid <= 0m && sale.AmountReceived > 0m)
+            {
+                confirmedPaid = sale.AmountReceived;
+            }
+            confirmedPaid = Math.Min(sale.TotalAmount, Math.Max(0m, confirmedPaid));
+
+            decimal pendingAmount = payment == null || isCancelledOrRejected
+                ? 0m
+                : attempts
+                    .Where(a => a.AttemptStatus == "Pending Verification")
+                    .Sum(a => ResolveAttemptAmount(a, payment, sale.TotalAmount));
+
+            decimal remaining = isCancelledOrRejected ? 0m : Math.Max(0m, sale.TotalAmount - confirmedPaid);
+            string resolvedPaymentStatus = isCancelledOrRejected
+                ? "Cancelled"
+                : (payment?.PaymentStatus ?? sale.PaymentStatus ?? "Unpaid");
+
+            return Ok(ApiResponse<object>.Ok(new
+            {
+                orderId = sale.Id,
+                orderCode = string.IsNullOrWhiteSpace(sale.OrderCode) ? sale.SaleCode : sale.OrderCode,
+                orderTotal = sale.TotalAmount,
+                verifiedPaidAmount = confirmedPaid,
+                pendingVerificationAmount = pendingAmount,
+                remainingBalance = remaining,
+                paymentMode = string.IsNullOrWhiteSpace(payment?.PaymentMode) ? "Full" : payment!.PaymentMode,
+                paymentStatus = resolvedPaymentStatus,
+                attempts = attempts.Select(a => new
+                {
+                    id = a.Id,
+                    attemptNumber = a.AttemptNumber,
+                    paymentMethod = a.PaymentMethod,
+                    amount = payment != null ? ResolveAttemptAmount(a, payment, sale.TotalAmount) : a.Amount,
+                    transactionReference = a.TransactionReference,
+                    transactionDate = a.TransactionDate,
+                    attemptStatus = a.AttemptStatus,
+                    rejectionReason = a.RejectionReason,
+                    submittedAt = a.SubmittedAt,
+                    reviewedAt = a.ReviewedAt
+                })
+            }, "Customer payment details retrieved."));
+        }
+
+        /// <summary>
+        /// Atomically verifies a customer UTR payment attempt for a Middleman incoming customer order.
+        /// Synchronizes customer_payment_attempts, customer_payments, vp_sales, middleman_ledger, and vm_centralized_transactions.
+        /// </summary>
+        [HttpPost("customer/{orderId}/payments/{attemptId:long}/verify")]
+        [EndpointSummary("Verify a pending customer UTR payment attempt for a Middleman customer order")]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<IActionResult> VerifyCustomerPaymentAttempt(
+            [FromRoute] string orderId,
+            [FromRoute] long attemptId,
+            CancellationToken ct)
+        {
+            if (!TryGetAuthenticatedMiddlemanUserId(out long middlemanUserId))
+                return Unauthorized(ApiResponse<object>.Fail("Invalid or missing middleman authentication claim."));
+
+            var db = HttpContext.RequestServices.GetService<AppDbContext>();
+            if (db == null)
+                return StatusCode(500, ApiResponse<object>.Fail("Database context is unavailable."));
+
+            var now = DateTime.UtcNow;
+            long? notifyCustomerUserId = null;
+            string? notifyOrderCode = null;
+            string? notifyUtr = null;
+            decimal notifyAmount = 0m;
+
+            try
+            {
+                var strategy = db.Database.CreateExecutionStrategy();
+                var actionResult = await strategy.ExecuteAsync<IActionResult>(async () =>
+                {
+                    await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+                    var sale = await FindMiddlemanCustomerSaleAsync(db, middlemanUserId, orderId, asNoTracking: false, ct);
+                    if (sale == null)
+                        return NotFound(ApiResponse<object>.Fail("Customer order not found or unauthorized."));
+
+                    if (IsCancelledOrRejectedOrder(sale))
+                        return BadRequest(ApiResponse<object>.Fail("Cannot verify payment for a rejected or cancelled order."));
+
+                    var payment = (await db.CustomerPayments
+                        .FromSqlRaw(
+                            "SELECT * FROM customer_payments WHERE seller_type = 'Middleman' AND seller_id = {0} AND (sale_id = {1} OR order_code = {2} OR order_code = {3}) ORDER BY updated_at DESC, id DESC LIMIT 1 FOR UPDATE",
+                            middlemanUserId, sale.Id, sale.OrderCode ?? string.Empty, sale.SaleCode ?? string.Empty)
+                        .ToListAsync(ct))
+                        .FirstOrDefault();
+
+                    if (payment == null)
+                        return NotFound(ApiResponse<object>.Fail("Payment record not found."));
+
+                    var attempt = await db.CustomerPaymentAttempts
+                        .FirstOrDefaultAsync(a => a.Id == attemptId && a.CustomerPaymentId == payment.Id, ct);
+
+                    if (attempt == null)
+                        return NotFound(ApiResponse<object>.Fail("Payment attempt not found."));
+
+                    if (attempt.AttemptStatus == "Verified")
+                    {
+                        var existingAttempts = await db.CustomerPaymentAttempts.AsNoTracking()
+                            .Where(a => a.CustomerPaymentId == payment.Id)
+                            .ToListAsync(ct);
+                        decimal existingConfirmed = Math.Min(sale.TotalAmount, payment.LegacyConfirmedBaseline + existingAttempts
+                            .Where(a => a.AttemptStatus == "Verified" && (!payment.BaselineCutoffAttemptId.HasValue || a.Id > payment.BaselineCutoffAttemptId.Value))
+                            .Sum(a => ResolveAttemptAmount(a, payment, sale.TotalAmount)));
+                        await tx.CommitAsync(ct);
+
+                        return Ok(ApiResponse<object>.Ok(new
+                        {
+                            attemptId = attempt.Id,
+                            attemptStatus = attempt.AttemptStatus,
+                            paymentStatus = payment.PaymentStatus,
+                            verifiedPaidAmount = existingConfirmed,
+                            remainingBalance = Math.Max(0m, sale.TotalAmount - existingConfirmed),
+                            alreadyVerified = true
+                        }, "Payment already verified."));
+                    }
+
+                    if (attempt.AttemptStatus != "Pending Verification")
+                    {
+                        return BadRequest(ApiResponse<object>.Fail($"Cannot verify attempt in status '{attempt.AttemptStatus}'."));
+                    }
+
+                    decimal effectiveAttemptAmount = ResolveAttemptAmount(attempt, payment, sale.TotalAmount);
+                    attempt.AttemptStatus = "Verified";
+                    attempt.ReviewedByUserId = middlemanUserId;
+                    attempt.ReviewedAt = now;
+                    if (attempt.Amount <= 0m && effectiveAttemptAmount > 0m)
+                    {
+                        attempt.Amount = effectiveAttemptAmount;
+                    }
+                    if (string.IsNullOrWhiteSpace(attempt.SellerType))
+                    {
+                        attempt.SellerType = "Middleman";
+                    }
+                    if (attempt.SellerId <= 0)
+                    {
+                        attempt.SellerId = middlemanUserId;
+                    }
+                    await db.SaveChangesAsync(ct);
+
+                    var allAttempts = await db.CustomerPaymentAttempts.AsNoTracking()
+                        .Where(a => a.CustomerPaymentId == payment.Id)
+                        .ToListAsync(ct);
+
+                    decimal confirmedPaid = payment.LegacyConfirmedBaseline + allAttempts
+                        .Where(a => a.AttemptStatus == "Verified" && (!payment.BaselineCutoffAttemptId.HasValue || a.Id > payment.BaselineCutoffAttemptId.Value))
+                        .Sum(a => ResolveAttemptAmount(a, payment, sale.TotalAmount));
+                    decimal clampedPaid = Math.Min(sale.TotalAmount, Math.Max(0m, confirmedPaid));
+                    decimal remainingBalance = Math.Max(0m, sale.TotalAmount - clampedPaid);
+                    bool hasPending = allAttempts.Any(a => a.AttemptStatus == "Pending Verification");
+
+                    string newStatus = clampedPaid >= sale.TotalAmount && sale.TotalAmount > 0m
+                        ? "Paid"
+                        : (clampedPaid > 0m ? "Partial" : (hasPending ? "Pending Verification" : "Unpaid"));
+
+                    payment.PaymentStatus = newStatus;
+                    payment.VerifiedByUserId = middlemanUserId;
+                    payment.VerifiedAt = now;
+                    payment.RejectionReason = null;
+                    payment.UpdatedAt = now;
+
+                    sale.AmountReceived = clampedPaid;
+                    sale.PaymentStatus = newStatus;
+                    sale.UpdatedAt = now;
+
+                    await db.SaveChangesAsync(ct);
+                    await SyncMiddlemanPaymentLedgersAsync(db, middlemanUserId, sale, clampedPaid, remainingBalance, newStatus, now, ct);
+                    await tx.CommitAsync(ct);
+
+                    notifyCustomerUserId = sale.CustomerUserId;
+                    notifyOrderCode = string.IsNullOrWhiteSpace(sale.OrderCode) ? sale.SaleCode : sale.OrderCode;
+                    notifyUtr = attempt.TransactionReference;
+                    notifyAmount = effectiveAttemptAmount;
+
+                    return Ok(ApiResponse<object>.Ok(new
+                    {
+                        attemptId = attempt.Id,
+                        attemptStatus = attempt.AttemptStatus,
+                        paymentStatus = newStatus,
+                        verifiedPaidAmount = clampedPaid,
+                        remainingBalance,
+                        alreadyVerified = false
+                    }, "Payment verified successfully."));
+                });
+
+                if (notifyCustomerUserId.HasValue && notifyCustomerUserId.Value > 0 && !string.IsNullOrWhiteSpace(notifyOrderCode))
+                {
+                    await TryNotifyCustomerMiddlemanPaymentAsync(
+                        notifyCustomerUserId.Value,
+                        notifyOrderCode!,
+                        verified: true,
+                        notifyUtr,
+                        notifyAmount,
+                        reason: null,
+                        ct);
+                }
+
+                return actionResult;
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<object>.Fail(ex.InnerException?.Message ?? ex.Message));
+            }
+        }
+
+        /// <summary>
+        /// Atomically rejects a pending customer UTR payment attempt for a Middleman incoming customer order.
+        /// Synchronizes customer_payment_attempts, customer_payments, vp_sales, middleman_ledger, and vm_centralized_transactions.
+        /// </summary>
+        [HttpPost("customer/{orderId}/payments/{attemptId:long}/reject")]
+        [EndpointSummary("Reject a pending customer UTR payment attempt for a Middleman customer order")]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<IActionResult> RejectCustomerPaymentAttempt(
+            [FromRoute] string orderId,
+            [FromRoute] long attemptId,
+            [FromBody] MiddlemanRejectPaymentAttemptRequest? request,
+            CancellationToken ct)
+        {
+            if (!TryGetAuthenticatedMiddlemanUserId(out long middlemanUserId))
+                return Unauthorized(ApiResponse<object>.Fail("Invalid or missing middleman authentication claim."));
+
+            var db = HttpContext.RequestServices.GetService<AppDbContext>();
+            if (db == null)
+                return StatusCode(500, ApiResponse<object>.Fail("Database context is unavailable."));
+
+            var now = DateTime.UtcNow;
+            string cleanReason = string.IsNullOrWhiteSpace(request?.Reason)
+                ? "Rejected by middleman"
+                : request!.Reason!.Trim();
+            if (cleanReason.Length > 500)
+                cleanReason = cleanReason.Substring(0, 500);
+
+            long? notifyCustomerUserId = null;
+            string? notifyOrderCode = null;
+            string? notifyUtr = null;
+            decimal notifyAmount = 0m;
+
+            try
+            {
+                var strategy = db.Database.CreateExecutionStrategy();
+                var actionResult = await strategy.ExecuteAsync<IActionResult>(async () =>
+                {
+                    await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+                    var sale = await FindMiddlemanCustomerSaleAsync(db, middlemanUserId, orderId, asNoTracking: false, ct);
+                    if (sale == null)
+                        return NotFound(ApiResponse<object>.Fail("Customer order not found or unauthorized."));
+
+                    var payment = (await db.CustomerPayments
+                        .FromSqlRaw(
+                            "SELECT * FROM customer_payments WHERE seller_type = 'Middleman' AND seller_id = {0} AND (sale_id = {1} OR order_code = {2} OR order_code = {3}) ORDER BY updated_at DESC, id DESC LIMIT 1 FOR UPDATE",
+                            middlemanUserId, sale.Id, sale.OrderCode ?? string.Empty, sale.SaleCode ?? string.Empty)
+                        .ToListAsync(ct))
+                        .FirstOrDefault();
+
+                    if (payment == null)
+                        return NotFound(ApiResponse<object>.Fail("Payment record not found."));
+
+                    var attempt = await db.CustomerPaymentAttempts
+                        .FirstOrDefaultAsync(a => a.Id == attemptId && a.CustomerPaymentId == payment.Id, ct);
+
+                    if (attempt == null)
+                        return NotFound(ApiResponse<object>.Fail("Payment attempt not found."));
+
+                    if (attempt.AttemptStatus != "Pending Verification")
+                    {
+                        return BadRequest(ApiResponse<object>.Fail($"Cannot reject attempt in status '{attempt.AttemptStatus}'."));
+                    }
+
+                    decimal effectiveAttemptAmount = ResolveAttemptAmount(attempt, payment, sale.TotalAmount);
+                    attempt.AttemptStatus = "Rejected";
+                    attempt.RejectionReason = cleanReason;
+                    attempt.ReviewedByUserId = middlemanUserId;
+                    attempt.ReviewedAt = now;
+                    if (attempt.Amount <= 0m && effectiveAttemptAmount > 0m)
+                    {
+                        attempt.Amount = effectiveAttemptAmount;
+                    }
+                    if (string.IsNullOrWhiteSpace(attempt.SellerType))
+                    {
+                        attempt.SellerType = "Middleman";
+                    }
+                    if (attempt.SellerId <= 0)
+                    {
+                        attempt.SellerId = middlemanUserId;
+                    }
+                    await db.SaveChangesAsync(ct);
+
+                    var allAttempts = await db.CustomerPaymentAttempts.AsNoTracking()
+                        .Where(a => a.CustomerPaymentId == payment.Id)
+                        .ToListAsync(ct);
+
+                    decimal confirmedPaid = payment.LegacyConfirmedBaseline + allAttempts
+                        .Where(a => a.AttemptStatus == "Verified" && (!payment.BaselineCutoffAttemptId.HasValue || a.Id > payment.BaselineCutoffAttemptId.Value))
+                        .Sum(a => ResolveAttemptAmount(a, payment, sale.TotalAmount));
+                    decimal clampedPaid = Math.Min(sale.TotalAmount, Math.Max(0m, confirmedPaid));
+                    decimal remainingBalance = Math.Max(0m, sale.TotalAmount - clampedPaid);
+                    bool hasPending = allAttempts.Any(a => a.AttemptStatus == "Pending Verification");
+
+                    string newStatus = clampedPaid >= sale.TotalAmount && sale.TotalAmount > 0m
+                        ? "Paid"
+                        : (clampedPaid > 0m ? "Partial" : (hasPending ? "Pending Verification" : "Rejected"));
+
+                    payment.PaymentStatus = newStatus;
+                    payment.RejectionReason = cleanReason;
+                    payment.UpdatedAt = now;
+
+                    sale.AmountReceived = clampedPaid;
+                    sale.PaymentStatus = newStatus;
+                    sale.UpdatedAt = now;
+
+                    await db.SaveChangesAsync(ct);
+                    await SyncMiddlemanPaymentLedgersAsync(db, middlemanUserId, sale, clampedPaid, remainingBalance, newStatus, now, ct);
+                    await tx.CommitAsync(ct);
+
+                    notifyCustomerUserId = sale.CustomerUserId;
+                    notifyOrderCode = string.IsNullOrWhiteSpace(sale.OrderCode) ? sale.SaleCode : sale.OrderCode;
+                    notifyUtr = attempt.TransactionReference;
+                    notifyAmount = effectiveAttemptAmount;
+
+                    return Ok(ApiResponse<object>.Ok(new
+                    {
+                        attemptId = attempt.Id,
+                        attemptStatus = attempt.AttemptStatus,
+                        paymentStatus = newStatus,
+                        verifiedPaidAmount = clampedPaid,
+                        remainingBalance,
+                        alreadyVerified = false
+                    }, "Payment attempt rejected."));
+                });
+
+                if (notifyCustomerUserId.HasValue && notifyCustomerUserId.Value > 0 && !string.IsNullOrWhiteSpace(notifyOrderCode))
+                {
+                    await TryNotifyCustomerMiddlemanPaymentAsync(
+                        notifyCustomerUserId.Value,
+                        notifyOrderCode!,
+                        verified: false,
+                        notifyUtr,
+                        notifyAmount,
+                        reason: cleanReason,
+                        ct);
+                }
+
+                return actionResult;
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<object>.Fail(ex.InnerException?.Message ?? ex.Message));
+            }
+        }
+
+        private static async Task SyncMiddlemanPaymentLedgersAsync(
+            AppDbContext db,
+            long middlemanUserId,
+            AgriPurchaseBilling.Domain.Entities.VpSale sale,
+            decimal paidAmount,
+            decimal remainingBalance,
+            string paymentStatus,
+            DateTime now,
+            CancellationToken ct)
+        {
+            string orderCode = (sale.OrderCode ?? string.Empty).Trim();
+            string saleCode = (sale.SaleCode ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(orderCode) && string.IsNullOrWhiteSpace(saleCode)) return;
+
+            string ledgerStatus = paymentStatus.Equals("Paid", StringComparison.OrdinalIgnoreCase)
+                ? "Settled"
+                : (paymentStatus.Equals("Partial", StringComparison.OrdinalIgnoreCase) ? "Partial" : "Pending");
+
+            try
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($@"
+                    UPDATE `middleman_ledger`
+                       SET `settled_amount` = LEAST(GREATEST(`debit`, `credit`), {paidAmount}),
+                           `outstanding_amount` = {remainingBalance},
+                           `status` = {ledgerStatus},
+                           `updated_at` = {now}
+                     WHERE `middleman_id` = {middlemanUserId}
+                       AND `transaction_id` IN ({orderCode}, {saleCode})", ct);
+            }
+            catch
+            {
+                // Best-effort sync if ledger row exists
+            }
+
+            try
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($@"
+                    UPDATE `vm_centralized_transactions`
+                       SET `paid_amount` = {paidAmount},
+                           `outstanding_amount` = {remainingBalance},
+                           `payment_status` = {paymentStatus},
+                           `updated_at` = {now}
+                     WHERE `transaction_id` IN ({orderCode}, {saleCode})
+                        OR `order_reference` IN ({orderCode}, {saleCode})", ct);
+            }
+            catch
+            {
+                // Best-effort sync if centralized transaction row exists
+            }
+        }
+
+        private async Task TryNotifyCustomerMiddlemanPaymentAsync(
+            long customerUserId,
+            string orderCode,
+            bool verified,
+            string? utr,
+            decimal amount,
+            string? reason,
+            CancellationToken ct)
+        {
+            try
+            {
+                var notifRepo = HttpContext.RequestServices.GetService<ICustomerNotificationRepository>();
+                if (notifRepo == null) return;
+
+                string utrSuffix = string.IsNullOrWhiteSpace(utr) ? string.Empty : $" (UTR: {utr.Trim()})";
+                string title = verified
+                    ? $"Payment Verified – {orderCode}"
+                    : $"Payment Rejected – {orderCode}";
+                string message = verified
+                    ? $"Your payment of Rs. {amount:N2}{utrSuffix} for order {orderCode} has been verified by the middleman."
+                    : $"Your payment{utrSuffix} for order {orderCode} was rejected by the middleman. Reason: {reason}";
+
+                await notifRepo.AddAsync(new AgriPurchaseBilling.Domain.Entities.CustomerNotification
+                {
+                    CustomerUserId = customerUserId,
+                    Title = title,
+                    Message = message,
+                    Type = "Payment",
+                    Priority = verified ? "Medium" : "High",
+                    OrderCode = orderCode,
+                    TransactionCode = orderCode,
+                    IsRead = false,
+                    CreatedAt = DateTime.UtcNow
+                }, ct);
+            }
+            catch
+            {
+                // Non-blocking notification
+            }
+        }
 
         [HttpGet("{source}/{orderId}/dispatch")]
         [EndpointSummary("Get transport and dispatch details for an incoming order (vendor | customer)")]
