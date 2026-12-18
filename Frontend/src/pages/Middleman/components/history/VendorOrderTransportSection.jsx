@@ -248,7 +248,7 @@ export const VendorOrderTransportSection = ({ order, isAccepted }) => {
       }
       setFeedback({ type: 'success', text: res?.data?.message || 'Tracking status updated.' });
     } catch (err) {
-      setFeedback({ type: 'error', text: err?.response?.data?.message || 'Unable to update tracking.' });
+      setFeedback({ type: 'error', text: err?.response?.data?.message || err?.message || 'Unable to update tracking.' });
     } finally {
       setTrackingBusy(false);
     }

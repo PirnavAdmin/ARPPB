@@ -619,15 +619,15 @@ namespace AgriPurchaseBilling.Api.Controllers
         public async Task<IActionResult> MarkOrderDelivered([FromRoute] string source, [FromRoute] string orderId, CancellationToken ct) =>
             await ExecuteOrderTransportSpAsync(source, "order_dispatch_mark_delivered", orderId, null, null, null, "Order marked as Delivered.", ct);
 
-        [HttpPost("{source}/{orderId}/tracking/{action}")]
+        [HttpPost("{source}/{orderId}/tracking/{trackingAction}")]
         [EndpointSummary("Control live GPS tracking (start | pause | resume | stop) for an incoming order (vendor | customer)")]
         public async Task<IActionResult> UpdateOrderTrackingStatus(
             [FromRoute] string source,
             [FromRoute] string orderId,
-            [FromRoute] string action,
+            [FromRoute] string trackingAction,
             CancellationToken ct)
         {
-            var normalizedAction = action?.Trim().ToLowerInvariant();
+            var normalizedAction = trackingAction?.Trim().ToLowerInvariant();
             var (spSuffix, sessionId, message) = normalizedAction switch
             {
                 "start" => ("order_tracking_start", Guid.NewGuid().ToString("N"), "Live tracking started."),
