@@ -296,6 +296,9 @@ export const MiddlemanTransactionHistory = {
   incomingById: endpoint("GET", "/api/v1/middleman/transaction-history/incoming/{source}/{orderId}"),
   acceptIncoming: endpoint("POST", "/api/v1/middleman/transaction-history/incoming/{source}/{orderId}/accept"),
   rejectIncoming: endpoint("POST", "/api/v1/middleman/transaction-history/incoming/{source}/{orderId}/reject"),
+  incomingCustomerPayments: endpoint("GET", "/api/v1/middleman/transaction-history/incoming/customer/{orderId}/payments"),
+  verifyIncomingCustomerPayment: endpoint("POST", "/api/v1/middleman/transaction-history/incoming/customer/{orderId}/payments/{attemptId}/verify"),
+  rejectIncomingCustomerPayment: endpoint("POST", "/api/v1/middleman/transaction-history/incoming/customer/{orderId}/payments/{attemptId}/reject"),
 };
 
 // --------------------------------------------------

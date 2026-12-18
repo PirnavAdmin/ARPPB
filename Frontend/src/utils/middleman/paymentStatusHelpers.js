@@ -49,7 +49,7 @@ export function calculatePaymentStatus(totalAmount = 0, paidAmount = 0, outstand
  */
 export function getPaymentStatusBadgeClasses(status) {
   const s = (status || '').toLowerCase().trim();
-  if (s === 'paid') {
+  if (s === 'paid' || s === 'verified') {
     return 'bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold';
   }
   if (s === 'partially paid' || s === 'partial' || s === 'partiallypaid') {
@@ -58,13 +58,16 @@ export function getPaymentStatusBadgeClasses(status) {
   if (s === 'unpaid') {
     return 'bg-rose-50 text-rose-700 border border-rose-200 font-semibold';
   }
+  if (s === 'pending verification') {
+    return 'bg-amber-50 text-amber-700 border border-amber-300 font-semibold';
+  }
   if (s === 'pending' || s === 'pending confirmation' || s === 'draft') {
     return 'bg-amber-50 text-amber-600 border border-amber-200 font-semibold';
   }
-  if (s === 'failed') {
+  if (s === 'failed' || s === 'rejected') {
     return 'bg-red-50 text-red-700 border border-red-200 font-semibold';
   }
-  if (s === 'cancelled' || s === 'canceled' || s === 'rejected') {
+  if (s === 'cancelled' || s === 'canceled') {
     return 'bg-slate-100 text-slate-700 border border-slate-300 font-semibold';
   }
   return 'bg-slate-50 text-slate-700 border border-slate-200';

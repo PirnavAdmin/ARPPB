@@ -257,3 +257,89 @@ export async function rejectMiddlemanIncomingOrderApi(source, orderId, rejection
     throw new Error(extractErrorMessage(err, 'Failed to reject incoming order.'));
   }
 }
+
+/**
+ * GET /api/v1/middleman/transaction-history/incoming/customer/{orderId}/payments
+ */
+export async function fetchMiddlemanCustomerOrderPaymentsApi(orderId) {
+  if (!orderId && orderId !== 0) {
+    throw new Error('Order ID is required.');
+  }
+  try {
+    const res = await api.get(
+      Endpoints.MiddlemanTransactionHistory.incomingCustomerPayments({
+        orderId: encodeURIComponent(String(orderId)),
+      })
+    );
+    if (res?.data?.success === false) {
+      throw new Error(res.data.message || 'Failed to load customer payment details.');
+    }
+    return res?.data?.data ?? res?.data ?? null;
+  } catch (err) {
+    throw new Error(extractErrorMessage(err, 'Failed to load customer payment details.'));
+  }
+}
+
+/**
+ * POST /api/v1/middleman/transaction-history/incoming/customer/{orderId}/payments/{attemptId}/verify
+ */
+export async function verifyMiddlemanCustomerPaymentAttemptApi(orderId, attemptId) {
+  if (!orderId && orderId !== 0) {
+    throw new Error('Order ID is required.');
+  }
+  if (!attemptId && attemptId !== 0) {
+    throw new Error('Payment attempt ID is required.');
+  }
+  try {
+    const res = await api.post(
+      Endpoints.MiddlemanTransactionHistory.verifyIncomingCustomerPayment({
+        orderId: encodeURIComponent(String(orderId)),
+        attemptId: encodeURIComponent(String(attemptId)),
+      }),
+      {}
+    );
+    if (res?.data?.success === false) {
+      throw new Error(res.data.message || 'Failed to verify payment attempt.');
+    }
+    return {
+      data: res?.data?.data ?? res?.data ?? null,
+      message: res?.data?.message || 'Payment verified successfully.',
+    };
+  } catch (err) {
+    throw new Error(extractErrorMessage(err, 'Failed to verify payment attempt.'));
+  }
+}
+
+/**
+ * POST /api/v1/middleman/transaction-history/incoming/customer/{orderId}/payments/{attemptId}/reject
+ */
+export async function rejectMiddlemanCustomerPaymentAttemptApi(orderId, attemptId, reason) {
+  if (!orderId && orderId !== 0) {
+    throw new Error('Order ID is required.');
+  }
+  if (!attemptId && attemptId !== 0) {
+    throw new Error('Payment attempt ID is required.');
+  }
+  const cleanReason = String(reason ?? '').trim();
+  if (!cleanReason) {
+    throw new Error('Rejection reason is required.');
+  }
+  try {
+    const res = await api.post(
+      Endpoints.MiddlemanTransactionHistory.rejectIncomingCustomerPayment({
+        orderId: encodeURIComponent(String(orderId)),
+        attemptId: encodeURIComponent(String(attemptId)),
+      }),
+      { reason: cleanReason }
+    );
+    if (res?.data?.success === false) {
+      throw new Error(res.data.message || 'Failed to reject payment attempt.');
+    }
+    return {
+      data: res?.data?.data ?? res?.data ?? null,
+      message: res?.data?.message || 'Payment attempt rejected.',
+    };
+  } catch (err) {
+    throw new Error(extractErrorMessage(err, 'Failed to reject payment attempt.'));
+  }
+}
