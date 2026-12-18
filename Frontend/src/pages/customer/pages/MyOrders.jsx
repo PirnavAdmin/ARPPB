@@ -2,10 +2,10 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import dayjs from 'dayjs';
 import {
   Truck,
+  Package,
   Clock,
   CheckCircle2,
   XCircle,
-  Package,
   Eye,
   AlertCircle,
   RefreshCw,
@@ -34,7 +34,14 @@ import { mapBackendOrderToUiOrder } from '../data/customerDtoAdapter';
 import CentralizedTransactionsPanel from '../../../components/shared/transactions/CentralizedTransactionsPanel';
 
 export function MyOrders() {
-  const { orders, categories, ordersLoading, ordersError, loadOrders, profile } = useCustomer();
+  const {
+    orders,
+    categories,
+    ordersLoading,
+    ordersError,
+    loadOrders,
+    profile,
+  } = useCustomer();
 
   const [activeTab, setActiveTab] = useState('All Orders');
   const [searchQuery, setSearchQuery] = useState('');
@@ -180,6 +187,12 @@ export function MyOrders() {
     setSearchQuery('');
     setCategoryFilter('All');
     setDatePreset('all');
+    pagination.goToPage(1);
+  };
+
+  const handleOrderSummaryClick = (status) => {
+    setViewMode('orders');
+    setActiveTab(status);
     pagination.goToPage(1);
   };
 
@@ -353,10 +366,6 @@ export function MyOrders() {
     },
   ];
 
-  const activeFulfilmentCount = orders.filter(
-    (o) => !['New', 'Completed', 'Cancelled'].includes(o.orderStatus)
-  ).length;
-
   return (
     <div className="space-y-2.5 sm:space-y-3">
       <CustomerPageHeader
@@ -393,7 +402,7 @@ export function MyOrders() {
       </div>
 
       {viewMode === 'centralized' ? (
-        <CentralizedTransactionsPanel portal="Customer" />
+        <CentralizedTransactionsPanel portal="Customer" interactiveSummaryCards />
       ) : (
         <>
 
@@ -422,31 +431,39 @@ export function MyOrders() {
       )}
 
       {/* Quick Order Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
         <CustomerStatCard
-          title="New / Awaiting OTP"
-          value={tabCounts.New || 0}
-          icon={Clock}
+          title="All Orders"
+          value={tabCounts['All Orders'] || 0}
+          description="All orders placed"
+          icon={Package}
+          onClick={() => handleOrderSummaryClick('All Orders')}
         />
         <CustomerStatCard
-          title="Active Fulfilment"
-          value={activeFulfilmentCount}
-          icon={Package}
+          title="Processing"
+          value={tabCounts.Processing || 0}
+          description="Orders being processed"
+          icon={Clock}
+          onClick={() => handleOrderSummaryClick('Processing')}
         />
         <CustomerStatCard
           title="Completed Orders"
           value={tabCounts.Completed || 0}
+          description="Delivered & finalized"
           icon={CheckCircle2}
+          onClick={() => handleOrderSummaryClick('Completed')}
         />
         <CustomerStatCard
           title="Cancelled Orders"
           value={tabCounts.Cancelled || 0}
+          description="Cancelled orders"
           icon={XCircle}
+          onClick={() => handleOrderSummaryClick('Cancelled')}
         />
       </div>
 
       {/* 9 Order Status Tabs */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl p-1 flex flex-nowrap justify-start items-center gap-1 overflow-x-auto shadow-xs">
+      <div className="bg-white border border-[#E2E8F0] rounded-xl p-1.5 flex flex-nowrap justify-start items-center gap-1.5 overflow-x-auto shadow-xs">
         {CUSTOMER_ORDER_STATUSES.map((tab) => {
           const active = activeTab === tab;
           return (
@@ -457,15 +474,15 @@ export function MyOrders() {
                 setActiveTab(tab);
                 pagination.goToPage(1);
               }}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 active
                   ? 'bg-[#0F766E] text-white shadow-xs'
-                  : 'text-[#64748B] hover:bg-[#CCFBF1]/50 hover:text-[#0F766E]'
+                  : 'text-[#475569] hover:bg-[#CCFBF1]/70 hover:text-[#0F766E]'
               }`}
             >
               <span>{tab}</span>
               <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none ${
+                className={`px-2 py-1 rounded-full text-xs font-extrabold leading-none tabular-nums ${
                   active ? 'bg-white/20 text-white' : 'bg-[#F8FAFC] text-[#0F172A]'
                 }`}
               >

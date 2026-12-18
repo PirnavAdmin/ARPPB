@@ -41,11 +41,19 @@ const PAY_BADGE = {
   Cancelled: 'bg-slate-100 text-slate-600 border-slate-200',
 };
 
+function SummaryCard({ children, interactive, onClick }) {
+  const className = `bg-white border border-slate-200 rounded-xl p-3 text-left ${interactive ? 'cursor-pointer hover:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/30' : ''}`;
+  return interactive
+    ? <button type="button" onClick={onClick} className={className}>{children}</button>
+    : <div className={className}>{children}</div>;
+}
+
 export default function CentralizedTransactionsPanel({
   portal = 'Vendor', // 'Vendor' | 'Middleman'
   refreshTrigger = 0,
   onAcceptOrder,
   onRejectOrder,
+  interactiveSummaryCards = false,
 }) {
   const [items, setItems] = useState([]);
   const [summary, setSummary] = useState({
@@ -123,6 +131,23 @@ export default function CentralizedTransactionsPanel({
     setPage(1);
   };
 
+  const selectSummary = (filterUpdates) => {
+    setFilters((prev) => ({
+      ...prev,
+      search: '',
+      direction: 'All',
+      transactionStatus: 'All',
+      paymentStatus: 'All',
+      senderRole: 'All',
+      receiverRole: 'All',
+      product: '',
+      fromDate: '',
+      toDate: '',
+      ...filterUpdates,
+    }));
+    setPage(1);
+  };
+
   const openDetails = async (row) => {
     setSelectedTxn(row);
     setDetailLoading(true);
@@ -140,38 +165,38 @@ export default function CentralizedTransactionsPanel({
     <div className="space-y-4">
       {/* KPI Summary Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
-        <div className="bg-white border border-slate-200 rounded-xl p-3">
+        <SummaryCard interactive={interactiveSummaryCards} onClick={() => selectSummary({})}>
           <div className="text-[11px] font-medium text-slate-500 uppercase">Total Synced</div>
           <div className="text-lg font-bold text-slate-900 mt-0.5">{summary.totalCount || 0}</div>
           <div className="text-[11px] text-slate-500">
             In: {summary.incomingCount || 0} • Out: {summary.outgoingCount || 0}
           </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-3">
+        </SummaryCard>
+        <SummaryCard interactive={interactiveSummaryCards} onClick={() => selectSummary({ transactionStatus: 'Pending' })}>
           <div className="text-[11px] font-medium text-amber-600 uppercase">Pending</div>
           <div className="text-lg font-bold text-amber-700 mt-0.5">{summary.pendingCount || 0}</div>
           <div className="text-[11px] text-slate-500">Awaiting decision</div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-3">
+        </SummaryCard>
+        <SummaryCard interactive={interactiveSummaryCards} onClick={() => selectSummary({ transactionStatus: 'Accepted' })}>
           <div className="text-[11px] font-medium text-emerald-600 uppercase">Accepted</div>
           <div className="text-lg font-bold text-emerald-700 mt-0.5">{summary.acceptedCount || 0}</div>
           <div className="text-[11px] text-slate-500">Stock &amp; ledger synced</div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-3">
+        </SummaryCard>
+        <SummaryCard interactive={interactiveSummaryCards} onClick={() => selectSummary({ transactionStatus: 'Rejected' })}>
           <div className="text-[11px] font-medium text-rose-600 uppercase">Rejected</div>
           <div className="text-lg font-bold text-rose-700 mt-0.5">{summary.rejectedCount || 0}</div>
           <div className="text-[11px] text-slate-500">No stock impact</div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-3">
+        </SummaryCard>
+        <SummaryCard interactive={interactiveSummaryCards} onClick={() => selectSummary({ transactionStatus: 'Accepted' })}>
           <div className="text-[11px] font-medium text-slate-500 uppercase">Confirmed Volume</div>
           <div className="text-lg font-bold text-slate-900 mt-0.5">{formatCurrency(summary.totalVolume || 0)}</div>
           <div className="text-[11px] text-emerald-600">Paid: {formatCurrency(summary.totalPaid || 0)}</div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-3">
+        </SummaryCard>
+        <SummaryCard interactive={interactiveSummaryCards} onClick={() => selectSummary({ paymentStatus: 'Pending' })}>
           <div className="text-[11px] font-medium text-slate-500 uppercase">Outstanding Balance</div>
           <div className="text-lg font-bold text-rose-700 mt-0.5">{formatCurrency(summary.totalOutstanding || 0)}</div>
           <div className="text-[11px] text-slate-500">Synced across portals</div>
-        </div>
+        </SummaryCard>
       </div>
 
       {/* Filters Toolbar */}

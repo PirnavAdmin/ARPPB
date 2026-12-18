@@ -1,10 +1,10 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import dayjs from 'dayjs';
 import {
   History,
+  Clock,
   CheckCircle2,
   Wallet,
-  ShoppingBag,
   Eye,
   Calendar,
   MapPin,
@@ -36,6 +36,7 @@ export function PurchaseHistory() {
   const [toDate, setToDate] = useState('');
 
   const [selectedTxn, setSelectedTxn] = useState(null);
+  const purchaseHistoryTableRef = useRef(null);
 
   const filteredHistory = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
@@ -92,6 +93,17 @@ export function PurchaseHistory() {
     setFromDate('');
     setToDate('');
     pagination.goToPage(1);
+  };
+
+  const focusPurchaseHistory = (nextStatus = 'All') => {
+    setSearchQuery('');
+    setCategoryFilter('All');
+    setStatusFilter(nextStatus);
+    setDatePreset('all');
+    setFromDate('');
+    setToDate('');
+    pagination.goToPage(1);
+    purchaseHistoryTableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const filterConfig = [
@@ -238,32 +250,39 @@ export function PurchaseHistory() {
       />
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <section
+        className="grid gap-3"
+        style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 15rem), 1fr))' }}
+      >
         <CustomerStatCard
           title="Confirmed Purchases"
           value={summary.totalCount}
           description="Confirmed & completed records"
-          icon={ShoppingBag}
+          icon={Package}
+          onClick={() => focusPurchaseHistory()}
+        />
+        <CustomerStatCard
+          title="In Fulfilment (Confirmed)"
+          value={summary.confirmedCount}
+          description="OTP verified, preparing delivery"
+          icon={Clock}
+          onClick={() => focusPurchaseHistory('Confirmed')}
         />
         <CustomerStatCard
           title="Completed Orders"
           value={summary.completedCount}
           description="Delivered & finalized"
           icon={CheckCircle2}
-        />
-        <CustomerStatCard
-          title="In Fulfilment (Confirmed)"
-          value={summary.confirmedCount}
-          description="OTP verified, preparing delivery"
-          icon={History}
+          onClick={() => focusPurchaseHistory('Completed')}
         />
         <CustomerStatCard
           title="Total Purchase Spend"
           value={formatCurrency(summary.totalValue, false)}
           description="Cumulative verified purchase value"
           icon={Wallet}
+          onClick={() => focusPurchaseHistory()}
         />
-      </div>
+      </section>
 
       {/* Compact Single-Row Search, Filters & Date Range Toolbar */}
       <div className="bg-white border border-[#E2E8F0] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 shadow-xs">
@@ -343,7 +362,7 @@ export function PurchaseHistory() {
       </div>
 
       {/* Purchase History Table */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-xs">
+      <div ref={purchaseHistoryTableRef} className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-xs">
         <CustomerOrderTable
           columns={columns}
           data={pagination.paginatedData}
