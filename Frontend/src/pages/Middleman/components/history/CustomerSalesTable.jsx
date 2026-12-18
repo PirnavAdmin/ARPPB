@@ -144,9 +144,19 @@ export const CustomerSalesTable = ({
                     {formatINR(due)}
                   </td>
                   <td className="py-3 px-3.5 text-center whitespace-nowrap">
-                    <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] ${getPaymentStatusBadgeClasses(payStatus)}`}>
-                      {payStatus}
-                    </span>
+                    <div className="inline-flex flex-col items-center gap-1">
+                      <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] ${getPaymentStatusBadgeClasses(payStatus)}`}>
+                        {payStatus}
+                      </span>
+                      {(s.utrNumber || s.transactionReference) && (
+                        <span
+                          className="inline-block max-w-[125px] truncate font-mono text-[10px] font-semibold text-[#0F766E] bg-[#CCFBF1]/50 border border-[#14B8A6]/25 px-1.5 py-0.5 rounded"
+                          title={`UTR: ${s.utrNumber || s.transactionReference}`}
+                        >
+                          UTR: {s.utrNumber || s.transactionReference}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="py-3 px-3.5 text-center whitespace-nowrap">
                     <div className="inline-flex flex-col items-center gap-0.5">

@@ -26,6 +26,7 @@ import { PurchaseHistoryTable } from '../components/history/PurchaseHistoryTable
 import { VendorSalesTable } from '../components/history/VendorSalesTable';
 import { CustomerSalesTable } from '../components/history/CustomerSalesTable';
 import { VendorOrderTransportSection } from '../components/history/VendorOrderTransportSection';
+import { CustomerPaymentVerificationSection } from '../components/history/CustomerPaymentVerificationSection';
 import { FarmerTransportTrackingSection } from '../components/history/FarmerTransportTrackingSection';
 import { SearchInput } from '../components/common/SearchInput';
 import { FilterDropdown } from '../components/common/FilterDropdown';
@@ -624,6 +625,38 @@ export const SalesHistoryPage = () => {
       setProcessingOrderId(null);
     }
   };
+
+  // Sync modal + customer orders list immediately after Middleman verifies or rejects a customer UTR payment
+  const handleCustomerPaymentUpdated = useCallback(
+    async (paymentResult) => {
+      if (paymentResult) {
+        const nextStatus = paymentResult.paymentStatus;
+        const nextPaid =
+          paymentResult.verifiedPaidAmount !== undefined && paymentResult.verifiedPaidAmount !== null
+            ? Number(paymentResult.verifiedPaidAmount)
+            : undefined;
+        const nextDue =
+          paymentResult.remainingBalance !== undefined && paymentResult.remainingBalance !== null
+            ? Number(paymentResult.remainingBalance)
+            : undefined;
+
+        setSelectedSale((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            ...(nextStatus ? { paymentStatus: nextStatus } : {}),
+            ...(nextPaid !== undefined ? { paidAmount: nextPaid } : {}),
+            ...(nextDue !== undefined ? { dueAmount: nextDue, outstandingAmount: nextDue } : {}),
+          };
+        });
+      }
+
+      await loadIncomingOrdersBySource('customer', true);
+      await Promise.allSettled([refreshLedger?.({ force: true })]);
+      setCentralRefreshKey((k) => k + 1);
+    },
+    [loadIncomingOrdersBySource, refreshLedger]
+  );
 
   const activeIncomingError =
     activeTab === 'vendor'
@@ -1314,7 +1347,7 @@ export const SalesHistoryPage = () => {
       {/* Complete Incoming Vendor / Customer Order Details Modal (GET .../incoming/{source}/{orderId}) */}
       {liveSelectedSale && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
-          <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-5 sm:p-6 space-y-4 max-h-[88vh] overflow-y-auto">
+          <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] flex flex-col max-h-[88vh] overflow-hidden">
             {(() => {
               const decisionStatus = normalizeIncomingOrderStatus(liveSelectedSale.orderStatus);
               const isCancelledOrRejected = decisionStatus === 'Rejected' || decisionStatus === 'Cancelled';
@@ -1347,8 +1380,8 @@ export const SalesHistoryPage = () => {
 
               return (
                 <>
-                  {/* Modal Header */}
-                  <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-[#E2E8F0]">
+                  {/* Sticky Modal Header */}
+                  <div className="flex items-start justify-between gap-3 px-5 sm:px-6 pt-5 pb-3.5 border-b border-[#E2E8F0] shrink-0 bg-white">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-base sm:text-lg font-bold text-[#1F2937]">
@@ -1404,6 +1437,9 @@ export const SalesHistoryPage = () => {
                       <X className="w-5 h-5" />
                     </button>
                   </div>
+
+                  {/* Scrollable Modal Body */}
+                  <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-4">
 
                   {saleDetailError && (
                     <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
@@ -1586,6 +1622,15 @@ export const SalesHistoryPage = () => {
                     );
                   })()}
 
+                  {/* Customer Payment Summary & UTR Verification */}
+                  {liveSelectedSale.isCustomer && (
+                    <CustomerPaymentVerificationSection
+                      order={liveSelectedSale}
+                      isCancelledOrRejected={isCancelledOrRejected}
+                      onPaymentUpdated={handleCustomerPaymentUpdated}
+                    />
+                  )}
+
                   {/* Order Notes & Supporting Documents */}
                   {(liveSelectedSale.orderNotes || liveSelectedSale.supportingDocuments) && (
                     <div className="p-3 bg-slate-50 rounded-xl border border-[#E2E8F0]/70 space-y-1.5 text-xs">
@@ -1615,9 +1660,10 @@ export const SalesHistoryPage = () => {
                     order={liveSelectedSale}
                     isAccepted={decisionStatus === 'Accepted'}
                   />
+                  </div>
 
-                  {/* Footer Actions: Accept / Reject for Pending orders; locked status for Accepted/Rejected */}
-                  <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[#E2E8F0]">
+                  {/* Sticky Footer Actions: Accept / Reject for Pending orders; locked status for Accepted/Rejected */}
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 px-5 sm:px-6 py-3.5 border-t border-[#E2E8F0] shrink-0 bg-white">
                     <div>
                       {decisionStatus === 'Accepted' && (
                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
