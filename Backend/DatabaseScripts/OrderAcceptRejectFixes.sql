@@ -443,20 +443,22 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
     END IF;
 
-    -- Strictly validate and deduct Middleman Inventory FIFO
-    SELECT COALESCE(SUM(`available_quantity`), 0) INTO v_mm_avail
-      FROM `middleman_inventory`
-     WHERE `middleman_id` = p_middleman_user_id
-       AND LOWER(TRIM(`crop_name`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_crop_name)) COLLATE utf8mb4_unicode_ci
-       AND LOWER(TRIM(COALESCE(NULLIF(`crop_variety`, ''), 'Standard'))) COLLATE utf8mb4_unicode_ci =
-           LOWER(TRIM(COALESCE(NULLIF(v_crop_variety, ''), 'Standard'))) COLLATE utf8mb4_unicode_ci
-       AND LOWER(TRIM(REPLACE(`unit`, 's', ''))) COLLATE utf8mb4_unicode_ci =
-           LOWER(TRIM(REPLACE(COALESCE(NULLIF(v_unit, ''), 'Quintal'), 's', ''))) COLLATE utf8mb4_unicode_ci
+    -- Lock eligible middleman inventory rows & verify authoritative unit-converted stock
+    SELECT COALESCE(SUM(`fn_mm_convert_qty`(i.`available_quantity`, i.`unit`, v_unit)), 0.0000)
+      INTO v_mm_avail
+      FROM `middleman_inventory` i
+     WHERE i.`middleman_id` = p_middleman_user_id
+       AND i.`available_quantity` > 0
+       AND `fn_mm_norm_crop`(i.`crop_name`) COLLATE utf8mb4_unicode_ci = `fn_mm_norm_crop`(v_crop_name) COLLATE utf8mb4_unicode_ci
+       AND `fn_mm_convert_qty`(i.`available_quantity`, i.`unit`, v_unit) > 0
      FOR UPDATE;
 
-    IF v_mm_avail < v_qty THEN
+    IF ROUND(v_mm_avail, 2) + 0.0001 < v_qty THEN
         ROLLBACK;
-        SET v_msg = CONCAT('409|Insufficient available stock in middleman inventory for ', v_crop_name, ' (Available: ', v_mm_avail, ' ', v_unit, ', Requested: ', v_qty, ' ', v_unit, ').');
+        SET v_msg = CONCAT(
+            '409|Insufficient available stock. Only ',
+            FORMAT(ROUND(v_mm_avail, 2), 2), ' ', v_unit, ' are available.'
+        );
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
     END IF;
 
@@ -591,6 +593,18 @@ BEGIN
      WHERE `middleman_id` = p_middleman_user_id
        AND LOWER(TRIM(`transaction_id`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_order_code)) COLLATE utf8mb4_unicode_ci
        AND LOWER(COALESCE(`otp_status`, '')) NOT IN ('confirmed', 'verified', 'rejected');
+
+    INSERT INTO `vp_notifications` (`vendor_id`, `title`, `description`, `category`, `priority`, `reference_code`, `module_link`, `is_read`, `created_at`)
+    SELECT v_vendor_id, CONCAT('Purchase Accepted - ', v_order_code),
+           CONCAT(COALESCE(v_mid_name, 'Middleman'), ' accepted purchase order ', v_order_code, ' (', v_qty, ' ', v_unit, ' ', v_crop_name, ').'),
+           'Purchase', 'Medium', v_order_code, '/vendor/purchases', 0, v_now
+      FROM DUAL
+     WHERE NOT EXISTS (
+         SELECT 1 FROM `vp_notifications` n
+          WHERE n.`vendor_id` = v_vendor_id
+            AND n.`reference_code` = v_order_code
+            AND n.`title` = CONCAT('Purchase Accepted - ', v_order_code)
+     );
 
     CALL `sp_VM_UpsertCentralizedTransaction`(
         v_order_code, 'VendorPurchase', NULL,

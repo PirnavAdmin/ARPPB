@@ -84,7 +84,7 @@ BEGIN
         d.`last_latitude`,
         d.`last_longitude`,
         d.`last_location_at`,
-        CAST(NULL AS CHAR(500)) AS `receiving_remarks`
+        d.`receiving_remarks`
     FROM `middleman_customer_order_dispatches` d
     WHERE d.`sale_id` = p_sale_id
       AND d.`middleman_user_id` = p_middleman_user_id

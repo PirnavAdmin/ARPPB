@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Truck, MapPin, Phone, Clock, AlertCircle, Navigation } from 'lucide-react';
+import { Truck, MapPin, Phone, Clock, AlertCircle, Navigation, PackageCheck, CheckCircle2 } from 'lucide-react';
+import { toast } from 'sonner';
 import api from '../../../API/Config';
 
 const TRUCK_ICON = L.divIcon({
@@ -29,6 +30,8 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
   const [tracking, setTracking] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [remarks, setRemarks] = useState('');
+  const [confirming, setConfirming] = useState(false);
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
   const truckMarkerRef = useRef(null);
@@ -123,6 +126,35 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
   const statusText = tracking?.trackingStatus || 'Tracking Not Started';
   const hasCoords = tracking?.lastLatitude != null && tracking?.lastLongitude != null;
   const hasTransport = Boolean(tracking?.vehicleNumber || tracking?.transporterName);
+
+  const handleConfirmReceipt = async () => {
+    if (!orderId || confirming) return;
+    setConfirming(true);
+    try {
+      const qs = txnCode ? `?txn=${encodeURIComponent(txnCode)}` : '';
+      const res = await api.post(
+        `/api/v1/customer/orders/${encodeURIComponent(orderId)}/confirm-receipt${qs}`,
+        { remarks: remarks.trim() || null }
+      );
+      const updated = res?.data?.data;
+      setTracking((prev) =>
+        prev
+          ? {
+              ...prev,
+              shipmentStatus: updated?.shipmentStatus || 'Delivered',
+              trackingStatus: updated?.trackingStatus || 'Delivered',
+              deliveredAt: updated?.deliveredAt || new Date().toISOString(),
+              receivingRemarks: updated?.receivingRemarks ?? (remarks.trim() || null),
+            }
+          : prev
+      );
+      toast.success(res?.data?.message || 'Goods receipt confirmed successfully.');
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Failed to confirm goods receipt.');
+    } finally {
+      setConfirming(false);
+    }
+  };
 
   return (
     <div className="bg-[#F5FAF8] border border-[#CCFBF1] rounded-xl p-4 space-y-3">
@@ -239,6 +271,44 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
               </div>
             )}
           </div>
+
+          {tracking?.shipmentStatus === 'Dispatched' && (
+            <div className="pt-2 border-t border-[#CCFBF1] space-y-2">
+              <label className="block text-xs font-semibold text-slate-800">
+                Receiving Remarks (Optional)
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={remarks}
+                  onChange={(e) => setRemarks(e.target.value)}
+                  placeholder="e.g. Received in good condition"
+                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                />
+                <button
+                  type="button"
+                  disabled={confirming}
+                  onClick={handleConfirmReceipt}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#0F766E] text-white hover:bg-[#115E59] disabled:opacity-50 cursor-pointer"
+                >
+                  <PackageCheck className="w-4 h-4" />
+                  <span>{confirming ? 'Confirming...' : 'Confirm Goods Receipt'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {tracking?.shipmentStatus === 'Delivered' && (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+              <div>
+                <div className="font-bold">Delivered on {formatTs(tracking?.deliveredAt)}</div>
+                {tracking?.receivingRemarks && (
+                  <div className="mt-0.5">Remarks: {tracking.receivingRemarks}</div>
+                )}
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>

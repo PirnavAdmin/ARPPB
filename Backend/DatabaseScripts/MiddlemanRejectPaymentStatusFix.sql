@@ -361,9 +361,11 @@ BEGIN
               OR (v_mm_mob_prof <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(vm.`MobileNumber`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mm_mob_prof)
               OR (v_mm_code_prof <> '' AND LOWER(TRIM(COALESCE(vm.`MiddlemanCode`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_mm_code_prof)) COLLATE utf8mb4_unicode_ci)
               OR (v_mm_code_tbl <> '' AND LOWER(TRIM(COALESCE(vm.`MiddlemanCode`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_mm_code_tbl)) COLLATE utf8mb4_unicode_ci)
-              OR (v_mm_row_id > 0 AND EXISTS (
-                  SELECT 1 FROM `vendor_middleman_links` vml WHERE vml.`VendorMiddlemanId` = vm.`Id` AND vml.`MiddlemanId` = v_mm_row_id
-              ))
+              OR EXISTS (
+                  SELECT 1 FROM `vendor_middleman_links` vml
+                   WHERE vml.`VendorMiddlemanId` = vm.`Id`
+                     AND (vml.`MiddlemanId` = p_middleman_user_id OR (v_mm_row_id > 0 AND vml.`MiddlemanId` = v_mm_row_id))
+              )
           )
           AND NOT EXISTS (
               SELECT 1 FROM `middleman_vendor_sales` mvs
@@ -434,9 +436,11 @@ BEGIN
           OR (v_mm_mob_prof <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(vm.`MobileNumber`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mm_mob_prof)
           OR (v_mm_code_prof <> '' AND LOWER(TRIM(COALESCE(vm.`MiddlemanCode`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_mm_code_prof)) COLLATE utf8mb4_unicode_ci)
           OR (v_mm_code_tbl <> '' AND LOWER(TRIM(COALESCE(vm.`MiddlemanCode`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_mm_code_tbl)) COLLATE utf8mb4_unicode_ci)
-          OR (v_mm_row_id > 0 AND EXISTS (
-              SELECT 1 FROM `vendor_middleman_links` vml WHERE vml.`VendorMiddlemanId` = vm.`Id` AND vml.`MiddlemanId` = v_mm_row_id
-          ))
+          OR EXISTS (
+              SELECT 1 FROM `vendor_middleman_links` vml
+               WHERE vml.`VendorMiddlemanId` = vm.`Id`
+                 AND (vml.`MiddlemanId` = p_middleman_user_id OR (v_mm_row_id > 0 AND vml.`MiddlemanId` = v_mm_row_id))
+          )
       )
       AND NOT EXISTS (
           SELECT 1 FROM `middleman_vendor_sales` mvs
@@ -558,9 +562,11 @@ BEGIN
           OR (v_mm_mob_prof <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(vm.`MobileNumber`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mm_mob_prof)
           OR (v_mm_code_prof <> '' AND LOWER(TRIM(COALESCE(vm.`MiddlemanCode`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_mm_code_prof)) COLLATE utf8mb4_unicode_ci)
           OR (v_mm_code_tbl <> '' AND LOWER(TRIM(COALESCE(vm.`MiddlemanCode`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_mm_code_tbl)) COLLATE utf8mb4_unicode_ci)
-          OR (v_mm_row_id > 0 AND EXISTS (
-              SELECT 1 FROM `vendor_middleman_links` vml WHERE vml.`VendorMiddlemanId` = vm.`Id` AND vml.`MiddlemanId` = v_mm_row_id
-          ))
+          OR EXISTS (
+              SELECT 1 FROM `vendor_middleman_links` vml
+               WHERE vml.`VendorMiddlemanId` = vm.`Id`
+                 AND (vml.`MiddlemanId` = p_middleman_user_id OR (v_mm_row_id > 0 AND vml.`MiddlemanId` = v_mm_row_id))
+          )
       )
       AND NOT EXISTS (
           SELECT 1 FROM `middleman_vendor_sales` mvs

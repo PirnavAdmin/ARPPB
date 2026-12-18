@@ -809,6 +809,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     lastLocationAt,
                     dispatchedAt = reader.IsDBNull(reader.GetOrdinal("dispatched_at")) ? (DateTime?)null : reader.GetDateTime("dispatched_at"),
                     deliveredAt = reader.IsDBNull(reader.GetOrdinal("delivered_at")) ? (DateTime?)null : reader.GetDateTime("delivered_at"),
+                    receivingRemarks = reader.IsDBNull(reader.GetOrdinal("receiving_remarks")) ? null : reader.GetString("receiving_remarks"),
                 };
                 await reader.CloseAsync();
 
@@ -853,6 +854,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     payload.lastLocationAt,
                     payload.dispatchedAt,
                     payload.deliveredAt,
+                    payload.receivingRemarks,
                     routePoints,
                 }));
                 }
@@ -883,7 +885,8 @@ namespace AgriPurchaseBilling.Api.Controllers
                     d.last_longitude,
                     d.last_location_at,
                     d.dispatched_at,
-                    d.delivered_at
+                    d.delivered_at,
+                    d.receiving_remarks
                 FROM middleman_customer_order_dispatches d
                 WHERE d.sale_id = @p_order_id
                    OR (d.sale_code IS NOT NULL AND (d.sale_code = @p_raw_id OR (@p_txn <> '' AND d.sale_code = @p_txn)))
@@ -920,7 +923,8 @@ namespace AgriPurchaseBilling.Api.Controllers
                         d.last_longitude,
                         d.last_location_at,
                         d.dispatched_at,
-                        d.delivered_at
+                        d.delivered_at,
+                        d.receiving_remarks
                     FROM farmer_middleman_order_dispatches d
                     WHERE (d.order_code IS NOT NULL AND d.order_code = @p_raw_id)
                        OR d.order_id = @p_order_id
@@ -963,6 +967,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     lastLocationAt = fmLastLocAt,
                     dispatchedAt = fmReader.IsDBNull(fmReader.GetOrdinal("dispatched_at")) ? (DateTime?)null : fmReader.GetDateTime("dispatched_at"),
                     deliveredAt = fmReader.IsDBNull(fmReader.GetOrdinal("delivered_at")) ? (DateTime?)null : fmReader.GetDateTime("delivered_at"),
+                    receivingRemarks = fmReader.IsDBNull(fmReader.GetOrdinal("receiving_remarks")) ? null : fmReader.GetString("receiving_remarks"),
                 };
                 await fmReader.CloseAsync();
 
@@ -1007,6 +1012,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     fmPayload.lastLocationAt,
                     fmPayload.dispatchedAt,
                     fmPayload.deliveredAt,
+                    fmPayload.receivingRemarks,
                     routePoints = fmRoutePoints,
                 }));
             }
@@ -1040,6 +1046,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                 lastLocationAt = mmLastLocAt,
                 dispatchedAt = mmReader.IsDBNull(mmReader.GetOrdinal("dispatched_at")) ? (DateTime?)null : mmReader.GetDateTime("dispatched_at"),
                 deliveredAt = mmReader.IsDBNull(mmReader.GetOrdinal("delivered_at")) ? (DateTime?)null : mmReader.GetDateTime("delivered_at"),
+                receivingRemarks = mmReader.IsDBNull(mmReader.GetOrdinal("receiving_remarks")) ? null : mmReader.GetString("receiving_remarks"),
             };
             await mmReader.CloseAsync();
 
@@ -1084,8 +1091,75 @@ namespace AgriPurchaseBilling.Api.Controllers
                 mmPayload.lastLocationAt,
                 mmPayload.dispatchedAt,
                 mmPayload.deliveredAt,
+                mmPayload.receivingRemarks,
                 routePoints = mmRoutePoints,
             }));
+        }
+
+        public sealed class ConfirmCustomerOrderReceiptRequest
+        {
+            public string? Remarks { get; set; }
+        }
+
+        /// <summary>
+        /// Confirms goods receipt by the authenticated Customer for a dispatched order across
+        /// Vendor, Middleman, or Farmer dispatches via sp_customer_order_confirm_receipt.
+        /// </summary>
+        [HttpPost("{id}/confirm-receipt")]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> ConfirmGoodsReceipt(
+            string id,
+            [FromQuery] string? txn,
+            [FromBody] ConfirmCustomerOrderReceiptRequest? request,
+            CancellationToken cancellationToken)
+        {
+            if (!TryGetAuthenticatedCustomerUserId(out long customerUserId))
+            {
+                return Unauthorized(ApiResponse<object>.Fail("Invalid or missing customer authentication claim."));
+            }
+
+            await using var conn = new MySqlConnector.MySqlConnection(_connectionString);
+            await conn.OpenAsync(cancellationToken);
+
+            try
+            {
+                await using var cmd = new MySqlConnector.MySqlCommand(
+                    "CALL sp_customer_order_confirm_receipt(@p_customer, @p_order_id, @p_txn, @p_remarks);", conn);
+                cmd.Parameters.AddWithValue("@p_customer", customerUserId);
+                cmd.Parameters.AddWithValue("@p_order_id", id?.Trim() ?? string.Empty);
+                cmd.Parameters.AddWithValue("@p_txn", txn?.Trim() ?? string.Empty);
+                cmd.Parameters.AddWithValue("@p_remarks", (object?)request?.Remarks?.Trim() ?? DBNull.Value);
+
+                await using var r = await cmd.ExecuteReaderAsync(cancellationToken);
+                if (!await r.ReadAsync(cancellationToken))
+                {
+                    return BadRequest(ApiResponse<object>.Fail("Goods receipt can only be confirmed after dispatch."));
+                }
+
+                return Ok(ApiResponse<object>.Ok(new
+                {
+                    orderId = r.GetInt64("order_id"),
+                    orderCode = r.IsDBNull(r.GetOrdinal("order_code")) ? id : r.GetString("order_code"),
+                    shipmentStatus = r.GetString("shipment_status"),
+                    trackingStatus = r.GetString("tracking_status"),
+                    deliveredAt = r.IsDBNull(r.GetOrdinal("delivered_at")) ? (DateTime?)null : r.GetDateTime("delivered_at"),
+                    receivingRemarks = r.IsDBNull(r.GetOrdinal("receiving_remarks")) ? null : r.GetString("receiving_remarks"),
+                }, "Goods receipt confirmed successfully."));
+            }
+            catch (MySqlConnector.MySqlException ex) when (ex.Number == 1644)
+            {
+                var raw = ex.Message ?? "Unable to confirm goods receipt.";
+                if (raw.StartsWith("401|", StringComparison.Ordinal))
+                    return Unauthorized(ApiResponse<object>.Fail(raw.Substring(4)));
+                if (raw.StartsWith("404|", StringComparison.Ordinal))
+                    return NotFound(ApiResponse<object>.Fail(raw.Substring(4)));
+                if (raw.StartsWith("400|", StringComparison.Ordinal))
+                    return BadRequest(ApiResponse<object>.Fail(raw.Substring(4)));
+                return BadRequest(ApiResponse<object>.Fail(raw));
+            }
         }
 
         private bool TryGetAuthenticatedCustomerUserId(out long customerUserId)

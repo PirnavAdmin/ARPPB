@@ -10,7 +10,8 @@ ALTER TABLE `vendor_order_dispatches`
     ADD COLUMN IF NOT EXISTS `tracking_stopped_at` DATETIME(6) NULL,
     ADD COLUMN IF NOT EXISTS `last_latitude` DECIMAL(10,7) NULL,
     ADD COLUMN IF NOT EXISTS `last_longitude` DECIMAL(10,7) NULL,
-    ADD COLUMN IF NOT EXISTS `last_location_at` DATETIME(6) NULL;
+    ADD COLUMN IF NOT EXISTS `last_location_at` DATETIME(6) NULL,
+    ADD COLUMN IF NOT EXISTS `receiving_remarks` VARCHAR(500) NULL;
 
 CREATE TABLE IF NOT EXISTS `vendor_order_tracking_points` (
     `id` BIGINT NOT NULL AUTO_INCREMENT,
@@ -228,7 +229,8 @@ BEGIN
         d.`last_longitude`,
         d.`last_location_at`,
         d.`dispatched_at`,
-        d.`delivered_at`
+        d.`delivered_at`,
+        d.`receiving_remarks`
     FROM `vp_sales` s
     LEFT JOIN `vendor_order_dispatches` d ON d.`order_id` = s.`id`
     WHERE s.`id` = p_order_id
