@@ -383,6 +383,7 @@ namespace AgriPurchaseBilling.Application.Services
                 var ordersToInsert = new List<VpSale>();
                 var confirmationsToInsert = new List<VpOtpConfirmation>();
                 var notificationsToInsert = new List<CustomerNotification>();
+                var checkoutPaymentsToInsert = new List<(VpSale Order, string PaymentMethod, string TransactionReference)>();
                 var orderSummaryDtos = new List<CustomerOrderSummaryDto>();
                 var checkoutOtpDtos = new List<CustomerCheckoutOtpDto>();
 
@@ -396,9 +397,9 @@ namespace AgriPurchaseBilling.Application.Services
                     string saleCode = await _repository.GetNextSaleCodeAsync(i, cancellationToken);
                     string confirmationCode = await _repository.GetNextConfirmationCodeAsync(i, cancellationToken);
 
-                    // Generate 6-digit mock OTP and PBKDF2 hash using existing OtpSecurityHelper
+                    // Generate 6-digit OTP and 2-segment salt:sha256 hash compatible with both Customer & sp_vp_otp_verify
                     string mockOtp = OtpSecurityHelper.Generate6DigitOtp();
-                    string otpHash = OtpSecurityHelper.HashOtp(mockOtp);
+                    string otpHash = OtpSecurityHelper.HashSaltedSha256Otp(mockOtp);
 
                     decimal itemsSubtotal = 0m;
                     var saleItems = new List<VpSaleItem>();
@@ -442,6 +443,19 @@ namespace AgriPurchaseBilling.Application.Services
 
                     decimal totalAmount = itemsSubtotal; // Standard order total
 
+                    var vendorPayment = request?.VendorPayments?.FirstOrDefault(vp =>
+                        (vp.VendorId.HasValue && vp.VendorId.Value == vendorId)
+                        || (!string.IsNullOrWhiteSpace(vp.SellerName) && string.Equals(vp.SellerName.Trim(), sellerName, StringComparison.OrdinalIgnoreCase)));
+                    string resolvedPaymentMethod = !string.IsNullOrWhiteSpace(vendorPayment?.PaymentMethod)
+                        ? vendorPayment.PaymentMethod.Trim()
+                        : (!string.IsNullOrWhiteSpace(request?.PaymentTerms) ? request.PaymentTerms.Trim() : "Net 15 Days");
+                    string? submittedUtr = !string.IsNullOrWhiteSpace(vendorPayment?.TransactionReference)
+                        ? vendorPayment.TransactionReference.Trim()
+                        : null;
+                    bool hasCheckoutUtr = !string.IsNullOrWhiteSpace(submittedUtr)
+                        && !string.Equals(resolvedPaymentMethod, "COD", StringComparison.OrdinalIgnoreCase);
+                    string initialPaymentStatus = hasCheckoutUtr ? "Pending Verification" : "Unpaid";
+
                     var sale = new VpSale
                     {
                         VendorId = vendorId,
@@ -464,10 +478,10 @@ namespace AgriPurchaseBilling.Application.Services
                         SaleDate = todayBusinessDate,
                         ExpectedDeliveryDate = todayBusinessDate.AddDays(4),
                         ExpectedPaymentDate = todayBusinessDate.AddDays(15),
-                        PaymentTerms = !string.IsNullOrWhiteSpace(request?.PaymentTerms) ? request.PaymentTerms : "Net 15 Days",
+                        PaymentTerms = resolvedPaymentMethod,
                         Notes = !string.IsNullOrWhiteSpace(request?.Notes) ? request.Notes : "Order placed via Customer Cart checkout.",
                         OtpStatus = "Pending",
-                        PaymentStatus = "Unpaid",
+                        PaymentStatus = initialPaymentStatus,
                         OrderStatus = "New",
                         CreatedAt = DateTime.UtcNow,
                         UpdatedAt = DateTime.UtcNow,
@@ -475,6 +489,10 @@ namespace AgriPurchaseBilling.Application.Services
                     };
 
                     ordersToInsert.Add(sale);
+                    if (hasCheckoutUtr)
+                    {
+                        checkoutPaymentsToInsert.Add((sale, resolvedPaymentMethod, submittedUtr!));
+                    }
 
                     string productSummary = string.Join(", ", saleItems.Select(s => s.ProductName));
                     if (productSummary.Length > 240)
@@ -530,7 +548,7 @@ namespace AgriPurchaseBilling.Application.Services
                         SellerName = sellerName,
                         OrderDate = todayBusinessDate,
                         OrderStatus = "New",
-                        PaymentStatus = "Unpaid",
+                        PaymentStatus = initialPaymentStatus,
                         OtpStatus = "Pending",
                         OtpId = confirmationCode,
                         DemoOtpCode = _environment.IsDevelopment() ? mockOtp : null,
@@ -572,7 +590,8 @@ namespace AgriPurchaseBilling.Application.Services
                     confirmationsToInsert,
                     notificationsToInsert,
                     stockDeltas,
-                    cancellationToken);
+                    cancellationToken,
+                    checkoutPaymentsToInsert);
 
                 // Update returned DTOs with auto-generated database IDs
                 for (int i = 0; i < createdOrders.Count && i < orderSummaryDtos.Count; i++)

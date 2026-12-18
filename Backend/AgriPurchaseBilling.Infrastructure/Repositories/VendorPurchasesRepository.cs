@@ -201,5 +201,207 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
 
             return Encoding.UTF8.GetBytes(sb.ToString());
         }
+
+        public async Task<PurchaseTransportTrackingResponseDto?> GetFarmerPurchaseTransportTrackingAsync(
+            long purchaseId, string? purchaseCode, CancellationToken ct)
+        {
+            var dispatchResult = await _db.ProcAsync(
+                "sp_vp_purchase_farmer_transport_get",
+                new (string, object?)[]
+                {
+                    ("p_purchase_code", purchaseCode ?? string.Empty),
+                    ("p_purchase_id", purchaseId)
+                },
+                async r =>
+                {
+                    if (!await r.ReadAsync(ct)) return null;
+                    var sessionId = r.IsDBNull(r.GetOrdinal("tracking_session_id")) ? null : r.GetString(r.GetOrdinal("tracking_session_id"));
+                    var fmOrderId = r.GetInt64(r.GetOrdinal("order_id"));
+                    var transport = new PurchaseTransportDto
+                    {
+                        Id = r.GetInt64(r.GetOrdinal("id")),
+                        PurchaseId = purchaseId,
+                        PurchaseCode = r.IsDBNull(r.GetOrdinal("order_code")) ? purchaseCode : r.GetString(r.GetOrdinal("order_code")),
+                        TransporterName = r.GetString(r.GetOrdinal("transporter_name")),
+                        VehicleNumber = r.GetString(r.GetOrdinal("vehicle_number")),
+                        DriverName = r.GetString(r.GetOrdinal("driver_name")),
+                        DriverContact = r.GetString(r.GetOrdinal("driver_contact")),
+                        LrNumber = r.GetString(r.GetOrdinal("lr_number")),
+                        DispatchDate = r.GetDateTime(r.GetOrdinal("dispatch_date")).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                        ExpectedDeliveryDate = r.GetDateTime(r.GetOrdinal("expected_delivery_date")).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                        TransportCharges = r.GetDecimal(r.GetOrdinal("transport_charges")),
+                        Notes = r.IsDBNull(r.GetOrdinal("notes")) ? null : r.GetString(r.GetOrdinal("notes")),
+                        ShipmentStatus = r.GetString(r.GetOrdinal("shipment_status")),
+                        DispatchedAt = r.IsDBNull(r.GetOrdinal("dispatched_at")) ? null : r.GetDateTime(r.GetOrdinal("dispatched_at")),
+                        DeliveredAt = r.IsDBNull(r.GetOrdinal("delivered_at")) ? null : r.GetDateTime(r.GetOrdinal("delivered_at")),
+                        TrackingStatus = r.GetString(r.GetOrdinal("tracking_status")),
+                        TrackingSessionId = sessionId,
+                        TrackingStartedAt = r.IsDBNull(r.GetOrdinal("tracking_started_at")) ? null : r.GetDateTime(r.GetOrdinal("tracking_started_at")),
+                        TrackingPausedAt = r.IsDBNull(r.GetOrdinal("tracking_paused_at")) ? null : r.GetDateTime(r.GetOrdinal("tracking_paused_at")),
+                        TrackingStoppedAt = r.IsDBNull(r.GetOrdinal("tracking_stopped_at")) ? null : r.GetDateTime(r.GetOrdinal("tracking_stopped_at")),
+                        LastLatitude = r.IsDBNull(r.GetOrdinal("last_latitude")) ? null : r.GetDecimal(r.GetOrdinal("last_latitude")),
+                        LastLongitude = r.IsDBNull(r.GetOrdinal("last_longitude")) ? null : r.GetDecimal(r.GetOrdinal("last_longitude")),
+                        LastLocationAt = r.IsDBNull(r.GetOrdinal("last_location_at")) ? null : r.GetDateTime(r.GetOrdinal("last_location_at")),
+                        ReceivingRemarks = null
+                    };
+                    return new { Transport = transport, FmOrderId = fmOrderId, SessionId = sessionId };
+                },
+                ct);
+
+            if (dispatchResult == null) return null;
+
+            var points = new List<PurchaseTrackingPointDto>();
+            if (!string.IsNullOrWhiteSpace(dispatchResult.SessionId))
+            {
+                points = await _db.ProcAsync(
+                    "sp_vp_purchase_farmer_tracking_points_get",
+                    new (string, object?)[]
+                    {
+                        ("p_order_id", dispatchResult.FmOrderId),
+                        ("p_session_id", dispatchResult.SessionId)
+                    },
+                    ReadTrackingPointsAsync,
+                    ct);
+            }
+
+            return new PurchaseTransportTrackingResponseDto
+            {
+                Transport = dispatchResult.Transport,
+                Points = points
+            };
+        }
+
+        public async Task<PurchaseTransportTrackingResponseDto?> GetMiddlemanPurchaseTransportTrackingAsync(
+            long vendorId, long purchaseId, CancellationToken ct)
+        {
+            var transport = await _db.ProcAsync(
+                "sp_mv_order_tracking_get_for_vendor",
+                new (string, object?)[]
+                {
+                    ("p_vendor_id", vendorId),
+                    ("p_purchase_id", purchaseId)
+                },
+                async r =>
+                {
+                    if (!await r.ReadAsync(ct)) return null;
+                    var sessionId = r.IsDBNull(r.GetOrdinal("tracking_session_id")) ? null : r.GetString(r.GetOrdinal("tracking_session_id"));
+                    return new PurchaseTransportDto
+                    {
+                        Id = r.GetInt64(r.GetOrdinal("id")),
+                        PurchaseId = r.GetInt64(r.GetOrdinal("purchase_id")),
+                        PurchaseCode = r.IsDBNull(r.GetOrdinal("purchase_code")) ? null : r.GetString(r.GetOrdinal("purchase_code")),
+                        TransporterName = r.GetString(r.GetOrdinal("transporter_name")),
+                        VehicleNumber = r.GetString(r.GetOrdinal("vehicle_number")),
+                        DriverName = r.GetString(r.GetOrdinal("driver_name")),
+                        DriverContact = r.GetString(r.GetOrdinal("driver_contact")),
+                        LrNumber = r.GetString(r.GetOrdinal("lr_number")),
+                        DispatchDate = r.GetDateTime(r.GetOrdinal("dispatch_date")).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                        ExpectedDeliveryDate = r.GetDateTime(r.GetOrdinal("expected_delivery_date")).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                        TransportCharges = r.GetDecimal(r.GetOrdinal("transport_charges")),
+                        Notes = r.IsDBNull(r.GetOrdinal("notes")) ? null : r.GetString(r.GetOrdinal("notes")),
+                        ShipmentStatus = r.GetString(r.GetOrdinal("shipment_status")),
+                        DispatchedAt = r.IsDBNull(r.GetOrdinal("dispatched_at")) ? null : r.GetDateTime(r.GetOrdinal("dispatched_at")),
+                        DeliveredAt = r.IsDBNull(r.GetOrdinal("delivered_at")) ? null : r.GetDateTime(r.GetOrdinal("delivered_at")),
+                        TrackingStatus = r.GetString(r.GetOrdinal("tracking_status")),
+                        TrackingSessionId = sessionId,
+                        TrackingStartedAt = r.IsDBNull(r.GetOrdinal("tracking_started_at")) ? null : r.GetDateTime(r.GetOrdinal("tracking_started_at")),
+                        TrackingPausedAt = r.IsDBNull(r.GetOrdinal("tracking_paused_at")) ? null : r.GetDateTime(r.GetOrdinal("tracking_paused_at")),
+                        TrackingStoppedAt = r.IsDBNull(r.GetOrdinal("tracking_stopped_at")) ? null : r.GetDateTime(r.GetOrdinal("tracking_stopped_at")),
+                        LastLatitude = r.IsDBNull(r.GetOrdinal("last_latitude")) ? null : r.GetDecimal(r.GetOrdinal("last_latitude")),
+                        LastLongitude = r.IsDBNull(r.GetOrdinal("last_longitude")) ? null : r.GetDecimal(r.GetOrdinal("last_longitude")),
+                        LastLocationAt = r.IsDBNull(r.GetOrdinal("last_location_at")) ? null : r.GetDateTime(r.GetOrdinal("last_location_at")),
+                        ReceivingRemarks = r.IsDBNull(r.GetOrdinal("receiving_remarks")) ? null : r.GetString(r.GetOrdinal("receiving_remarks"))
+                    };
+                },
+                ct);
+
+            if (transport == null) return null;
+
+            var points = new List<PurchaseTrackingPointDto>();
+            if (!string.IsNullOrWhiteSpace(transport.TrackingSessionId))
+            {
+                points = await _db.ProcAsync(
+                    "sp_mv_order_tracking_points_get",
+                    new (string, object?)[]
+                    {
+                        ("p_purchase_id", purchaseId),
+                        ("p_session_id", transport.TrackingSessionId)
+                    },
+                    ReadTrackingPointsAsync,
+                    ct);
+            }
+
+            return new PurchaseTransportTrackingResponseDto
+            {
+                Transport = transport,
+                Points = points
+            };
+        }
+
+        public Task<ConfirmGoodsReceiptResultDto?> ConfirmMiddlemanGoodsReceiptAsync(
+            long vendorId, long purchaseId, string? remarks, CancellationToken ct) =>
+            _db.ProcAsync(
+                "sp_mv_order_vendor_confirm_receipt",
+                new (string, object?)[]
+                {
+                    ("p_vendor_id", vendorId),
+                    ("p_purchase_id", purchaseId),
+                    ("p_remarks", remarks)
+                },
+                async r =>
+                {
+                    if (!await r.ReadAsync(ct)) return null;
+                    return new ConfirmGoodsReceiptResultDto
+                    {
+                        PurchaseId = r.GetInt64(r.GetOrdinal("purchase_id")),
+                        ShipmentStatus = r.GetString(r.GetOrdinal("shipment_status")),
+                        TrackingStatus = r.GetString(r.GetOrdinal("tracking_status")),
+                        DeliveredAt = r.IsDBNull(r.GetOrdinal("delivered_at")) ? null : r.GetDateTime(r.GetOrdinal("delivered_at")),
+                        ReceivingRemarks = r.IsDBNull(r.GetOrdinal("receiving_remarks")) ? null : r.GetString(r.GetOrdinal("receiving_remarks"))
+                    };
+                },
+                ct);
+
+        public Task<ConfirmGoodsReceiptResultDto?> ConfirmFarmerGoodsReceiptAsync(
+            long purchaseId, string? purchaseCode, string? remarks, CancellationToken ct) =>
+            _db.ProcAsync(
+                "sp_vp_purchase_farmer_confirm_receipt",
+                new (string, object?)[]
+                {
+                    ("p_purchase_code", purchaseCode ?? string.Empty),
+                    ("p_purchase_id", purchaseId),
+                    ("p_remarks", remarks)
+                },
+                async r =>
+                {
+                    if (!await r.ReadAsync(ct)) return null;
+                    return new ConfirmGoodsReceiptResultDto
+                    {
+                        PurchaseId = r.GetInt64(r.GetOrdinal("purchase_id")),
+                        ShipmentStatus = r.GetString(r.GetOrdinal("shipment_status")),
+                        TrackingStatus = r.GetString(r.GetOrdinal("tracking_status")),
+                        DeliveredAt = r.IsDBNull(r.GetOrdinal("delivered_at")) ? null : r.GetDateTime(r.GetOrdinal("delivered_at")),
+                        ReceivingRemarks = r.IsDBNull(r.GetOrdinal("receiving_remarks")) ? null : r.GetString(r.GetOrdinal("receiving_remarks"))
+                    };
+                },
+                ct);
+
+        private static async Task<List<PurchaseTrackingPointDto>> ReadTrackingPointsAsync(System.Data.Common.DbDataReader reader)
+        {
+            var points = new List<PurchaseTrackingPointDto>();
+            var latOrd = reader.GetOrdinal("latitude");
+            var lngOrd = reader.GetOrdinal("longitude");
+            var recOrd = reader.GetOrdinal("recorded_at");
+            while (await reader.ReadAsync())
+            {
+                points.Add(new PurchaseTrackingPointDto
+                {
+                    Latitude = reader.GetDecimal(latOrd),
+                    Longitude = reader.GetDecimal(lngOrd),
+                    RecordedAt = reader.GetDateTime(recOrd)
+                });
+            }
+            return points;
+        }
     }
 }

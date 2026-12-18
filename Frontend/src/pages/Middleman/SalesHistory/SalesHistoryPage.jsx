@@ -26,6 +26,7 @@ import { PurchaseHistoryTable } from '../components/history/PurchaseHistoryTable
 import { VendorSalesTable } from '../components/history/VendorSalesTable';
 import { CustomerSalesTable } from '../components/history/CustomerSalesTable';
 import { VendorOrderTransportSection } from '../components/history/VendorOrderTransportSection';
+import { FarmerTransportTrackingSection } from '../components/history/FarmerTransportTrackingSection';
 import { SearchInput } from '../components/common/SearchInput';
 import { FilterDropdown } from '../components/common/FilterDropdown';
 import { Pagination } from '../components/common/Pagination';
@@ -308,6 +309,8 @@ export const SalesHistoryPage = () => {
         (s.vendorId && s.vendorId.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.vendorName && s.vendorName.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.productName && s.productName.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (s.utrNumber && s.utrNumber.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (s.transactionReference && s.transactionReference.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.mobile && s.mobile.includes(searchTerm));
 
       const matchCrop =
@@ -335,6 +338,8 @@ export const SalesHistoryPage = () => {
         (s.customerId && s.customerId.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.customerName && s.customerName.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.productName && s.productName.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (s.utrNumber && s.utrNumber.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (s.transactionReference && s.transactionReference.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.mobile && s.mobile.includes(searchTerm));
 
       const matchCrop =
@@ -452,7 +457,16 @@ export const SalesHistoryPage = () => {
         (item.orderCode && selectedSale.orderCode && item.orderCode === selectedSale.orderCode)
     );
     if (!latestFromList) return selectedSale;
-    return { ...latestFromList, ...selectedSale, orderStatus: latestFromList.orderStatus, decisionStatus: latestFromList.orderStatus, rejectionReason: latestFromList.rejectionReason || selectedSale.rejectionReason };
+    return {
+      ...latestFromList,
+      ...selectedSale,
+      utrNumber: selectedSale.utrNumber || latestFromList.utrNumber || '',
+      transactionReference: selectedSale.transactionReference || latestFromList.transactionReference || '',
+      transactionDate: selectedSale.transactionDate || latestFromList.transactionDate || null,
+      orderStatus: latestFromList.orderStatus,
+      decisionStatus: latestFromList.orderStatus,
+      rejectionReason: latestFromList.rejectionReason || selectedSale.rejectionReason,
+    };
   }, [selectedSale, customerOrders, vendorOrders]);
 
   // Open Accept Confirmation Dialog (Pending orders only)
@@ -1048,20 +1062,29 @@ export const SalesHistoryPage = () => {
         </>
       )}
 
-      {/* Complete Purchase Detail Modal (Tab 1 Preserved Unchanged) */}
+      {/* Complete Purchase Detail Modal (Tab 1) */}
       {selectedPurchase && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
-          <div className="w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             {(() => {
+              const pStatus = String(selectedPurchase.status || '').trim().toLowerCase();
+              const pOtpStatus = String(selectedPurchase.otpStatus || '').trim().toLowerCase();
+              const isPurchaseCancelledOrRejected =
+                pStatus === 'rejected' ||
+                pStatus === 'cancelled' ||
+                pOtpStatus === 'rejected' ||
+                pOtpStatus === 'cancelled';
               const total = Number(selectedPurchase.totalAmount) || 0;
               const paid = Number(selectedPurchase.paidAmount) || 0;
-              const due =
-                selectedPurchase.outstandingAmount !== undefined &&
-                selectedPurchase.outstandingAmount !== null
+              const due = isPurchaseCancelledOrRejected
+                ? 0
+                : selectedPurchase.outstandingAmount !== undefined &&
+                  selectedPurchase.outstandingAmount !== null
                   ? Number(selectedPurchase.outstandingAmount)
                   : Math.max(0, total - paid);
-              const payStatus =
-                selectedPurchase.paymentStatus || calculatePaymentStatus(total, paid, due);
+              const payStatus = isPurchaseCancelledOrRejected
+                ? 'Cancelled'
+                : selectedPurchase.paymentStatus || calculatePaymentStatus(total, paid, due);
               const history = selectedPurchase.paymentHistory || [];
 
               return (
@@ -1268,6 +1291,10 @@ export const SalesHistoryPage = () => {
                     </div>
                   )}
 
+                  {selectedPurchase.status !== 'Draft' && (
+                    <FarmerTransportTrackingSection purchase={selectedPurchase} />
+                  )}
+
                   <div className="flex justify-end pt-2 border-t border-[#E2E8F0]">
                     <button
                       type="button"
@@ -1289,15 +1316,18 @@ export const SalesHistoryPage = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
           <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-5 sm:p-6 space-y-4 max-h-[88vh] overflow-y-auto">
             {(() => {
+              const decisionStatus = normalizeIncomingOrderStatus(liveSelectedSale.orderStatus);
+              const isCancelledOrRejected = decisionStatus === 'Rejected' || decisionStatus === 'Cancelled';
               const total = Number(liveSelectedSale.totalAmount ?? liveSelectedSale.finalAmount ?? 0);
               const received = Number(liveSelectedSale.paidAmount ?? 0);
-              const due =
-                liveSelectedSale.dueAmount !== undefined && liveSelectedSale.dueAmount !== null
+              const due = isCancelledOrRejected
+                ? 0
+                : liveSelectedSale.dueAmount !== undefined && liveSelectedSale.dueAmount !== null
                   ? Number(liveSelectedSale.dueAmount)
                   : Math.max(0, total - received);
-              const payStatus =
-                liveSelectedSale.paymentStatus || calculatePaymentStatus(total, received, due);
-              const decisionStatus = normalizeIncomingOrderStatus(liveSelectedSale.orderStatus);
+              const payStatus = isCancelledOrRejected
+                ? 'Cancelled'
+                : liveSelectedSale.paymentStatus || calculatePaymentStatus(total, received, due);
               const isPending = decisionStatus === 'Pending';
               const isOrderBusy = Boolean(
                 processingOrderId &&
@@ -1491,11 +1521,19 @@ export const SalesHistoryPage = () => {
                   </div>
 
                   {/* Payment & Decision Metadata */}
-                  <div className="p-3 bg-slate-50 rounded-xl border border-[#E2E8F0]/70 space-y-1.5 text-xs">
+                  {(() => {
+                    const resolvedUtr =
+                      liveSelectedSale.utrNumber ||
+                      liveSelectedSale.transactionReference ||
+                      liveSelectedSale.paymentReference ||
+                      liveSelectedSale.referenceNumber ||
+                      '';
+                    return (
+                  <div className="p-3.5 bg-slate-50 rounded-xl border border-[#E2E8F0]/70 space-y-2 text-xs">
                     <span className="font-bold text-[#64748B] uppercase tracking-wider block text-[10px]">
                       Payment &amp; Decision Information
                     </span>
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#64748B]">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-[#64748B]">
                       <span>
                         Payment Status: <strong className="text-[#1F2937]">{payStatus}</strong>
                       </span>
@@ -1528,7 +1566,25 @@ export const SalesHistoryPage = () => {
                         </span>
                       )}
                     </div>
+
+                    {(liveSelectedSale.isCustomer || Boolean(resolvedUtr)) && (
+                      <div className="pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-[#64748B] font-semibold">UTR Number</span>
+                        {resolvedUtr ? (
+                          <span
+                            className="font-mono font-bold text-[#0F766E] bg-[#CCFBF1]/60 border border-[#14B8A6]/30 px-2.5 py-0.5 rounded-lg break-all"
+                            title={resolvedUtr}
+                          >
+                            {resolvedUtr}
+                          </span>
+                        ) : (
+                          <span className="text-[#64748B] font-medium">N/A</span>
+                        )}
+                      </div>
+                    )}
                   </div>
+                    );
+                  })()}
 
                   {/* Order Notes & Supporting Documents */}
                   {(liveSelectedSale.orderNotes || liveSelectedSale.supportingDocuments) && (

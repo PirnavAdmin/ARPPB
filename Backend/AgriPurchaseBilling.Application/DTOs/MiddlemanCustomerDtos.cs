@@ -103,6 +103,10 @@ namespace AgriPurchaseBilling.Application.DTOs
         public decimal PaidAmount { get; set; }
         public decimal OutstandingAmount { get; set; }
         public string PaymentStatus { get; set; } = "Unpaid";
+        public string? PaymentMethod { get; set; }
+        public string? UtrNumber { get; set; }
+        public string? TransactionReference { get; set; }
+        public DateTime? TransactionDate { get; set; }
         public List<MiddlemanPaymentDto> PaymentHistory { get; set; } = new();
 
         public DateTime? ConfirmationDate { get; set; }

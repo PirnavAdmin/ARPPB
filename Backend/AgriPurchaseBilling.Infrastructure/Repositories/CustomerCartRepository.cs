@@ -239,7 +239,8 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             List<VpOtpConfirmation> confirmations,
             List<CustomerNotification> notifications,
             Dictionary<long, decimal> stockDeltas,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            List<(VpSale Order, string PaymentMethod, string TransactionReference)>? checkoutPayments = null)
         {
             bool isRelational = _context.Database.IsRelational();
             if (isRelational && _context.Database.CurrentTransaction == null)
@@ -250,7 +251,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     using var tx = await _context.Database.BeginTransactionAsync(cancellationToken);
                     try
                     {
-                        await ApplyCheckoutChangesAsync(customerUserId, orders, confirmations, notifications, stockDeltas, cancellationToken);
+                        await ApplyCheckoutChangesAsync(customerUserId, orders, confirmations, notifications, stockDeltas, checkoutPayments, cancellationToken);
 
                         // Vendor records (stock movement and order notification) are saved with the order.
                         foreach (var order in orders)
@@ -271,7 +272,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             }
             else
             {
-                await ApplyCheckoutChangesAsync(customerUserId, orders, confirmations, notifications, stockDeltas, cancellationToken);
+                await ApplyCheckoutChangesAsync(customerUserId, orders, confirmations, notifications, stockDeltas, checkoutPayments, cancellationToken);
                 if (isRelational)
                 {
                     foreach (var order in orders)
@@ -290,6 +291,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             List<VpOtpConfirmation> confirmations,
             List<CustomerNotification> notifications,
             Dictionary<long, decimal> stockDeltas,
+            List<(VpSale Order, string PaymentMethod, string TransactionReference)>? checkoutPayments,
             CancellationToken cancellationToken)
         {
             // 1. Atomically decrement product stock in vendor_finished_products (prevents concurrent overselling / negative inventory)
@@ -382,6 +384,50 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             }
 
             await _context.SaveChangesAsync(cancellationToken);
+
+            // 6. Persist checkout payment references (CV-1) once order IDs are generated
+            if (checkoutPayments != null && checkoutPayments.Count > 0)
+            {
+                var now = DateTime.UtcNow;
+                foreach (var (order, method, reference) in checkoutPayments)
+                {
+                    var payment = new CustomerPayment
+                    {
+                        SellerType = "Vendor",
+                        SellerId = order.VendorId,
+                        OrderCode = order.OrderCode,
+                        SaleId = order.Id,
+                        CustomerUserId = customerUserId,
+                        PaymentMethod = method,
+                        PaymentMode = "Full",
+                        PaymentStatus = "Pending Verification",
+                        Amount = order.TotalAmount,
+                        LegacyConfirmedBaseline = 0m,
+                        LatestTransactionReference = reference,
+                        LatestTransactionDate = now,
+                        CreatedAt = now,
+                        UpdatedAt = now
+                    };
+                    _context.CustomerPayments.Add(payment);
+                    await _context.SaveChangesAsync(cancellationToken);
+
+                    _context.CustomerPaymentAttempts.Add(new CustomerPaymentAttempt
+                    {
+                        CustomerPaymentId = payment.Id,
+                        SellerType = "Vendor",
+                        SellerId = order.VendorId,
+                        AttemptNumber = 1,
+                        PaymentMethod = method,
+                        Amount = order.TotalAmount,
+                        TransactionReference = reference,
+                        TransactionDate = now,
+                        AttemptStatus = "Pending Verification",
+                        AttemptSource = "Checkout",
+                        SubmittedAt = now
+                    });
+                }
+                await _context.SaveChangesAsync(cancellationToken);
+            }
         }
     }
 }

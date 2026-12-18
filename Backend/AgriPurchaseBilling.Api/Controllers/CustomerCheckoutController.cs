@@ -127,6 +127,74 @@ namespace AgriPurchaseBilling.Api.Controllers
                         if (vendorResult.Data?.Orders != null)
                         {
                             mergedOrders.AddRange(vendorResult.Data.Orders);
+                            var utcNow = DateTime.UtcNow;
+                            foreach (var ord in vendorResult.Data.Orders)
+                            {
+                                var vpSel = checkoutRequest.VendorPayments?.FirstOrDefault(vp => vp.VendorId == ord.VendorId);
+                                string pMethod = !string.IsNullOrWhiteSpace(vpSel?.PaymentMethod)
+                                    ? vpSel!.PaymentMethod!.Trim()
+                                    : "COD";
+                                string pMode = string.Equals(vpSel?.PaymentMode, "Partial", StringComparison.OrdinalIgnoreCase) &&
+                                               !string.Equals(pMethod, "COD", StringComparison.OrdinalIgnoreCase)
+                                    ? "Partial"
+                                    : "Full";
+                                string? txRef = !string.IsNullOrWhiteSpace(vpSel?.TransactionReference)
+                                    ? vpSel!.TransactionReference!.Trim()
+                                    : null;
+
+                                bool isOnline = string.Equals(pMethod, "UPI", StringComparison.OrdinalIgnoreCase) ||
+                                                string.Equals(pMethod, "BankTransfer", StringComparison.OrdinalIgnoreCase);
+
+                                if (isOnline && !string.IsNullOrWhiteSpace(txRef))
+                                {
+                                    decimal attemptAmt = pMode == "Partial" && vpSel?.PaymentAmount > 0m
+                                        ? Math.Min(ord.TotalAmount, vpSel.PaymentAmount.Value)
+                                        : ord.TotalAmount;
+
+                                    var payment = new CustomerPayment
+                                    {
+                                        SellerType = "Vendor",
+                                        SellerId = ord.VendorId,
+                                        OrderCode = ord.OrderId,
+                                        SaleId = ord.Id,
+                                        CustomerUserId = customerUserId,
+                                        PaymentMethod = pMethod,
+                                        PaymentMode = pMode,
+                                        PaymentStatus = "Pending Verification",
+                                        Amount = ord.TotalAmount,
+                                        LegacyConfirmedBaseline = 0m,
+                                        LatestTransactionReference = txRef,
+                                        LatestTransactionDate = utcNow,
+                                        CreatedAt = utcNow,
+                                        UpdatedAt = utcNow
+                                    };
+                                    _dbContext.CustomerPayments.Add(payment);
+                                    await _dbContext.SaveChangesAsync(cancellationToken);
+
+                                    _dbContext.CustomerPaymentAttempts.Add(new CustomerPaymentAttempt
+                                    {
+                                        CustomerPaymentId = payment.Id,
+                                        SellerType = "Vendor",
+                                        SellerId = (int)ord.VendorId,
+                                        AttemptNumber = 1,
+                                        PaymentMethod = pMethod,
+                                        Amount = attemptAmt,
+                                        AttemptStatus = "Pending Verification",
+                                        AttemptSource = "Checkout",
+                                        TransactionReference = txRef,
+                                        TransactionDate = utcNow,
+                                        SubmittedAt = utcNow
+                                    });
+
+                                    var saleRow = await _dbContext.VpSales.FirstOrDefaultAsync(s => s.Id == ord.Id, cancellationToken);
+                                    if (saleRow != null)
+                                    {
+                                        saleRow.PaymentStatus = "Pending Verification";
+                                        saleRow.UpdatedAt = utcNow;
+                                    }
+                                    await _dbContext.SaveChangesAsync(cancellationToken);
+                                }
+                            }
                         }
                         if (vendorResult.Data?.Otps != null)
                         {

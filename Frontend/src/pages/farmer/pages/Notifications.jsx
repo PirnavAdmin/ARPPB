@@ -152,6 +152,7 @@ export default function Notifications() {
           value={totalCount}
           subtitle="All recorded operational alerts"
           icon={Bell}
+          isActive={activeCategory === 'All'}
           onClick={() => setActiveCategory('All')}
         />
         <FarmerStatCard
@@ -160,14 +161,16 @@ export default function Notifications() {
           subtitle="Requiring your review"
           icon={BellRing}
           trend={unreadCount > 0 ? { value: `${unreadCount} new`, direction: 'up' } : null}
-          onClick={() => setActiveCategory('Unread')}
+          isActive={activeCategory === 'Unread'}
+          onClick={() => setActiveCategory((prev) => (prev === 'Unread' ? 'All' : 'Unread'))}
         />
         <FarmerStatCard
           title="OTP & Security Alerts"
           value={otpAlertsCount}
           subtitle="Buyer verification notices"
           icon={ShieldCheck}
-          onClick={() => setActiveCategory('otp')}
+          isActive={activeCategory === 'otp'}
+          onClick={() => setActiveCategory((prev) => (prev === 'otp' ? 'All' : 'otp'))}
         />
         <FarmerStatCard
           title="Action Required"
@@ -175,7 +178,7 @@ export default function Notifications() {
           subtitle="Pending dispatches & payments"
           icon={AlertTriangle}
           trend={actionRequiredCount > 0 ? { value: 'Urgent', direction: 'down' } : null}
-          onClick={() => setActiveCategory('Unread')}
+          onClick={() => setActiveCategory((prev) => (prev === 'Unread' ? 'All' : 'Unread'))}
         />
       </div>
 

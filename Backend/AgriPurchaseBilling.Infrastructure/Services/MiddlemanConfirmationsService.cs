@@ -737,6 +737,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     else if (isRejectStatus)
                     {
                         vpSale.OrderStatus = "Cancelled";
+                        vpSale.PaymentStatus = "Cancelled";
                         vpSale.CancelReason = reason ?? "Declined by party";
                     }
                     else if (string.Equals(newStatus, "Pending", StringComparison.OrdinalIgnoreCase))
@@ -795,6 +796,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         vmpCmd.CommandText = @"
                             UPDATE vendor_middleman_purchases
                             SET OrderStatus = @ost,
+                                PaymentStatus = CASE WHEN @ost = 'Rejected' THEN 'Cancelled' ELSE PaymentStatus END,
+                                DueAmount = CASE WHEN @ost = 'Rejected' THEN 0.00 ELSE DueAmount END,
                                 RejectionReason = CASE WHEN @ost = 'Rejected' THEN @reason ELSE NULL END,
                                 DecisionAt = @now,
                                 DecisionByUserId = COALESCE(@uid, DecisionByUserId)
@@ -1614,6 +1617,24 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     c.UpdatedAt = now;
                 }
                 await SyncVendorAndCustomerOtpAsync(txnId, isVendor: false, isCustomer: true, newStatus: "Rejected", reason: reason, decisionByUserId: middlemanId);
+            }
+
+            if (!string.IsNullOrWhiteSpace(txnId))
+            {
+                var ledgers = await _context.MiddlemanLedgers
+                    .Where(l => l.MiddlemanId == middlemanId &&
+                                (l.TransactionId == txnId || l.TransactionId.ToLower() == txnId.ToLower()))
+                    .ToListAsync();
+                foreach (var led in ledgers)
+                {
+                    if (!string.Equals(led.Status, "Paid", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(led.Status, "Settled", StringComparison.OrdinalIgnoreCase))
+                    {
+                        led.Status = "Cancelled";
+                        led.OutstandingAmount = 0m;
+                        led.UpdatedAt = DateTime.UtcNow;
+                    }
+                }
             }
 
             await _context.SaveChangesAsync();

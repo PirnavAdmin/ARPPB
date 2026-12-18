@@ -71,6 +71,30 @@ namespace AgriPurchaseBilling.Application.Interfaces.VendorPortal
 
         /// <summary>Status history of the given orders (sp_vp_order_timeline).</summary>
         Task<List<OrderTimelineEntryDto>> GetTimelineAsync(long vendorId, IEnumerable<long> orderIds, CancellationToken ct);
+
+        /// <summary>Customer payment references and verified paid amounts for the given orders (sp_vp_order_customer_payments_by_orders).</summary>
+        Task<List<OrderCustomerPaymentInfoDto>> GetCustomerPaymentsAsync(IEnumerable<long> saleIds, IEnumerable<string> orderCodes, CancellationToken ct);
+
+        /// <summary>Dispatch / transport details for a vendor order (sp_vp_order_dispatch_get).</summary>
+        Task<OrderDispatchDto?> GetDispatchAsync(long vendorId, long orderId, CancellationToken ct);
+
+        /// <summary>Create or update dispatch / transport details for a vendor order (sp_vp_order_dispatch_upsert).</summary>
+        Task<OrderDispatchDto> SaveDispatchAsync(long vendorId, long orderId, UpsertOrderDispatchRequest request, CancellationToken ct);
+
+        /// <summary>Update shipment status for a vendor order (sp_vp_order_dispatch_update_status).</summary>
+        Task<OrderDispatchDto> UpdateDispatchStatusAsync(long vendorId, long orderId, string status, CancellationToken ct);
+
+        /// <summary>Start, pause, resume, stop or push live GPS coordinates for a vendor order.</summary>
+        Task<VendorTrackingDto> StartTrackingAsync(long vendorId, long orderId, string sessionId, CancellationToken ct);
+        Task<VendorTrackingDto> PauseTrackingAsync(long vendorId, long orderId, CancellationToken ct);
+        Task<VendorTrackingDto> ResumeTrackingAsync(long vendorId, long orderId, CancellationToken ct);
+        Task<VendorTrackingDto> StopTrackingAsync(long vendorId, long orderId, CancellationToken ct);
+        Task<VendorTrackingDto> PushTrackingLocationAsync(long vendorId, long orderId, string? sessionId, decimal latitude, decimal longitude, CancellationToken ct);
+
+        /// <summary>Order payment summary, attempt history, and verify/reject workflow (sp_vp_order_payments_*).</summary>
+        Task<OrderPaymentsSummaryDto> GetOrderPaymentsAsync(long vendorId, long saleId, CancellationToken ct);
+        Task<PaymentAttemptReviewResultDto> VerifyPaymentAttemptAsync(long vendorId, long saleId, long attemptId, CancellationToken ct);
+        Task<PaymentAttemptReviewResultDto> RejectPaymentAttemptAsync(long vendorId, long saleId, long attemptId, string? reason, CancellationToken ct);
     }
 
     public interface IVendorConfirmationsRepository
@@ -131,5 +155,9 @@ namespace AgriPurchaseBilling.Application.Interfaces.VendorPortal
         Task<VendorPurchaseItemDto> CreatePurchaseAsync(long vendorId, CreateVendorPurchaseRequest request, CancellationToken ct);
         Task<VendorPurchaseItemDto> UpdatePurchaseStatusAsync(long vendorId, string id, string supplierCategory, UpdateVendorPurchaseStatusRequest request, CancellationToken ct);
         Task<byte[]> ExportPurchasesCsvAsync(long vendorId, PurchasesQuery query, CancellationToken ct);
+        Task<PurchaseTransportTrackingResponseDto?> GetFarmerPurchaseTransportTrackingAsync(long purchaseId, string? purchaseCode, CancellationToken ct);
+        Task<PurchaseTransportTrackingResponseDto?> GetMiddlemanPurchaseTransportTrackingAsync(long vendorId, long purchaseId, CancellationToken ct);
+        Task<ConfirmGoodsReceiptResultDto?> ConfirmMiddlemanGoodsReceiptAsync(long vendorId, long purchaseId, string? remarks, CancellationToken ct);
+        Task<ConfirmGoodsReceiptResultDto?> ConfirmFarmerGoodsReceiptAsync(long purchaseId, string? purchaseCode, string? remarks, CancellationToken ct);
     }
 }

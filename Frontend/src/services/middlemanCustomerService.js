@@ -49,6 +49,19 @@ export function mapMiddlemanCustomerSaleDto(dto) {
   const paymentHistory = Array.isArray(dto.paymentHistory)
     ? dto.paymentHistory
     : [];
+  const latestPaymentWithRef = [...paymentHistory]
+    .reverse()
+    .find((p) => p?.referenceNo || p?.referenceNumber || p?.utrNumber || p?.transactionReference);
+  const resolvedUtr =
+    dto.utrNumber ||
+    dto.transactionReference ||
+    dto.paymentReference ||
+    dto.referenceNumber ||
+    latestPaymentWithRef?.utrNumber ||
+    latestPaymentWithRef?.transactionReference ||
+    latestPaymentWithRef?.referenceNo ||
+    latestPaymentWithRef?.referenceNumber ||
+    '';
 
   return {
     id: dto.id || dto.saleId,
@@ -71,6 +84,10 @@ export function mapMiddlemanCustomerSaleDto(dto) {
     paidAmount,
     outstandingAmount,
     paymentStatus,
+    paymentMethod: dto.paymentMethod || latestPaymentWithRef?.paymentMode || '',
+    utrNumber: resolvedUtr,
+    transactionReference: resolvedUtr,
+    transactionDate: dto.transactionDate || latestPaymentWithRef?.paymentDate || null,
     paymentHistory,
     salesDate: dto.salesDate ? dto.salesDate.slice(0, 10) : new Date().toISOString().slice(0, 10),
     expectedPaymentDate: dto.expectedPaymentDate ? dto.expectedPaymentDate.slice(0, 10) : null,

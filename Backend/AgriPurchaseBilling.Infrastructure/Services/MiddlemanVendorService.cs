@@ -868,6 +868,19 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
                 if (vendorMiddlemanRowId <= 0) return;
 
+                // 2b. Ensure vendor_middleman_links maps VendorMiddlemanId -> Middleman Users.Id
+                await using (var linkCmd = conn.CreateCommand())
+                {
+                    linkCmd.Transaction = dbTx;
+                    linkCmd.CommandText = @"
+                        INSERT IGNORE INTO vendor_middleman_links (VendorMiddlemanId, MiddlemanId, CreatedAt)
+                        VALUES (@vmid, @mmuid, @now);";
+                    AddParam(linkCmd, "@vmid", vendorMiddlemanRowId);
+                    AddParam(linkCmd, "@mmuid", middlemanId);
+                    AddParam(linkCmd, "@now", now);
+                    await linkCmd.ExecuteNonQueryAsync();
+                }
+
                 // 3. Insert into vendor_middleman_purchases if PurchaseCode does not already exist
                 long existingPurchase = 0;
                 await using (var chkP = conn.CreateCommand())
@@ -957,6 +970,26 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     UpdatedAt = now
                 });
                 await _context.SaveChangesAsync();
+            }
+
+            // 6. Notify Vendor Portal of incoming Middleman sale awaiting OTP confirmation (MV-3 / MV-6)
+            try
+            {
+                await _context.Database.ExecuteSqlInterpolatedAsync($@"
+                    INSERT INTO `vp_notifications` (`vendor_id`, `title`, `description`, `category`, `priority`, `reference_code`, `module_link`, `is_read`, `created_at`)
+                    SELECT {portalVendorId}, {$"Middleman Sale Received - {sale.SaleId}"},
+                           {$"{mmBusinessName} initiated sale {sale.SaleId} for {sale.Quantity:0.##} {sale.Unit} of {sale.CropName} (Rs. {sale.TotalAmount:N2}). OTP confirmation pending."},
+                           'Purchase', 'High', {sale.SaleId}, '/vendor/confirmations', 0, {now}
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM `vp_notifications`
+                         WHERE `vendor_id` = {portalVendorId}
+                           AND `reference_code` = {sale.SaleId}
+                           AND `category` = 'Purchase'
+                    );");
+            }
+            catch
+            {
+                // Non-blocking notification
             }
         }
 
@@ -1053,6 +1086,15 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     dto.PaidAmount = 0;
                     dto.OutstandingAmount = dto.TotalAmount;
                     dto.PaymentStatus = dto.TotalAmount > 0 ? "Unpaid" : "Paid";
+                }
+
+                if (string.Equals(dto.Status, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(dto.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(dto.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(dto.OtpStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
+                {
+                    dto.OutstandingAmount = 0;
+                    dto.PaymentStatus = "Cancelled";
                 }
 
                 if (paymentMap.TryGetValue(codeKey, out var pmts))
@@ -1192,6 +1234,15 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 dto.PaidAmount = 0;
                 dto.OutstandingAmount = dto.TotalAmount;
                 dto.PaymentStatus = dto.TotalAmount > 0 ? "Unpaid" : "Paid";
+            }
+
+            if (string.Equals(dto.Status, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(dto.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(dto.OtpStatus, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(dto.OtpStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
+            {
+                dto.OutstandingAmount = 0;
+                dto.PaymentStatus = "Cancelled";
             }
 
             var pmts = await _context.MiddlemanPayments.AsNoTracking()
@@ -1435,7 +1486,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             await _context.SaveChangesAsync();
 
             var confCode = $"CONF-V-{entity.Id:D4}";
-            var otpCode = "488031";
+            var otpCode = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.Generate6DigitOtp();
             var expiryDate = DateTime.UtcNow.AddHours(48);
             var conf = new MiddlemanConfirmation
             {
@@ -1480,37 +1531,47 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 var mmCode = mmProf?.MiddlemanPortalId ?? $"MID-{middlemanId:D4}";
                 var mmMob = mmProf?.Mobile ?? mmUsr?.Mobile ?? string.Empty;
 
+                long? vendorUserId = portalVendorId > 0
+                    ? await _context.Vendors.AsNoTracking()
+                        .Where(v => v.Id == portalVendorId)
+                        .Select(v => (long?)v.UserId)
+                        .FirstOrDefaultAsync()
+                    : null;
+
                 await _context.Database.ExecuteSqlRawAsync(
                     "CALL sp_VM_UpsertCentralizedTransaction({0}, {1}, {2}, {3}, {4}, {5}, {6}, {7}, {8}, {9}, {10}, {11}, {12}, {13}, {14}, {15}, {16}, {17}, {18}, {19}, {20}, {21}, {22}, {23}, {24}, {25}, {26}, {27}, {28});",
-                    entity.SaleId,
-                    "MiddlemanSale",
-                    entity.SaleId,
-                    "Middleman",
-                    middlemanId,
-                    middlemanId,
-                    mmName,
-                    mmCode,
-                    mmMob,
-                    "Vendor",
-                    null,
-                    portalVendorId > 0 ? portalVendorId : null,
-                    entity.BusinessName ?? entity.VendorName,
-                    entity.VendorId,
-                    entity.Mobile ?? string.Empty,
-                    entity.CropName,
-                    string.IsNullOrWhiteSpace(entity.Variety) ? "Standard" : entity.Variety,
-                    entity.Quantity,
-                    string.IsNullOrWhiteSpace(entity.Unit) ? "Quintal" : entity.Unit,
-                    entity.Rate,
-                    entity.TotalAmount,
-                    0m,
-                    entity.TotalAmount,
-                    "Pending",
-                    "Pending",
-                    "Pending",
-                    string.Empty,
-                    entity.SalesDate,
-                    DBNull.Value);
+                    new object[]
+                    {
+                        entity.SaleId,
+                        "MiddlemanSale",
+                        entity.SaleId,
+                        "Middleman",
+                        middlemanId,
+                        middlemanId,
+                        mmName,
+                        mmCode,
+                        mmMob,
+                        "Vendor",
+                        vendorUserId.HasValue ? (object)vendorUserId.Value : DBNull.Value,
+                        portalVendorId > 0 ? (object)portalVendorId : DBNull.Value,
+                        entity.BusinessName ?? entity.VendorName,
+                        entity.VendorId,
+                        entity.Mobile ?? string.Empty,
+                        entity.CropName,
+                        string.IsNullOrWhiteSpace(entity.Variety) ? "Standard" : entity.Variety,
+                        entity.Quantity,
+                        string.IsNullOrWhiteSpace(entity.Unit) ? "Quintal" : entity.Unit,
+                        entity.Rate,
+                        entity.TotalAmount,
+                        0m,
+                        entity.TotalAmount,
+                        "Pending",
+                        "Pending",
+                        "Pending",
+                        string.Empty,
+                        entity.SalesDate,
+                        DBNull.Value
+                    });
             }
             catch { }
         }

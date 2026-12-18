@@ -509,8 +509,14 @@ export function FarmerProvider({ children }) {
     }
   }, [currentUserId]);
 
+  const inFlightRef = useRef({});
+  const cropOptionsLoadedRef = useRef(false);
+  const salesOptionsLoadedRef = useRef(false);
+
   // Crops API Integration
   const loadCropsFromApi = useCallback(async (filters = {}) => {
+    if (inFlightRef.current.crops) return null;
+    inFlightRef.current.crops = true;
     setIsCropsLoading(true);
     setCropsError(null);
     try {
@@ -530,22 +536,30 @@ export function FarmerProvider({ children }) {
       return null;
     } finally {
       setIsCropsLoading(false);
+      inFlightRef.current.crops = false;
     }
   }, [user?.userId]);
 
   const loadCropOptionsFromApi = useCallback(async () => {
+    if (cropOptionsLoadedRef.current || inFlightRef.current.cropOptions) return;
+    inFlightRef.current.cropOptions = true;
     try {
       const opts = await fetchCropOptionsApi();
       if (opts) {
         setCropOptions(opts);
+        cropOptionsLoadedRef.current = true;
       }
     } catch (error) {
       console.warn('Crop options fetch error:', error?.message);
+    } finally {
+      inFlightRef.current.cropOptions = false;
     }
   }, []);
 
   // Sales API Integration
   const loadSalesFromApi = useCallback(async (filters = {}) => {
+    if (inFlightRef.current.sales) return null;
+    inFlightRef.current.sales = true;
     setIsSalesLoading(true);
     setSalesError(null);
     try {
@@ -573,22 +587,30 @@ export function FarmerProvider({ children }) {
       return null;
     } finally {
       setIsSalesLoading(false);
+      inFlightRef.current.sales = false;
     }
   }, [user?.userId]);
 
   const loadSalesOptionsFromApi = useCallback(async () => {
+    if (salesOptionsLoadedRef.current || inFlightRef.current.salesOptions) return;
+    inFlightRef.current.salesOptions = true;
     try {
       const opts = await fetchSellProductsOptionsApi();
       if (opts) {
         setSalesOptions(opts);
+        salesOptionsLoadedRef.current = true;
       }
     } catch (error) {
       console.warn('Sales options fetch error:', error?.message);
+    } finally {
+      inFlightRef.current.salesOptions = false;
     }
   }, []);
 
   // OTP Confirmations API Integration
   const loadOtpConfirmationsFromApi = useCallback(async (filters = {}) => {
+    if (inFlightRef.current.otp) return null;
+    inFlightRef.current.otp = true;
     setIsOtpLoading(true);
     setOtpError(null);
     try {
@@ -619,6 +641,7 @@ export function FarmerProvider({ children }) {
       return null;
     } finally {
       setIsOtpLoading(false);
+      inFlightRef.current.otp = false;
     }
   }, [user?.userId]);
 

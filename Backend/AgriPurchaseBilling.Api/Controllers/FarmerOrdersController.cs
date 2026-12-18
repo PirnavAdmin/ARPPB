@@ -314,7 +314,8 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
                 conn);
             cmd.Parameters.AddWithValue("@p_fid", userId);
             cmd.Parameters.AddWithValue("@p_oid", orderRes.Data.Id);
-            cmd.Parameters.AddWithValue("@p_code", (object?)id ?? System.DBNull.Value);
+            var resolvedOrderCode = !string.IsNullOrWhiteSpace(orderRes.Data.OrderId) ? orderRes.Data.OrderId.Trim() : id;
+            cmd.Parameters.AddWithValue("@p_code", (object?)resolvedOrderCode ?? System.DBNull.Value);
             cmd.Parameters.AddWithValue("@p_transporter", request.TransporterName.Trim());
             cmd.Parameters.AddWithValue("@p_vehicle", request.VehicleNumber.Trim().ToUpperInvariant());
             cmd.Parameters.AddWithValue("@p_driver", request.DriverName.Trim());

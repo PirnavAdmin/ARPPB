@@ -30,12 +30,16 @@ export function mapMiddlemanIncomingOrderDto(dto = {}, source = 'vendor') {
   const orderCode = dto.orderCode || (orderId != null ? String(orderId) : '');
   const totalAmount = Number(dto.totalAmount ?? 0);
   const paidAmount = Number(dto.paidAmount ?? 0);
-  const dueAmount =
-    dto.dueAmount !== undefined && dto.dueAmount !== null
+  const normalizedOrderStatus = normalizeIncomingOrderStatus(dto.orderStatus);
+  const isRejectedOrCancelled = normalizedOrderStatus === 'Rejected';
+  const dueAmount = isRejectedOrCancelled
+    ? 0
+    : dto.dueAmount !== undefined && dto.dueAmount !== null
       ? Number(dto.dueAmount)
       : Math.max(0, totalAmount - paidAmount);
-
-  const normalizedOrderStatus = normalizeIncomingOrderStatus(dto.orderStatus);
+  const paymentStatus = isRejectedOrCancelled
+    ? 'Cancelled'
+    : dto.paymentStatus || 'Pending';
 
   return {
     id: orderId ?? orderCode,
@@ -86,8 +90,21 @@ export function mapMiddlemanIncomingOrderDto(dto = {}, source = 'vendor') {
     outstandingAmount: dueAmount,
 
     // Status & Decision metadata
-    paymentStatus: dto.paymentStatus || 'Pending',
+    paymentStatus,
     paymentMethod: dto.paymentMethod || '',
+    utrNumber:
+      dto.utrNumber ||
+      dto.transactionReference ||
+      dto.paymentReference ||
+      dto.referenceNumber ||
+      '',
+    transactionReference:
+      dto.transactionReference ||
+      dto.utrNumber ||
+      dto.paymentReference ||
+      dto.referenceNumber ||
+      '',
+    transactionDate: dto.transactionDate || null,
     orderStatus: normalizedOrderStatus,
     decisionStatus: normalizedOrderStatus,
     status: normalizedOrderStatus,

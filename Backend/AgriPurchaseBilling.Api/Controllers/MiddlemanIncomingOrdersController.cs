@@ -1,13 +1,17 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using AgriPurchaseBilling.Domain.Enums;
+using AgriPurchaseBilling.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace AgriPurchaseBilling.Api.Controllers
 {
@@ -65,6 +69,10 @@ namespace AgriPurchaseBilling.Api.Controllers
             else
             {
                 var result = await _service.GetCustomerOrdersAsync(middlemanUserId, query, historyOnly: false, cancellationToken);
+                if (result.StatusCode >= 200 && result.StatusCode < 300 && result.Response?.Data?.Items != null)
+                {
+                    await AttachCustomerUtrNumbersAsync(middlemanUserId, result.Response.Data.Items, cancellationToken);
+                }
                 return ToActionResult(result);
             }
         }
@@ -103,6 +111,10 @@ namespace AgriPurchaseBilling.Api.Controllers
             else
             {
                 var result = await _service.GetCustomerOrderByIdAsync(middlemanUserId, orderId, cancellationToken);
+                if (result.StatusCode >= 200 && result.StatusCode < 300 && result.Response?.Data != null)
+                {
+                    await AttachCustomerUtrNumbersAsync(middlemanUserId, new[] { result.Response.Data }, cancellationToken);
+                }
                 return ToActionResult(result);
             }
         }
@@ -143,6 +155,10 @@ namespace AgriPurchaseBilling.Api.Controllers
                 var result = await _service.AcceptCustomerOrderAsync(middlemanUserId, orderId, cancellationToken);
                 if (result.StatusCode >= 200 && result.StatusCode < 300)
                 {
+                    if (result.Response?.Data != null)
+                    {
+                        await AttachCustomerUtrNumbersAsync(middlemanUserId, new[] { result.Response.Data }, cancellationToken);
+                    }
                     await TryNotifyCustomerMiddlemanOrderAsync(orderId, "Confirmed", cancellationToken);
                 }
                 return ToActionResult(result);
@@ -186,6 +202,10 @@ namespace AgriPurchaseBilling.Api.Controllers
                 var result = await _service.RejectCustomerOrderAsync(middlemanUserId, orderId, request, cancellationToken);
                 if (result.StatusCode >= 200 && result.StatusCode < 300)
                 {
+                    if (result.Response?.Data != null)
+                    {
+                        await AttachCustomerUtrNumbersAsync(middlemanUserId, new[] { result.Response.Data }, cancellationToken);
+                    }
                     await TryNotifyCustomerMiddlemanOrderAsync(orderId, "Rejected", cancellationToken);
                 }
                 return ToActionResult(result);
@@ -219,6 +239,193 @@ namespace AgriPurchaseBilling.Api.Controllers
 
         private IActionResult ToActionResult<T>(IncomingOrderOperationResult<T> result) =>
             StatusCode(result.StatusCode, result.Response);
+
+        /// <summary>
+        /// Enriches Middleman incoming customer orders with UTR / Transaction Reference numbers
+        /// from existing customer_payments (and fallback customer_payment_attempts / middleman_payments),
+        /// matching Customer Portal and Vendor Portal payment reference handling without modifying other portals.
+        /// </summary>
+        private async Task AttachCustomerUtrNumbersAsync(
+            long middlemanUserId,
+            IReadOnlyList<MiddlemanIncomingCustomerOrderDto> orders,
+            CancellationToken ct)
+        {
+            if (orders == null || orders.Count == 0) return;
+
+            try
+            {
+                var db = HttpContext.RequestServices.GetService<AppDbContext>();
+                if (db == null) return;
+
+                var orderIds = orders.Select(o => o.OrderId).Where(id => id > 0).Distinct().ToList();
+                var orderCodes = orders
+                    .Select(o => o.OrderCode?.Trim())
+                    .Where(c => !string.IsNullOrWhiteSpace(c))
+                    .Select(c => c!)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                if (orderIds.Count == 0 && orderCodes.Count == 0) return;
+
+                // Resolve any paired SaleCode / OrderCode from vp_sales so lookup matches regardless of which code is stored
+                var vpCodeBySaleId = new Dictionary<long, (string? OrderCode, string? SaleCode)>();
+                var allLookupCodes = new HashSet<string>(orderCodes, StringComparer.OrdinalIgnoreCase);
+
+                var vpRows = await db.VpSales
+                    .AsNoTracking()
+                    .Where(v => v.MiddlemanId == middlemanUserId
+                             && v.VendorId == 0
+                             && (orderIds.Contains(v.Id)
+                                 || (v.OrderCode != null && orderCodes.Contains(v.OrderCode))
+                                 || (v.SaleCode != null && orderCodes.Contains(v.SaleCode))))
+                    .Select(v => new { v.Id, v.OrderCode, v.SaleCode })
+                    .ToListAsync(ct);
+
+                var allLookupSaleIds = new HashSet<long>(orderIds);
+                foreach (var v in vpRows)
+                {
+                    allLookupSaleIds.Add(v.Id);
+                    vpCodeBySaleId[v.Id] = (v.OrderCode, v.SaleCode);
+                    if (!string.IsNullOrWhiteSpace(v.OrderCode)) allLookupCodes.Add(v.OrderCode.Trim());
+                    if (!string.IsNullOrWhiteSpace(v.SaleCode)) allLookupCodes.Add(v.SaleCode.Trim());
+                }
+
+                var saleIdList = allLookupSaleIds.ToList();
+                var codeList = allLookupCodes.ToList();
+
+                var cpRows = await db.CustomerPayments
+                    .AsNoTracking()
+                    .Where(p => (p.SellerType == "Middleman" || p.SellerId == middlemanUserId)
+                             && ((p.SaleId.HasValue && saleIdList.Contains(p.SaleId.Value))
+                                 || (p.OrderCode != null && codeList.Contains(p.OrderCode))))
+                    .OrderByDescending(p => p.UpdatedAt)
+                    .ThenByDescending(p => p.Id)
+                    .Select(p => new
+                    {
+                        p.Id,
+                        p.SaleId,
+                        p.OrderCode,
+                        p.LatestTransactionReference,
+                        p.LatestTransactionDate,
+                        p.PaymentMethod
+                    })
+                    .ToListAsync(ct);
+
+                // Fallback to latest customer_payment_attempts if LatestTransactionReference is blank
+                var missingRefPaymentIds = cpRows
+                    .Where(p => string.IsNullOrWhiteSpace(p.LatestTransactionReference))
+                    .Select(p => p.Id)
+                    .Distinct()
+                    .ToList();
+
+                var attemptRefByPaymentId = new Dictionary<long, (string Ref, DateTime? Date)>();
+                if (missingRefPaymentIds.Count > 0)
+                {
+                    var attempts = await db.CustomerPaymentAttempts
+                        .AsNoTracking()
+                        .Where(a => missingRefPaymentIds.Contains(a.CustomerPaymentId)
+                                 && a.TransactionReference != null
+                                 && a.TransactionReference != "")
+                        .OrderByDescending(a => a.SubmittedAt)
+                        .ThenByDescending(a => a.Id)
+                        .Select(a => new { a.CustomerPaymentId, a.TransactionReference, a.TransactionDate })
+                        .ToListAsync(ct);
+
+                    foreach (var a in attempts)
+                    {
+                        if (!attemptRefByPaymentId.ContainsKey(a.CustomerPaymentId) && !string.IsNullOrWhiteSpace(a.TransactionReference))
+                        {
+                            attemptRefByPaymentId[a.CustomerPaymentId] = (a.TransactionReference.Trim(), a.TransactionDate);
+                        }
+                    }
+                }
+
+                var infoBySaleId = new Dictionary<long, (string Utr, DateTime? Date, string? Method)>();
+                var infoByCode = new Dictionary<string, (string Utr, DateTime? Date, string? Method)>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var row in cpRows)
+                {
+                    string? utr = !string.IsNullOrWhiteSpace(row.LatestTransactionReference)
+                        ? row.LatestTransactionReference.Trim()
+                        : (attemptRefByPaymentId.TryGetValue(row.Id, out var att) ? att.Ref : null);
+                    DateTime? txDate = row.LatestTransactionDate
+                        ?? (attemptRefByPaymentId.TryGetValue(row.Id, out var att2) ? att2.Date : null);
+
+                    if (string.IsNullOrWhiteSpace(utr)) continue;
+
+                    var info = (utr, txDate, string.IsNullOrWhiteSpace(row.PaymentMethod) ? null : row.PaymentMethod.Trim());
+                    if (row.SaleId.HasValue && !infoBySaleId.ContainsKey(row.SaleId.Value))
+                    {
+                        infoBySaleId[row.SaleId.Value] = info;
+                    }
+                    if (!string.IsNullOrWhiteSpace(row.OrderCode) && !infoByCode.ContainsKey(row.OrderCode.Trim()))
+                    {
+                        infoByCode[row.OrderCode.Trim()] = info;
+                    }
+                }
+
+                // Fallback to middleman_payments.reference_no for settled Middleman sales
+                if (codeList.Count > 0)
+                {
+                    var mmPmts = await db.MiddlemanPayments
+                        .AsNoTracking()
+                        .Where(p => p.MiddlemanId == middlemanUserId
+                                 && codeList.Contains(p.TransactionId)
+                                 && p.ReferenceNo != null
+                                 && p.ReferenceNo != "")
+                        .OrderByDescending(p => p.PaymentDate)
+                        .ThenByDescending(p => p.Id)
+                        .Select(p => new { p.TransactionId, p.ReferenceNo, p.PaymentDate, p.PaymentMode })
+                        .ToListAsync(ct);
+
+                    foreach (var mp in mmPmts)
+                    {
+                        var key = mp.TransactionId?.Trim();
+                        if (!string.IsNullOrWhiteSpace(key) && !string.IsNullOrWhiteSpace(mp.ReferenceNo) && !infoByCode.ContainsKey(key))
+                        {
+                            infoByCode[key] = (mp.ReferenceNo.Trim(), mp.PaymentDate, mp.PaymentMode);
+                        }
+                    }
+                }
+
+                foreach (var order in orders)
+                {
+                    (string Utr, DateTime? Date, string? Method) matched = default;
+                    bool found = infoBySaleId.TryGetValue(order.OrderId, out matched);
+
+                    if (!found && !string.IsNullOrWhiteSpace(order.OrderCode))
+                    {
+                        found = infoByCode.TryGetValue(order.OrderCode.Trim(), out matched);
+                    }
+
+                    if (!found && vpCodeBySaleId.TryGetValue(order.OrderId, out var codes))
+                    {
+                        if (!string.IsNullOrWhiteSpace(codes.OrderCode))
+                            found = infoByCode.TryGetValue(codes.OrderCode.Trim(), out matched);
+                        if (!found && !string.IsNullOrWhiteSpace(codes.SaleCode))
+                            found = infoByCode.TryGetValue(codes.SaleCode.Trim(), out matched);
+                    }
+
+                    if (found && !string.IsNullOrWhiteSpace(matched.Utr))
+                    {
+                        order.UtrNumber = matched.Utr;
+                        order.TransactionReference = matched.Utr;
+                        order.TransactionDate ??= matched.Date;
+
+                        if (order is MiddlemanIncomingCustomerOrderDetailDto detailDto &&
+                            string.IsNullOrWhiteSpace(detailDto.PaymentMethod) &&
+                            !string.IsNullOrWhiteSpace(matched.Method))
+                        {
+                            detailDto.PaymentMethod = matched.Method;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Non-blocking enrichment; never break order retrieval
+            }
+        }
         private async Task TryNotifyCustomerMiddlemanOrderAsync(string orderId, string status, CancellationToken ct)
         {
             if (string.IsNullOrWhiteSpace(orderId)) return;
@@ -407,6 +614,11 @@ namespace AgriPurchaseBilling.Api.Controllers
         public async Task<IActionResult> MarkOrderDispatched([FromRoute] string source, [FromRoute] string orderId, CancellationToken ct) =>
             await ExecuteOrderTransportSpAsync(source, "order_dispatch_mark_dispatched", orderId, null, null, null, "Order marked as Dispatched.", ct);
 
+        [HttpPost("{source}/{orderId}/dispatch/mark-delivered")]
+        [EndpointSummary("Mark incoming order as Delivered (vendor | customer)")]
+        public async Task<IActionResult> MarkOrderDelivered([FromRoute] string source, [FromRoute] string orderId, CancellationToken ct) =>
+            await ExecuteOrderTransportSpAsync(source, "order_dispatch_mark_delivered", orderId, null, null, null, "Order marked as Delivered.", ct);
+
         [HttpPost("{source}/{orderId}/tracking/{action}")]
         [EndpointSummary("Control live GPS tracking (start | pause | resume | stop) for an incoming order (vendor | customer)")]
         public async Task<IActionResult> UpdateOrderTrackingStatus(
@@ -498,11 +710,23 @@ namespace AgriPurchaseBilling.Api.Controllers
                 cmd.Parameters.AddWithValue("@p_lng", lng ?? 0m);
             }
 
-            await using var reader = await cmd.ExecuteReaderAsync(ct);
-            if (!await reader.ReadAsync(ct))
-                return NotFound(ApiResponse<object>.Fail("Transport details must be saved before this action."));
+            try
+            {
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                if (!await reader.ReadAsync(ct))
+                    return NotFound(ApiResponse<object>.Fail("Transport details must be saved before this action."));
 
-            return Ok(ApiResponse<object>.Ok(ReadMvDispatchDto(reader), successMessage));
+                return Ok(ApiResponse<object>.Ok(ReadMvDispatchDto(reader), successMessage));
+            }
+            catch (MySqlConnector.MySqlException ex) when (ex.Number == 1644)
+            {
+                var raw = ex.Message ?? "Unable to update dispatch status.";
+                if (raw.StartsWith("404|", StringComparison.Ordinal))
+                    return NotFound(ApiResponse<object>.Fail(raw.Substring(4)));
+                if (raw.StartsWith("400|", StringComparison.Ordinal))
+                    return BadRequest(ApiResponse<object>.Fail(raw.Substring(4)));
+                return BadRequest(ApiResponse<object>.Fail(raw));
+            }
         }
 
         private static object ReadMvDispatchDto(MySqlConnector.MySqlDataReader r) => new

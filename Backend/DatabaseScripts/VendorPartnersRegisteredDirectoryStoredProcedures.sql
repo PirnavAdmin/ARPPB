@@ -183,7 +183,22 @@ BEGIN
     WHERE (p_district IS NULL OR p_district = '' OR LOWER(p_district) = 'all' OR LOWER(combined_farmers.`District`) = LOWER(p_district))
       AND (p_state IS NULL OR p_state = '' OR LOWER(p_state) = 'all' OR LOWER(combined_farmers.`State`) = LOWER(p_state))
       AND (p_status IS NULL OR p_status = '' OR LOWER(p_status) = 'all' OR LOWER(combined_farmers.`Status`) = LOWER(p_status))
-      AND (p_crop IS NULL OR p_crop = '' OR LOWER(p_crop) = 'all' OR LOWER(combined_farmers.`RegisteredCrops`) LIKE CONCAT('%', LOWER(p_crop), '%'))
+      AND (
+          p_crop IS NULL OR p_crop = '' OR LOWER(p_crop) = 'all'
+          OR LOWER(combined_farmers.`RegisteredCrops`) LIKE CONCAT('%', LOWER(p_crop), '%')
+          OR EXISTS (
+              SELECT 1
+                FROM `farmer_crops` fc
+                INNER JOIN `Farmers` fl ON fl.`Id` = fc.`farmer_id`
+                INNER JOIN `Users` ul ON ul.`Id` = fl.`UserId` AND ul.`Role` = 'Farmer'
+               WHERE fc.`is_active` = 1
+                 AND LOWER(fc.`crop_name`) LIKE CONCAT('%', LOWER(p_crop), '%')
+                 AND (
+                       (NULLIF(TRIM(fl.`FarmerCode`), '') IS NOT NULL AND TRIM(fl.`FarmerCode`) COLLATE utf8mb4_unicode_ci = TRIM(combined_farmers.`FarmerCode`) COLLATE utf8mb4_unicode_ci)
+                    OR (NULLIF(TRIM(ul.`Mobile`), '') IS NOT NULL AND RIGHT(REGEXP_REPLACE(ul.`Mobile`, '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = RIGHT(REGEXP_REPLACE(COALESCE(combined_farmers.`MobileNumber`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci)
+                 )
+          )
+      )
       AND (
           p_search IS NULL OR p_search = '' OR
           LOWER(combined_farmers.`FarmerCode`) LIKE CONCAT('%', LOWER(p_search), '%') OR

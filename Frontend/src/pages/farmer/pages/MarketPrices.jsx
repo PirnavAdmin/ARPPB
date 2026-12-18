@@ -457,6 +457,12 @@ export default function MarketPrices() {
           value={summaryStats.avgIndex != null ? `${formatCurrency(summaryStats.avgIndex)} / qtl` : '—'}
           subtitle={`Across ${pricesData.length} market records`}
           icon={Scale}
+          onClick={() => {
+            setSelectedCategory('All');
+            setSelectedState('All');
+            setTrendFilter('All');
+            setInternalSearch('');
+          }}
         />
 
         <FarmerStatCard
@@ -468,6 +474,12 @@ export default function MarketPrices() {
               : 'No records loaded'
           }
           icon={TrendingUp}
+          onClick={() => {
+            if (summaryStats.topGainer) {
+              setSelectedCategory(summaryStats.topGainer.crop);
+              setTrendFilter('All');
+            }
+          }}
         />
 
         <FarmerStatCard
@@ -475,6 +487,11 @@ export default function MarketPrices() {
           value={`${summaryStats.activeMandis} APMCs`}
           subtitle={`${stateOptions.filter((s) => s.stateValue !== 'All').length || 'Regional'} states covered`}
           icon={MapPin}
+          onClick={() => {
+            setSelectedCategory('All');
+            setTrendFilter('All');
+            setInternalSearch('');
+          }}
         />
 
         <FarmerStatCard
@@ -482,6 +499,12 @@ export default function MarketPrices() {
           value={`${summaryStats.commoditiesCount} Crops`}
           subtitle="Dynamic government feed"
           icon={CheckCircle2}
+          onClick={() => {
+            setSelectedCategory('All');
+            setSelectedState('All');
+            setTrendFilter('All');
+            setInternalSearch('');
+          }}
         />
       </div>
 

@@ -209,8 +209,65 @@ BEGIN
            AND l.`ActionDetails` LIKE CONCAT('%', v_txn, '%');
 
         UPDATE `vm_centralized_transactions`
-           SET `otp_status` = 'Verified', `updated_at` = UTC_TIMESTAMP(6)
+           SET `otp_status` = 'Verified', `transaction_status` = 'Accepted', `updated_at` = UTC_TIMESTAMP(6)
          WHERE LOWER(TRIM(`transaction_id`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_txn)) COLLATE utf8mb4_unicode_ci;
+
+        -- MV-3: Sync Middleman-initiated sales & purchases on Vendor OTP verify
+        UPDATE `vendor_middleman_purchases` p
+        INNER JOIN `vendor_middlemen` m ON m.`Id` = p.`MiddlemanId`
+           SET p.`OrderStatus` = 'Accepted', p.`DecisionAt` = COALESCE(p.`DecisionAt`, UTC_TIMESTAMP(6))
+         WHERE m.`VendorId` = p_vendor
+           AND LOWER(TRIM(p.`PurchaseCode`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_txn)) COLLATE utf8mb4_unicode_ci
+           AND LOWER(COALESCE(NULLIF(TRIM(p.`OrderStatus`), ''), 'Pending')) = 'pending';
+
+        UPDATE `middleman_confirmations`
+           SET `otp_status` = 'Confirmed', `updated_at` = UTC_TIMESTAMP(6)
+         WHERE LOWER(TRIM(`transaction_id`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_txn)) COLLATE utf8mb4_unicode_ci
+           AND LOWER(COALESCE(`otp_status`, '')) IN ('pending', 'sent');
+
+        IF NOT EXISTS (
+            SELECT 1 FROM `vp_ledger_entries`
+             WHERE `vendor_id` = p_vendor
+               AND LOWER(TRIM(`transaction_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_txn)) COLLATE utf8mb4_unicode_ci
+               AND `ledger_category` = 'Purchase'
+        ) THEN
+            INSERT INTO `vp_ledger_entries`
+              (`vendor_id`, `transaction_code`, `entry_date`, `description`, `party_name`, `party_code`, `party_category`, `ledger_category`,
+               `debit`, `credit`, `expected_payment_date`, `status`, `settled_amount`, `created_at`, `updated_at`)
+            SELECT p_vendor, p.`PurchaseCode`, COALESCE(p.`PurchaseDate`, UTC_TIMESTAMP(6)),
+                   CONCAT('Middleman Purchase - ', p.`CropName`, ' (', p.`Quantity`, ' ', p.`Unit`, ')'),
+                   COALESCE(NULLIF(TRIM(m.`BusinessName`), ''), m.`FullName`), m.`MiddlemanCode`, 'Middleman', 'Purchase',
+                   0.00, p.`TotalAmount`, DATE(COALESCE(p.`PurchaseDate`, UTC_TIMESTAMP(6))),
+                   IF(p.`DueAmount` <= 0.001, 'Paid', IF(p.`DueAmount` < p.`TotalAmount`, 'Partial', 'Unpaid')),
+                   GREATEST(0.00, p.`TotalAmount` - p.`DueAmount`), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
+              FROM `vendor_middleman_purchases` p
+              INNER JOIN `vendor_middlemen` m ON m.`Id` = p.`MiddlemanId`
+             WHERE m.`VendorId` = p_vendor
+               AND LOWER(TRIM(p.`PurchaseCode`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_txn)) COLLATE utf8mb4_unicode_ci
+             LIMIT 1;
+            UPDATE `vp_ledger_entries` SET `voucher_code` = CONCAT('VCH-', LPAD(`id`, 4, '0'))
+             WHERE `voucher_code` IS NULL AND `vendor_id` = p_vendor AND `transaction_code` = v_txn;
+        END IF;
+
+        IF NOT EXISTS (
+            SELECT 1 FROM `vendor_raw_material_stocks`
+             WHERE `VendorId` = p_vendor
+               AND LOWER(TRIM(`PurchaseId`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_txn)) COLLATE utf8mb4_unicode_ci
+        ) THEN
+            INSERT INTO `vendor_raw_material_stocks`
+              (`VendorId`, `StockCode`, `PurchaseId`, `CropName`, `CropVariety`, `SupplierType`, `SupplierName`,
+               `Quantity`, `AvailableQuantity`, `Unit`, `RatePerUnit`, `TotalValue`, `QualityGrade`, `Status`, `PurchaseDate`, `CreatedAt`, `UpdatedAt`)
+            SELECT p_vendor, CONCAT('RMS-', DATE_FORMAT(UTC_TIMESTAMP(6), '%Y%m%d%H%i%s')), p.`PurchaseCode`,
+                   p.`CropName`, COALESCE(NULLIF(TRIM(p.`CropVariety`), ''), 'Standard'), 'Middleman',
+                   COALESCE(NULLIF(TRIM(m.`BusinessName`), ''), m.`FullName`),
+                   p.`Quantity`, p.`Quantity`, p.`Unit`, p.`RatePerUnit`, p.`TotalAmount`, 'Grade A', 'In Stock',
+                   COALESCE(p.`PurchaseDate`, UTC_TIMESTAMP(6)), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
+              FROM `vendor_middleman_purchases` p
+              INNER JOIN `vendor_middlemen` m ON m.`Id` = p.`MiddlemanId`
+             WHERE m.`VendorId` = p_vendor
+               AND LOWER(TRIM(p.`PurchaseCode`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_txn)) COLLATE utf8mb4_unicode_ci
+             LIMIT 1;
+        END IF;
     END IF;
 
     IF v_sale IS NOT NULL THEN
@@ -361,10 +418,11 @@ BEGIN
            OR (v_mm_mob_prof <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(vm.`MobileNumber`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mm_mob_prof)
            OR (v_mm_code_prof <> '' AND LOWER(TRIM(COALESCE(vm.`MiddlemanCode`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_mm_code_prof)) COLLATE utf8mb4_unicode_ci)
            OR (v_mm_code_tbl <> '' AND LOWER(TRIM(COALESCE(vm.`MiddlemanCode`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_mm_code_tbl)) COLLATE utf8mb4_unicode_ci)
-           OR (v_mm_row_id > 0 AND EXISTS (
+           OR EXISTS (
                SELECT 1 FROM `vendor_middleman_links` vml
-               WHERE vml.`VendorMiddlemanId` = vm.`Id` AND vml.`MiddlemanId` = v_mm_row_id
-           ))
+               WHERE vml.`VendorMiddlemanId` = vm.`Id`
+                 AND (vml.`MiddlemanId` = p_middleman_user_id OR (v_mm_row_id > 0 AND vml.`MiddlemanId` = v_mm_row_id))
+           )
        )
        AND NOT EXISTS (
            SELECT 1 FROM `middleman_vendor_sales` mvs
@@ -609,10 +667,11 @@ BEGIN
            OR (v_mm_mob_prof <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(vm.`MobileNumber`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mm_mob_prof)
            OR (v_mm_code_prof <> '' AND LOWER(TRIM(COALESCE(vm.`MiddlemanCode`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_mm_code_prof)) COLLATE utf8mb4_unicode_ci)
            OR (v_mm_code_tbl <> '' AND LOWER(TRIM(COALESCE(vm.`MiddlemanCode`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_mm_code_tbl)) COLLATE utf8mb4_unicode_ci)
-           OR (v_mm_row_id > 0 AND EXISTS (
+           OR EXISTS (
                SELECT 1 FROM `vendor_middleman_links` vml
-               WHERE vml.`VendorMiddlemanId` = vm.`Id` AND vml.`MiddlemanId` = v_mm_row_id
-           ))
+               WHERE vml.`VendorMiddlemanId` = vm.`Id`
+                 AND (vml.`MiddlemanId` = p_middleman_user_id OR (v_mm_row_id > 0 AND vml.`MiddlemanId` = v_mm_row_id))
+           )
        )
        AND NOT EXISTS (
            SELECT 1 FROM `middleman_vendor_sales` mvs
@@ -682,6 +741,11 @@ BEGIN
            `decision_at` = v_now,
            `updated_at` = v_now
      WHERE LOWER(TRIM(`transaction_id`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_order_code)) COLLATE utf8mb4_unicode_ci;
+
+    INSERT INTO `vp_notifications` (`vendor_id`, `title`, `description`, `category`, `priority`, `reference_code`, `module_link`, `is_read`, `created_at`)
+    VALUES (v_vendor_id, CONCAT('Purchase Rejected - ', v_order_code),
+            CONCAT('Middleman rejected purchase order ', v_order_code, '. Reason: ', v_clean_reason),
+            'Purchase', 'High', v_order_code, '/vendor/purchases', 0, v_now);
 
     COMMIT;
 
@@ -1237,6 +1301,27 @@ BEGIN
                `VerifiedAt` = COALESCE(`VerifiedAt`, v_now)
          WHERE `ActionDetails` LIKE CONCAT('%', v_sale_code, '%')
            AND LOWER(COALESCE(`Status`, '')) NOT IN ('verified', 'confirmed', 'rejected', 'cancelled', 'not required', 'bypassed');
+
+        -- FV-2 & FV-6: Sync vendor_farmer_purchases.OrderStatus and notify Vendor
+        UPDATE `vendor_farmer_purchases`
+           SET `OrderStatus` = 'Accepted',
+               `DecisionAt` = COALESCE(`DecisionAt`, v_now)
+         WHERE LOWER(TRIM(`PurchaseCode`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci;
+
+        INSERT INTO `vp_notifications` (`vendor_id`, `title`, `description`, `category`, `priority`, `reference_code`, `module_link`, `is_read`, `created_at`)
+        SELECT f.`VendorId`, CONCAT('Farmer Accepted Purchase - ', p.`PurchaseCode`),
+               CONCAT(f.`FullName`, ' accepted purchase order ', p.`PurchaseCode`, ' (', p.`Quantity`, ' ', p.`Unit`, ' ', p.`CropName`, ').'),
+               'Purchase', 'Medium', p.`PurchaseCode`, '/vendor/purchases', 0, v_now
+          FROM `vendor_farmer_purchases` p
+          INNER JOIN `vendor_farmers` f ON f.`Id` = p.`FarmerId`
+         WHERE LOWER(TRIM(p.`PurchaseCode`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci
+           AND NOT EXISTS (
+               SELECT 1 FROM `vp_notifications` n
+                WHERE n.`vendor_id` = f.`VendorId`
+                  AND n.`reference_code` = p.`PurchaseCode`
+                  AND n.`title` = CONCAT('Farmer Accepted Purchase - ', p.`PurchaseCode`)
+           )
+         LIMIT 1;
     END IF;
 
     COMMIT;
@@ -1432,6 +1517,41 @@ BEGIN
                `updated_at` = v_now
          WHERE LOWER(TRIM(`transaction_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci
            AND LOWER(COALESCE(`otp_status`, '')) NOT IN ('verified', 'confirmed', 'rejected', 'cancelled');
+
+        -- FV-2 & FV-6: Sync vendor_farmer_purchases, reverse stock/ledger/payments, cancel OTP logs, notify Vendor
+        UPDATE `vendor_farmer_purchases`
+           SET `OrderStatus` = v_target,
+               `RejectionReason` = v_clean_reason,
+               `DecisionAt` = v_now
+         WHERE LOWER(TRIM(`PurchaseCode`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci;
+
+        UPDATE `vendor_farmer_otp_logs`
+           SET `Status` = 'Cancelled'
+         WHERE `ActionDetails` LIKE CONCAT('%', v_sale_code, '%')
+           AND LOWER(COALESCE(`Status`, '')) NOT IN ('verified', 'confirmed', 'rejected', 'cancelled');
+
+        DELETE FROM `vendor_stock_movements`
+         WHERE LOWER(TRIM(`ReferenceId`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci;
+
+        DELETE FROM `vendor_raw_material_stocks`
+         WHERE LOWER(TRIM(`PurchaseId`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci;
+
+        UPDATE `vp_ledger_entries`
+           SET `status` = 'Cancelled', `updated_at` = v_now
+         WHERE LOWER(TRIM(`transaction_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci;
+
+        UPDATE `vendor_farmer_payments`
+           SET `Status` = 'Cancelled'
+         WHERE LOWER(TRIM(`ReferenceNumber`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci;
+
+        INSERT INTO `vp_notifications` (`vendor_id`, `title`, `description`, `category`, `priority`, `reference_code`, `module_link`, `is_read`, `created_at`)
+        SELECT f.`VendorId`, CONCAT('Farmer ', v_target, ' Purchase - ', p.`PurchaseCode`),
+               CONCAT(f.`FullName`, ' ', LOWER(v_target), ' purchase order ', p.`PurchaseCode`, '. Reason: ', v_clean_reason),
+               'Purchase', 'High', p.`PurchaseCode`, '/vendor/purchases', 0, v_now
+          FROM `vendor_farmer_purchases` p
+          INNER JOIN `vendor_farmers` f ON f.`Id` = p.`FarmerId`
+         WHERE LOWER(TRIM(p.`PurchaseCode`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci
+         LIMIT 1;
     END IF;
 
     COMMIT;
@@ -2016,8 +2136,8 @@ BEGIN
             '' AS Gstin, f.`Village` AS VillageOrMarket, f.`District`, f.`State`,
             p.`BillNumber`, p.`CropName`, p.`CropVariety`, p.`Quantity`, p.`Unit`, p.`RatePerUnit`,
             p.`TotalAmount`, p.`DueAmount`, (p.`TotalAmount` - p.`DueAmount`) AS PaidAmount,
-            p.`PaymentStatus`, 'Accepted' AS OrderStatus,
-            CAST(NULL AS CHAR(500)) AS RejectionReason, CAST(NULL AS DATETIME(6)) AS DecisionAt,
+            p.`PaymentStatus`, COALESCE(NULLIF(TRIM(p.`OrderStatus`), ''), 'Accepted') AS OrderStatus,
+            p.`RejectionReason`, p.`DecisionAt`,
             p.`PurchaseDate`, p.`CreatedAt`
         FROM `vendor_farmer_purchases` p
         INNER JOIN `vendor_farmers` f ON p.`FarmerId` = f.`Id`
@@ -2178,6 +2298,90 @@ BEGIN
                `updated_at` = v_now
          WHERE LOWER(TRIM(`purchase_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci
            AND LOWER(COALESCE(`status`, '')) NOT IN ('rejected', 'cancelled', 'completed');
+    ELSEIF LOWER(COALESCE(v_buyer_category, '')) = 'vendor' AND v_sale_code IS NOT NULL THEN
+        -- FV-5: Sync Farmer-to-Vendor OTP verification & mirror direct sales into Vendor Portal
+        UPDATE `vp_otp_confirmations`
+           SET `otp_status` = 'Verified', `confirmed_at` = v_now, `updated_at` = v_now
+         WHERE LOWER(TRIM(`transaction_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci
+           AND LOWER(COALESCE(`otp_status`, '')) NOT IN ('verified', 'confirmed', 'rejected', 'cancelled');
+
+        UPDATE `vendor_farmer_otp_logs`
+           SET `Status` = 'Verified', `VerifiedAt` = v_now
+         WHERE `ActionDetails` LIKE CONCAT('%', v_sale_code, '%')
+           AND LOWER(COALESCE(`Status`, '')) NOT IN ('verified', 'confirmed', 'rejected', 'cancelled');
+
+        UPDATE `vendor_farmer_purchases`
+           SET `OrderStatus` = 'Accepted', `DecisionAt` = COALESCE(`DecisionAt`, v_now)
+         WHERE LOWER(TRIM(`PurchaseCode`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci;
+
+        -- Mirror Farmer-initiated direct sale into Vendor Portal if no purchase record exists yet
+        BEGIN
+            DECLARE v_portal_vid BIGINT DEFAULT NULL;
+            DECLARE v_vf_id BIGINT DEFAULT NULL;
+            DECLARE v_f_code VARCHAR(50) DEFAULT NULL;
+            DECLARE v_f_name VARCHAR(200) DEFAULT 'Farmer';
+            DECLARE v_f_mob VARCHAR(20) DEFAULT '';
+
+            SELECT v.`Id` INTO v_portal_vid
+              FROM `Vendors` v
+              LEFT JOIN `Users` u ON u.`Id` = v.`UserId`
+              LEFT JOIN `vendor_profiles` vp ON vp.`vendor_id` = v.`Id`
+             WHERE (v_buyer_mobile IS NOT NULL AND TRIM(v_buyer_mobile) <> ''
+                    AND (RIGHT(REGEXP_REPLACE(COALESCE(u.`Mobile`, ''), '[^0-9]', ''), 10) = RIGHT(REGEXP_REPLACE(v_buyer_mobile, '[^0-9]', ''), 10)
+                         OR RIGHT(REGEXP_REPLACE(COALESCE(vp.`mobile`, ''), '[^0-9]', ''), 10) = RIGHT(REGEXP_REPLACE(v_buyer_mobile, '[^0-9]', ''), 10)))
+                OR (v_buyer_name IS NOT NULL AND TRIM(v_buyer_name) <> ''
+                    AND (LOWER(TRIM(COALESCE(vp.`business_name`, ''))) = LOWER(TRIM(v_buyer_name))
+                         OR LOWER(TRIM(COALESCE(u.`FullName`, ''))) = LOWER(TRIM(v_buyer_name))))
+             LIMIT 1;
+
+            IF v_portal_vid IS NOT NULL AND NOT EXISTS (
+                SELECT 1 FROM `vendor_farmer_purchases`
+                 WHERE LOWER(TRIM(`PurchaseCode`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci
+            ) THEN
+                SELECT COALESCE(NULLIF(TRIM(f.`FarmerCode`), ''), CONCAT('FAR-', LPAD(f.`Id`, 4, '0'))),
+                       COALESCE(NULLIF(TRIM(u.`FullName`), ''), 'Farmer'),
+                       COALESCE(NULLIF(TRIM(u.`Mobile`), ''), '')
+                  INTO v_f_code, v_f_name, v_f_mob
+                  FROM `Farmers` f
+                  LEFT JOIN `Users` u ON u.`Id` = f.`UserId`
+                 WHERE f.`Id` = p_farmer_id
+                 LIMIT 1;
+
+                SELECT `Id` INTO v_vf_id
+                  FROM `vendor_farmers`
+                 WHERE `VendorId` = v_portal_vid
+                   AND (`FarmerCode` = v_f_code OR (v_f_mob <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(`MobileNumber`, ''), '[^0-9]', ''), 10) = RIGHT(REGEXP_REPLACE(v_f_mob, '[^0-9]', ''), 10)))
+                 LIMIT 1;
+
+                IF v_vf_id IS NULL THEN
+                    INSERT INTO `vendor_farmers` (`VendorId`, `FarmerCode`, `FullName`, `MobileNumber`, `Village`, `District`, `State`, `Status`, `RegisteredAt`, `CreatedAt`, `UpdatedAt`)
+                    VALUES (v_portal_vid, COALESCE(v_f_code, CONCAT('FAR-', LPAD(p_farmer_id, 4, '0'))), v_f_name, v_f_mob, '', '', 'Andhra Pradesh', 'Active', v_now, v_now, v_now);
+                    SET v_vf_id = LAST_INSERT_ID();
+                END IF;
+
+                INSERT INTO `vendor_farmer_purchases`
+                  (`FarmerId`, `PurchaseCode`, `BillNumber`, `CropName`, `CropVariety`, `Quantity`, `Unit`, `RatePerUnit`, `TotalAmount`, `DueAmount`, `PaymentStatus`, `OrderStatus`, `DecisionAt`, `PurchaseDate`, `CreatedAt`)
+                VALUES
+                  (v_vf_id, v_sale_code, v_sale_code, v_crop_name, COALESCE(v_crop_variety, 'Standard'), v_quantity, COALESCE(v_unit, 'Quintal'), v_price_per_unit, v_total_amount, v_total_amount, 'Pending', 'Accepted', v_now, v_now, v_now);
+
+                INSERT INTO `vendor_raw_material_stocks`
+                  (`VendorId`, `StockCode`, `PurchaseId`, `CropName`, `CropVariety`, `SupplierType`, `SupplierName`, `Quantity`, `AvailableQuantity`, `Unit`, `RatePerUnit`, `TotalValue`, `QualityGrade`, `Status`, `PurchaseDate`, `CreatedAt`, `UpdatedAt`)
+                VALUES
+                  (v_portal_vid, CONCAT('RMS-', DATE_FORMAT(v_now, '%Y%m%d%H%i%s')), v_sale_code, v_crop_name, COALESCE(v_crop_variety, 'Standard'), 'Farmer', v_f_name, v_quantity, v_quantity, COALESCE(v_unit, 'Quintal'), v_price_per_unit, v_total_amount, COALESCE(v_quality_grade, 'Grade A'), 'In Stock', v_now, v_now, v_now);
+
+                INSERT INTO `vp_ledger_entries`
+                  (`vendor_id`, `transaction_code`, `entry_date`, `description`, `party_name`, `party_code`, `party_category`, `ledger_category`, `debit`, `credit`, `expected_payment_date`, `status`, `settled_amount`, `created_at`, `updated_at`)
+                VALUES
+                  (v_portal_vid, v_sale_code, v_now, CONCAT('Farmer Direct Sale - ', v_crop_name, ' (', v_quantity, ' ', COALESCE(v_unit, 'Quintal'), ')'), v_f_name, v_f_code, 'Farmer', 'Purchase', 0.00, v_total_amount, DATE(v_now), 'Unpaid', 0.00, v_now, v_now);
+                UPDATE `vp_ledger_entries` SET `voucher_code` = CONCAT('VCH-', LPAD(`id`, 4, '0'))
+                 WHERE `voucher_code` IS NULL AND `vendor_id` = v_portal_vid AND `transaction_code` = v_sale_code;
+
+                INSERT INTO `vp_notifications` (`vendor_id`, `title`, `description`, `category`, `priority`, `reference_code`, `module_link`, `is_read`, `created_at`)
+                VALUES (v_portal_vid, CONCAT('Farmer Direct Sale Confirmed - ', v_sale_code),
+                        CONCAT(v_f_name, ' confirmed direct sale ', v_sale_code, ' (', v_quantity, ' ', COALESCE(v_unit, 'Quintal'), ' ', v_crop_name, ').'),
+                        'Purchase', 'High', v_sale_code, '/vendor/purchases', 0, v_now);
+            END IF;
+        END;
     END IF;
 
     COMMIT;
