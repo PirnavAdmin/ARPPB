@@ -14,10 +14,12 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
     public sealed class VendorPurchasesRepository : IVendorPurchasesRepository
     {
         private readonly VendorPortalDb _db;
+        private readonly AppDbContext? _appDb;
 
-        public VendorPurchasesRepository(VendorPortalDb db)
+        public VendorPurchasesRepository(VendorPortalDb db, AppDbContext? appDb = null)
         {
             _db = db;
+            _appDb = appDb;
         }
 
         public async Task<VendorPurchasesSummaryDto> GetSummaryAsync(long vendorId, CancellationToken ct)
@@ -156,6 +158,32 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     var item = items.FirstOrDefault();
                     if (item == null)
                         throw new VendorPortalException(500, "Failed to create purchase record.");
+                    if (_appDb != null &&
+                        string.Equals(item.SupplierCategory, "Farmer", StringComparison.OrdinalIgnoreCase) &&
+                        request.SupplierId > 0)
+                    {
+                        try
+                        {
+                            _appDb.FarmerNotifications.Add(new AgriPurchaseBilling.Domain.Entities.FarmerNotification
+                            {
+                                NotificationCode = $"NTF-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
+                                FarmerId = request.SupplierId,
+                                Title = "New Vendor Order Received",
+                                Detail = $"Vendor order {item.Id} for {request.CropName} ({request.Quantity} {request.Unit}) received.",
+                                Category = "orders",
+                                Type = "info",
+                                TargetPage = "orders",
+                                TargetId = item.Id.ToString(),
+                                IsRead = false,
+                                CreatedAt = DateTime.UtcNow
+                            });
+                            await _appDb.SaveChangesAsync(ct);
+                        }
+                        catch
+                        {
+                            // Non-blocking notification
+                        }
+                    }
                     return item;
                 },
                 ct);

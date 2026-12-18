@@ -649,6 +649,30 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             if (!request.IsDraft)
             {
                 await FinalizePurchaseSideEffectsAsync(middlemanId, purchase, portalFarmer, matchedFarmerCropId);
+                if (portalFarmer != null)
+                {
+                    try
+                    {
+                        _context.FarmerNotifications.Add(new FarmerNotification
+                        {
+                            NotificationCode = $"NTF-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
+                            FarmerId = portalFarmer.Id,
+                            Title = "New Middleman Order Received",
+                            Detail = $"Middleman order {purchase.PurchaseCode} for {purchase.CropName} ({purchase.Quantity} {purchase.Unit}) received.",
+                            Category = "orders",
+                            Type = "info",
+                            TargetPage = "orders",
+                            TargetId = purchase.PurchaseCode,
+                            IsRead = false,
+                            CreatedAt = DateTime.UtcNow
+                        });
+                        await _context.SaveChangesAsync();
+                    }
+                    catch
+                    {
+                        // Non-blocking notification
+                    }
+                }
             }
             else
             {

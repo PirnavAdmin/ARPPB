@@ -11,11 +11,18 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using Serilog;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
 using System.Security.Cryptography;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Host.UseSerilog((context, services, configuration) =>
+    configuration
+        .ReadFrom.Configuration(context.Configuration)
+        .Enrich.FromLogContext()
+        .WriteTo.Console());
 
 
 // AUTOMATIC JWT SECRET GENERATION
@@ -282,6 +289,7 @@ app.UseSwaggerUI(options =>
 
 // APPLICATION MIDDLEWARE
 // HTTPS redirection is omitted while testing on HTTP port 5034.
+app.UseSerilogRequestLogging();
 app.UseResponseCompression();
 app.UseAuthentication();
 app.UseAuthorization();
