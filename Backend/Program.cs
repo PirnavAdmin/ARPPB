@@ -290,6 +290,7 @@ app.UseSwaggerUI(options =>
 // APPLICATION MIDDLEWARE
 // HTTPS redirection is omitted while testing on HTTP port 5034.
 app.UseSerilogRequestLogging();
+app.UseMiddleware<AgriPurchaseBilling.Api.Middleware.GlobalExceptionMiddleware>();
 app.UseResponseCompression();
 app.UseAuthentication();
 app.UseAuthorization();
