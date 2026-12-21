@@ -699,22 +699,22 @@ function MySales({ initialCategory = 'All' }) {
           gap: 12,
         }}
       >
-        {/* Row 1: Crop, Confirmation, OTP, Payment, Reset Filters */}
-        <div className="flex flex-wrap items-center gap-3.5 w-full">
+        {/* Row 1: Buyer, Crop, Confirmation, OTP, Payment, Clear Filters */}
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-2.5 w-full">
           {initialCategory === 'All' && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--farmer-secondary)', whiteSpace: 'nowrap' }}>
                 Buyer:
               </span>
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
                 style={{
-                  padding: '6px 12px',
+                  padding: '5px 8px',
                   borderRadius: 8,
                   border: '1px solid var(--farmer-border)',
                   background: '#FFFFFF',
-                  fontSize: '0.86rem',
+                  fontSize: '0.8rem',
                 }}
               >
                 <option value="All">All Categories</option>
@@ -725,19 +725,19 @@ function MySales({ initialCategory = 'All' }) {
             </div>
           )}
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--farmer-secondary)', whiteSpace: 'nowrap' }}>
               Crop:
             </span>
             <select
               value={cropFilter}
               onChange={(e) => setCropFilter(e.target.value)}
               style={{
-                padding: '6px 12px',
+                padding: '5px 8px',
                 borderRadius: 8,
                 border: '1px solid var(--farmer-border)',
                 background: '#FFFFFF',
-                fontSize: '0.86rem',
+                fontSize: '0.8rem',
               }}
             >
               <option value="All">All Crops</option>
@@ -749,19 +749,19 @@ function MySales({ initialCategory = 'All' }) {
             </select>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--farmer-secondary)', whiteSpace: 'nowrap' }}>
               Confirmation:
             </span>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               style={{
-                padding: '6px 12px',
+                padding: '5px 8px',
                 borderRadius: 8,
                 border: '1px solid var(--farmer-border)',
                 background: '#FFFFFF',
-                fontSize: '0.86rem',
+                fontSize: '0.8rem',
               }}
             >
               <option value="All">All Statuses</option>
@@ -773,19 +773,19 @@ function MySales({ initialCategory = 'All' }) {
             </select>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--farmer-secondary)', whiteSpace: 'nowrap' }}>
               OTP:
             </span>
             <select
               value={otpFilter}
               onChange={(e) => setOtpFilter(e.target.value)}
               style={{
-                padding: '6px 12px',
+                padding: '5px 8px',
                 borderRadius: 8,
                 border: '1px solid var(--farmer-border)',
                 background: '#FFFFFF',
-                fontSize: '0.86rem',
+                fontSize: '0.8rem',
               }}
             >
               <option value="All">All OTP States</option>
@@ -798,19 +798,19 @@ function MySales({ initialCategory = 'All' }) {
             </select>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--farmer-secondary)', whiteSpace: 'nowrap' }}>
               Payment:
             </span>
             <select
               value={paymentFilter}
               onChange={(e) => setPaymentFilter(e.target.value)}
               style={{
-                padding: '6px 12px',
+                padding: '5px 8px',
                 borderRadius: 8,
                 border: '1px solid var(--farmer-border)',
                 background: '#FFFFFF',
-                fontSize: '0.86rem',
+                fontSize: '0.8rem',
               }}
             >
               <option value="All">All Payments</option>
@@ -822,7 +822,7 @@ function MySales({ initialCategory = 'All' }) {
 
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-[#0F766E] bg-white text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]/40 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-[#0F766E] bg-white text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]/40 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
             onClick={() => {
               setCategoryFilter(initialCategory);
               setCropFilter('All');
