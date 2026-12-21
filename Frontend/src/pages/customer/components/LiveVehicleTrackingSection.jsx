@@ -3,8 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Truck, MapPin, Phone, Clock, AlertCircle, Navigation, PackageCheck, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
-import * as signalR from '@microsoft/signalr';
-import api, { API_BASE_URL, getStoredAuthToken } from '../../../API/Config';
+import api from '../../../API/Config';
 
 const TRUCK_ICON = L.divIcon({
   className: 'custom-truck-marker',
@@ -33,7 +32,6 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
   const [error, setError] = useState(null);
   const [remarks, setRemarks] = useState('');
   const [confirming, setConfirming] = useState(false);
-  const [connState, setConnState] = useState('Disconnected');
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
   const truckMarkerRef = useRef(null);
@@ -73,69 +71,6 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
   }, [isOpen, orderId]);
 
   useEffect(() => {
-    const numericOrderId = tracking?.orderId;
-    if (!isOpen || !numericOrderId) return;
-
-    const token = getStoredAuthToken('Customer');
-    if (!token) return;
-
-    let disposed = false;
-    setConnState('Connecting');
-    const hubUrl = `${API_BASE_URL || ''}/hubs/order-tracking`;
-    const connection = new signalR.HubConnectionBuilder()
-      .withUrl(hubUrl, { accessTokenFactory: () => getStoredAuthToken('Customer') || '' })
-      .withAutomaticReconnect()
-      .build();
-
-    connection.on('LocationUpdated', (evt) => {
-      if (disposed || !evt) return;
-      setTracking((prev) =>
-        prev
-          ? {
-              ...prev,
-              lastLatitude: evt.latitude,
-              lastLongitude: evt.longitude,
-              lastLocationAt: evt.updatedAtUtc || new Date().toISOString(),
-              trackingStatus: 'Live Tracking',
-            }
-          : prev
-      );
-    });
-
-    connection.on('TrackingStatusChanged', (evt) => {
-      if (disposed || !evt) return;
-      setTracking((prev) =>
-        prev ? { ...prev, trackingStatus: evt.trackingStatus } : prev
-      );
-    });
-
-    connection.onreconnecting(() => !disposed && setConnState('Connecting'));
-    connection.onreconnected(() => {
-      if (disposed) return;
-      setConnState('Live');
-      connection.invoke('JoinOrderTracking', Number(numericOrderId)).catch(() => {});
-    });
-    connection.onclose(() => !disposed && setConnState('Disconnected'));
-
-    connection
-      .start()
-      .then(() => {
-        if (disposed) return;
-        setConnState('Live');
-        return connection.invoke('JoinOrderTracking', Number(numericOrderId));
-      })
-      .catch(() => {
-        if (!disposed) setConnState('Disconnected');
-      });
-
-    return () => {
-      disposed = true;
-      connection.invoke('LeaveOrderTracking', Number(numericOrderId)).catch(() => {});
-      connection.stop().catch(() => {});
-    };
-  }, [isOpen, tracking?.orderId]);
-
-  useEffect(() => {
     if (!mapContainerRef.current || !tracking?.lastLatitude || !tracking?.lastLongitude) return;
 
     const lat = Number(tracking.lastLatitude);
@@ -154,20 +89,7 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
     if (!truckMarkerRef.current) {
       truckMarkerRef.current = L.marker([lat, lng], { icon: TRUCK_ICON }).addTo(mapRef.current);
     } else {
-      const from = truckMarkerRef.current.getLatLng();
-      if (from.lat !== lat || from.lng !== lng) {
-        const start = performance.now();
-        const duration = 600;
-        const animate = (now) => {
-          const t = Math.min(1, (now - start) / duration);
-          truckMarkerRef.current?.setLatLng([
-            from.lat + (lat - from.lat) * t,
-            from.lng + (lng - from.lng) * t,
-          ]);
-          if (t < 1) requestAnimationFrame(animate);
-        };
-        requestAnimationFrame(animate);
-      }
+      truckMarkerRef.current.setLatLng([lat, lng]);
     }
     truckMarkerRef.current.bindPopup(
       `<strong>${tracking.vehicleNumber || 'Delivery Vehicle'}</strong><br/>${tracking.trackingStatus}`

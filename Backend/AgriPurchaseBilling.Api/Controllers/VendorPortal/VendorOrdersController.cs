@@ -1,8 +1,6 @@
 using AgriPurchaseBilling.Application.DTOs.VendorPortal;
 using AgriPurchaseBilling.Application.Interfaces.VendorPortal;
-using AgriPurchaseBilling.Api.Hubs;
 using AgriPurchaseBilling.Infrastructure.Data;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,19 +19,16 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         private readonly IVendorOrdersRepository _orders;
         private readonly IVendorSalesRepository _sales;
         private readonly AppDbContext _db;
-        private readonly IHubContext<OrderTrackingHub> _hubContext;
 
         public VendorOrdersController(
             IVendorResolver resolver,
             IVendorOrdersRepository orders,
             IVendorSalesRepository sales,
-            AppDbContext db,
-            IHubContext<OrderTrackingHub> hubContext) : base(resolver)
+            AppDbContext db) : base(resolver)
         {
             _orders = orders;
             _sales = sales;
             _db = db;
-            _hubContext = hubContext;
         }
 
         /// <summary>Pipeline KPI cards and status-tab counts.</summary>
@@ -591,10 +586,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         {
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
-            var res = await _orders.PauseTrackingAsync(vendorId, numericId, ct);
-            await _hubContext.Clients.Group(OrderTrackingHub.GroupName(numericId))
-                .SendAsync("TrackingStatusChanged", new { orderId = numericId, trackingStatus = "Paused", updatedAtUtc = DateTime.UtcNow }, ct);
-            return Success(res, "Live tracking paused.");
+            return Success(await _orders.PauseTrackingAsync(vendorId, numericId, ct), "Live tracking paused.");
         }
 
         [HttpPost("{id}/tracking/resume")]
@@ -602,10 +594,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         {
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
-            var res = await _orders.ResumeTrackingAsync(vendorId, numericId, ct);
-            await _hubContext.Clients.Group(OrderTrackingHub.GroupName(numericId))
-                .SendAsync("TrackingStatusChanged", new { orderId = numericId, trackingStatus = "Live Tracking", updatedAtUtc = DateTime.UtcNow }, ct);
-            return Success(res, "Live tracking resumed.");
+            return Success(await _orders.ResumeTrackingAsync(vendorId, numericId, ct), "Live tracking resumed.");
         }
 
         [HttpPost("{id}/tracking/stop")]
@@ -613,10 +602,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         {
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
-            var res = await _orders.StopTrackingAsync(vendorId, numericId, ct);
-            await _hubContext.Clients.Group(OrderTrackingHub.GroupName(numericId))
-                .SendAsync("TrackingStatusChanged", new { orderId = numericId, trackingStatus = "Tracking Stopped", updatedAtUtc = DateTime.UtcNow }, ct);
-            return Success(res, "Live tracking stopped.");
+            return Success(await _orders.StopTrackingAsync(vendorId, numericId, ct), "Live tracking stopped.");
         }
 
         [HttpPost("{id}/tracking/location")]
@@ -627,10 +613,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
 
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
-            var res = await _orders.PushTrackingLocationAsync(vendorId, numericId, request.SessionId, request.Latitude, request.Longitude, ct);
-            await _hubContext.Clients.Group(OrderTrackingHub.GroupName(numericId))
-                .SendAsync("LocationUpdated", new { orderId = numericId, latitude = request.Latitude, longitude = request.Longitude, updatedAtUtc = DateTime.UtcNow }, ct);
-            return Success(res);
+            return Success(await _orders.PushTrackingLocationAsync(vendorId, numericId, request.SessionId, request.Latitude, request.Longitude, ct));
         }
     }
 }
