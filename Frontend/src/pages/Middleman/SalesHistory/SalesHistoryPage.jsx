@@ -18,6 +18,7 @@ import {
   Phone,
   Mail,
   CheckCircle2,
+  ArrowRight,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useMiddleman } from '../../../context/middleman';
@@ -26,6 +27,10 @@ import { PurchaseHistoryTable } from '../components/history/PurchaseHistoryTable
 import { VendorSalesTable } from '../components/history/VendorSalesTable';
 import { CustomerSalesTable } from '../components/history/CustomerSalesTable';
 import { VendorOrderTransportSection } from '../components/history/VendorOrderTransportSection';
+import CustomerOrderFulfilmentTimeline, {
+  VALID_MIDDLEMAN_FULFILMENT_TRANSITIONS,
+  normalizeMiddlemanPipelineStatus,
+} from '../components/history/CustomerOrderFulfilmentTimeline';
 import { CustomerPaymentVerificationSection } from '../components/history/CustomerPaymentVerificationSection';
 import { FarmerTransportTrackingSection } from '../components/history/FarmerTransportTrackingSection';
 import { SearchInput } from '../components/common/SearchInput';
@@ -45,6 +50,7 @@ import {
   fetchMiddlemanIncomingOrderByIdApi,
   acceptMiddlemanIncomingOrderApi,
   rejectMiddlemanIncomingOrderApi,
+  updateMiddlemanCustomerFulfilmentStatusApi,
   normalizeIncomingOrderStatus,
 } from '../../../services/middlemanIncomingOrderService';
 import { getPaymentStatusBadgeClasses, calculatePaymentStatus } from '../../../utils/middleman/paymentStatusHelpers';
@@ -173,6 +179,7 @@ export const SalesHistoryPage = () => {
   const [rejectReason, setRejectReason] = useState('');
   const [rejectError, setRejectError] = useState('');
   const [processingOrderId, setProcessingOrderId] = useState(null);
+  const [updatingFulfilmentStage, setUpdatingFulfilmentStage] = useState(false);
   const actionInFlightRef = useRef(false);
   const activeDetailIdRef = useRef(null);
 
@@ -657,6 +664,43 @@ export const SalesHistoryPage = () => {
     },
     [loadIncomingOrdersBySource, refreshLedger]
   );
+
+  const handleAdvanceCustomerFulfilment = useCallback(
+    async (order, nextStage) => {
+      if (!order || !nextStage || updatingFulfilmentStage) return;
+      const targetId = order.orderCode || order.orderId || order.saleId;
+      if (!targetId) return;
+      setUpdatingFulfilmentStage(true);
+      try {
+        const res = await updateMiddlemanCustomerFulfilmentStatusApi(targetId, nextStage);
+        if (res?.order) {
+          setSelectedSale((prev) => (prev ? { ...prev, ...res.order } : res.order));
+        }
+        toast.success(res?.message || `Order marked as ${nextStage}.`);
+        await loadIncomingOrdersBySource('customer', true);
+      } catch (err) {
+        toast.error(err?.message || `Unable to mark order as ${nextStage}.`);
+      } finally {
+        setUpdatingFulfilmentStage(false);
+      }
+    },
+    [updatingFulfilmentStage, loadIncomingOrdersBySource]
+  );
+
+  const handleCustomerDispatchUpdated = useCallback(async () => {
+    if (!selectedSale?.isCustomer || selectedSale?.isLegacySale) return;
+    const targetId = selectedSale.orderCode || selectedSale.orderId || selectedSale.saleId;
+    if (!targetId) return;
+    try {
+      const refreshed = await fetchMiddlemanIncomingOrderByIdApi('customer', targetId);
+      if (refreshed) {
+        setSelectedSale((prev) => (prev ? { ...prev, ...refreshed } : refreshed));
+      }
+      await loadIncomingOrdersBySource('customer', true);
+    } catch {
+      // Non-blocking refresh
+    }
+  }, [selectedSale, loadIncomingOrdersBySource]);
 
   const activeIncomingError =
     activeTab === 'vendor'
@@ -1459,6 +1503,22 @@ export const SalesHistoryPage = () => {
                     </div>
                   )}
 
+                  {/* 7-Stage Order Fulfilment Pipeline (Sales to Customers only) */}
+                  {liveSelectedSale.isCustomer && (
+                    <CustomerOrderFulfilmentTimeline
+                      currentStatus={
+                        liveSelectedSale.fulfilmentStatus ||
+                        (decisionStatus === 'Pending'
+                          ? 'New'
+                          : decisionStatus === 'Accepted'
+                          ? liveSelectedSale.status || 'Confirmed'
+                          : decisionStatus)
+                      }
+                      timeline={liveSelectedSale.timeline || []}
+                      cancellationReason={liveSelectedSale.rejectionReason || ''}
+                    />
+                  )}
+
                   {/* 3-Card Financial Overview */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div className="p-3 bg-teal-50/50 rounded-xl border border-teal-100">
@@ -1659,6 +1719,7 @@ export const SalesHistoryPage = () => {
                   <VendorOrderTransportSection
                     order={liveSelectedSale}
                     isAccepted={decisionStatus === 'Accepted'}
+                    onDispatchUpdated={liveSelectedSale.isCustomer ? handleCustomerDispatchUpdated : undefined}
                   />
                   </div>
 
@@ -1680,6 +1741,32 @@ export const SalesHistoryPage = () => {
                     </div>
 
                     <div className="flex items-center gap-2 ml-auto">
+                      {liveSelectedSale.isCustomer &&
+                        !liveSelectedSale.isLegacySale &&
+                        decisionStatus === 'Accepted' &&
+                        (() => {
+                          const currentStage = normalizeMiddlemanPipelineStatus(
+                            liveSelectedSale.fulfilmentStatus || 'Confirmed'
+                          );
+                          const nextStage = VALID_MIDDLEMAN_FULFILMENT_TRANSITIONS[currentStage] || null;
+                          if (!nextStage) return null;
+                          return (
+                            <button
+                              type="button"
+                              disabled={updatingFulfilmentStage}
+                              onClick={() => handleAdvanceCustomerFulfilment(liveSelectedSale, nextStage)}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#0F766E] text-white hover:bg-[#115E59] disabled:opacity-50 shadow-xs transition-colors cursor-pointer"
+                            >
+                              {updatingFulfilmentStage ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              )}
+                              <span>Mark as {nextStage}</span>
+                            </button>
+                          );
+                        })()}
+
                       {isPending && (
                         <>
                           <button

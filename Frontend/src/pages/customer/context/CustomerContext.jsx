@@ -1288,13 +1288,24 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
         : vendorPayments && typeof vendorPayments === 'object'
           ? Object.values(vendorPayments)
           : [];
-      const sanitizedVendorPayments = isMixedCart
-        ? rawVendorPayments.map((vp) => ({
-            ...vp,
-            paymentMethod: 'COD',
-            transactionReference: null,
-          }))
-        : rawVendorPayments;
+      const sanitizedVendorPayments = rawVendorPayments.map((vp) => {
+        const numericVendorId = Number(vp?.vendorId);
+        const numericAmount =
+          vp?.paymentAmount !== '' && vp?.paymentAmount != null
+            ? Number(vp.paymentAmount)
+            : NaN;
+        const base = {
+          vendorId: Number.isFinite(numericVendorId) && numericVendorId > 0 ? numericVendorId : null,
+          sellerName: vp?.sellerName ? String(vp.sellerName).trim() : null,
+          paymentMode: vp?.paymentMode ? String(vp.paymentMode).trim() : null,
+          paymentMethod: vp?.paymentMethod ? String(vp.paymentMethod).trim() : 'COD',
+          paymentAmount: Number.isFinite(numericAmount) && numericAmount > 0 ? numericAmount : null,
+          transactionReference: vp?.transactionReference ? String(vp.transactionReference).trim() : null,
+        };
+        return isMixedCart
+          ? { ...base, paymentMethod: 'COD', transactionReference: null }
+          : base;
+      });
 
       const resolvedPaymentTerms = isMixedCart
         ? 'Cash on Delivery'

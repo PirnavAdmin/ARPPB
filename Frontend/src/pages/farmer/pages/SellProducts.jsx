@@ -9,11 +9,6 @@ function SellProducts() {
       <div className="farmer-page-header">
         <div className="farmer-header-titles">
           <h2>Sell Farm Products {pageParam ? `• ${pageParam}` : ''}</h2>
-          <p>
-            {pageParam
-              ? `Initiating verified agricultural sales order to ${pageParam} parties with OTP stock protection`
-              : 'Initiate verified sales to Middlemen, Vendors, and Direct Consumers with OTP stock protection'}
-          </p>
         </div>
 
         <div className="farmer-header-actions">

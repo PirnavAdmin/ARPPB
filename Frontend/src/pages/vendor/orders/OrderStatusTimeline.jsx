@@ -1,82 +1,54 @@
-import { CheckCircle2, Circle, XCircle, Clock } from 'lucide-react';
-import { ORDER_STATUSES } from '../../../utils/constants';
+import { Clock } from 'lucide-react';
+import OrderFulfillmentPipeline from '../../customer/components/OrderFulfillmentPipeline';
 
-const STANDARD_STEPS = ORDER_STATUSES.filter((s) => s !== 'Cancelled');
+const PIPELINE_STEPS = [
+  'New',
+  'Confirmed',
+  'Processing',
+  'Packed',
+  'Shipped',
+  'Delivered',
+  'Completed',
+];
+
+function normalizePipelineStatus(status) {
+  const raw = String(status || '').trim();
+  const lower = raw.toLowerCase();
+  if (lower === 'pending' || lower === 'new') return 'New';
+  if (lower === 'accepted' || lower === 'confirmed') return 'Confirmed';
+  if (lower === 'processing') return 'Processing';
+  if (lower === 'packed') return 'Packed';
+  if (lower === 'dispatched' || lower === 'shipped') return 'Shipped';
+  if (lower === 'delivered') return 'Delivered';
+  if (lower === 'completed') return 'Completed';
+  if (lower === 'cancelled') return 'Cancelled';
+  if (lower === 'rejected') return 'Rejected';
+  return raw || 'New';
+}
 
 export default function OrderStatusTimeline({ currentStatus, timeline = [], cancellationReason = '' }) {
-  const isCancelled = currentStatus === 'Cancelled';
-  const currentStepIndex = STANDARD_STEPS.indexOf(currentStatus);
+  const normalizedStatus = normalizePipelineStatus(currentStatus);
+  const isCancelled = normalizedStatus === 'Cancelled' || normalizedStatus === 'Rejected';
+  const terminalLabel =
+    normalizedStatus === 'Rejected' ? 'Order Rejected' : 'Cancelled — Stock Restored';
+  const currentIdx = isCancelled ? -1 : Math.max(0, PIPELINE_STEPS.indexOf(normalizedStatus));
+
+  const normalizedTimeline = (Array.isArray(timeline) ? timeline : []).map((entry) => ({
+    ...entry,
+    status: normalizePipelineStatus(entry?.status),
+  }));
 
   return (
     <div className="space-y-4">
-      {/* Horizontal Stepper */}
-      <div className="p-4 rounded-xl bg-brand-background/70 border border-brand-border">
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-xs font-bold uppercase tracking-wider text-brand-text">
-            Order Fulfilment Pipeline
-          </span>
-          {isCancelled ? (
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-brand-error">
-              <XCircle className="w-4 h-4" />
-              Cancelled — Stock Restored
-            </span>
-          ) : (
-            <span className="text-xs font-semibold text-brand-primary">
-              Stage {Math.max(1, currentStepIndex + 1)} of {STANDARD_STEPS.length}:{' '}
-              <strong>{currentStatus}</strong>
-            </span>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-7 gap-2">
-          {STANDARD_STEPS.map((step, idx) => {
-            const isCompleted = !isCancelled && idx <= currentStepIndex;
-            const isCurrent = !isCancelled && idx === currentStepIndex;
-            const matchingLog = timeline.find((t) => t.status === step);
-
-            return (
-              <div
-                key={step}
-                className={`p-2.5 rounded-lg border text-xs transition-all ${
-                  isCurrent
-                    ? 'bg-brand-light border-brand-primary text-brand-primary shadow-xs'
-                    : isCompleted
-                    ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
-                    : 'bg-brand-surface border-brand-border text-brand-muted opacity-70'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 font-bold mb-1">
-                  {isCompleted ? (
-                    <CheckCircle2
-                      className={`w-4 h-4 shrink-0 ${
-                        isCurrent ? 'text-brand-primary' : 'text-brand-success'
-                      }`}
-                    />
-                  ) : (
-                    <Circle className="w-3.5 h-3.5 shrink-0 text-brand-muted" />
-                  )}
-                  <span className="truncate">{step}</span>
-                </div>
-                <div className="text-[10px] leading-tight truncate opacity-80">
-                  {matchingLog ? matchingLog.timestamp : 'Pending'}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {isCancelled && (
-          <div className="mt-3 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-brand-error flex items-start gap-2">
-            <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-bold block">Order Cancelled</span>
-              <span>
-                Reason: {cancellationReason || 'Cancelled by vendor; reserved stock restored.'}
-              </span>
-            </div>
-          </div>
-        )}
-      </div>
+      <OrderFulfillmentPipeline
+        steps={PIPELINE_STEPS}
+        currentIdx={currentIdx}
+        orderStatus={normalizedStatus}
+        timeline={normalizedTimeline}
+        isCancelled={isCancelled}
+        terminalLabel={terminalLabel}
+        cancellationReason={cancellationReason}
+      />
 
       {/* Detailed Audit Log */}
       {timeline.length > 0 && (
@@ -108,4 +80,3 @@ export default function OrderStatusTimeline({ currentStatus, timeline = [], canc
     </div>
   );
 }
-

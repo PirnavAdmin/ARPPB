@@ -121,6 +121,18 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string? DecisionByName { get; set; }
     }
 
+    public class MiddlemanOrderTimelineEntryDto
+    {
+        public string Status { get; set; } = string.Empty;
+        public string Timestamp { get; set; } = string.Empty;
+        public string Note { get; set; } = string.Empty;
+    }
+
+    public class UpdateMiddlemanOrderFulfilmentStatusRequestDto
+    {
+        public string Status { get; set; } = string.Empty;
+    }
+
     public class MiddlemanIncomingCustomerOrderDetailDto : MiddlemanIncomingCustomerOrderDto
     {
         public string? CustomerEmail { get; set; }
@@ -129,6 +141,8 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string? OrderNotes { get; set; }
         public string? SupportingDocuments { get; set; }
         public DateTime CreatedAt { get; set; }
+        public string? FulfilmentStatus { get; set; }
+        public List<MiddlemanOrderTimelineEntryDto> Timeline { get; set; } = new();
     }
 
     public sealed class IncomingOrderOperationResult<T>

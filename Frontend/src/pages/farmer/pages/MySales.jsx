@@ -212,16 +212,15 @@ function MySales({ initialCategory = 'All' }) {
       const matchDateTo = !dateTo || (itemDateStr && itemDateStr <= dateTo);
 
       const stLower = rawStatus;
-      const otpLower = String(item.otpStatus || '').trim().toLowerCase();
       const matchKpi =
         kpiFilter === 'all' ||
         (kpiFilter === 'dispatched' &&
           Number(item.quantity || 0) > 0 &&
           !['cancelled', 'rejected'].includes(stLower)) ||
         (kpiFilter === 'revenue' &&
-          (otpLower === 'verified' ||
-            ['confirmed', 'accepted', 'processing', 'packed', 'shipped', 'delivered', 'completed'].includes(stLower))) ||
-        (kpiFilter === 'pendingOtp' && otpLower === 'pending') ||
+          ['accepted', 'confirmed', 'processing', 'packed', 'shipped', 'delivered', 'completed'].includes(stLower)) ||
+        (kpiFilter === 'pendingOtp' &&
+          ['new', 'pending', 'pending confirmation', 'pending otp confirmation'].includes(stLower)) ||
         (kpiFilter === 'completed' && ['confirmed', 'completed', 'delivered'].includes(stLower));
 
       return matchSearch && matchCrop && matchStatus && matchOtp && matchPayment && matchDateFrom && matchDateTo && matchKpi;
@@ -238,24 +237,24 @@ function MySales({ initialCategory = 'All' }) {
     setCurrentPage(1);
   }, [searchQuery, categoryFilter, cropFilter, statusFilter, otpFilter]);
 
-  // Summary Metrics (fallback to client calculations if server summary not yet loaded)
+  // Summary Metrics (computed from categoryScopedSales so KPI card totals stay stable when filtering)
   const totalVolume = useMemo(
-    () => salesSummary?.totalVolume ?? filteredSales.reduce((acc, s) => acc + (Number(s.quantity) || 0), 0),
-    [filteredSales, salesSummary]
+    () => salesSummary?.totalVolume ?? categoryScopedSales.reduce((acc, s) => acc + (Number(s.quantity) || 0), 0),
+    [categoryScopedSales, salesSummary]
   );
   const totalTurnover = useMemo(
     () =>
       salesSummary?.totalTurnover ??
-      filteredSales
+      categoryScopedSales
         .filter((s) => ['Accepted', 'Confirmed', 'Processing', 'Packed', 'Shipped', 'Delivered', 'Completed'].includes(s.orderStatus || s.transactionStatus))
         .reduce((acc, s) => acc + (Number(s.totalAmount) || 0), 0),
-    [filteredSales, salesSummary]
+    [categoryScopedSales, salesSummary]
   );
   const pendingCount = useMemo(
     () =>
       salesSummary?.pendingCount ??
-      filteredSales.filter((s) => ['New', 'Pending', 'Pending Confirmation', 'Pending OTP Confirmation'].includes(s.orderStatus || s.transactionStatus)).length,
-    [filteredSales, salesSummary]
+      categoryScopedSales.filter((s) => ['New', 'Pending', 'Pending Confirmation', 'Pending OTP Confirmation'].includes(s.orderStatus || s.transactionStatus)).length,
+    [categoryScopedSales, salesSummary]
   );
 
   const columns = [
@@ -460,9 +459,6 @@ function MySales({ initialCategory = 'All' }) {
       <div className="farmer-page-header">
         <div className="farmer-header-titles">
           <h2>My Sales Orders & Transactions</h2>
-          <p>
-            Complete record of sales initiated by farmer and purchases entered by Middlemen & Vendors
-          </p>
         </div>
 
         <div className="farmer-header-actions">
@@ -664,62 +660,6 @@ function MySales({ initialCategory = 'All' }) {
         })}
       </div>
 
-      {/* Order Category Tabs (Shown on My Sales / All view) */}
-      {initialCategory === 'All' && (
-        <div
-          style={{
-            display: 'flex',
-            gap: 8,
-            flexWrap: 'wrap',
-            marginBottom: 12,
-          }}
-        >
-          {[
-            { key: 'All', label: 'All Sales', count: categoryCounts.All },
-            { key: 'Vendor', label: 'Sales to Vendors', count: categoryCounts.Vendor },
-            { key: 'Middleman', label: 'Sales to Middlemen', count: categoryCounts.Middleman },
-            { key: 'Customer', label: 'Sales to Customers', count: categoryCounts.Customer },
-          ].map((tab) => {
-            const isActive = categoryFilter === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setCategoryFilter(tab.key)}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: 999,
-                  border: isActive ? '1px solid #0F766E' : '1px solid var(--farmer-border)',
-                  background: isActive ? '#0F766E' : '#FFFFFF',
-                  color: isActive ? '#FFFFFF' : 'var(--farmer-primary)',
-                  fontSize: '0.84rem',
-                  fontWeight: isActive ? 700 : 600,
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 8,
-                }}
-              >
-                <span>{tab.label}</span>
-                <span
-                  style={{
-                    padding: '1px 7px',
-                    borderRadius: 999,
-                    fontSize: '0.74rem',
-                    fontWeight: 700,
-                    background: isActive ? 'rgba(255,255,255,0.2)' : '#F0FDFA',
-                    color: isActive ? '#FFFFFF' : '#0F766E',
-                  }}
-                >
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
       {/* Order Status Tabs (All, New, Confirmed, Processing, Packed, Shipped, Delivered, Completed, Cancelled) */}
       <div className="flex items-center gap-2 flex-wrap mb-4">
         {STATUS_TABS.map((tab) => {
@@ -759,22 +699,22 @@ function MySales({ initialCategory = 'All' }) {
           gap: 12,
         }}
       >
-        {/* Row 1: Crop, Confirmation, OTP, Payment, Reset Filters */}
-        <div className="flex flex-wrap items-center gap-3.5 w-full">
+        {/* Row 1: Buyer, Crop, Confirmation, OTP, Payment, Clear Filters */}
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-2.5 w-full">
           {initialCategory === 'All' && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--farmer-secondary)', whiteSpace: 'nowrap' }}>
                 Buyer:
               </span>
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
                 style={{
-                  padding: '6px 12px',
+                  padding: '5px 8px',
                   borderRadius: 8,
                   border: '1px solid var(--farmer-border)',
                   background: '#FFFFFF',
-                  fontSize: '0.86rem',
+                  fontSize: '0.8rem',
                 }}
               >
                 <option value="All">All Categories</option>
@@ -785,19 +725,19 @@ function MySales({ initialCategory = 'All' }) {
             </div>
           )}
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--farmer-secondary)', whiteSpace: 'nowrap' }}>
               Crop:
             </span>
             <select
               value={cropFilter}
               onChange={(e) => setCropFilter(e.target.value)}
               style={{
-                padding: '6px 12px',
+                padding: '5px 8px',
                 borderRadius: 8,
                 border: '1px solid var(--farmer-border)',
                 background: '#FFFFFF',
-                fontSize: '0.86rem',
+                fontSize: '0.8rem',
               }}
             >
               <option value="All">All Crops</option>
@@ -809,19 +749,19 @@ function MySales({ initialCategory = 'All' }) {
             </select>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--farmer-secondary)', whiteSpace: 'nowrap' }}>
               Confirmation:
             </span>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               style={{
-                padding: '6px 12px',
+                padding: '5px 8px',
                 borderRadius: 8,
                 border: '1px solid var(--farmer-border)',
                 background: '#FFFFFF',
-                fontSize: '0.86rem',
+                fontSize: '0.8rem',
               }}
             >
               <option value="All">All Statuses</option>
@@ -833,19 +773,19 @@ function MySales({ initialCategory = 'All' }) {
             </select>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--farmer-secondary)', whiteSpace: 'nowrap' }}>
               OTP:
             </span>
             <select
               value={otpFilter}
               onChange={(e) => setOtpFilter(e.target.value)}
               style={{
-                padding: '6px 12px',
+                padding: '5px 8px',
                 borderRadius: 8,
                 border: '1px solid var(--farmer-border)',
                 background: '#FFFFFF',
-                fontSize: '0.86rem',
+                fontSize: '0.8rem',
               }}
             >
               <option value="All">All OTP States</option>
@@ -858,19 +798,19 @@ function MySales({ initialCategory = 'All' }) {
             </select>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--farmer-secondary)', whiteSpace: 'nowrap' }}>
               Payment:
             </span>
             <select
               value={paymentFilter}
               onChange={(e) => setPaymentFilter(e.target.value)}
               style={{
-                padding: '6px 12px',
+                padding: '5px 8px',
                 borderRadius: 8,
                 border: '1px solid var(--farmer-border)',
                 background: '#FFFFFF',
-                fontSize: '0.86rem',
+                fontSize: '0.8rem',
               }}
             >
               <option value="All">All Payments</option>
@@ -882,7 +822,7 @@ function MySales({ initialCategory = 'All' }) {
 
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-[#0F766E] bg-white text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]/40 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-[#0F766E] bg-white text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]/40 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
             onClick={() => {
               setCategoryFilter(initialCategory);
               setCropFilter('All');

@@ -114,6 +114,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                 if (result.StatusCode >= 200 && result.StatusCode < 300 && result.Response?.Data != null)
                 {
                     await AttachCustomerUtrNumbersAsync(middlemanUserId, new[] { result.Response.Data }, cancellationToken);
+                    await AttachCustomerFulfilmentPipelineAsync(middlemanUserId, result.Response.Data, cancellationToken);
                 }
                 return ToActionResult(result);
             }
@@ -155,9 +156,15 @@ namespace AgriPurchaseBilling.Api.Controllers
                 var result = await _service.AcceptCustomerOrderAsync(middlemanUserId, orderId, cancellationToken);
                 if (result.StatusCode >= 200 && result.StatusCode < 300)
                 {
+                    await TryLogCustomerFulfilmentEventAsync(
+                        result.Response?.Data?.OrderCode ?? orderId,
+                        "Confirmed",
+                        "Order accepted and confirmed by Middleman.",
+                        cancellationToken);
                     if (result.Response?.Data != null)
                     {
                         await AttachCustomerUtrNumbersAsync(middlemanUserId, new[] { result.Response.Data }, cancellationToken);
+                        await AttachCustomerFulfilmentPipelineAsync(middlemanUserId, result.Response.Data, cancellationToken);
                     }
                     await TryNotifyCustomerMiddlemanOrderAsync(orderId, "Confirmed", cancellationToken);
                 }
@@ -202,9 +209,15 @@ namespace AgriPurchaseBilling.Api.Controllers
                 var result = await _service.RejectCustomerOrderAsync(middlemanUserId, orderId, request, cancellationToken);
                 if (result.StatusCode >= 200 && result.StatusCode < 300)
                 {
+                    await TryLogCustomerFulfilmentEventAsync(
+                        result.Response?.Data?.OrderCode ?? orderId,
+                        "Rejected",
+                        string.IsNullOrWhiteSpace(request?.RejectionReason) ? "Order rejected by Middleman." : $"Order rejected: {request!.RejectionReason.Trim()}",
+                        cancellationToken);
                     if (result.Response?.Data != null)
                     {
                         await AttachCustomerUtrNumbersAsync(middlemanUserId, new[] { result.Response.Data }, cancellationToken);
+                        await AttachCustomerFulfilmentPipelineAsync(middlemanUserId, result.Response.Data, cancellationToken);
                     }
                     await TryNotifyCustomerMiddlemanOrderAsync(orderId, "Rejected", cancellationToken);
                 }
@@ -1115,7 +1128,20 @@ namespace AgriPurchaseBilling.Api.Controllers
                 if (!await reader.ReadAsync(ct))
                     return NotFound(ApiResponse<object>.Fail("Transport details must be saved before this action."));
 
-                return Ok(ApiResponse<object>.Ok(ReadMvDispatchDto(reader), successMessage));
+                var dto = ReadMvDispatchDto(reader);
+                await reader.CloseAsync();
+
+                if (!isVendor && spSuffix is "order_dispatch_mark_dispatched" or "order_dispatch_mark_delivered")
+                {
+                    var stage = spSuffix == "order_dispatch_mark_dispatched" ? "Shipped" : "Delivered";
+                    var note = spSuffix == "order_dispatch_mark_dispatched"
+                        ? "Order marked as Dispatched."
+                        : "Order delivery confirmed.";
+                    await TryLogCustomerFulfilmentEventAsync(resolvedId.Value.ToString(), stage, note, ct);
+                    await TryNotifyCustomerMiddlemanOrderAsync(resolvedId.Value.ToString(), stage, ct);
+                }
+
+                return Ok(ApiResponse<object>.Ok(dto, successMessage));
             }
             catch (MySqlConnector.MySqlException ex) when (ex.Number == 1644)
             {
@@ -1125,6 +1151,149 @@ namespace AgriPurchaseBilling.Api.Controllers
                 if (raw.StartsWith("400|", StringComparison.Ordinal))
                     return BadRequest(ApiResponse<object>.Fail(raw.Substring(4)));
                 return BadRequest(ApiResponse<object>.Fail(raw));
+            }
+        }
+
+        [HttpPut("customer/{orderId}/fulfilment-status")]
+        [EndpointSummary("Advance Middleman-to-Customer order fulfilment stage (Processing | Packed | Shipped | Delivered | Completed)")]
+        public async Task<IActionResult> UpdateCustomerOrderFulfilmentStatus(
+            [FromRoute] string orderId,
+            [FromBody] UpdateMiddlemanOrderFulfilmentStatusRequestDto? request,
+            CancellationToken ct)
+        {
+            if (!TryGetAuthenticatedMiddlemanUserId(out long middlemanUserId))
+                return Unauthorized(ApiResponse<object>.Fail("Invalid or missing middleman authentication claim."));
+
+            var nextStatus = request?.Status?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(nextStatus))
+                return BadRequest(ApiResponse<object>.Fail("Target fulfilment status is required."));
+
+            var connStr = GetDefaultConnectionString();
+            if (string.IsNullOrWhiteSpace(connStr))
+                return StatusCode(500, ApiResponse<object>.Fail("Database connection string is not configured."));
+
+            try
+            {
+                await using (var conn = new MySqlConnector.MySqlConnection(connStr))
+                {
+                    await conn.OpenAsync(ct);
+                    await using var cmd = new MySqlConnector.MySqlCommand(
+                        "CALL sp_mc_order_update_fulfilment_status(@p_mm, @p_id, @p_status);", conn);
+                    cmd.Parameters.AddWithValue("@p_mm", middlemanUserId);
+                    cmd.Parameters.AddWithValue("@p_id", (orderId ?? string.Empty).Trim());
+                    cmd.Parameters.AddWithValue("@p_status", nextStatus);
+                    await using var reader = await cmd.ExecuteReaderAsync(ct);
+                    while (await reader.ReadAsync(ct)) { }
+                }
+
+                var detailResult = await _service.GetCustomerOrderByIdAsync(middlemanUserId, orderId!, ct);
+                if (detailResult.StatusCode >= 200 && detailResult.StatusCode < 300 && detailResult.Response?.Data != null)
+                {
+                    await AttachCustomerUtrNumbersAsync(middlemanUserId, new[] { detailResult.Response.Data }, ct);
+                    await AttachCustomerFulfilmentPipelineAsync(middlemanUserId, detailResult.Response.Data, ct);
+                    await TryNotifyCustomerMiddlemanOrderAsync(detailResult.Response.Data.OrderCode, nextStatus, ct);
+                    return Ok(ApiResponse<object>.Ok(detailResult.Response.Data, $"Order marked as {nextStatus}."));
+                }
+
+                return ToActionResult(detailResult);
+            }
+            catch (MySqlConnector.MySqlException ex) when (ex.Number == 1644)
+            {
+                var raw = ex.Message ?? "Unable to update order fulfilment status.";
+                if (raw.StartsWith("404|", StringComparison.Ordinal))
+                    return NotFound(ApiResponse<object>.Fail(raw.Substring(4)));
+                if (raw.StartsWith("409|", StringComparison.Ordinal))
+                    return Conflict(ApiResponse<object>.Fail(raw.Substring(4)));
+                if (raw.StartsWith("400|", StringComparison.Ordinal))
+                    return BadRequest(ApiResponse<object>.Fail(raw.Substring(4)));
+                return BadRequest(ApiResponse<object>.Fail(raw));
+            }
+        }
+
+        private async Task TryLogCustomerFulfilmentEventAsync(
+            string orderIdentifier,
+            string status,
+            string note,
+            CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(orderIdentifier) || string.IsNullOrWhiteSpace(status)) return;
+            try
+            {
+                var connStr = GetDefaultConnectionString();
+                if (string.IsNullOrWhiteSpace(connStr)) return;
+                await using var conn = new MySqlConnector.MySqlConnection(connStr);
+                await conn.OpenAsync(ct);
+                await using var cmd = new MySqlConnector.MySqlCommand(
+                    "CALL sp_mc_order_log_fulfilment_event(@p_id, @p_status, @p_note);", conn);
+                cmd.Parameters.AddWithValue("@p_id", orderIdentifier.Trim());
+                cmd.Parameters.AddWithValue("@p_status", status.Trim());
+                cmd.Parameters.AddWithValue("@p_note", note.Trim());
+                await cmd.ExecuteNonQueryAsync(ct);
+            }
+            catch
+            {
+                // Non-blocking audit log
+            }
+        }
+
+        private async Task AttachCustomerFulfilmentPipelineAsync(
+            long middlemanUserId,
+            MiddlemanIncomingCustomerOrderDetailDto dto,
+            CancellationToken ct)
+        {
+            try
+            {
+                var connStr = GetDefaultConnectionString();
+                if (string.IsNullOrWhiteSpace(connStr)) return;
+
+                var identifier = !string.IsNullOrWhiteSpace(dto.OrderCode)
+                    ? dto.OrderCode.Trim()
+                    : dto.OrderId.ToString();
+
+                await using var conn = new MySqlConnector.MySqlConnection(connStr);
+                await conn.OpenAsync(ct);
+                await using var cmd = new MySqlConnector.MySqlCommand(
+                    "CALL sp_mc_order_fulfilment_timeline_get(@p_mm, @p_id);", conn);
+                cmd.Parameters.AddWithValue("@p_mm", middlemanUserId);
+                cmd.Parameters.AddWithValue("@p_id", identifier);
+
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                if (await reader.ReadAsync(ct))
+                {
+                    dto.FulfilmentStatus = reader.IsDBNull(reader.GetOrdinal("fulfilment_status"))
+                        ? null
+                        : reader.GetString("fulfilment_status");
+                }
+
+                var timeline = new List<MiddlemanOrderTimelineEntryDto>();
+                if (await reader.NextResultAsync(ct))
+                {
+                    while (await reader.ReadAsync(ct))
+                    {
+                        var status = reader.IsDBNull(reader.GetOrdinal("status")) ? string.Empty : reader.GetString("status");
+                        var note = reader.IsDBNull(reader.GetOrdinal("note")) ? string.Empty : reader.GetString("note");
+                        var ts = reader.IsDBNull(reader.GetOrdinal("event_at"))
+                            ? string.Empty
+                            : DateTime.SpecifyKind(reader.GetDateTime("event_at"), DateTimeKind.Utc)
+                                .AddHours(5.5)
+                                .ToString("dd MMM yyyy, hh:mm tt");
+                        if (!string.IsNullOrWhiteSpace(status))
+                        {
+                            timeline.Add(new MiddlemanOrderTimelineEntryDto
+                            {
+                                Status = status,
+                                Timestamp = ts,
+                                Note = note
+                            });
+                        }
+                    }
+                }
+
+                dto.Timeline = timeline;
+            }
+            catch
+            {
+                // Non-blocking enrichment
             }
         }
 

@@ -108,6 +108,8 @@ export function mapMiddlemanIncomingOrderDto(dto = {}, source = 'vendor') {
     orderStatus: normalizedOrderStatus,
     decisionStatus: normalizedOrderStatus,
     status: normalizedOrderStatus,
+    fulfilmentStatus: dto.fulfilmentStatus || '',
+    timeline: Array.isArray(dto.timeline) ? dto.timeline : [],
     rejectionReason: dto.rejectionReason || '',
     decisionAt: dto.decisionAt || null,
     decisionByUserId: dto.decisionByUserId ?? null,
@@ -341,5 +343,36 @@ export async function rejectMiddlemanCustomerPaymentAttemptApi(orderId, attemptI
     };
   } catch (err) {
     throw new Error(extractErrorMessage(err, 'Failed to reject payment attempt.'));
+  }
+}
+
+/**
+ * PUT /api/v1/middleman/transaction-history/incoming/customer/{orderId}/fulfilment-status
+ */
+export async function updateMiddlemanCustomerFulfilmentStatusApi(orderId, status) {
+  if (!orderId && orderId !== 0) {
+    throw new Error('Order ID is required.');
+  }
+  const cleanStatus = String(status ?? '').trim();
+  if (!cleanStatus) {
+    throw new Error('Target fulfilment status is required.');
+  }
+  try {
+    const res = await api.put(
+      Endpoints.MiddlemanTransactionHistory.updateCustomerFulfilmentStatus({
+        orderId: encodeURIComponent(String(orderId)),
+      }),
+      { status: cleanStatus }
+    );
+    if (res?.data?.success === false) {
+      throw new Error(res.data.message || 'Failed to update order fulfilment status.');
+    }
+    const dto = res?.data?.data ?? res?.data ?? null;
+    return {
+      order: dto ? mapMiddlemanIncomingOrderDto(dto, 'customer') : null,
+      message: res?.data?.message || `Order marked as ${cleanStatus}.`,
+    };
+  } catch (err) {
+    throw new Error(extractErrorMessage(err, 'Failed to update order fulfilment status.'));
   }
 }

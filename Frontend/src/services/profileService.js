@@ -1142,7 +1142,10 @@ export function mapFarmerDtoToProfile(dto = {}, existingProfile = {}) {
     district: farmLoc.district ?? dto.district ?? '',
     state: farmLoc.state ?? dto.state ?? '',
     pinCode: farmLoc.pinCode ?? dto.pinCode ?? '',
+    address: farmLoc.address ?? dto.address ?? '',
     completeAddress: farmLoc.address ?? dto.address ?? '',
+    latitude: toCoordOrNull(farmLoc.latitude ?? dto.latitude),
+    longitude: toCoordOrNull(farmLoc.longitude ?? dto.longitude),
     bankDetails: {
       accountHolderName: bank.accountHolderName ?? '',
       bankName: bank.bankName ?? '',
@@ -1233,6 +1236,9 @@ export async function updateFarmerProfileApi(profileData = {}, userId = null) {
     .replace(/\D/g, '')
     .slice(-10);
   const cleanPin = String(profileData.pinCode || '').trim();
+  const lat = toCoordOrNull(profileData.latitude);
+  const lng = toCoordOrNull(profileData.longitude);
+  const hasValidCoords = lat !== null && lng !== null && !(lat === 0 && lng === 0);
 
   const rawPrimaryCrops = profileData.primaryCrops;
   const cleanPrimaryCrops = Array.isArray(rawPrimaryCrops)
@@ -1253,6 +1259,8 @@ export async function updateFarmerProfileApi(profileData = {}, userId = null) {
     state: String(profileData.state || '').trim(),
     pinCode: /^[1-9][0-9]{5}$/.test(cleanPin) ? cleanPin : null,
     address: String(profileData.completeAddress || profileData.address || '').trim(),
+    latitude: hasValidCoords ? lat : null,
+    longitude: hasValidCoords ? lng : null,
     ...(profileData.profilePhoto !== undefined || profileData.profilePicture !== undefined
       ? { profilePicture: String(profileData.profilePhoto ?? profileData.profilePicture ?? '') }
       : {}),
