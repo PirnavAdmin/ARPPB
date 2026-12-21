@@ -1,11 +1,14 @@
-import { useState, useMemo } from 'react';
-import { useFarmer } from '../context/FarmerContext';
-import CropCard from '../components/CropCard';
-import CropForm from '../components/CropForm';
-import DataTable from '../components/DataTable';
-import StatusBadge from '../components/StatusBadge';
-import { formatCurrency, formatDate } from '../utils/farmerHelpers';
-import { DEFAULT_CROP_OPTIONS, fetchCropByIdApi } from '../../../services/farmerCropService';
+import { useState, useMemo } from "react";
+import { useFarmer } from "../context/FarmerContext";
+import CropCard from "../components/CropCard";
+import CropForm from "../components/CropForm";
+import DataTable from "../components/DataTable";
+import StatusBadge from "../components/StatusBadge";
+import { formatCurrency, formatDate } from "../utils/farmerHelpers";
+import {
+  DEFAULT_CROP_OPTIONS,
+  fetchCropByIdApi,
+} from "../../../services/farmerCropService";
 
 function MyCrops() {
   const {
@@ -22,44 +25,52 @@ function MyCrops() {
     searchQuery,
   } = useFarmer();
 
-  const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'table'
+  const [viewMode, setViewMode] = useState("grid"); // 'grid' | 'table'
   const [isAddMode, setIsAddMode] = useState(false);
   const [editingCrop, setEditingCrop] = useState(null);
   const [viewingCrop, setViewingCrop] = useState(null);
   const [stockModalCrop, setStockModalCrop] = useState(null);
-  const [harvestYieldInput, setHarvestYieldInput] = useState('');
+  const [harvestYieldInput, setHarvestYieldInput] = useState("");
   const [isStockSubmitting, setIsStockSubmitting] = useState(false);
 
   // Filters
-  const [categoryFilter, setCategoryFilter] = useState('All');
-  const [seasonFilter, setSeasonFilter] = useState('All');
+  const [categoryFilter, setCategoryFilter] = useState("All");
+  const [seasonFilter, setSeasonFilter] = useState("All");
 
   const options = cropOptions || DEFAULT_CROP_OPTIONS;
-  const categoryOptions = options.categories?.length ? options.categories : DEFAULT_CROP_OPTIONS.categories;
-  const seasonOptions = options.seasons?.length ? options.seasons : DEFAULT_CROP_OPTIONS.seasons;
+  const categoryOptions = options.categories?.length
+    ? options.categories
+    : DEFAULT_CROP_OPTIONS.categories;
+  const seasonOptions = options.seasons?.length
+    ? options.seasons
+    : DEFAULT_CROP_OPTIONS.seasons;
 
   // Filtered crops
   const filteredCrops = useMemo(() => {
     return (crops || []).filter((crop) => {
-      const q = String(searchQuery || '').trim().toLowerCase();
+      const q = String(searchQuery || "")
+        .trim()
+        .toLowerCase();
       const matchSearch =
         !q ||
         (crop.name && crop.name.toLowerCase().includes(q)) ||
         (crop.variety && crop.variety.toLowerCase().includes(q)) ||
         (crop.district && crop.district.toLowerCase().includes(q)) ||
         (crop.village && crop.village.toLowerCase().includes(q)) ||
-        (crop.storageLocation && crop.storageLocation.toLowerCase().includes(q));
+        (crop.storageLocation &&
+          crop.storageLocation.toLowerCase().includes(q));
 
-      const cropCat = String(crop.category || crop.cropCategory || '').toLowerCase();
+      const cropCat = String(
+        crop.category || crop.cropCategory || "",
+      ).toLowerCase();
       const matchCategory =
-        categoryFilter === 'All' ||
+        categoryFilter === "All" ||
         cropCat === categoryFilter.toLowerCase() ||
         cropCat.includes(categoryFilter.toLowerCase().slice(0, 4));
 
-      const cropSeason = String(crop.season || '').toLowerCase();
+      const cropSeason = String(crop.season || "").toLowerCase();
       const matchSeason =
-        seasonFilter === 'All' ||
-        cropSeason === seasonFilter.toLowerCase();
+        seasonFilter === "All" || cropSeason === seasonFilter.toLowerCase();
 
       return matchSearch && matchCategory && matchSeason;
     });
@@ -68,12 +79,16 @@ function MyCrops() {
   const handleViewCrop = async (crop) => {
     setViewingCrop(crop);
     const id = crop?.id;
-    const isBackendId = typeof id === 'number' || (!isNaN(Number(id)) && !String(id).includes('CROP-'));
+    const isBackendId =
+      typeof id === "number" ||
+      (!isNaN(Number(id)) && !String(id).includes("CROP-"));
     if (isBackendId) {
       try {
         const freshCrop = await fetchCropByIdApi(Number(id));
         if (freshCrop && freshCrop.id) {
-          setViewingCrop((prev) => (prev && prev.id === crop.id ? { ...prev, ...freshCrop } : prev));
+          setViewingCrop((prev) =>
+            prev && prev.id === crop.id ? { ...prev, ...freshCrop } : prev,
+          );
         }
       } catch {
         // Fallback to existing crop details
@@ -98,10 +113,10 @@ function MyCrops() {
         await addHarvestStock(
           stockModalCrop.id || stockModalCrop.name,
           Number(harvestYieldInput),
-          stockModalCrop.unit
+          stockModalCrop.unit,
         );
         setStockModalCrop(null);
-        setHarvestYieldInput('');
+        setHarvestYieldInput("");
       } finally {
         setIsStockSubmitting(false);
       }
@@ -110,58 +125,60 @@ function MyCrops() {
 
   const cropTableColumns = [
     {
-      key: 'name',
-      label: 'Crop Name',
+      key: "name",
+      label: "Crop Name",
       render: (val, row) => (
         <div>
-          <strong style={{ color: 'var(--farmer-dark)', fontSize: '0.94rem' }}>{val}</strong>
-          <small style={{ display: 'block', color: 'var(--farmer-secondary)' }}>
+          <strong style={{ color: "var(--farmer-dark)", fontSize: "0.94rem" }}>
+            {val}
+          </strong>
+          <small style={{ display: "block", color: "var(--farmer-secondary)" }}>
             {row.variety}
           </small>
         </div>
       ),
     },
-    { key: 'category', label: 'Category' },
-    { key: 'season', label: 'Season' },
+    { key: "category", label: "Category" },
+    { key: "season", label: "Season" },
     {
-      key: 'cultivationArea',
-      label: 'Land Area',
+      key: "cultivationArea",
+      label: "Land Area",
       render: (val) => `${val} Acres`,
     },
     {
-      key: 'harvestDate',
-      label: 'Harvest Date',
+      key: "harvestDate",
+      label: "Harvest Date",
       render: (val) => formatDate(val),
     },
     {
-      key: 'availableQuantity',
-      label: 'Available Stock',
+      key: "availableQuantity",
+      label: "Available Stock",
       render: (val, row) => (
-        <strong style={{ color: 'var(--farmer-primary)' }}>
+        <strong style={{ color: "var(--farmer-primary)" }}>
           {val} {row.unit}
         </strong>
       ),
     },
     {
-      key: 'expectedSellingPrice',
-      label: 'Expected Price',
+      key: "expectedSellingPrice",
+      label: "Expected Price",
       render: (val, row) => `${formatCurrency(val)} / ${row.unit}`,
     },
     {
-      key: 'qualityGrade',
-      label: 'Quality Grade',
-      badge: 'qualityGrade',
+      key: "qualityGrade",
+      label: "Quality Grade",
+      badge: "qualityGrade",
     },
     {
-      key: 'status',
-      label: 'Status',
-      badge: 'status',
+      key: "status",
+      label: "Status",
+      badge: "status",
     },
     {
-      key: 'actions',
-      label: 'Actions',
+      key: "actions",
+      label: "Actions",
       render: (_, row) => (
-        <div style={{ display: 'flex', gap: 6 }}>
+        <div style={{ display: "flex", gap: 6 }}>
           <button
             type="button"
             className="farmer-btn farmer-btn-outline farmer-btn-sm"
@@ -203,7 +220,10 @@ function MyCrops() {
       <div className="farmer-page-header">
         <div className="farmer-header-titles">
           <h2>My Crop Inventory</h2>
-          <p>Register, monitor stock yield, and manage pricing for farm-grown produce</p>
+          <p>
+            Register, monitor stock yield, and manage pricing for farm-grown
+            produce
+          </p>
         </div>
 
         <div className="farmer-header-actions">
@@ -215,32 +235,32 @@ function MyCrops() {
             disabled={isCropsLoading}
             title="Sync inventory with backend server"
           >
-            {isCropsLoading ? '⏳ Syncing...' : '🔄 Sync'}
+            {isCropsLoading ? "⏳ Syncing..." : "🔄 Sync"}
           </button>
 
           {/* Grid vs Table View Toggle */}
           <div
             style={{
-              display: 'flex',
-              background: '#FFFFFF',
+              display: "flex",
+              background: "#FFFFFF",
               borderRadius: 10,
-              border: '1px solid var(--farmer-border)',
+              border: "1px solid var(--farmer-border)",
               padding: 2,
             }}
           >
             <button
               type="button"
-              className={`farmer-btn farmer-btn-sm ${viewMode === 'grid' ? 'farmer-btn-primary' : 'farmer-btn-outline'}`}
-              onClick={() => setViewMode('grid')}
-              style={{ border: 'none' }}
+              className={`farmer-btn farmer-btn-sm ${viewMode === "grid" ? "farmer-btn-primary" : "farmer-btn-outline"}`}
+              onClick={() => setViewMode("grid")}
+              style={{ border: "none" }}
             >
               ⊞ Grid View
             </button>
             <button
               type="button"
-              className={`farmer-btn farmer-btn-sm ${viewMode === 'table' ? 'farmer-btn-primary' : 'farmer-btn-outline'}`}
-              onClick={() => setViewMode('table')}
-              style={{ border: 'none' }}
+              className={`farmer-btn farmer-btn-sm ${viewMode === "table" ? "farmer-btn-primary" : "farmer-btn-outline"}`}
+              onClick={() => setViewMode("table")}
+              style={{ border: "none" }}
             >
               ☰ Table View
             </button>
@@ -263,16 +283,16 @@ function MyCrops() {
       {cropsError && (
         <div
           style={{
-            padding: '12px 18px',
+            padding: "12px 18px",
             marginBottom: 20,
             borderRadius: 10,
-            background: '#FEF2F2',
-            border: '1px solid #FCA5A5',
-            color: '#991B1B',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            fontSize: '0.88rem',
+            background: "#FEF2F2",
+            border: "1px solid #FCA5A5",
+            color: "#991B1B",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            fontSize: "0.88rem",
           }}
         >
           <span>⚠️ {cropsError}</span>
@@ -289,7 +309,7 @@ function MyCrops() {
 
       {/* Add / Edit Form Modal or Inline Panel */}
       {(isAddMode || editingCrop) && (
-        <div style={{ marginBottom: 24, animation: 'slideUp 0.3s ease' }}>
+        <div style={{ marginBottom: 24, animation: "slideUp 0.3s ease" }}>
           <CropForm
             initialData={editingCrop}
             onSave={handleSaveCrop}
@@ -305,29 +325,42 @@ function MyCrops() {
       <div
         className="farmer-card"
         style={{
-          padding: '16px 20px',
+          padding: "16px 20px",
           marginBottom: 20,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
           gap: 16,
-          flexWrap: 'wrap',
+          flexWrap: "wrap",
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 14,
+            flexWrap: "wrap",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span
+              style={{
+                fontSize: "0.82rem",
+                fontWeight: 600,
+                color: "var(--farmer-secondary)",
+              }}
+            >
               Category:
             </span>
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
               style={{
-                padding: '6px 12px',
+                padding: "6px 12px",
                 borderRadius: 8,
-                border: '1px solid var(--farmer-border)',
-                background: '#FFFFFF',
-                fontSize: '0.86rem',
+                border: "1px solid var(--farmer-border)",
+                background: "#FFFFFF",
+                fontSize: "0.86rem",
               }}
             >
               <option value="All">All Categories</option>
@@ -339,19 +372,25 @@ function MyCrops() {
             </select>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--farmer-secondary)' }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span
+              style={{
+                fontSize: "0.82rem",
+                fontWeight: 600,
+                color: "var(--farmer-secondary)",
+              }}
+            >
               Season:
             </span>
             <select
               value={seasonFilter}
               onChange={(e) => setSeasonFilter(e.target.value)}
               style={{
-                padding: '6px 12px',
+                padding: "6px 12px",
                 borderRadius: 8,
-                border: '1px solid var(--farmer-border)',
-                background: '#FFFFFF',
-                fontSize: '0.86rem',
+                border: "1px solid var(--farmer-border)",
+                background: "#FFFFFF",
+                fontSize: "0.86rem",
               }}
             >
               <option value="All">All Seasons</option>
@@ -364,12 +403,13 @@ function MyCrops() {
           </div>
         </div>
 
-        <span style={{ fontSize: '0.84rem', color: 'var(--farmer-secondary)' }}>
+        <span style={{ fontSize: "0.84rem", color: "var(--farmer-secondary)" }}>
           {isCropsLoading ? (
-            'Loading crops from server...'
+            "Loading crops from server..."
           ) : (
             <>
-              Showing <strong>{filteredCrops.length}</strong> of <strong>{(crops || []).length}</strong> registered crops
+              Showing <strong>{filteredCrops.length}</strong> of{" "}
+              <strong>{(crops || []).length}</strong> registered crops
             </>
           )}
         </span>
@@ -380,13 +420,13 @@ function MyCrops() {
         <div
           className="farmer-card"
           style={{
-            padding: '48px 24px',
-            textAlign: 'center',
-            color: 'var(--farmer-secondary)',
+            padding: "48px 24px",
+            textAlign: "center",
+            color: "var(--farmer-secondary)",
           }}
         >
-          <div style={{ fontSize: '2rem', marginBottom: 12 }}>⏳</div>
-          <p style={{ fontWeight: 600, fontSize: '1rem', margin: '0 0 6px' }}>
+          <div style={{ fontSize: "2rem", marginBottom: 12 }}>⏳</div>
+          <p style={{ fontWeight: 600, fontSize: "1rem", margin: "0 0 6px" }}>
             Fetching Crops from Server...
           </p>
           <small>Please wait while we sync your crop inventory.</small>
@@ -395,31 +435,33 @@ function MyCrops() {
         <div
           className="farmer-card"
           style={{
-            padding: '48px 24px',
-            textAlign: 'center',
-            color: 'var(--farmer-secondary)',
+            padding: "48px 24px",
+            textAlign: "center",
+            color: "var(--farmer-secondary)",
           }}
         >
-          <div style={{ fontSize: '2.5rem', marginBottom: 12 }}>🌾</div>
-          <h4 style={{ margin: '0 0 8px', color: 'var(--farmer-text)' }}>No Crops Found</h4>
-          <p style={{ margin: '0 0 16px', fontSize: '0.9rem' }}>
-            {searchQuery || categoryFilter !== 'All' || seasonFilter !== 'All'
-              ? 'No crops match the selected filter criteria. Try adjusting your filters.'
-              : 'You have not registered any crops yet. Start by registering your first crop.'}
+          <div style={{ fontSize: "2.5rem", marginBottom: 12 }}>🌾</div>
+          <h4 style={{ margin: "0 0 8px", color: "var(--farmer-text)" }}>
+            No Crops Found
+          </h4>
+          <p style={{ margin: "0 0 16px", fontSize: "0.9rem" }}>
+            {searchQuery || categoryFilter !== "All" || seasonFilter !== "All"
+              ? "No crops match the selected filter criteria. Try adjusting your filters."
+              : "You have not registered any crops yet. Start by registering your first crop."}
           </p>
           <button
             type="button"
             className="farmer-btn farmer-btn-primary farmer-btn-sm"
             onClick={() => {
-              setCategoryFilter('All');
-              setSeasonFilter('All');
+              setCategoryFilter("All");
+              setSeasonFilter("All");
               setIsAddMode(true);
             }}
           >
             ➕ Register New Crop
           </button>
         </div>
-      ) : viewMode === 'grid' ? (
+      ) : viewMode === "grid" ? (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
           {filteredCrops.map((crop) => (
             <CropCard
@@ -442,8 +484,15 @@ function MyCrops() {
           <div className="farmer-modal-content">
             <div className="farmer-modal-header">
               <div>
-                <h3>{viewingCrop.name} ({viewingCrop.variety})</h3>
-                <span style={{ fontSize: '0.82rem', color: 'var(--farmer-secondary)' }}>
+                <h3>
+                  {viewingCrop.name} ({viewingCrop.variety})
+                </h3>
+                <span
+                  style={{
+                    fontSize: "0.82rem",
+                    color: "var(--farmer-secondary)",
+                  }}
+                >
                   Crop ID: {viewingCrop.id} • {viewingCrop.category}
                 </span>
               </div>
@@ -459,64 +508,116 @@ function MyCrops() {
             <div className="farmer-modal-body">
               <div
                 style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
                   gap: 14,
-                  backgroundColor: '#F8FAF8',
+                  backgroundColor: "#F8FAF8",
                   padding: 18,
                   borderRadius: 12,
-                  border: '1px solid var(--farmer-border)',
+                  border: "1px solid var(--farmer-border)",
                 }}
               >
                 <div>
-                  <span style={{ fontSize: '0.74rem', color: 'var(--farmer-secondary)', display: 'block' }}>
+                  <span
+                    style={{
+                      fontSize: "0.74rem",
+                      color: "var(--farmer-secondary)",
+                      display: "block",
+                    }}
+                  >
                     AVAILABLE STOCK
                   </span>
-                  <strong style={{ fontSize: '1.25rem', color: 'var(--farmer-primary)' }}>
+                  <strong
+                    style={{
+                      fontSize: "1.25rem",
+                      color: "var(--farmer-primary)",
+                    }}
+                  >
                     {viewingCrop.availableQuantity} {viewingCrop.unit}
                   </strong>
                 </div>
 
                 <div>
-                  <span style={{ fontSize: '0.74rem', color: 'var(--farmer-secondary)', display: 'block' }}>
+                  <span
+                    style={{
+                      fontSize: "0.74rem",
+                      color: "var(--farmer-secondary)",
+                      display: "block",
+                    }}
+                  >
                     EXPECTED PRICE
                   </span>
-                  <strong style={{ fontSize: '1.25rem' }}>
-                    {formatCurrency(viewingCrop.expectedSellingPrice)} / {viewingCrop.unit}
+                  <strong style={{ fontSize: "1.25rem" }}>
+                    {formatCurrency(viewingCrop.expectedSellingPrice)} /{" "}
+                    {viewingCrop.unit}
                   </strong>
                 </div>
 
                 <div>
-                  <span style={{ fontSize: '0.74rem', color: 'var(--farmer-secondary)', display: 'block' }}>
+                  <span
+                    style={{
+                      fontSize: "0.74rem",
+                      color: "var(--farmer-secondary)",
+                      display: "block",
+                    }}
+                  >
                     CULTIVATION AREA
                   </span>
                   <strong>{viewingCrop.cultivationArea} Acres</strong>
                 </div>
 
                 <div>
-                  <span style={{ fontSize: '0.74rem', color: 'var(--farmer-secondary)', display: 'block' }}>
+                  <span
+                    style={{
+                      fontSize: "0.74rem",
+                      color: "var(--farmer-secondary)",
+                      display: "block",
+                    }}
+                  >
                     QUALITY GRADE
                   </span>
                   <StatusBadge status={viewingCrop.qualityGrade} />
                 </div>
 
                 <div>
-                  <span style={{ fontSize: '0.74rem', color: 'var(--farmer-secondary)', display: 'block' }}>
+                  <span
+                    style={{
+                      fontSize: "0.74rem",
+                      color: "var(--farmer-secondary)",
+                      display: "block",
+                    }}
+                  >
                     HARVEST DATE
                   </span>
                   <span>{formatDate(viewingCrop.harvestDate)}</span>
                 </div>
 
                 <div>
-                  <span style={{ fontSize: '0.74rem', color: 'var(--farmer-secondary)', display: 'block' }}>
+                  <span
+                    style={{
+                      fontSize: "0.74rem",
+                      color: "var(--farmer-secondary)",
+                      display: "block",
+                    }}
+                  >
                     LOCATION
                   </span>
-                  <span>{viewingCrop.storageLocation || `${viewingCrop.village}, ${viewingCrop.district}`}</span>
+                  <span>
+                    {viewingCrop.storageLocation ||
+                      `${viewingCrop.village}, ${viewingCrop.district}`}
+                  </span>
                 </div>
               </div>
 
               {viewingCrop.description && (
-                <div style={{ marginTop: 14, fontSize: '0.88rem', color: 'var(--farmer-secondary)', lineHeight: 1.5 }}>
+                <div
+                  style={{
+                    marginTop: 14,
+                    fontSize: "0.88rem",
+                    color: "var(--farmer-secondary)",
+                    lineHeight: 1.5,
+                  }}
+                >
                   <strong>Description:</strong> {viewingCrop.description}
                 </div>
               )}
@@ -528,7 +629,7 @@ function MyCrops() {
                 className="farmer-btn farmer-btn-primary"
                 onClick={() => {
                   setViewingCrop(null);
-                  navigateTo('sell');
+                  navigateTo("sell");
                 }}
               >
                 🛒 Create Sale for this Crop
@@ -562,8 +663,15 @@ function MyCrops() {
             </div>
 
             <div className="farmer-modal-body">
-              <p style={{ fontSize: '0.9rem', color: 'var(--farmer-secondary)', margin: '0 0 16px' }}>
-                Record newly harvested quantity from your farm plot into warehouse storage.
+              <p
+                style={{
+                  fontSize: "0.9rem",
+                  color: "var(--farmer-secondary)",
+                  margin: "0 0 16px",
+                }}
+              >
+                Record newly harvested quantity from your farm plot into
+                warehouse storage.
               </p>
 
               <div className="farmer-form-group">
@@ -572,12 +680,14 @@ function MyCrops() {
                   type="text"
                   disabled
                   value={`${stockModalCrop.availableQuantity} ${stockModalCrop.unit}`}
-                  style={{ background: '#F1F5F9' }}
+                  style={{ background: "#F1F5F9" }}
                 />
               </div>
 
               <div className="farmer-form-group">
-                <label>Additional Harvested Quantity ({stockModalCrop.unit}) *</label>
+                <label>
+                  Additional Harvested Quantity ({stockModalCrop.unit}) *
+                </label>
                 <input
                   type="number"
                   step="any"
@@ -604,9 +714,13 @@ function MyCrops() {
                 type="button"
                 className="farmer-btn farmer-btn-primary"
                 onClick={handleConfirmStockAdd}
-                disabled={isStockSubmitting || !harvestYieldInput || Number(harvestYieldInput) <= 0}
+                disabled={
+                  isStockSubmitting ||
+                  !harvestYieldInput ||
+                  Number(harvestYieldInput) <= 0
+                }
               >
-                {isStockSubmitting ? 'Adding...' : 'Confirm & Add to Stock'}
+                {isStockSubmitting ? "Adding..." : "Confirm & Add to Stock"}
               </button>
             </div>
           </div>

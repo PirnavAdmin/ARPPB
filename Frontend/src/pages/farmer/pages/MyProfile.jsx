@@ -1196,8 +1196,9 @@ export default function MyProfile() {
             portal="farmer"
             latitude={formData.latitude ?? null}
             longitude={formData.longitude ?? null}
-            disabled={!isEditing}
+            disabled={false}
             onLocationResolved={(lat, lng, resolved) => {
+              if (!isEditing) setIsEditing(true);
               setFormData((prev) => ({
                 ...prev,
                 latitude: lat,
@@ -1205,6 +1206,13 @@ export default function MyProfile() {
                 ...(resolved
                   ? {
                       address: resolved.address || prev.address,
+                      village:
+                        resolved.village ||
+                        resolved.locality ||
+                        resolved.area ||
+                        resolved.city ||
+                        prev.village,
+                      mandal: resolved.mandal || resolved.locality || prev.mandal,
                       district: resolved.district || prev.district,
                       state: resolved.state || prev.state,
                       pinCode: resolved.pinCode || prev.pinCode,
