@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import {
   ShieldCheck,
   Clock,
@@ -60,6 +60,8 @@ export function OTPConfirmations() {
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearch = useDebounce(searchQuery, 200);
   const [otpStatusFilter, setOtpStatusFilter] = useState('All');
+  const [cardStatusFilter, setCardStatusFilter] = useState('All');
+  const otpListRef = useRef(null);
   const notificationRecord = new URLSearchParams(window.location.search).get('notificationRecord');
 
   // Verify / Reject Modal State
@@ -157,7 +159,28 @@ export function OTPConfirmations() {
       }
       if (
         activeTab === 'Action Needed' &&
-        !['Pending', 'Sent', 'Expired', 'Failed'].includes(c.otpStatus)
+        !(cardStatusFilter === 'Closed'
+          ? ['Expired', 'Failed', 'Rejected', 'Cancelled']
+          : ['Pending', 'Sent', 'Expired', 'Failed']
+        ).includes(c.otpStatus)
+      ) {
+        return false;
+      }
+      if (
+        cardStatusFilter === 'Pending' &&
+        !['Pending', 'Sent'].includes(c.otpStatus)
+      ) {
+        return false;
+      }
+      if (
+        cardStatusFilter === 'Verified' &&
+        !['Confirmed', 'Verified', 'Not Required', 'Bypassed'].includes(c.otpStatus)
+      ) {
+        return false;
+      }
+      if (
+        cardStatusFilter === 'Closed' &&
+        !['Expired', 'Failed', 'Rejected', 'Cancelled'].includes(c.otpStatus)
       ) {
         return false;
       }
@@ -178,7 +201,7 @@ export function OTPConfirmations() {
       }
       return true;
     });
-  }, [confirmations, activeTab, otpStatusFilter, debouncedSearch, notificationRecord]);
+  }, [confirmations, activeTab, cardStatusFilter, otpStatusFilter, debouncedSearch, notificationRecord]);
 
   const pagination = usePagination(filteredConfirmations, 8);
 
@@ -256,9 +279,19 @@ export function OTPConfirmations() {
 
   const handleResetFilters = () => {
     setActiveTab('All');
+    setCardStatusFilter('All');
     setSearchQuery('');
     setOtpStatusFilter('All');
     pagination.goToPage(1);
+  };
+
+  const handleCardFilter = (filter, tab) => {
+    setCardStatusFilter(filter);
+    setActiveTab(tab);
+    setSearchQuery('');
+    setOtpStatusFilter('All');
+    pagination.goToPage(1);
+    otpListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const filterConfig = [
@@ -447,24 +480,28 @@ export function OTPConfirmations() {
           value={stats.total}
           description="All customer OTP requests"
           icon={ShieldCheck}
+          onClick={() => handleCardFilter('All', 'All')}
         />
         <CustomerStatCard
           title="Pending Confirmation"
           value={stats.pending}
           description="Awaiting customer OTP entry"
           icon={Clock}
+          onClick={() => handleCardFilter('Pending', 'Pending')}
         />
         <CustomerStatCard
           title="Confirmed Purchases"
           value={stats.confirmed}
           description="Verified & synced to history"
           icon={CheckCircle2}
+          onClick={() => handleCardFilter('Verified', 'Confirmed')}
         />
         <CustomerStatCard
           title="Expired / Failed / Rejected"
           value={stats.failedOrOther}
           description="Requires resend or closed"
           icon={AlertTriangle}
+          onClick={() => handleCardFilter('Closed', 'Action Needed')}
         />
       </div>
 
@@ -482,6 +519,7 @@ export function OTPConfirmations() {
               key={tab.id}
               type="button"
               onClick={() => {
+                setCardStatusFilter('All');
                 setActiveTab(tab.id);
                 pagination.goToPage(1);
               }}
@@ -522,6 +560,7 @@ export function OTPConfirmations() {
             aria-label="OTP Status"
             value={otpStatusFilter}
             onChange={(e) => {
+              setCardStatusFilter('All');
               setOtpStatusFilter(e.target.value);
               pagination.goToPage(1);
             }}
@@ -549,7 +588,7 @@ export function OTPConfirmations() {
       </div>
 
       {/* Table */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-xs">
+      <div ref={otpListRef} className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-xs">
         <CustomerOrderTable
           columns={columns}
           data={pagination.paginatedData}

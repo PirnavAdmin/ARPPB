@@ -48,7 +48,9 @@ export function MyOrders() {
   const debouncedSearch = useDebounce(searchQuery, 200);
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [datePreset, setDatePreset] = useState('all');
-  const notificationRecord = new URLSearchParams(window.location.search).get('notificationRecord');
+  const [notificationRecord, setNotificationRecord] = useState(
+    () => new URLSearchParams(window.location.search).get('notificationRecord')
+  );
 
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState(null);
@@ -189,12 +191,17 @@ export function MyOrders() {
     setSearchQuery('');
     setCategoryFilter('All');
     setDatePreset('all');
+    setNotificationRecord(null);
     pagination.goToPage(1);
   };
 
   const handleOrderSummaryClick = (status) => {
     setViewMode('orders');
     setActiveTab(status);
+    setSearchQuery('');
+    setCategoryFilter('All');
+    setDatePreset('all');
+    setNotificationRecord(null);
     pagination.goToPage(1);
   };
 
@@ -235,7 +242,7 @@ export function MyOrders() {
       key: 'id',
       label: 'Order ID',
       align: 'left',
-      widthClass: 'w-[15%]',
+      widthClass: 'w-[11%]',
       sortable: true,
       render: (row) => (
         <div className="min-w-0 leading-tight">
@@ -250,14 +257,14 @@ export function MyOrders() {
       key: 'orderDate',
       label: 'Order Date',
       align: 'center',
-      widthClass: 'w-[10%]',
+      widthClass: 'w-[9%]',
       sortable: true,
       render: (row) => <span className="text-xs whitespace-nowrap">{formatDate(row.orderDate)}</span>,
     },
     {
       key: 'product',
       label: 'Product & Seller',
-      widthClass: 'w-[18%]',
+      widthClass: 'w-[23%]',
       sortable: true,
       render: (row) => {
         const sellerType =
@@ -554,7 +561,7 @@ export function MyOrders() {
           columns={columns}
           data={pagination.paginatedData}
           rowKey="id"
-          tableClassName="table-fixed min-w-[1160px]"
+          tableClassName="table-fixed min-w-[1000px] [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-[10px] [&_td]:px-2 [&_td]:py-1.5 [&_td:nth-child(-n+2)]:px-1.5 [&_tbody_tr:hover]:bg-[#F8FAFC]"
           enablePagination={false}
           emptyTitle={`No ${activeTab === 'All Orders' ? '' : activeTab} Orders Found`}
           emptyDescription="Select a different status tab or clear your active filters."

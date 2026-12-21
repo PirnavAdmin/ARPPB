@@ -496,11 +496,47 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
           setOrdersLoading(true);
           setOrdersError('');
           try {
-            const res = await fetchCustomerOrders({ page: 1, pageSize: 50 });
-            if (res?.items && Array.isArray(res.items)) {
-              const mapped = res.items.map(mapBackendOrderToUiOrder).filter(Boolean);
-              setOrders(mapped);
+            const pageSize = 50;
+            const firstPage = await fetchCustomerOrders({ page: 1, pageSize });
+            const allOrderDtos = Array.isArray(firstPage?.items) ? [...firstPage.items] : [];
+            const reportedTotalPages = Number(firstPage?.totalPages ?? firstPage?.TotalPages);
+            const reportedTotalCount = Number(firstPage?.totalCount ?? firstPage?.TotalCount);
+            const totalPages = Number.isFinite(reportedTotalPages) && reportedTotalPages > 0
+              ? reportedTotalPages
+              : Number.isFinite(reportedTotalCount) && reportedTotalCount > 0
+              ? Math.ceil(reportedTotalCount / pageSize)
+              : null;
+
+            if (totalPages) {
+              for (let page = 2; page <= totalPages; page += 1) {
+                const result = await fetchCustomerOrders({ page, pageSize });
+                if (!Array.isArray(result?.items) || result.items.length === 0) break;
+                allOrderDtos.push(...result.items);
+              }
+            } else {
+              let page = 2;
+              let previousPageSize = allOrderDtos.length;
+              while (previousPageSize === pageSize) {
+                const result = await fetchCustomerOrders({ page, pageSize });
+                const nextItems = Array.isArray(result?.items) ? result.items : [];
+                if (nextItems.length === 0) break;
+                allOrderDtos.push(...nextItems);
+                previousPageSize = nextItems.length;
+                page += 1;
+              }
             }
+
+            const seenOrderIds = new Set();
+            const mapped = allOrderDtos
+              .map(mapBackendOrderToUiOrder)
+              .filter(Boolean)
+              .filter((order) => {
+                const key = String(order.orderId || order.id || order.transactionId || '');
+                if (!key || seenOrderIds.has(key)) return false;
+                seenOrderIds.add(key);
+                return true;
+              });
+            setOrders(mapped);
             return true;
           } catch (e) {
             setOrdersError(e?.message || 'Failed to load customer orders.');
