@@ -1198,22 +1198,6 @@ export const SalesHistoryPage = () => {
                     </button>
                   </div>
 
-                  {/* 7-Stage Order Fulfilment Pipeline (Sales to Customers only) */}
-                  {liveSelectedSale.isCustomer && (
-                    <CustomerOrderFulfilmentTimeline
-                      currentStatus={
-                        liveSelectedSale.fulfilmentStatus ||
-                        (decisionStatus === 'Pending'
-                          ? 'New'
-                          : decisionStatus === 'Accepted'
-                          ? liveSelectedSale.status || 'Confirmed'
-                          : decisionStatus)
-                      }
-                      timeline={liveSelectedSale.timeline || []}
-                      cancellationReason={liveSelectedSale.rejectionReason || ''}
-                    />
-                  )}
-
                   {/* 3-Card Financial Overview */}
                   <div className="grid grid-cols-3 gap-2.5">
                     <div className="p-3 bg-teal-50/50 rounded-xl border border-teal-100">
