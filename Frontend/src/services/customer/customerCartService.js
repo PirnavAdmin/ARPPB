@@ -86,8 +86,16 @@ export async function clearCustomerCartApi() {
 }
 
 export async function checkoutUnifiedCustomerCart(payload = {}) {
-  const response = await api.post('/api/v1/customer/checkout', payload);
-  return response.data;
+  try {
+    const response = await api.post('/api/v1/customer/checkout', payload);
+    const body = response.data;
+    if (body && body.success === false) {
+      throw new Error(body.message || 'Checkout failed.');
+    }
+    return body;
+  } catch (err) {
+    throw parseCustomerApiError(err, 'Failed to submit order checkout.');
+  }
 }
 
 export async function checkoutCustomerCartApi({
