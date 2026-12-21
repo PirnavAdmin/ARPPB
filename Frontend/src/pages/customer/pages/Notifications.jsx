@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -58,6 +58,25 @@ export function Notifications() {
   const [typeFilter, setTypeFilter] = useState('All');
   const [priorityFilter, setPriorityFilter] = useState('All');
   const [readFilter, setReadFilter] = useState('All');
+  const notificationsListRef = useRef(null);
+
+  const selectSummaryFilter = (filter) => {
+    setSearchQuery('');
+    setTypeFilter('All');
+    setPriorityFilter(filter === 'highPriority' ? 'High' : 'All');
+    setReadFilter(filter === 'unread' || filter === 'highPriority' ? 'Unread' : filter === 'read' ? 'Read' : 'All');
+    pagination.goToPage(1);
+    notificationsListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const openNotification = (notif) => {
+    if (!notif.targetPath) return;
+    if (!notif.isRead) markNotificationRead(notif.id);
+    const destination = new URL(notif.targetPath, window.location.origin);
+    if (notif.relatedId) destination.searchParams.set('notificationRecord', notif.relatedId);
+    if (notif.fieldName) destination.searchParams.set('notificationField', notif.fieldName);
+    navigate(`${destination.pathname}${destination.search}`);
+  };
 
   const stats = useMemo(() => {
     const total = notifications.length;
@@ -169,24 +188,28 @@ export function Notifications() {
           value={stats.total}
           description={`Across ${CUSTOMER_NOTIFICATION_TYPES.length} supported types`}
           icon={Bell}
+          onClick={() => selectSummaryFilter('all')}
         />
         <CustomerStatCard
           title="Unread Alerts"
           value={stats.unread}
           description="Requiring review"
           icon={BellRing}
+          onClick={() => selectSummaryFilter('unread')}
         />
         <CustomerStatCard
           title="High Priority Unread"
           value={stats.highPriority}
           description="OTP & payment action items"
           icon={AlertTriangle}
+          onClick={() => selectSummaryFilter('highPriority')}
         />
         <CustomerStatCard
           title="Acknowledged / Read"
           value={stats.read}
           description="Reviewed notifications"
           icon={CheckCircle2}
+          onClick={() => selectSummaryFilter('read')}
         />
       </div>
 
@@ -229,7 +252,7 @@ export function Notifications() {
       </div>
 
       {/* Notifications List */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl p-4 space-y-3 shadow-xs">
+      <div ref={notificationsListRef} id="notifications-list" className="bg-white border border-[#E2E8F0] rounded-xl p-4 space-y-3 shadow-xs">
         {pagination.paginatedData.length > 0 ? (
           <>
             <div className="space-y-3">
@@ -241,8 +264,7 @@ export function Notifications() {
                   <div
                     key={notif.id}
                     onClick={() => {
-                      if (isUnread) markNotificationRead(notif.id);
-                      if (notif.targetPath) navigate(notif.targetPath);
+                      openNotification(notif);
                     }}
                     className={`p-4 rounded-xl border transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                       isUnread
@@ -305,8 +327,7 @@ export function Notifications() {
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (isUnread) markNotificationRead(notif.id);
-                                navigate(notif.targetPath);
+                                openNotification(notif);
                               }}
                               className="inline-flex items-center gap-1 text-[#0F766E] font-semibold hover:underline cursor-pointer"
                             >

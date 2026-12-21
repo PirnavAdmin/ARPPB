@@ -48,6 +48,7 @@ export function MyOrders() {
   const debouncedSearch = useDebounce(searchQuery, 200);
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [datePreset, setDatePreset] = useState('all');
+  const notificationRecord = new URLSearchParams(window.location.search).get('notificationRecord');
 
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState(null);
@@ -150,6 +151,7 @@ export function MyOrders() {
   const filteredOrders = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
     return orders.filter((o) => {
+      if (notificationRecord && ![o.id, o.orderId, o.transactionId].some((value) => String(value || '').toLowerCase() === notificationRecord.toLowerCase())) return false;
       if (activeTab !== 'All Orders' && o.orderStatus !== activeTab) {
         return false;
       }
@@ -170,7 +172,7 @@ export function MyOrders() {
       }
       return true;
     });
-  }, [orders, activeTab, categoryFilter, datePreset, debouncedSearch]);
+  }, [orders, activeTab, categoryFilter, datePreset, debouncedSearch, notificationRecord]);
 
   const pagination = usePagination(filteredOrders, 8);
 

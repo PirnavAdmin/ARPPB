@@ -59,6 +59,7 @@ export function OTPConfirmations() {
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearch = useDebounce(searchQuery, 200);
   const [otpStatusFilter, setOtpStatusFilter] = useState('All');
+  const notificationRecord = new URLSearchParams(window.location.search).get('notificationRecord');
 
   // Verify / Reject Modal State
   const [verifyingId, setVerifyingId] = useState(null);
@@ -143,6 +144,7 @@ export function OTPConfirmations() {
   const filteredConfirmations = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
     return confirmations.filter((c) => {
+      if (notificationRecord && ![c.id, c.transactionId, c.orderId].some((value) => String(value || '').toLowerCase() === notificationRecord.toLowerCase())) return false;
       if (activeTab === 'Pending' && !['Pending', 'Sent'].includes(c.otpStatus)) {
         return false;
       }
@@ -174,7 +176,7 @@ export function OTPConfirmations() {
       }
       return true;
     });
-  }, [confirmations, activeTab, otpStatusFilter, debouncedSearch]);
+  }, [confirmations, activeTab, otpStatusFilter, debouncedSearch, notificationRecord]);
 
   const pagination = usePagination(filteredConfirmations, 8);
 

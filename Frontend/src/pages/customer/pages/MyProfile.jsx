@@ -112,6 +112,7 @@ export function MyProfile() {
   }, [refreshProfile]);
 
   const [isEditing, setIsEditing] = useState(false);
+  const notificationField = new URLSearchParams(window.location.search).get('notificationField');
   const [formData, setFormData] = useState({
     fullName: profile.fullName || '',
     mobileNumber: profile.mobileNumber || '',
@@ -136,6 +137,40 @@ export function MyProfile() {
   const [modalDemoOtp, setModalDemoOtp] = useState('');
   const [newNumberErrors, setNewNumberErrors] = useState('');
   const [isSendingOTP, setIsSendingOTP] = useState(false);
+
+  useEffect(() => {
+    const fieldIds = {
+      Name: 'fullName',
+      'Phone Number': 'mobileNumber',
+      Email: 'email',
+      Address: 'address',
+      District: 'district',
+      State: 'state',
+      'PIN Code': 'pinCode',
+      'Alternate Mobile Number': 'alternateMobileNumber',
+    };
+    const fieldId = fieldIds[notificationField];
+    if (!fieldId) return undefined;
+
+    setFormData({
+      fullName: profile.fullName || '',
+      mobileNumber: profile.mobileNumber || '',
+      email: profile.email || '',
+      profilePhoto: profile.profilePhoto || '',
+      alternateMobileNumber: profile.alternateMobileNumber || '',
+      address: profile.address || '',
+      district: profile.district || '',
+      state: profile.state || '',
+      pinCode: profile.pinCode || '',
+    });
+    setIsEditing(true);
+    const frame = window.requestAnimationFrame(() => {
+      const field = document.getElementById(fieldId);
+      field?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      field?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [notificationField, profile]);
 
   const {
     isOtpSent,

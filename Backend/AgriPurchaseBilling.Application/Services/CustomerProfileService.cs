@@ -66,12 +66,6 @@ namespace AgriPurchaseBilling.Application.Services
             if (profile != null)
             {
                 profile.Addresses = await _repository.GetDeliveryAddressesAsync(customerId, cancellationToken);
-                await TryNotifyAsync(
-                    customerId,
-                    "Profile Updated",
-                    "Your customer profile details were updated.",
-                    "Profile Updated",
-                    cancellationToken);
             }
             return profile;
         }
@@ -96,16 +90,33 @@ namespace AgriPurchaseBilling.Application.Services
             }
 
             _logger.LogInformation("Service: Updating profile for CustomerId: {CustomerId}", customerId);
+            var previousProfile = await _repository.GetProfileAsync(customerId, cancellationToken);
             var profile = await _repository.UpdateProfileAsync(customerId, dto, cancellationToken);
             if (profile != null)
             {
                 profile.Addresses = await _repository.GetDeliveryAddressesAsync(customerId, cancellationToken);
-                await TryNotifyAsync(
-                    customerId,
-                    "Profile Updated",
-                    "Your customer profile details were updated.",
-                    "Profile Updated",
-                    cancellationToken);
+                var changedFields = new (string Name, string? Previous, string? Current)[]
+                {
+                    ("Name", previousProfile?.FullName, profile.FullName),
+                    ("Email", previousProfile?.Email, profile.Email),
+                    ("Address", previousProfile?.Address, profile.Address),
+                    ("District", previousProfile?.District, profile.District),
+                    ("State", previousProfile?.State, profile.State),
+                    ("PIN Code", previousProfile?.PinCode, profile.PinCode),
+                    ("Alternate Mobile Number", previousProfile?.AlternateMobileNumber, profile.AlternateMobileNumber),
+                    ("Profile Image", previousProfile?.ProfilePhoto, profile.ProfilePhoto)
+                };
+
+                foreach (var field in changedFields.Where(field =>
+                    !string.Equals(field.Previous?.Trim(), field.Current?.Trim(), StringComparison.Ordinal)))
+                {
+                    await TryNotifyAsync(
+                        customerId,
+                        $"{field.Name} Updated",
+                        $"{field.Name} was updated to {field.Current}.",
+                        "Profile Updated",
+                        cancellationToken);
+                }
             }
             return profile;
         }
@@ -333,6 +344,13 @@ namespace AgriPurchaseBilling.Application.Services
             }
 
             updatedProfile.Addresses = await _repository.GetDeliveryAddressesAsync(customerId, cancellationToken);
+
+            await TryNotifyAsync(
+                customerId,
+                "Phone Number Updated",
+                $"Phone Number was updated to {updatedProfile.MobileNumber}.",
+                "Profile Updated",
+                cancellationToken);
 
             _logger.LogInformation("Service: Successfully verified OTP and updated mobile number for CustomerId: {CustomerId}", customerId);
             return updatedProfile;

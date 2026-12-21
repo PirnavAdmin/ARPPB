@@ -1697,9 +1697,13 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
         }
       }
 
+      if (token) {
+        await loadNotifications({ force: true });
+      }
+
       toast.success('Customer profile updated successfully.');
     },
-    [profile, token, user, updateUserMobile]
+    [profile, token, user, updateUserMobile, loadNotifications]
   );
 
   const addDeliveryAddress = useCallback(

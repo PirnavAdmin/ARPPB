@@ -322,6 +322,11 @@ export function mapBackendConfirmationToUiConfirmation(dto = {}, customerId = ''
 export function mapBackendNotificationToUiNotification(dto = {}) {
   if (!dto || typeof dto !== 'object') return null;
 
+  if (
+    dto.title === 'Profile Updated' &&
+    dto.description === 'Your customer profile details were updated.'
+  ) return null;
+
   const id = dto.id;
   const title = dto.title || 'Notification';
   const description = dto.description || '';
@@ -330,15 +335,35 @@ export function mapBackendNotificationToUiNotification(dto = {}) {
   const isRead = Boolean(dto.isRead);
   const timestamp = dto.createdAt ? dto.createdAt.replace('T', ' ').slice(0, 16) : '';
   const relatedId = dto.relatedId || dto.orderCode || dto.transactionCode || '';
+  const fieldName = dto.fieldName || (
+    type === 'Profile Updated' && title.endsWith(' Updated')
+      ? title.slice(0, -' Updated'.length).trim()
+      : undefined
+  );
 
-  let targetPath = '/customer/orders';
-  if (type.includes('OTP') || title.includes('OTP')) {
+  const notificationSource = `${type} ${title}`.toLowerCase();
+  let targetPath = dto.targetPath || '/customer/orders';
+  if (notificationSource.includes('profile') || notificationSource.includes('address')) {
+    targetPath = '/customer/profile';
+  } else if (notificationSource.includes('otp')) {
     targetPath = '/customer/confirmations';
-  } else if (type.includes('Purchase') || title.includes('Purchase')) {
+  } else if (
+    notificationSource.includes('purchase') ||
+    notificationSource.includes('payment') ||
+    notificationSource.includes('settlement')
+  ) {
     targetPath = '/customer/purchase-history';
+  } else if (
+    notificationSource.includes('order') ||
+    notificationSource.includes('dispatch') ||
+    notificationSource.includes('shipped') ||
+    notificationSource.includes('delivered')
+  ) {
+    targetPath = '/customer/orders';
   }
 
   return {
+    ...dto,
     id,
     title,
     description,
@@ -347,6 +372,7 @@ export function mapBackendNotificationToUiNotification(dto = {}) {
     isRead,
     timestamp,
     relatedId,
+    fieldName,
     targetPath,
   };
 }
