@@ -39,7 +39,7 @@ function formatTs(ts) {
   });
 }
 
-export const VendorOrderTransportSection = ({ order, isAccepted }) => {
+export const VendorOrderTransportSection = ({ order, isAccepted, onDispatchUpdated }) => {
   const orderId = order?.orderId ?? order?.orderCode ?? order?.saleId;
   const source = order?.isCustomer ? 'customer' : 'vendor';
   const basePath = `/api/v1/middleman/transaction-history/incoming/${source}/${encodeURIComponent(orderId || '')}`;
@@ -208,7 +208,9 @@ export const VendorOrderTransportSection = ({ order, isAccepted }) => {
       const res = await api.post(
         `${basePath}/dispatch/mark-dispatched`
       );
-      setDispatch(res?.data?.data ?? null);
+      const updated = res?.data?.data ?? null;
+      setDispatch(updated);
+      onDispatchUpdated?.(updated);
       setFeedback({ type: 'success', text: 'Order marked as Dispatched.' });
     } catch (err) {
       setFeedback({ type: 'error', text: err?.response?.data?.message || 'Save transport details before dispatching.' });
@@ -223,7 +225,9 @@ export const VendorOrderTransportSection = ({ order, isAccepted }) => {
     try {
       const res = await api.post(`${basePath}/dispatch/mark-delivered`);
       stopGpsWatcher();
-      setDispatch(res?.data?.data ?? null);
+      const updated = res?.data?.data ?? null;
+      setDispatch(updated);
+      onDispatchUpdated?.(updated);
       setFeedback({ type: 'success', text: res?.data?.message || 'Order marked as Delivered.' });
     } catch (err) {
       setFeedback({ type: 'error', text: err?.response?.data?.message || 'Unable to mark order as Delivered.' });
