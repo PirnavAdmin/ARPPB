@@ -8,7 +8,9 @@ using AgriPurchaseBilling.Domain.Entities;
 using AgriPurchaseBilling.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using AgriPurchaseBilling.Api.Helpers;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace AgriPurchaseBilling.Api.Controllers
 {
@@ -194,6 +196,13 @@ namespace AgriPurchaseBilling.Api.Controllers
                                     }
                                     await _dbContext.SaveChangesAsync(cancellationToken);
                                 }
+                                await CustomerDisplayOrderCodeHelper.AllocateInTransactionAsync(
+                                    _dbContext.Database.GetDbConnection(),
+                                    tx.GetDbTransaction(),
+                                    customerUserId,
+                                    "Vendor",
+                                    ord.Id,
+                                    cancellationToken);
                             }
                         }
                         if (vendorResult.Data?.Otps != null)
@@ -218,6 +227,16 @@ namespace AgriPurchaseBilling.Api.Controllers
                                 foreach (var el in ordersEl.EnumerateArray())
                                 {
                                     mergedOrders.Add(el.Clone());
+                                    if (el.TryGetProperty("id", out var idProp) && idProp.TryGetInt64(out long farmerOrderId) && farmerOrderId > 0)
+                                    {
+                                        await CustomerDisplayOrderCodeHelper.AllocateInTransactionAsync(
+                                            _dbContext.Database.GetDbConnection(),
+                                            tx.GetDbTransaction(),
+                                            customerUserId,
+                                            "Farmer",
+                                            farmerOrderId,
+                                            cancellationToken);
+                                    }
                                 }
                             }
                             if (doc.RootElement.TryGetProperty("otpConfirmations", out var otpsEl) && otpsEl.ValueKind == JsonValueKind.Array)
@@ -485,6 +504,17 @@ namespace AgriPurchaseBilling.Api.Controllers
 
                 _dbContext.VpSales.Add(sale);
                 await _dbContext.SaveChangesAsync(cancellationToken);
+
+                if (_dbContext.Database.CurrentTransaction != null)
+                {
+                    await CustomerDisplayOrderCodeHelper.AllocateInTransactionAsync(
+                        _dbContext.Database.GetDbConnection(),
+                        _dbContext.Database.CurrentTransaction.GetDbTransaction(),
+                        customerUserId,
+                        "Middleman",
+                        sale.Id,
+                        cancellationToken);
+                }
 
                 if (resolvedPaymentMethod == "UPI" || resolvedPaymentMethod == "BankTransfer")
                 {

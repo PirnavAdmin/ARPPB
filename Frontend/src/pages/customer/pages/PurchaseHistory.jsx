@@ -15,6 +15,7 @@ import { useDebounce } from '../../../hooks/useDebounce';
 import { usePagination } from '../../../hooks/usePagination';
 import { formatCurrency } from '../../../utils/formatCurrency';
 import { formatDate, isDateInRange } from '../../../utils/formatDate';
+import CompactOrderId from '../components/CompactOrderId';
 import CustomerPageHeader from '../components/CustomerPageHeader';
 import CustomerStatCard from '../components/CustomerStatCard';
 import CustomerSearch from '../components/CustomerSearch';
@@ -57,6 +58,7 @@ export function PurchaseHistory() {
 
       if (q) {
         const hit = [
+          item.displayOrderId,
           item.transactionId,
           item.orderId,
           item.productName,
@@ -159,13 +161,20 @@ export function PurchaseHistory() {
 
   const columns = [
     {
-      key: 'transactionId',
-      label: 'Transaction ID',
+      key: 'displayOrderId',
+      label: 'Order ID',
       sortable: true,
+      sortAccessor: (row) => {
+        const match = String(row.displayOrderId || '').match(/(\d+)$/);
+        return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
+      },
       render: (row) => (
         <div>
-          <span className="font-bold text-[#0F766E] block">{row.transactionId}</span>
-          <span className="text-[11px] font-mono text-[#64748B]">{row.orderId}</span>
+          <CompactOrderId
+            value={row.displayOrderId || '—'}
+            showCopy={Boolean(row.displayOrderId)}
+            className="font-bold text-[#0F766E]"
+          />
         </div>
       ),
     },
@@ -380,10 +389,10 @@ export function PurchaseHistory() {
       <CustomerModal
         isOpen={Boolean(selectedTxn)}
         onClose={() => setSelectedTxn(null)}
-        title={`Purchase Transaction Details – ${selectedTxn?.transactionId || ''}`}
+        title={`Purchase Transaction Details – ${selectedTxn?.displayOrderId || ''}`}
         subtitle={
           selectedTxn
-            ? `Linked Order: ${selectedTxn.orderId} • Lot ${selectedTxn.batchReference || 'Standard'}`
+            ? `Linked Order: ${selectedTxn.displayOrderId || '—'} • Lot ${selectedTxn.batchReference || 'Standard'}`
             : ''
         }
         size="md"
@@ -401,8 +410,12 @@ export function PurchaseHistory() {
           <div className="space-y-4 text-xs">
             <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] grid grid-cols-2 gap-3">
               <div>
-                <span className="text-[#64748B] block">Transaction ID</span>
-                <span className="font-bold text-[#0F766E]">{selectedTxn.transactionId}</span>
+                <span className="text-[#64748B] block">Order ID</span>
+                <CompactOrderId
+                  value={selectedTxn.displayOrderId || '—'}
+                  showCopy={Boolean(selectedTxn.displayOrderId)}
+                  className="font-bold text-[#0F766E]"
+                />
               </div>
               <div>
                 <span className="text-[#64748B] block">Status</span>

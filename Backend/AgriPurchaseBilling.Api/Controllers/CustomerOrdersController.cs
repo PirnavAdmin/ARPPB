@@ -170,6 +170,8 @@ namespace AgriPurchaseBilling.Api.Controllers
                     .Skip((requestedPage - 1) * requestedPageSize)
                     .Take(requestedPageSize)
                     .ToList();
+
+                await AttachDisplayOrderIdsAsync(customerUserId, result.Data.Items, cancellationToken);
             }
             return result.Success ? Ok(result) : BadRequest(result);
         }
@@ -289,7 +291,115 @@ namespace AgriPurchaseBilling.Api.Controllers
                 return BadRequest(result);
             }
 
+            if (result.Data != null)
+            {
+                result.Data.DisplayOrderId = await ResolveDisplayOrderIdAsync(customerUserId, result.Data.Id, result.Data.OrderId, cancellationToken);
+            }
+
             return Ok(result);
+        }
+
+        private async Task AttachDisplayOrderIdsAsync(long customerUserId, IReadOnlyList<CustomerOrderListDto> items, CancellationToken ct)
+        {
+            if (items == null || items.Count == 0) return;
+
+            await using var conn = new MySqlConnector.MySqlConnection(_connectionString);
+            await conn.OpenAsync(ct);
+
+            var existing = new Dictionary<(string SellerType, long SourceId), string>();
+            await using (var cmd = new MySqlConnector.MySqlCommand(
+                "SELECT seller_type, source_order_id, display_order_code FROM customer_display_order_codes WHERE customer_user_id = @uid;", conn))
+            {
+                cmd.Parameters.AddWithValue("@uid", customerUserId);
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                while (await r.ReadAsync(ct))
+                {
+                    existing[(r.GetString(0), r.GetInt64(1))] = r.GetString(2);
+                }
+            }
+
+            foreach (var item in items)
+            {
+                string sellerType = InferSellerType(item.OrderId, null);
+                if (existing.TryGetValue((sellerType, item.Id), out var code))
+                {
+                    item.DisplayOrderId = code;
+                }
+            }
+        }
+
+        private async Task<string> ResolveDisplayOrderIdAsync(long customerUserId, long sourceOrderId, string orderCode, CancellationToken ct)
+        {
+            await using var conn = new MySqlConnector.MySqlConnection(_connectionString);
+            await conn.OpenAsync(ct);
+            string sellerType = InferSellerType(orderCode, null);
+
+            await using (var cmd = new MySqlConnector.MySqlCommand(
+                "SELECT display_order_code FROM customer_display_order_codes WHERE customer_user_id = @uid AND seller_type = @st AND source_order_id = @sid LIMIT 1;", conn))
+            {
+                cmd.Parameters.AddWithValue("@uid", customerUserId);
+                cmd.Parameters.AddWithValue("@st", sellerType);
+                cmd.Parameters.AddWithValue("@sid", sourceOrderId);
+                var val = await cmd.ExecuteScalarAsync(ct);
+                if (val != null && val != DBNull.Value) return val.ToString()!;
+            }
+
+            return null;
+        }
+
+        private static string InferSellerType(string? orderCode, string? sellerType)
+        {
+            if (!string.IsNullOrWhiteSpace(sellerType)) return sellerType.Trim();
+            if (!string.IsNullOrWhiteSpace(orderCode))
+            {
+                if (orderCode.StartsWith("FM-", StringComparison.OrdinalIgnoreCase)) return "Farmer";
+                if (orderCode.StartsWith("ORD-MM-", StringComparison.OrdinalIgnoreCase) ||
+                    orderCode.StartsWith("CUS-SAL-", StringComparison.OrdinalIgnoreCase)) return "Middleman";
+            }
+            return "Vendor";
+        }
+
+        private static async Task<string> AllocateDisplayOrderIdAsync(MySqlConnector.MySqlConnection conn, long customerUserId, string sellerType, long sourceOrderId, CancellationToken ct)
+        {
+            await using var tx = await conn.BeginTransactionAsync(ct);
+
+            await using (var initCmd = new MySqlConnector.MySqlCommand(
+                "INSERT IGNORE INTO customer_order_sequences (customer_user_id, next_seq) VALUES (@uid, 1);", conn, tx))
+            {
+                initCmd.Parameters.AddWithValue("@uid", customerUserId);
+                await initCmd.ExecuteNonQueryAsync(ct);
+            }
+
+            int seq = 1;
+            await using (var lockCmd = new MySqlConnector.MySqlCommand(
+                "SELECT next_seq FROM customer_order_sequences WHERE customer_user_id = @uid FOR UPDATE;", conn, tx))
+            {
+                lockCmd.Parameters.AddWithValue("@uid", customerUserId);
+                var obj = await lockCmd.ExecuteScalarAsync(ct);
+                seq = obj != null && obj != DBNull.Value ? Convert.ToInt32(obj) : 1;
+            }
+
+            string displayCode = $"ORD-{seq:D4}";
+
+            await using (var insCmd = new MySqlConnector.MySqlCommand(
+                "INSERT IGNORE INTO customer_display_order_codes (customer_user_id, seller_type, source_order_id, display_order_code, created_at) VALUES (@uid, @st, @sid, @code, UTC_TIMESTAMP(6));", conn, tx))
+            {
+                insCmd.Parameters.AddWithValue("@uid", customerUserId);
+                insCmd.Parameters.AddWithValue("@st", sellerType);
+                insCmd.Parameters.AddWithValue("@sid", sourceOrderId);
+                insCmd.Parameters.AddWithValue("@code", displayCode);
+                int rows = await insCmd.ExecuteNonQueryAsync(ct);
+                if (rows > 0)
+                {
+                    await using var updCmd = new MySqlConnector.MySqlCommand(
+                        "UPDATE customer_order_sequences SET next_seq = next_seq + 1 WHERE customer_user_id = @uid;", conn, tx);
+                    updCmd.Parameters.AddWithValue("@uid", customerUserId);
+                    await updCmd.ExecuteNonQueryAsync(ct);
+                }
+            }
+
+            await tx.CommitAsync(ct);
+            return displayCode;
         }
 
         /// <summary>

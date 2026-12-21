@@ -239,14 +239,10 @@ export function MyOrders() {
       sortable: true,
       render: (row) => (
         <div className="min-w-0 leading-tight">
-          <CompactOrderId value={row.id} className="font-bold text-[#0F766E]" />
-          {row.transactionId && (
-            <CompactOrderId
-              value={row.transactionId}
-              className="text-[11px] font-mono text-[#64748B] mt-0.5"
-              showCopy={false}
-            />
-          )}
+          <CompactOrderId
+            value={row.displayOrderId || row.id}
+            className="font-bold text-[#0F766E]"
+          />
         </div>
       ),
     },

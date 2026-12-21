@@ -15,6 +15,7 @@ import { useDebounce } from '../../../hooks/useDebounce';
 import { usePagination } from '../../../hooks/usePagination';
 import { formatCurrency } from '../../../utils/formatCurrency';
 import CustomerPageHeader from '../components/CustomerPageHeader';
+import CompactOrderId from '../components/CompactOrderId';
 import CustomerStatCard from '../components/CustomerStatCard';
 import CustomerSearch from '../components/CustomerSearch';
 import CustomerFilters from '../components/CustomerFilters';
@@ -166,6 +167,7 @@ export function OTPConfirmations() {
       if (q) {
         const hit = [
           c.id,
+          c.displayOrderId,
           c.transactionId,
           c.orderId,
           c.product,
@@ -296,16 +298,17 @@ export function OTPConfirmations() {
 
   const columns = [
     {
-      key: 'transactionId',
-      label: 'Transaction ID',
+      key: 'displayOrderId',
+      label: 'Order ID',
       align: 'center',
       widthClass: 'w-[11%]',
       sortable: true,
       render: (row) => (
         <div className="flex items-center justify-center">
-          <span className="font-bold text-[#0F766E] whitespace-nowrap">
-            {row.transactionId}
-          </span>
+          <CompactOrderId
+            value={row.displayOrderId || row.orderId || row.transactionId}
+            className="font-bold text-[#0F766E]"
+          />
         </div>
       ),
     },
@@ -570,10 +573,10 @@ export function OTPConfirmations() {
           setFeedback(null);
           setIsRejectingMode(false);
         }}
-        title={`Verify OTP – ${verifyingRecord?.orderId || verifyingRecord?.transactionId || ''}`}
+        title={`Verify OTP – ${verifyingRecord?.displayOrderId || verifyingRecord?.orderId || verifyingRecord?.transactionId || ''}`}
         subtitle={
           verifyingRecord
-            ? `Order: ${verifyingRecord.orderId || verifyingRecord.transactionId} • Seller(s): ${verifyingRecord.sellerSummary || verifyingRecord.sellerName || 'Verified Seller'} • Customer: ${profile.customerId}`
+            ? `Order: ${verifyingRecord.displayOrderId || verifyingRecord.orderId || verifyingRecord.transactionId} • Seller(s): ${verifyingRecord.sellerSummary || verifyingRecord.sellerName || 'Verified Seller'} • Customer: ${profile.customerId}`
             : ''
         }
         size="md"
@@ -850,7 +853,7 @@ export function OTPConfirmations() {
               <div>
                 <span className="text-[#64748B] block">Order Reference</span>
                 <span className="font-semibold text-[#0F172A]">
-                  {detailsRecord.orderId || '—'}
+                  {detailsRecord.displayOrderId || detailsRecord.orderId || '—'}
                 </span>
               </div>
               <div>

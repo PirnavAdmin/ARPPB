@@ -247,7 +247,54 @@ namespace AgriPurchaseBilling.Api.Controllers
                         .ToList();
                 }
             }
+            if (result.Success && result.Data?.Items != null && result.Data.Items.Count > 0)
+            {
+                await AttachConfirmationDisplayOrderIdsAsync(customerUserId, result.Data.Items, cancellationToken);
+            }
             return result.Success ? Ok(result) : BadRequest(result);
+        }
+
+        private async Task AttachConfirmationDisplayOrderIdsAsync(
+            long customerUserId,
+            IReadOnlyList<CustomerConfirmationListDto> items,
+            CancellationToken ct)
+        {
+            var connStr = HttpContext.RequestServices.GetRequiredService<AppDbContext>().Database.GetConnectionString();
+            await using var conn = new MySqlConnector.MySqlConnection(connStr);
+            await conn.OpenAsync(ct);
+
+            var byOrderCode = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            const string sql = @"
+                SELECT s.order_code, c.display_order_code
+                FROM customer_display_order_codes c
+                JOIN vp_sales s ON c.seller_type IN ('Vendor', 'Middleman') AND c.source_order_id = s.id
+                WHERE c.customer_user_id = @uid
+                UNION ALL
+                SELECT f.farmer_order_code AS order_code, c.display_order_code
+                FROM customer_display_order_codes c
+                JOIN customer_farmer_order_links f ON c.seller_type = 'Farmer' AND c.source_order_id = f.id
+                WHERE c.customer_user_id = @uid;";
+
+            await using (var cmd = new MySqlConnector.MySqlCommand(sql, conn))
+            {
+                cmd.Parameters.AddWithValue("@uid", customerUserId);
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                while (await r.ReadAsync(ct))
+                {
+                    if (!r.IsDBNull(0) && !r.IsDBNull(1))
+                    {
+                        byOrderCode[r.GetString(0)] = r.GetString(1);
+                    }
+                }
+            }
+
+            foreach (var item in items)
+            {
+                if (!string.IsNullOrWhiteSpace(item.OrderId) && byOrderCode.TryGetValue(item.OrderId, out var code))
+                {
+                    item.DisplayOrderId = code;
+                }
+            }
         }
 
         /// <summary>

@@ -51,6 +51,7 @@ namespace AgriPurchaseBilling.Application.DTOs
     {
         public long Id { get; set; }
         public string OrderId { get; set; } = string.Empty;
+        public string? DisplayOrderId { get; set; }
         public string? TransactionId { get; set; }
         public DateTime OrderDate { get; set; }
         public string Product { get; set; } = string.Empty;
@@ -77,6 +78,7 @@ namespace AgriPurchaseBilling.Application.DTOs
     {
         public long Id { get; set; }
         public string OrderId { get; set; } = string.Empty;
+        public string? DisplayOrderId { get; set; }
         public string? TransactionId { get; set; }
         public DateTime OrderDate { get; set; }
         public string OrderStatus { get; set; } = string.Empty;
@@ -106,6 +108,7 @@ namespace AgriPurchaseBilling.Application.DTOs
     public class CustomerOrderPaymentDetailsDto
     {
         public string OrderId { get; set; } = string.Empty;
+        public string? DisplayOrderId { get; set; }
         public long VendorId { get; set; }
         public string SellerName { get; set; } = string.Empty;
         public decimal AmountPayable { get; set; }

@@ -51,6 +51,7 @@ namespace AgriPurchaseBilling.Application.DTOs
         public long SaleId { get; set; }
         public string TransactionId { get; set; } = string.Empty;
         public string OrderId { get; set; } = string.Empty;
+        public string? DisplayOrderId { get; set; }
 
         [JsonPropertyName("batchReference")]
         public string? LotId { get; set; }
@@ -81,6 +82,7 @@ namespace AgriPurchaseBilling.Application.DTOs
         public long Id { get; set; }
         public string TransactionId { get; set; } = string.Empty;
         public string OrderId { get; set; } = string.Empty;
+        public string? DisplayOrderId { get; set; }
 
         [JsonPropertyName("batchReference")]
         public string? LotId { get; set; }

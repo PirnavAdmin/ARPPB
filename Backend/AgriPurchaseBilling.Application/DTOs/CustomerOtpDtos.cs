@@ -40,6 +40,7 @@ namespace AgriPurchaseBilling.Application.DTOs
         public long Id { get; set; }
         public string ConfirmationCode { get; set; } = string.Empty;
         public string OrderId { get; set; } = string.Empty;
+        public string? DisplayOrderId { get; set; }
         public string TransactionId { get; set; } = string.Empty;
 
         [JsonPropertyName("product")]
@@ -80,6 +81,7 @@ namespace AgriPurchaseBilling.Application.DTOs
         public long Id { get; set; }
         public string ConfirmationCode { get; set; } = string.Empty;
         public string OrderId { get; set; } = string.Empty;
+        public string? DisplayOrderId { get; set; }
         public string TransactionId { get; set; } = string.Empty;
 
         [JsonPropertyName("product")]

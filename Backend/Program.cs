@@ -162,6 +162,7 @@ builder.Services.AddResponseCompression(options =>
 builder.Services.AddMemoryCache();
 
 // CONTROLLERS AND JSON
+builder.Services.AddSignalR();
 builder.Services
     .AddControllers()
     .AddJsonOptions(options =>
@@ -297,6 +298,7 @@ app.UseAuthorization();
 
 // MAP CONTROLLERS
 app.MapControllers();
+app.MapHub<AgriPurchaseBilling.Api.Hubs.OrderTrackingHub>("/hubs/order-tracking");
 
 // REDIRECT ROOT TO SWAGGER UI (Supports GET and HEAD for tunnel/health probes)
 app.MapMethods("/", new[] { "GET", "HEAD" }, () => Results.Redirect("/swagger")).ExcludeFromDescription();

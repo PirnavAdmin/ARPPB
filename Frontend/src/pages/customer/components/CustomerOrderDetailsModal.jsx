@@ -15,6 +15,7 @@ import {
   Truck,
 } from 'lucide-react';
 import CustomerModal from './CustomerModal';
+import OrderFulfillmentPipeline from './OrderFulfillmentPipeline';
 import CustomerStatusBadge from './CustomerStatusBadge';
 import LiveVehicleTrackingSection from './LiveVehicleTrackingSection';
 import { formatCurrency } from '../../../utils/formatCurrency';
@@ -89,7 +90,7 @@ export function CustomerOrderDetailsModal({
     <CustomerModal
       isOpen={isOpen}
       onClose={onClose}
-      title={`Order Details – ${order.id}`}
+      title={`Order Details – ${order.displayOrderId || order.id}`}
       subtitle={`Transaction Reference: ${order.transactionId || '—'} | Status: ${order.orderStatus}`}
       size="xl"
       footer={
@@ -148,75 +149,15 @@ export function CustomerOrderDetailsModal({
     >
       <div className="space-y-5">
         {/* 7-Stage Fulfilment Pipeline Stepper */}
-        <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#0F172A]">
-              Order Fulfilment Pipeline
-            </span>
-            {isCancelled ? (
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#DC2626]">
-                <XCircle className="w-4 h-4" />
-                {terminalLabel}
-              </span>
-            ) : (
-              <span className="text-xs font-semibold text-[#0F766E]">
-                Stage {Math.max(1, currentIdx + 1)} of {PIPELINE_STEPS.length}:{' '}
-                <strong>{order.orderStatus}</strong>
-              </span>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-7 gap-2">
-            {PIPELINE_STEPS.map((step, idx) => {
-              const isCompleted = !isCancelled && idx <= currentIdx;
-              const isCurrent = !isCancelled && idx === currentIdx;
-              const log = timeline.find((t) => t.status === step);
-
-              return (
-                <div
-                  key={step}
-                  className={`p-2.5 rounded-lg border text-xs transition-all ${
-                    isCurrent
-                      ? 'bg-[#CCFBF1] border-[#0F766E] text-[#0F766E] shadow-xs'
-                      : isCompleted
-                      ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
-                      : 'bg-white border-[#E2E8F0] text-[#64748B] opacity-75'
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5 font-bold mb-1">
-                    {isCompleted ? (
-                      <CheckCircle2
-                        className={`w-4 h-4 shrink-0 ${
-                          isCurrent ? 'text-[#0F766E]' : 'text-[#16A34A]'
-                        }`}
-                      />
-                    ) : (
-                      <Circle className="w-3.5 h-3.5 shrink-0 text-[#64748B]" />
-                    )}
-                    <span className="truncate">{step}</span>
-                  </div>
-                  <div className="text-[10px] leading-tight truncate opacity-80">
-                    {log ? log.timestamp : isCompleted ? 'Completed' : 'Pending'}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {isCancelled && (
-            <div className="mt-3 p-3 rounded-lg bg-[#FEE2E2] border border-[#DC2626]/20 text-xs text-[#DC2626] flex items-start gap-2">
-              <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <div>
-                <span className="font-bold block">{terminalLabel}</span>
-                <span>
-                  {order.rejectionReason ||
-                    order.cancellationReason ||
-                    'This order was cancelled or rejected prior to dispatch.'}
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
+        <OrderFulfillmentPipeline
+          steps={PIPELINE_STEPS}
+          currentIdx={currentIdx}
+          orderStatus={order.orderStatus}
+          timeline={timeline}
+          isCancelled={isCancelled}
+          terminalLabel={terminalLabel}
+          cancellationReason={order.rejectionReason || order.cancellationReason}
+        />
 
         {/* Delivery, Product & Financial Info Grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
