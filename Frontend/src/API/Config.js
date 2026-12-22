@@ -209,13 +209,13 @@ export function saveAuthTokens({
                     refreshTokenExpiresAt: refreshTokenExpiresAt || parsed.refreshTokenExpiresAt,
                     user: parsed.user
                         ? {
-                              ...parsed.user,
-                              accessToken: accessToken || parsed.user.accessToken,
-                              refreshToken: refreshToken || parsed.user.refreshToken,
-                              expiresAt: expiresAt || parsed.user.expiresAt,
-                              refreshTokenExpiresAt:
-                                  refreshTokenExpiresAt || parsed.user.refreshTokenExpiresAt,
-                          }
+                            ...parsed.user,
+                            accessToken: accessToken || parsed.user.accessToken,
+                            refreshToken: refreshToken || parsed.user.refreshToken,
+                            expiresAt: expiresAt || parsed.user.expiresAt,
+                            refreshTokenExpiresAt:
+                                refreshTokenExpiresAt || parsed.user.refreshTokenExpiresAt,
+                        }
                         : parsed.user,
                 };
                 storage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(updated));
