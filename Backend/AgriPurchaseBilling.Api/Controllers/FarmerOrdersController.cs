@@ -16,10 +16,12 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
     public class FarmerOrdersController : FarmerApiControllerBase
     {
         private readonly IFarmerOrderService _orderService;
+        private readonly IFarmerPaymentService _paymentService;
 
-        public FarmerOrdersController(IFarmerOrderService orderService)
+        public FarmerOrdersController(IFarmerOrderService orderService, IFarmerPaymentService paymentService)
         {
             _orderService = orderService;
+            _paymentService = paymentService;
         }
 
         [HttpGet("summary")]
@@ -456,6 +458,30 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             lastLongitude = r.IsDBNull(r.GetOrdinal("last_longitude")) ? (decimal?)null : r.GetDecimal("last_longitude"),
             lastLocationAt = r.IsDBNull(r.GetOrdinal("last_location_at")) ? (System.DateTime?)null : r.GetDateTime("last_location_at"),
         };
+
+        [HttpGet("{id}/payments")]
+        [ProducesResponseType(typeof(ApiResponse<FarmerOrderPaymentDetailsDto>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetOrderPayments(string id, CancellationToken ct = default)
+        {
+            long userId = ResolveUserId(null);
+            if (userId <= 0) return Unauthorized(ApiResponse<FarmerOrderPaymentDetailsDto>.Fail("Unable to determine authenticated farmer."));
+            var res = await _paymentService.GetOrderPaymentsAsync(userId, id, ct);
+            return res.Success ? Ok(res) : NotFound(res);
+        }
+
+        [HttpPost("{id}/payments/{attemptId:long}/verify")]
+        [ProducesResponseType(typeof(ApiResponse<FarmerOrderPaymentDetailsDto>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> VerifyPaymentAttempt(
+            string id,
+            long attemptId,
+            [FromBody] FarmerVerifyPaymentRequestDto? request = null,
+            CancellationToken ct = default)
+        {
+            long userId = ResolveUserId(null);
+            if (userId <= 0) return Unauthorized(ApiResponse<FarmerOrderPaymentDetailsDto>.Fail("Unable to determine authenticated farmer."));
+            var res = await _paymentService.VerifyOrRejectPaymentAttemptAsync(userId, id, attemptId, request, ct);
+            return res.Success ? Ok(res) : BadRequest(res);
+        }
 
         public sealed class FmUpsertDispatchRequest
         {
