@@ -86,7 +86,7 @@ builder.Services.AddVendorOperationsModule(connectionString);
 builder.Services.AddVendorPortalModule();
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient("TomTom");
-builder.Services.AddScoped<AgriPurchaseBilling.Api.Services.TomTomRoutingService>();
+builder.Services.AddSingleton<AgriPurchaseBilling.Api.Services.TomTomRoutingService>();
 builder.Services.AddScoped<AgriPurchaseBilling.Api.Controllers.VendorPortal.VendorPortalExceptionFilter>();
 builder.Services.AddFarmerSalesModule();
 builder.Services.AddFarmerNotificationsModule();
