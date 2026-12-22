@@ -1147,6 +1147,26 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 }
             }
 
+            var pendingKgByUserCrop = new Dictionary<(long MiddlemanId, string CropKey), decimal>();
+            await using (var resCmd = conn.CreateCommand())
+            {
+                resCmd.CommandText = "CALL sp_MiddlemanGetPendingReservedByUserIds(@p_user_ids);";
+                AddParam(resCmd, "@p_user_ids", string.Join(",", ids));
+
+                await using var resReader = await resCmd.ExecuteReaderAsync(cancellationToken);
+                while (await resReader.ReadAsync(cancellationToken))
+                {
+                    var mmId = SafeLong(resReader["middleman_id"]);
+                    var cropKey = NormalizeCropKey(SafeString(resReader["norm_crop"]));
+                    var pendingKg = SafeDecimal(resReader["pending_kg"]);
+                    if (mmId > 0 && !string.IsNullOrEmpty(cropKey) && pendingKg > 0m)
+                    {
+                        var key = (mmId, cropKey);
+                        pendingKgByUserCrop[key] = pendingKgByUserCrop.GetValueOrDefault(key) + pendingKg;
+                    }
+                }
+            }
+
             foreach (var byUser in rawRows.GroupBy(r => r.MiddlemanId))
             {
                 var aggregated = new List<VendorMiddlemanAvailableProductDto>();
@@ -1167,10 +1187,12 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         weightedRateSum += ratePerTargetUnit * rowKg;
                     }
 
-                    var totalQtyInTargetUnit = Math.Round(totalKg / targetFactor, 2, MidpointRounding.AwayFromZero);
+                    var avgRate = totalKg > 0m ? Math.Round(weightedRateSum / totalKg, 2, MidpointRounding.AwayFromZero) : primaryRow.AvgRate;
+                    var reservedKg = pendingKgByUserCrop.GetValueOrDefault((byUser.Key, cropGroup.Key));
+                    var netKg = Math.Max(0m, totalKg - reservedKg);
+                    var totalQtyInTargetUnit = Math.Round(netKg / targetFactor, 2, MidpointRounding.AwayFromZero);
                     if (totalQtyInTargetUnit <= 0m) continue;
 
-                    var avgRate = totalKg > 0m ? Math.Round(weightedRateSum / totalKg, 2, MidpointRounding.AwayFromZero) : primaryRow.AvgRate;
                     aggregated.Add(new VendorMiddlemanAvailableProductDto
                     {
                         InventoryId = primaryRow.Id,

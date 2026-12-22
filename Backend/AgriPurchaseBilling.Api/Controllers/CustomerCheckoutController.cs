@@ -302,6 +302,12 @@ namespace AgriPurchaseBilling.Api.Controllers
                 .ToListAsync(cancellationToken);
 
             var invMap = inventoryRows.ToDictionary(m => m.Id);
+            var conn = _dbContext.Database.GetDbConnection();
+            var dbTx = _dbContext.Database.CurrentTransaction?.GetDbTransaction();
+
+            // Aggregate requested quantities per (MiddlemanId, normalized crop) so even
+            // multiple batches of the same crop in one cart cannot exceed net stock
+            var combinedByCrop = new Dictionary<(long MiddlemanId, string CropKey), (long SampleInvId, decimal TotalInSampleUnit, string SampleUnit)>();
             foreach (var kvp in combinedByInvId)
             {
                 if (!invMap.TryGetValue(kvp.Key, out var inv))
@@ -314,14 +320,45 @@ namespace AgriPurchaseBilling.Api.Controllers
                     return (false, $"Order quantity for '{inv.CropName}' must be greater than zero.", createdOrderSummaries, createdOtpSummaries);
                 }
 
-                if (inv.AvailableQuantity <= 0m)
-                {
-                    return (false, $"Insufficient available stock. Only 0 {inv.Unit} are available.", createdOrderSummaries, createdOtpSummaries);
-                }
+                string cropKey = NormalizeAlnumCrop(inv.CropName);
+                string itemUnit = string.IsNullOrWhiteSpace(inv.Unit) ? "Quintal" : inv.Unit.Trim();
+                var groupKey = (inv.MiddlemanId, cropKey);
 
-                if (kvp.Value > inv.AvailableQuantity)
+                if (combinedByCrop.TryGetValue(groupKey, out var existing))
                 {
-                    return (false, $"Insufficient available stock. Only {inv.AvailableQuantity:0.##} {inv.Unit} are available.", createdOrderSummaries, createdOtpSummaries);
+                    decimal itemKg = kvp.Value * GetUnitKgFactor(itemUnit);
+                    decimal existingFactor = GetUnitKgFactor(existing.SampleUnit);
+                    decimal convertedQty = existingFactor > 0m ? itemKg / existingFactor : kvp.Value;
+                    combinedByCrop[groupKey] = (existing.SampleInvId, existing.TotalInSampleUnit + convertedQty, existing.SampleUnit);
+                }
+                else
+                {
+                    combinedByCrop[groupKey] = (kvp.Key, kvp.Value, itemUnit);
+                }
+            }
+
+            foreach (var entry in combinedByCrop.Values)
+            {
+                try
+                {
+                    await using var stockCmd = conn.CreateCommand();
+                    stockCmd.Transaction = dbTx;
+                    stockCmd.CommandText = "CALL sp_CustomerValidateMiddlemanOrderStock(@p_inv_id, @p_qty);";
+                    var pInv = stockCmd.CreateParameter();
+                    pInv.ParameterName = "@p_inv_id";
+                    pInv.Value = entry.SampleInvId;
+                    stockCmd.Parameters.Add(pInv);
+                    var pQty = stockCmd.CreateParameter();
+                    pQty.ParameterName = "@p_qty";
+                    pQty.Value = Math.Round(entry.TotalInSampleUnit, 4, MidpointRounding.AwayFromZero);
+                    stockCmd.Parameters.Add(pQty);
+                    await stockCmd.ExecuteNonQueryAsync(cancellationToken);
+                }
+                catch (MySqlConnector.MySqlException ex) when (ex.SqlState == "45000")
+                {
+                    var sep = ex.Message.IndexOf('|');
+                    string msg = sep >= 0 ? ex.Message[(sep + 1)..] : ex.Message;
+                    return (false, msg, createdOrderSummaries, createdOtpSummaries);
                 }
             }
 
@@ -618,6 +655,27 @@ namespace AgriPurchaseBilling.Api.Controllers
             }
 
             return (true, null, createdOrderSummaries, createdOtpSummaries);
+        }
+
+        private static string NormalizeAlnumCrop(string? cropName)
+        {
+            if (string.IsNullOrWhiteSpace(cropName)) return string.Empty;
+            var sb = new StringBuilder(cropName.Length);
+            foreach (char ch in cropName.Trim().ToLowerInvariant())
+            {
+                if (char.IsLetterOrDigit(ch)) sb.Append(ch);
+            }
+            return sb.ToString();
+        }
+
+        private static decimal GetUnitKgFactor(string? unit)
+        {
+            string u = (unit ?? string.Empty).Trim().ToLowerInvariant();
+            if (u.Contains("quintal") || u.Contains("qtl")) return 100m;
+            if (u == "mt" || u.Contains("metric ton") || u.Contains("tonne") || u.Contains("ton")) return 1000m;
+            if (u is "g" or "gm" or "gms" || u.Contains("gram")) return 0.001m;
+            if (u.Contains("bag")) return 50m;
+            return 1m;
         }
 
         private bool TryGetAuthenticatedCustomerUserId(out long userId)

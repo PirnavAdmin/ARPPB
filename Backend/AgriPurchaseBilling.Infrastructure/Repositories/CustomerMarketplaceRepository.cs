@@ -178,6 +178,12 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     .ToListAsync(cancellationToken);
             }
 
+            await ApplyMiddlemanPendingReservationsAsync(rows, cancellationToken);
+            if (query.InStockOnly)
+            {
+                rows = rows.Where(x => x.AvailableQuantity > 0m).ToList();
+            }
+
             int totalPages = totalCount == 0
                 ? 0
                 : (int)Math.Ceiling(totalCount / (double)query.PageSize);
@@ -207,6 +213,8 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             {
                 return null;
             }
+
+            await ApplyMiddlemanPendingReservationsAsync(new List<MarketplaceProductProjection> { row }, cancellationToken);
 
             return new CustomerMarketplaceProductDetailDto
             {
@@ -479,6 +487,142 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             return !string.IsNullOrWhiteSpace(profileBusinessName)
                 ? profileBusinessName.Trim()
                 : userFullName.Trim();
+        }
+
+        private async Task ApplyMiddlemanPendingReservationsAsync(
+            List<MarketplaceProductProjection> rows,
+            CancellationToken cancellationToken)
+        {
+            var mmUserIds = rows
+                .Where(r => string.Equals(r.SellerType, "Middleman", StringComparison.OrdinalIgnoreCase) && r.MiddlemanUserId.HasValue && r.MiddlemanUserId.Value > 0)
+                .Select(r => r.MiddlemanUserId!.Value)
+                .Distinct()
+                .ToList();
+
+            if (mmUserIds.Count == 0)
+            {
+                return;
+            }
+
+            var userIdsParam = string.Join(",", mmUserIds);
+            var batches = new List<(long InvId, long MiddlemanId, string CropKey, decimal AvailQty, string Unit)>();
+            var pendingKgByUserCrop = new Dictionary<(long MiddlemanId, string CropKey), decimal>();
+
+            var conn = _context.Database.GetDbConnection();
+            bool openedHere = conn.State != System.Data.ConnectionState.Open;
+            if (openedHere)
+            {
+                await conn.OpenAsync(cancellationToken);
+            }
+
+            try
+            {
+                await using (var invCmd = conn.CreateCommand())
+                {
+                    invCmd.CommandText = "CALL sp_VendorPartners_GetMiddlemanInventoryByUserIds(@p_user_ids);";
+                    var p = invCmd.CreateParameter();
+                    p.ParameterName = "@p_user_ids";
+                    p.Value = userIdsParam;
+                    invCmd.Parameters.Add(p);
+
+                    await using var r = await invCmd.ExecuteReaderAsync(cancellationToken);
+                    while (await r.ReadAsync(cancellationToken))
+                    {
+                        batches.Add((
+                            Convert.ToInt64(r["id"]),
+                            Convert.ToInt64(r["middleman_id"]),
+                            NormalizeCropKey(r["crop_name"]?.ToString()),
+                            Convert.ToDecimal(r["available_quantity"]),
+                            r["unit"]?.ToString() ?? "Quintal"
+                        ));
+                    }
+                }
+
+                await using (var resCmd = conn.CreateCommand())
+                {
+                    resCmd.CommandText = "CALL sp_MiddlemanGetPendingReservedByUserIds(@p_user_ids);";
+                    var p = resCmd.CreateParameter();
+                    p.ParameterName = "@p_user_ids";
+                    p.Value = userIdsParam;
+                    resCmd.Parameters.Add(p);
+
+                    await using var r = await resCmd.ExecuteReaderAsync(cancellationToken);
+                    while (await r.ReadAsync(cancellationToken))
+                    {
+                        var mmId = Convert.ToInt64(r["middleman_id"]);
+                        var cropKey = NormalizeCropKey(r["norm_crop"]?.ToString());
+                        var pendingKg = Convert.ToDecimal(r["pending_kg"]);
+                        if (mmId > 0 && !string.IsNullOrEmpty(cropKey) && pendingKg > 0m)
+                        {
+                            var key = (mmId, cropKey);
+                            pendingKgByUserCrop[key] = pendingKgByUserCrop.GetValueOrDefault(key) + pendingKg;
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                if (openedHere && conn.State == System.Data.ConnectionState.Open)
+                {
+                    await conn.CloseAsync();
+                }
+            }
+
+            if (pendingKgByUserCrop.Count == 0)
+            {
+                return;
+            }
+
+            var netAvailByInvId = new Dictionary<long, decimal>();
+            foreach (var group in batches.GroupBy(b => (b.MiddlemanId, b.CropKey)))
+            {
+                decimal remainingReserveKg = pendingKgByUserCrop.GetValueOrDefault((group.Key.MiddlemanId, group.Key.CropKey));
+                foreach (var b in group)
+                {
+                    decimal factor = UnitToKgFactor(b.Unit);
+                    decimal availKg = Math.Max(0m, b.AvailQty * factor);
+                    if (remainingReserveKg > 0m && availKg > 0m)
+                    {
+                        decimal takeKg = Math.Min(availKg, remainingReserveKg);
+                        availKg -= takeKg;
+                        remainingReserveKg -= takeKg;
+                    }
+                    netAvailByInvId[b.InvId] = Math.Round(availKg / factor, 2, MidpointRounding.AwayFromZero);
+                }
+            }
+
+            foreach (var row in rows)
+            {
+                if (!string.Equals(row.SellerType, "Middleman", StringComparison.OrdinalIgnoreCase) || !row.MiddlemanInventoryId.HasValue)
+                {
+                    continue;
+                }
+                if (netAvailByInvId.TryGetValue(row.MiddlemanInventoryId.Value, out var netQty))
+                {
+                    row.AvailableQuantity = Math.Max(0m, netQty);
+                }
+            }
+        }
+
+        private static string NormalizeCropKey(string? cropName)
+        {
+            if (string.IsNullOrWhiteSpace(cropName)) return string.Empty;
+            var sb = new System.Text.StringBuilder(cropName.Length);
+            foreach (var ch in cropName.Trim().ToLowerInvariant())
+            {
+                if (char.IsLetterOrDigit(ch)) sb.Append(ch);
+            }
+            return sb.ToString();
+        }
+
+        private static decimal UnitToKgFactor(string? unit)
+        {
+            var u = (unit ?? string.Empty).Trim().ToLowerInvariant();
+            if (u.StartsWith("ton") || u is "mt" or "metric ton" or "t") return 1000m;
+            if (u.StartsWith("quin") || u.StartsWith("qtl")) return 100m;
+            if (u.StartsWith("bag")) return 50m;
+            if (u is "g" or "gm" or "gms" || u.Contains("gram")) return 0.001m;
+            return 1m;
         }
 
         private sealed class MarketplaceProductProjection
