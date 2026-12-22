@@ -1278,7 +1278,6 @@ namespace AgriPurchaseBilling.Api.Controllers
             }
         }
 
-<<<<<<< HEAD
         private async Task<CustomerOrderDetailDto> BuildMiddlemanLegacyOrderDetailAsync(
             AgriPurchaseBilling.Domain.Entities.MiddlemanSale s,
             CancellationToken cancellationToken)
