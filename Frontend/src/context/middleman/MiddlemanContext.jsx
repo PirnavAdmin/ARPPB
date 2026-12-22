@@ -90,11 +90,20 @@ const LEGACY_LIST_STORAGE_KEYS = [
 const isConfirmedTransaction = (transaction) => {
   const otpStatus = String(transaction.otpStatus || '').toLowerCase();
   const status = String(transaction.status || '').toLowerCase();
+  if (
+    status === 'rejected' ||
+    status === 'cancelled' ||
+    otpStatus === 'rejected' ||
+    otpStatus === 'cancelled'
+  ) {
+    return false;
+  }
   return (
     otpStatus === 'confirmed' ||
     otpStatus === 'verified' ||
     status === 'completed' ||
-    status === 'confirmed'
+    status === 'confirmed' ||
+    status === 'accepted'
   );
 };
 
@@ -1749,6 +1758,68 @@ export const MiddlemanProvider = ({ children }) => {
         const profitMetrics = calculateGrossProfit(totalSalesValue, totalCogs);
         const { netOutstanding } = calculateOutstandingPosition(totalReceivables, totalPayables);
 
+        // Monthly Purchase vs Sales comparison built from the exact same confirmed datasets
+        const monthlyMap = new Map();
+        const ensureMonthBucket = (rawDate) => {
+          const parsed = new Date(rawDate);
+          if (Number.isNaN(parsed.getTime())) return null;
+          const year = parsed.getFullYear();
+          const monthIdx = parsed.getMonth();
+          const key = `${year}-${String(monthIdx + 1).padStart(2, '0')}`;
+          if (!monthlyMap.has(key)) {
+            const shortMonth = parsed.toLocaleString('en-US', { month: 'short' });
+            monthlyMap.set(key, {
+              month: shortMonth,
+              monthKey: key,
+              monthLabel: `${shortMonth} ${year}`,
+              purchases: 0,
+              farmerPurchases: 0,
+              vendorSales: 0,
+              customerSales: 0,
+              totalSales: 0,
+              transactionCount: 0,
+            });
+          }
+          return monthlyMap.get(key);
+        };
+
+        for (const p of confirmedPurchases) {
+          const bucket = ensureMonthBucket(p.purchaseDate || p.createdAt);
+          if (!bucket) continue;
+          const amt = Number(p.totalAmount) || 0;
+          bucket.purchases += amt;
+          bucket.farmerPurchases += amt;
+          bucket.transactionCount += 1;
+        }
+        for (const s of confirmedVendorSales) {
+          const bucket = ensureMonthBucket(s.salesDate || s.saleDate || s.createdAt);
+          if (!bucket) continue;
+          const amt = Number(s.totalAmount) || 0;
+          bucket.vendorSales += amt;
+          bucket.totalSales += amt;
+          bucket.transactionCount += 1;
+        }
+        for (const s of confirmedCustomerSales) {
+          const bucket = ensureMonthBucket(s.salesDate || s.saleDate || s.createdAt);
+          if (!bucket) continue;
+          const amt = Number(s.finalAmount ?? s.totalAmount) || 0;
+          bucket.customerSales += amt;
+          bucket.totalSales += amt;
+          bucket.transactionCount += 1;
+        }
+
+        const monthlyComparison = Array.from(monthlyMap.values())
+          .sort((a, b) => a.monthKey.localeCompare(b.monthKey))
+          .slice(-6)
+          .map((b) => ({
+            ...b,
+            purchases: Math.round(b.purchases * 100) / 100,
+            farmerPurchases: Math.round(b.farmerPurchases * 100) / 100,
+            vendorSales: Math.round(b.vendorSales * 100) / 100,
+            customerSales: Math.round(b.customerSales * 100) / 100,
+            totalSales: Math.round(b.totalSales * 100) / 100,
+          }));
+
         return {
           totalFarmers,
           totalVendors,
@@ -1767,6 +1838,7 @@ export const MiddlemanProvider = ({ children }) => {
           netOutstanding,
           totalCogs: cogsComplete ? totalCogs : null,
           cogsComplete,
+          monthlyComparison,
         };
       }, [enrichedFarmers, enrichedVendors, enrichedCustomers, enrichedPurchases, enrichedVendorSales, enrichedCustomerSales, inventory, inventoryWithSales, ledger]);
 

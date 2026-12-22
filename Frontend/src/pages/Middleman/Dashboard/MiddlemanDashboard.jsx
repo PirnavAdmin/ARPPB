@@ -308,7 +308,14 @@ export const MiddlemanDashboard = () => {
             className="w-full h-[420px] flex flex-col"
             bodyClassName="p-5 sm:p-6 flex-1 min-h-0 flex flex-col"
           >
-            <PurchaseSalesChart apiSeries={dashboardData?.purchaseVsSalesComparison} loading={isDashboardLoading} />
+            <PurchaseSalesChart
+              apiSeries={
+                hasLoadedLists && Array.isArray(dashboardMetrics?.monthlyComparison) && dashboardMetrics.monthlyComparison.length > 0
+                  ? dashboardMetrics.monthlyComparison
+                  : dashboardData?.purchaseVsSalesComparison
+              }
+              loading={isDashboardLoading && !hasLoadedLists}
+            />
           </SectionCard>
         </div>
       </div>
