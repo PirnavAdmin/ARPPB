@@ -889,7 +889,9 @@ namespace AgriPurchaseBilling.Api.Controllers
                     lastLocationAt,
                     dispatchedAt = reader.IsDBNull(reader.GetOrdinal("dispatched_at")) ? (DateTime?)null : reader.GetDateTime("dispatched_at"),
                     deliveredAt = reader.IsDBNull(reader.GetOrdinal("delivered_at")) ? (DateTime?)null : reader.GetDateTime("delivered_at"),
-                    receivingRemarks = reader.IsDBNull(reader.GetOrdinal("receiving_remarks")) ? null : reader.GetString("receiving_remarks"),
+                    receivingRemarks = Enumerable.Range(0, reader.FieldCount).Any(i => string.Equals(reader.GetName(i), "receiving_remarks", StringComparison.OrdinalIgnoreCase)) && !reader.IsDBNull(reader.GetOrdinal("receiving_remarks"))
+                        ? reader.GetString("receiving_remarks")
+                        : null,
                 };
                 await reader.CloseAsync();
 
@@ -913,11 +915,28 @@ namespace AgriPurchaseBilling.Api.Controllers
                     }
                 }
 
+                decimal? deliveryLatitude = null;
+                decimal? deliveryLongitude = null;
+                await using (var addrCmd = new MySqlConnector.MySqlCommand(
+                    "SELECT latitude, longitude FROM customer_delivery_addresses WHERE user_id = @uid AND latitude IS NOT NULL AND longitude IS NOT NULL ORDER BY is_default DESC, id DESC LIMIT 1;",
+                    conn))
+                {
+                    addrCmd.Parameters.AddWithValue("@uid", customerUserId);
+                    await using var addrReader = await addrCmd.ExecuteReaderAsync(cancellationToken);
+                    if (await addrReader.ReadAsync(cancellationToken))
+                    {
+                        deliveryLatitude = addrReader.GetDecimal(0);
+                        deliveryLongitude = addrReader.GetDecimal(1);
+                    }
+                }
+
                 return Ok(ApiResponse<object>.Ok(new
                 {
                     payload.orderId,
                     payload.orderCode,
                     payload.deliveryAddress,
+                    deliveryLatitude,
+                    deliveryLongitude,
                     payload.transporterName,
                     payload.vehicleNumber,
                     payload.driverName,
@@ -1071,11 +1090,28 @@ namespace AgriPurchaseBilling.Api.Controllers
                     }
                 }
 
+                decimal? fmDeliveryLatitude = null;
+                decimal? fmDeliveryLongitude = null;
+                await using (var fmAddrCmd = new MySqlConnector.MySqlCommand(
+                    "SELECT latitude, longitude FROM customer_delivery_addresses WHERE user_id = @uid AND latitude IS NOT NULL AND longitude IS NOT NULL ORDER BY is_default DESC, id DESC LIMIT 1;",
+                    conn))
+                {
+                    fmAddrCmd.Parameters.AddWithValue("@uid", customerUserId);
+                    await using var fmAddrReader = await fmAddrCmd.ExecuteReaderAsync(cancellationToken);
+                    if (await fmAddrReader.ReadAsync(cancellationToken))
+                    {
+                        fmDeliveryLatitude = fmAddrReader.GetDecimal(0);
+                        fmDeliveryLongitude = fmAddrReader.GetDecimal(1);
+                    }
+                }
+
                 return Ok(ApiResponse<object>.Ok(new
                 {
                     fmPayload.orderId,
                     fmPayload.orderCode,
                     fmPayload.deliveryAddress,
+                    deliveryLatitude = fmDeliveryLatitude,
+                    deliveryLongitude = fmDeliveryLongitude,
                     fmPayload.transporterName,
                     fmPayload.vehicleNumber,
                     fmPayload.driverName,
@@ -1242,6 +1278,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             }
         }
 
+<<<<<<< HEAD
         private async Task<CustomerOrderDetailDto> BuildMiddlemanLegacyOrderDetailAsync(
             AgriPurchaseBilling.Domain.Entities.MiddlemanSale s,
             CancellationToken cancellationToken)
@@ -1318,6 +1355,66 @@ namespace AgriPurchaseBilling.Api.Controllers
                 DeliveryAddress = s.DeliveryAddress ?? string.Empty,
                 Timeline = mmTimeline
             };
+        }
+
+        [HttpGet("{id}/tracking/route")]
+        public async Task<IActionResult> GetCustomerTrackingRoute(
+            string id,
+            [FromQuery] decimal originLat,
+            [FromQuery] decimal originLng,
+            [FromQuery] decimal? destLat,
+            [FromQuery] decimal? destLng,
+            [FromServices] AgriPurchaseBilling.Api.Services.TomTomRoutingService tomtom,
+            CancellationToken cancellationToken)
+        {
+            if (!TryGetAuthenticatedCustomerUserId(out long customerUserId))
+            {
+                return Unauthorized(ApiResponse<object>.Fail("Invalid or missing customer authentication claim."));
+            }
+
+            if (!long.TryParse(id, out long orderId) || orderId <= 0)
+            {
+                return BadRequest(ApiResponse<object>.Fail("Invalid order ID."));
+            }
+
+            bool isOwner = await _dbContext.VpSales.AsNoTracking()
+                .AnyAsync(s => s.Id == orderId && s.CustomerUserId == customerUserId, cancellationToken);
+
+            if (!isOwner)
+            {
+                return NotFound(ApiResponse<object>.Fail("Order not found for this customer."));
+            }
+
+            decimal? resolvedDestLat = destLat;
+            decimal? resolvedDestLng = destLng;
+            if (!resolvedDestLat.HasValue || !resolvedDestLng.HasValue)
+            {
+                await using var conn = new MySqlConnector.MySqlConnection(_connectionString);
+                await conn.OpenAsync(cancellationToken);
+                await using var addrCmd = new MySqlConnector.MySqlCommand(
+                    "SELECT latitude, longitude FROM customer_delivery_addresses WHERE user_id = @uid AND latitude IS NOT NULL AND longitude IS NOT NULL ORDER BY is_default DESC, id DESC LIMIT 1;",
+                    conn);
+                addrCmd.Parameters.AddWithValue("@uid", customerUserId);
+                await using var addrReader = await addrCmd.ExecuteReaderAsync(cancellationToken);
+                if (await addrReader.ReadAsync(cancellationToken))
+                {
+                    resolvedDestLat = addrReader.GetDecimal(0);
+                    resolvedDestLng = addrReader.GetDecimal(1);
+                }
+            }
+
+            if (!resolvedDestLat.HasValue || !resolvedDestLng.HasValue)
+            {
+                return StatusCode(422, new { success = false, message = "Customer delivery coordinates are unavailable.", code = "DESTINATION_COORDS_MISSING" });
+            }
+
+            var outcome = await tomtom.CalculateRouteAsync(originLat, originLng, resolvedDestLat.Value, resolvedDestLng.Value, cancellationToken);
+            if (outcome.Route == null)
+            {
+                return StatusCode(502, new { success = false, message = outcome.ErrorMessage ?? "Routing service unavailable.", code = outcome.ErrorCode ?? "TOMTOM_UNAVAILABLE" });
+            }
+
+            return Ok(ApiResponse<object>.Ok(outcome.Route));
         }
 
         private bool TryGetAuthenticatedCustomerUserId(out long customerUserId)

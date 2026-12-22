@@ -101,6 +101,17 @@ export default defineConfig(({ mode }) => {
       headers: proxyHeaders,
       configure: configureProxy,
     },
+    '/hubs': {
+      target: commonApiBaseUrl,
+      changeOrigin: true,
+      secure: false,
+      ws: true,
+      ...(isHttpsTarget ? { agent: proxyHttpsAgent } : {}),
+      timeout: 60000,
+      proxyTimeout: 60000,
+      headers: proxyHeaders,
+      configure: configureProxy,
+    },
   }
 
   return {
