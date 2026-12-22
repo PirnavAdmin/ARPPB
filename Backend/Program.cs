@@ -84,6 +84,9 @@ builder.Services.AddCustomerProfileModule();
 builder.Services.AddFarmerCropsModule();
 builder.Services.AddVendorOperationsModule(connectionString);
 builder.Services.AddVendorPortalModule();
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient("TomTom");
+builder.Services.AddScoped<AgriPurchaseBilling.Api.Services.TomTomRoutingService>();
 builder.Services.AddScoped<AgriPurchaseBilling.Api.Controllers.VendorPortal.VendorPortalExceptionFilter>();
 builder.Services.AddFarmerSalesModule();
 builder.Services.AddFarmerNotificationsModule();
@@ -163,6 +166,7 @@ builder.Services.AddResponseCompression(options =>
 builder.Services.AddMemoryCache();
 
 // CONTROLLERS AND JSON
+builder.Services.AddSignalR();
 builder.Services
     .AddControllers()
     .AddJsonOptions(options =>
@@ -214,6 +218,21 @@ builder.Services.AddAuthentication(options =>
 
             ClockSkew = TimeSpan.FromSeconds(30)
         };
+
+    options.Events = new Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerEvents
+    {
+        OnMessageReceived = context =>
+        {
+            var accessToken = context.Request.Query["access_token"];
+            var path = context.HttpContext.Request.Path;
+            if (!string.IsNullOrEmpty(accessToken) &&
+                path.StartsWithSegments("/hubs/order-tracking"))
+            {
+                context.Token = accessToken;
+            }
+            return Task.CompletedTask;
+        }
+    };
 });
 
 builder.Services.AddAuthorization();
@@ -298,6 +317,7 @@ app.UseAuthorization();
 
 // MAP CONTROLLERS
 app.MapControllers();
+app.MapHub<AgriPurchaseBilling.Api.Hubs.OrderTrackingHub>("/hubs/order-tracking");
 
 // REDIRECT ROOT TO SWAGGER UI (Supports GET and HEAD for tunnel/health probes)
 app.MapMethods("/", new[] { "GET", "HEAD" }, () => Results.Redirect("/swagger")).ExcludeFromDescription();

@@ -1,6 +1,8 @@
 using AgriPurchaseBilling.Application.DTOs.VendorPortal;
 using AgriPurchaseBilling.Application.Interfaces.VendorPortal;
+using AgriPurchaseBilling.Api.Hubs;
 using AgriPurchaseBilling.Infrastructure.Data;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,16 +21,19 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         private readonly IVendorOrdersRepository _orders;
         private readonly IVendorSalesRepository _sales;
         private readonly AppDbContext _db;
+        private readonly IHubContext<OrderTrackingHub> _hubContext;
 
         public VendorOrdersController(
             IVendorResolver resolver,
             IVendorOrdersRepository orders,
             IVendorSalesRepository sales,
-            AppDbContext db) : base(resolver)
+            AppDbContext db,
+            IHubContext<OrderTrackingHub> hubContext) : base(resolver)
         {
             _orders = orders;
             _sales = sales;
             _db = db;
+            _hubContext = hubContext;
         }
 
         /// <summary>Pipeline KPI cards and status-tab counts.</summary>
@@ -500,7 +505,63 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         {
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
-            return Success(await _orders.GetDispatchAsync(vendorId, numericId, ct));
+            var dispatch = await _orders.GetDispatchAsync(vendorId, numericId, ct);
+            if (dispatch == null)
+            {
+                return Success<object?>(null);
+            }
+
+            decimal? deliveryLatitude = null;
+            decimal? deliveryLongitude = null;
+
+            var customerUserId = await _db.VpSales
+                .AsNoTracking()
+                .Where(s => s.Id == numericId && s.VendorId == vendorId)
+                .Select(s => (long?)s.CustomerUserId)
+                .FirstOrDefaultAsync(ct);
+
+            if (customerUserId.HasValue && customerUserId.Value > 0)
+            {
+                var conn = _db.Database.GetDbConnection();
+                if (conn.State != System.Data.ConnectionState.Open)
+                {
+                    await conn.OpenAsync(ct);
+                }
+
+                await using var addrCmd = conn.CreateCommand();
+                addrCmd.CommandText = "SELECT latitude, longitude FROM customer_delivery_addresses WHERE user_id = @uid AND latitude IS NOT NULL AND longitude IS NOT NULL ORDER BY is_default DESC, id DESC LIMIT 1;";
+                var p = addrCmd.CreateParameter();
+                p.ParameterName = "@uid";
+                p.Value = customerUserId.Value;
+                addrCmd.Parameters.Add(p);
+
+                await using var addrReader = await addrCmd.ExecuteReaderAsync(ct);
+                if (await addrReader.ReadAsync(ct))
+                {
+                    deliveryLatitude = addrReader.GetDecimal(0);
+                    deliveryLongitude = addrReader.GetDecimal(1);
+                }
+            }
+
+            return Success(new
+            {
+                dispatch.OrderId,
+                dispatch.TransporterName,
+                dispatch.VehicleNumber,
+                dispatch.DriverName,
+                dispatch.DriverContact,
+                dispatch.LrNumber,
+                dispatch.DispatchDate,
+                dispatch.ExpectedDeliveryDate,
+                dispatch.TransportCharges,
+                dispatch.Notes,
+                dispatch.ShipmentStatus,
+                dispatch.DetailsSavedAt,
+                dispatch.DispatchedAt,
+                dispatch.DeliveredAt,
+                deliveryLatitude,
+                deliveryLongitude,
+            });
         }
 
         [HttpPut("{id}/dispatch")]
@@ -572,6 +633,66 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             }
         }
 
+        [HttpGet("{id}/tracking/route")]
+        public async Task<IActionResult> GetTrackingRoute(
+            string id,
+            [FromQuery] decimal originLat,
+            [FromQuery] decimal originLng,
+            [FromQuery] decimal? destLat,
+            [FromQuery] decimal? destLng,
+            [FromServices] AgriPurchaseBilling.Api.Services.TomTomRoutingService tomtom,
+            CancellationToken ct)
+        {
+            var vendorId = await VendorIdAsync(ct);
+            var numericId = ParseNumericId(id);
+
+            var customerUserId = await _db.VpSales
+                .AsNoTracking()
+                .Where(s => s.Id == numericId && s.VendorId == vendorId)
+                .Select(s => (long?)s.CustomerUserId)
+                .FirstOrDefaultAsync(ct);
+
+            if (!customerUserId.HasValue)
+            {
+                throw new VendorPortalException(404, "Order not found for this vendor.");
+            }
+
+            decimal? resolvedDestLat = destLat;
+            decimal? resolvedDestLng = destLng;
+            if (!resolvedDestLat.HasValue || !resolvedDestLng.HasValue)
+            {
+                var conn = _db.Database.GetDbConnection();
+                if (conn.State != System.Data.ConnectionState.Open)
+                {
+                    await conn.OpenAsync(ct);
+                }
+                await using var addrCmd = conn.CreateCommand();
+                addrCmd.CommandText = "SELECT latitude, longitude FROM customer_delivery_addresses WHERE user_id = @uid AND latitude IS NOT NULL AND longitude IS NOT NULL ORDER BY is_default DESC, id DESC LIMIT 1;";
+                var p = addrCmd.CreateParameter();
+                p.ParameterName = "@uid";
+                p.Value = customerUserId.Value;
+                addrCmd.Parameters.Add(p);
+                await using var addrReader = await addrCmd.ExecuteReaderAsync(ct);
+                if (await addrReader.ReadAsync(ct))
+                {
+                    resolvedDestLat = addrReader.GetDecimal(0);
+                    resolvedDestLng = addrReader.GetDecimal(1);
+                }
+            }
+
+            if (!resolvedDestLat.HasValue || !resolvedDestLng.HasValue)
+            {
+                return StatusCode(422, new { success = false, message = "Customer delivery coordinates are unavailable.", code = "DESTINATION_COORDS_MISSING" });
+            }
+
+            var outcome = await tomtom.CalculateRouteAsync(originLat, originLng, resolvedDestLat.Value, resolvedDestLng.Value, ct);
+            if (outcome.Route == null)
+            {
+                return StatusCode(502, new { success = false, message = outcome.ErrorMessage ?? "Routing service unavailable.", code = outcome.ErrorCode ?? "TOMTOM_UNAVAILABLE" });
+            }
+            return Success(outcome.Route);
+        }
+
         [HttpPost("{id}/tracking/start")]
         public async Task<IActionResult> StartTracking(string id, CancellationToken ct)
         {
@@ -586,7 +707,10 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         {
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
-            return Success(await _orders.PauseTrackingAsync(vendorId, numericId, ct), "Live tracking paused.");
+            var res = await _orders.PauseTrackingAsync(vendorId, numericId, ct);
+            await _hubContext.Clients.Group(OrderTrackingHub.GroupName(numericId))
+                .SendAsync("TrackingStatusChanged", new { orderId = numericId, trackingStatus = "Paused", updatedAtUtc = DateTime.UtcNow }, ct);
+            return Success(res, "Live tracking paused.");
         }
 
         [HttpPost("{id}/tracking/resume")]
@@ -594,7 +718,10 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         {
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
-            return Success(await _orders.ResumeTrackingAsync(vendorId, numericId, ct), "Live tracking resumed.");
+            var res = await _orders.ResumeTrackingAsync(vendorId, numericId, ct);
+            await _hubContext.Clients.Group(OrderTrackingHub.GroupName(numericId))
+                .SendAsync("TrackingStatusChanged", new { orderId = numericId, trackingStatus = "Live Tracking", updatedAtUtc = DateTime.UtcNow }, ct);
+            return Success(res, "Live tracking resumed.");
         }
 
         [HttpPost("{id}/tracking/stop")]
@@ -602,7 +729,10 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         {
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
-            return Success(await _orders.StopTrackingAsync(vendorId, numericId, ct), "Live tracking stopped.");
+            var res = await _orders.StopTrackingAsync(vendorId, numericId, ct);
+            await _hubContext.Clients.Group(OrderTrackingHub.GroupName(numericId))
+                .SendAsync("TrackingStatusChanged", new { orderId = numericId, trackingStatus = "Tracking Stopped", updatedAtUtc = DateTime.UtcNow }, ct);
+            return Success(res, "Live tracking stopped.");
         }
 
         [HttpPost("{id}/tracking/location")]
@@ -613,7 +743,10 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
 
             var vendorId = await VendorIdAsync(ct);
             var numericId = ParseNumericId(id);
-            return Success(await _orders.PushTrackingLocationAsync(vendorId, numericId, request.SessionId, request.Latitude, request.Longitude, ct));
+            var res = await _orders.PushTrackingLocationAsync(vendorId, numericId, request.SessionId, request.Latitude, request.Longitude, ct);
+            await _hubContext.Clients.Group(OrderTrackingHub.GroupName(numericId))
+                .SendAsync("LocationUpdated", new { orderId = numericId, latitude = request.Latitude, longitude = request.Longitude, updatedAtUtc = DateTime.UtcNow }, ct);
+            return Success(res);
         }
     }
 }
