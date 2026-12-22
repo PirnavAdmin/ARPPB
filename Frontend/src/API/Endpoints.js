@@ -3,7 +3,7 @@
 
 export const API_BASE_URL = (
   import.meta.env?.VITE_API_BASE_URL ||
-  "https://chosen-rug-subsiding.ngrok-free.dev"
+  "https://siesta-studied-hyphen.ngrok-free.dev"
 ).replace(/\/+$/, "");
 
 // Helper to define an endpoint that works both as an { method, path } descriptor,
