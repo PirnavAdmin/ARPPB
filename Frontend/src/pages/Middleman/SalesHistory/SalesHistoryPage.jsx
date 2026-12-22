@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ShoppingCart,
@@ -476,6 +477,52 @@ export const SalesHistoryPage = () => {
       rejectionReason: latestFromList.rejectionReason || selectedSale.rejectionReason,
     };
   }, [selectedSale, customerOrders, vendorOrders]);
+
+  useEffect(() => {
+    if (!liveSelectedSale) return undefined;
+
+    const htmlEl = document.documentElement;
+    const bodyEl = document.body;
+    const scrollX = window.scrollX || window.pageXOffset || htmlEl.scrollLeft || 0;
+    const scrollY = window.scrollY || window.pageYOffset || htmlEl.scrollTop || 0;
+    const scrollbarWidth = Math.max(0, window.innerWidth - htmlEl.clientWidth);
+
+    const prevHtmlOverflow = htmlEl.style.overflow;
+    const prevHtmlOverflowY = htmlEl.style.overflowY;
+    const prevHtmlOverflowX = htmlEl.style.overflowX;
+
+    const prevBodyOverflow = bodyEl.style.overflow;
+    const prevBodyOverflowY = bodyEl.style.overflowY;
+    const prevBodyOverflowX = bodyEl.style.overflowX;
+    const prevBodyPaddingRight = bodyEl.style.paddingRight;
+
+    htmlEl.style.overflow = 'hidden';
+    htmlEl.style.overflowY = 'hidden';
+    htmlEl.style.overflowX = 'hidden';
+    bodyEl.style.overflow = 'hidden';
+    bodyEl.style.overflowY = 'hidden';
+    bodyEl.style.overflowX = 'hidden';
+
+    if (scrollbarWidth > 0) {
+      const computedBodyPaddingRight = parseFloat(window.getComputedStyle(bodyEl).paddingRight) || 0;
+      bodyEl.style.paddingRight = `${computedBodyPaddingRight + scrollbarWidth}px`;
+    }
+
+    window.scrollTo(scrollX, scrollY);
+
+    return () => {
+      htmlEl.style.overflow = prevHtmlOverflow;
+      htmlEl.style.overflowY = prevHtmlOverflowY;
+      htmlEl.style.overflowX = prevHtmlOverflowX;
+
+      bodyEl.style.overflow = prevBodyOverflow;
+      bodyEl.style.overflowY = prevBodyOverflowY;
+      bodyEl.style.overflowX = prevBodyOverflowX;
+      bodyEl.style.paddingRight = prevBodyPaddingRight;
+
+      window.scrollTo(scrollX, scrollY);
+    };
+  }, [Boolean(liveSelectedSale)]);
 
   // Open Accept Confirmation Dialog (Pending orders only)
   const handlePromptAcceptOrder = (order) => {
@@ -1391,9 +1438,9 @@ export const SalesHistoryPage = () => {
       )}
 
       {/* Complete Incoming Vendor / Customer Order Details Modal (GET .../incoming/{source}/{orderId}) */}
-      {liveSelectedSale && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
-          <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] flex flex-col max-h-[88vh] overflow-hidden">
+      {liveSelectedSale && createPortal(
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/40 backdrop-blur-xs animate-fadeIn overscroll-contain">
+          <div className="w-[min(94vw,66rem)] max-h-[min(85vh,calc(100vh-2rem))] bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] flex flex-col overflow-hidden">
             {(() => {
               const decisionStatus = normalizeIncomingOrderStatus(liveSelectedSale.orderStatus);
               const isCancelledOrRejected = decisionStatus === 'Rejected' || decisionStatus === 'Cancelled';
@@ -1426,8 +1473,8 @@ export const SalesHistoryPage = () => {
 
               return (
                 <>
-                  {/* Sticky Modal Header */}
-                  <div className="flex items-start justify-between gap-3 px-5 sm:px-6 pt-5 pb-3.5 border-b border-[#E2E8F0] shrink-0 bg-white">
+                  {/* Fixed Modal Header */}
+                  <div className="flex items-start justify-between gap-3 px-4 sm:px-6 pt-3.5 pb-2.5 border-b border-[#E2E8F0] shrink-0 bg-white">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-base sm:text-lg font-bold text-[#1F2937]">
@@ -1485,7 +1532,7 @@ export const SalesHistoryPage = () => {
                   </div>
 
                   {/* Scrollable Modal Body */}
-                  <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-4">
+                  <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 sm:px-6 py-3 space-y-3">
 
                   {saleDetailError && (
                     <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
@@ -1523,19 +1570,19 @@ export const SalesHistoryPage = () => {
 
                   {/* 3-Card Financial Overview */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div className="p-3 bg-teal-50/50 rounded-xl border border-teal-100">
+                    <div className="p-2.5 bg-teal-50/50 rounded-xl border border-teal-100">
                       <span className="text-[11px] text-[#64748B] block">Total Amount</span>
                       <span className="text-base font-black text-[#0F766E] tabular-nums">
                         {formatINR(total)}
                       </span>
                     </div>
-                    <div className="p-3 bg-emerald-50/50 rounded-xl border border-emerald-100">
+                    <div className="p-2.5 bg-emerald-50/50 rounded-xl border border-emerald-100">
                       <span className="text-[11px] text-emerald-700 block">Paid Amount</span>
                       <span className="text-base font-black text-emerald-700 tabular-nums">
                         {formatINR(received)}
                       </span>
                     </div>
-                    <div className="p-3 bg-amber-50/50 rounded-xl border border-amber-100">
+                    <div className="p-2.5 bg-amber-50/50 rounded-xl border border-amber-100">
                       <span className="text-[11px] text-amber-700 block">Due Balance</span>
                       <span className="text-base font-black text-amber-700 tabular-nums">
                         {formatINR(due)}
@@ -1544,8 +1591,8 @@ export const SalesHistoryPage = () => {
                   </div>
 
                   {/* Buyer (Vendor / Customer) & Product Details */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    <div className="p-3.5 bg-slate-50 rounded-xl border border-[#E2E8F0]/70 space-y-1.5">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    <div className="p-3 bg-slate-50 rounded-xl border border-[#E2E8F0]/70 space-y-1.5">
                       <span className="font-bold text-[#64748B] uppercase tracking-wider block text-[10px]">
                         {liveSelectedSale.isCustomer ? 'Customer Details' : 'Vendor Details'}
                       </span>
@@ -1581,7 +1628,7 @@ export const SalesHistoryPage = () => {
                       )}
                     </div>
 
-                    <div className="p-3.5 bg-slate-50 rounded-xl border border-[#E2E8F0]/70 space-y-1.5">
+                    <div className="p-3 bg-slate-50 rounded-xl border border-[#E2E8F0]/70 space-y-1.5">
                       <span className="font-bold text-[#64748B] uppercase tracking-wider block text-[10px]">
                         Product &amp; Pricing Breakdown
                       </span>
@@ -1618,7 +1665,7 @@ export const SalesHistoryPage = () => {
                     </div>
                   </div>
 
-                  {/* Payment & Decision Metadata */}
+                  {/* Payment & Decision Metadata + Order Notes (2-column when notes/docs exist) */}
                   {(() => {
                     const resolvedUtr =
                       liveSelectedSale.utrNumber ||
@@ -1626,8 +1673,12 @@ export const SalesHistoryPage = () => {
                       liveSelectedSale.paymentReference ||
                       liveSelectedSale.referenceNumber ||
                       '';
+                    const hasNotesOrDocs = Boolean(
+                      liveSelectedSale.orderNotes || liveSelectedSale.supportingDocuments
+                    );
                     return (
-                  <div className="p-3.5 bg-slate-50 rounded-xl border border-[#E2E8F0]/70 space-y-2 text-xs">
+                  <div className={`grid grid-cols-1 ${hasNotesOrDocs ? 'md:grid-cols-2' : ''} gap-3 text-xs`}>
+                  <div className="p-3 bg-slate-50 rounded-xl border border-[#E2E8F0]/70 space-y-2 text-xs">
                     <span className="font-bold text-[#64748B] uppercase tracking-wider block text-[10px]">
                       Payment &amp; Decision Information
                     </span>
@@ -1681,20 +1732,8 @@ export const SalesHistoryPage = () => {
                       </div>
                     )}
                   </div>
-                    );
-                  })()}
 
-                  {/* Customer Payment Summary & UTR Verification */}
-                  {liveSelectedSale.isCustomer && (
-                    <CustomerPaymentVerificationSection
-                      order={liveSelectedSale}
-                      isCancelledOrRejected={isCancelledOrRejected}
-                      onPaymentUpdated={handleCustomerPaymentUpdated}
-                    />
-                  )}
-
-                  {/* Order Notes & Supporting Documents */}
-                  {(liveSelectedSale.orderNotes || liveSelectedSale.supportingDocuments) && (
+                  {hasNotesOrDocs && (
                     <div className="p-3 bg-slate-50 rounded-xl border border-[#E2E8F0]/70 space-y-1.5 text-xs">
                       <span className="font-bold text-[#64748B] uppercase tracking-wider block text-[10px]">
                         Order Notes &amp; Documents
@@ -1717,6 +1756,18 @@ export const SalesHistoryPage = () => {
                       )}
                     </div>
                   )}
+                  </div>
+                    );
+                  })()}
+
+                  {/* Customer Payment Summary & UTR Verification */}
+                  {liveSelectedSale.isCustomer && (
+                    <CustomerPaymentVerificationSection
+                      order={liveSelectedSale}
+                      isCancelledOrRejected={isCancelledOrRejected}
+                      onPaymentUpdated={handleCustomerPaymentUpdated}
+                    />
+                  )}
 
                   <VendorOrderTransportSection
                     order={liveSelectedSale}
@@ -1725,8 +1776,8 @@ export const SalesHistoryPage = () => {
                   />
                   </div>
 
-                  {/* Sticky Footer Actions: Accept / Reject for Pending orders; locked status for Accepted/Rejected */}
-                  <div className="flex flex-wrap items-center justify-between gap-2.5 px-5 sm:px-6 py-3.5 border-t border-[#E2E8F0] shrink-0 bg-white">
+                  {/* Fixed Modal Footer Actions: Accept / Reject for Pending orders; locked status for Accepted/Rejected */}
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 sm:px-6 py-3 border-t border-[#E2E8F0] shrink-0 bg-white">
                     <div>
                       {decisionStatus === 'Accepted' && (
                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
@@ -1813,12 +1864,13 @@ export const SalesHistoryPage = () => {
               );
             })()}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Accept Order Confirmation Modal (POST .../incoming/{source}/{orderId}/accept) */}
-      {acceptingOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
+      {acceptingOrder && createPortal(
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn overscroll-contain">
           <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-5 sm:p-6 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -1914,12 +1966,13 @@ export const SalesHistoryPage = () => {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Reject Order Modal (POST .../incoming/{source}/{orderId}/reject with { rejectionReason }) */}
-      {rejectingOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
+      {rejectingOrder && createPortal(
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn overscroll-contain">
           <form
             onSubmit={handleConfirmRejectOrder}
             className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] p-5 sm:p-6 space-y-4"
@@ -2033,7 +2086,8 @@ export const SalesHistoryPage = () => {
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
 
       <ConfirmDialog
