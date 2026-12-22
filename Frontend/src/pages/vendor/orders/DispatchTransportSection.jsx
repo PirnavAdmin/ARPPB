@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Truck, CheckCircle2, Clock, AlertCircle, Save, Send, PackageCheck, Navigation, Pause, Play, Square } from 'lucide-react';
-import LiveTrackingMap, { getValidLatLng, haversineKm } from '../../../components/tracking/LiveTrackingMap';
+import LiveTrackingMap, { getValidLatLng } from '../../../components/tracking/LiveTrackingMap';
 import {
   fetchVendorOrderDispatch,
   saveVendorOrderDispatch,
@@ -63,10 +63,22 @@ export default function DispatchTransportSection({ order }) {
   const [gpsStatus, setGpsStatus] = useState('Idle');
   const [syncStatus, setSyncStatus] = useState('Idle');
   const [localRoutePoints, setLocalRoutePoints] = useState([]);
-  const [routeMetrics, setRouteMetrics] = useState({ distanceKm: null, durationSec: null, status: 'idle' });
+  const [routeMetrics, setRouteMetrics] = useState({
+    distanceKm: null,
+    durationSec: null,
+    trafficDelayMinutes: null,
+    estimatedArrivalTime: null,
+    isTrafficAware: false,
+    routingProvider: null,
+    status: 'idle',
+  });
   const watchIdRef = useRef(null);
   const lastPushRef = useRef(0);
   const sessionIdRef = useRef(null);
+
+  const handleRouteMetricsChange = useCallback((nextMetrics) => {
+    setRouteMetrics(nextMetrics);
+  }, []);
 
   useEffect(() => {
     setTrackingState(null);
@@ -76,8 +88,18 @@ export default function DispatchTransportSection({ order }) {
     setGpsStatus('Idle');
     setSyncStatus('Idle');
     setLocalRoutePoints([]);
+    setRouteMetrics({
+      distanceKm: null,
+      durationSec: null,
+      trafficDelayMinutes: null,
+      estimatedArrivalTime: null,
+      isTrafficAware: false,
+      routingProvider: null,
+      status: 'idle',
+    });
     setGpsError(null);
     lastPushRef.current = 0;
+    sessionIdRef.current = null;
 
     if (!order || !isEligible) {
       setDispatch(null);
@@ -126,8 +148,6 @@ export default function DispatchTransportSection({ order }) {
     };
   }, [order?.id, isEligible]);
 
-  if (!isEligible) return null;
-
   const validate = () => {
     const next = {};
     if (!form.transporterName.trim()) next.transporterName = 'Transporter / Company Name is required.';
@@ -172,7 +192,7 @@ export default function DispatchTransportSection({ order }) {
         transportCharges: Number(form.transportCharges === '' ? 0 : form.transportCharges),
         notes: form.notes.trim() || null,
       });
-      setDispatch(saved);
+      setDispatch((prev) => (prev ? { ...prev, ...saved } : saved));
       setFeedback({ type: 'success', text: 'Transport details saved successfully.' });
     } catch (err) {
       setFeedback({ type: 'error', text: err?.message || 'Failed to save transport details.' });
@@ -192,7 +212,7 @@ export default function DispatchTransportSection({ order }) {
     setFeedback(null);
     try {
       const updated = await updateVendorOrderDispatchStatus(order, targetStatus);
-      setDispatch(updated);
+      setDispatch((prev) => (prev ? { ...prev, ...updated } : updated));
       setFeedback({ type: 'success', text: `Order marked as ${targetStatus}.` });
     } catch (err) {
       setFeedback({ type: 'error', text: err?.message || `Failed to mark order as ${targetStatus}.` });
@@ -312,12 +332,73 @@ export default function DispatchTransportSection({ order }) {
     setGpsError(null);
     try {
       const updated = await actionFn(order);
+      if (actionFn === startVendorOrderTracking || actionFn === resumeVendorOrderTracking) {
+        lastPushRef.current = 0;
+      }
       setTrackingState(updated);
     } catch (err) {
       setGpsError(err?.message || 'Failed to update tracking status.');
     } finally {
       setTrackingBusy(false);
     }
+  };
+
+  const backendPos = useMemo(
+    () =>
+      getValidLatLng(trackingState?.lastLatitude, trackingState?.lastLongitude) ||
+      getValidLatLng(dispatch?.lastLatitude, dispatch?.lastLongitude),
+    [
+      trackingState?.lastLatitude,
+      trackingState?.lastLongitude,
+      dispatch?.lastLatitude,
+      dispatch?.lastLongitude,
+    ]
+  );
+
+  const vehiclePos = localGpsPos || backendPos;
+
+  const destPos = useMemo(
+    () =>
+      getValidLatLng(trackingState?.deliveryLatitude, trackingState?.deliveryLongitude) ||
+      getValidLatLng(dispatch?.deliveryLatitude, dispatch?.deliveryLongitude) ||
+      getValidLatLng(order?.deliveryLatitude, order?.deliveryLongitude),
+    [
+      trackingState?.deliveryLatitude,
+      trackingState?.deliveryLongitude,
+      dispatch?.deliveryLatitude,
+      dispatch?.deliveryLongitude,
+      order?.deliveryLatitude,
+      order?.deliveryLongitude,
+    ]
+  );
+
+  const routePts = useMemo(
+    () =>
+      localRoutePoints.length > 0
+        ? localRoutePoints
+        : trackingState?.routePoints || dispatch?.routePoints || [],
+    [localRoutePoints, trackingState?.routePoints, dispatch?.routePoints]
+  );
+
+  const formatIstEta = (metrics) => {
+    if (metrics.status !== 'ok' || !Number.isFinite(metrics.durationSec) || metrics.durationSec <= 0) {
+      return 'Route unavailable';
+    }
+    const mins = Math.max(1, Math.round(metrics.durationSec / 60));
+    let arrivalDate = metrics.estimatedArrivalTime ? new Date(metrics.estimatedArrivalTime) : null;
+    if (!arrivalDate || Number.isNaN(arrivalDate.getTime())) {
+      arrivalDate = new Date(Date.now() + metrics.durationSec * 1000);
+    }
+    const arrivalText = arrivalDate.toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Asia/Kolkata',
+    });
+    const delayText =
+      metrics.isTrafficAware && metrics.trafficDelayMinutes > 0
+        ? ` · +${metrics.trafficDelayMinutes}m delay`
+        : '';
+    return `${mins} min (${arrivalText})${delayText}`;
   };
 
   const stageTimestamp = (key) => {
@@ -332,6 +413,8 @@ export default function DispatchTransportSection({ order }) {
     `w-full rounded-lg border px-3 py-2 text-xs text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#14B8A6]/30 ${
       errors[field] ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0F766E]'
     }`;
+
+  if (!isEligible) return null;
 
   return (
     <div className="bg-[#F5FAF8] border border-[#CCFBF1] rounded-xl p-4 space-y-4">
@@ -634,15 +717,6 @@ export default function DispatchTransportSection({ order }) {
           )}
 
           {(() => {
-            const backendPos = getValidLatLng(
-              trackingState?.lastLatitude ?? dispatch?.lastLatitude,
-              trackingState?.lastLongitude ?? dispatch?.lastLongitude
-            );
-            const vehiclePos = localGpsPos || backendPos;
-            const destPos =
-              getValidLatLng(trackingState?.deliveryLatitude, trackingState?.deliveryLongitude) ||
-              getValidLatLng(dispatch?.deliveryLatitude, dispatch?.deliveryLongitude) ||
-              getValidLatLng(order?.deliveryLatitude, order?.deliveryLongitude);
             if (import.meta.env.DEV) {
               console.debug('[VendorTracking] Coordinate availability:', {
                 orderId: order?.id,
@@ -651,24 +725,23 @@ export default function DispatchTransportSection({ order }) {
                 hasDispatchDest: Boolean(getValidLatLng(dispatch?.deliveryLatitude, dispatch?.deliveryLongitude)),
                 hasTrackingDest: Boolean(getValidLatLng(trackingState?.deliveryLatitude, trackingState?.deliveryLongitude)),
                 hasOrderDest: Boolean(getValidLatLng(order?.deliveryLatitude, order?.deliveryLongitude)),
+                routeStatus: routeMetrics.status,
+                routingProvider: routeMetrics.routingProvider || null,
               });
             }
-            const distanceKm =
-              vehiclePos && destPos
-                ? haversineKm(vehiclePos[0], vehiclePos[1], destPos[0], destPos[1])
-                : null;
-            const routePts =
-              localRoutePoints.length > 0
-                ? localRoutePoints
-                : trackingState?.routePoints || dispatch?.routePoints || [];
 
             return (
               <div className="space-y-2.5 pt-1">
                 <div className="bg-white border border-[#CCFBF1] rounded-lg px-3 py-2 text-xs">
                   <span className="text-[10px] text-slate-500 block">Customer Delivery Location</span>
                   <span className="font-semibold text-slate-900">
-                    {order?.deliveryAddress || dispatch?.deliveryAddress || 'Customer address unavailable'}
+                    {dispatch?.deliveryAddress || order?.deliveryAddress || 'Customer address unavailable'}
                   </span>
+                  {!destPos && (
+                    <span className="text-[10px] text-amber-700 block mt-0.5">
+                      Customer delivery coordinates are unavailable for this order.
+                    </span>
+                  )}
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-[#F5FAF8] border border-[#CCFBF1] rounded-lg px-3 py-2 text-xs">
                   <div>
@@ -694,9 +767,7 @@ export default function DispatchTransportSection({ order }) {
                       {routeMetrics.isTrafficAware ? 'Live Traffic ETA' : 'Approximate ETA'}
                     </span>
                     <span className="font-semibold text-slate-900">
-                      {routeMetrics.status === 'ok' && Number.isFinite(routeMetrics.durationSec) && routeMetrics.durationSec > 0
-                        ? `${Math.max(1, Math.round(routeMetrics.durationSec / 60))} min (${new Date(Date.now() + routeMetrics.durationSec * 1000).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })})${routeMetrics.isTrafficAware && routeMetrics.trafficDelayMinutes > 0 ? ` · +${routeMetrics.trafficDelayMinutes}m delay` : ''}`
-                        : 'Route unavailable'}
+                      {formatIstEta(routeMetrics)}
                     </span>
                   </div>
                   <div>
@@ -711,10 +782,10 @@ export default function DispatchTransportSection({ order }) {
                   destinationPosition={destPos}
                   routePoints={routePts}
                   vehicleLabel={form.vehicleNumber || dispatch?.vehicleNumber || 'Delivery Vehicle'}
-                  destinationLabel={order?.deliveryAddress || dispatch?.deliveryAddress || 'Customer Address'}
+                  destinationLabel={dispatch?.deliveryAddress || order?.deliveryAddress || 'Customer Address'}
                   trackingStatus={effectiveTrackingStatus}
                   heightClass="h-[350px]"
-                  onRouteMetricsChange={setRouteMetrics}
+                  onRouteMetricsChange={handleRouteMetricsChange}
                 />
               </div>
             );

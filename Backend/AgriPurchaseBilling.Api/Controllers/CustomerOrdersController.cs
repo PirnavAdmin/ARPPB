@@ -915,20 +915,8 @@ namespace AgriPurchaseBilling.Api.Controllers
                     }
                 }
 
-                decimal? deliveryLatitude = null;
-                decimal? deliveryLongitude = null;
-                await using (var addrCmd = new MySqlConnector.MySqlCommand(
-                    "SELECT latitude, longitude FROM customer_delivery_addresses WHERE user_id = @uid AND latitude IS NOT NULL AND longitude IS NOT NULL ORDER BY is_default DESC, id DESC LIMIT 1;",
-                    conn))
-                {
-                    addrCmd.Parameters.AddWithValue("@uid", customerUserId);
-                    await using var addrReader = await addrCmd.ExecuteReaderAsync(cancellationToken);
-                    if (await addrReader.ReadAsync(cancellationToken))
-                    {
-                        deliveryLatitude = addrReader.GetDecimal(0);
-                        deliveryLongitude = addrReader.GetDecimal(1);
-                    }
-                }
+                var (deliveryLatitude, deliveryLongitude) = await ResolveCustomerDestinationAsync(
+                    customerUserId, payload.deliveryAddress, cancellationToken);
 
                 return Ok(ApiResponse<object>.Ok(new
                 {
@@ -1356,6 +1344,57 @@ namespace AgriPurchaseBilling.Api.Controllers
             };
         }
 
+        private async Task<(decimal? Lat, decimal? Lng)> ResolveCustomerDestinationAsync(
+            long customerUserId,
+            string? orderDeliveryAddress,
+            CancellationToken cancellationToken)
+        {
+            if (customerUserId <= 0) return (null, null);
+
+            var candidates = await _dbContext.CustomerDeliveryAddresses.AsNoTracking()
+                .Where(a => a.UserId == customerUserId
+                    && a.Latitude.HasValue
+                    && a.Longitude.HasValue
+                    && !(a.Latitude.Value == 0m && a.Longitude.Value == 0m)
+                    && a.Latitude.Value >= -90m && a.Latitude.Value <= 90m
+                    && a.Longitude.Value >= -180m && a.Longitude.Value <= 180m)
+                .OrderByDescending(a => a.IsDefault)
+                .ThenByDescending(a => a.Id)
+                .Select(a => new
+                {
+                    a.FullAddress,
+                    a.District,
+                    a.State,
+                    a.PinCode,
+                    a.Latitude,
+                    a.Longitude,
+                })
+                .ToListAsync(cancellationToken);
+
+            if (candidates.Count == 0) return (null, null);
+
+            if (!string.IsNullOrWhiteSpace(orderDeliveryAddress))
+            {
+                string normOrder = System.Text.RegularExpressions.Regex.Replace(
+                    orderDeliveryAddress.Trim().ToLowerInvariant(), @"\s+", " ");
+                var exactMatch = candidates.FirstOrDefault(a =>
+                    System.Text.RegularExpressions.Regex.Replace(
+                        $"{a.FullAddress}, {a.District}, {a.State} - {a.PinCode}".Trim().ToLowerInvariant(),
+                        @"\s+", " ") == normOrder);
+                if (exactMatch != null) return (exactMatch.Latitude, exactMatch.Longitude);
+
+                var partialMatch = candidates.FirstOrDefault(a =>
+                    !string.IsNullOrWhiteSpace(a.FullAddress)
+                    && normOrder.Contains(
+                        System.Text.RegularExpressions.Regex.Replace(a.FullAddress.Trim().ToLowerInvariant(), @"\s+", " "),
+                        StringComparison.Ordinal)
+                    && (string.IsNullOrWhiteSpace(a.PinCode) || normOrder.Contains(a.PinCode.Trim(), StringComparison.Ordinal)));
+                if (partialMatch != null) return (partialMatch.Latitude, partialMatch.Longitude);
+            }
+
+            return (candidates[0].Latitude, candidates[0].Longitude);
+        }
+
         [HttpGet("{id}/tracking/route")]
         public async Task<IActionResult> GetCustomerTrackingRoute(
             string id,
@@ -1371,35 +1410,35 @@ namespace AgriPurchaseBilling.Api.Controllers
                 return Unauthorized(ApiResponse<object>.Fail("Invalid or missing customer authentication claim."));
             }
 
-            if (!long.TryParse(id, out long orderId) || orderId <= 0)
-            {
-                return BadRequest(ApiResponse<object>.Fail("Invalid order ID."));
-            }
+            string cleanId = (id ?? string.Empty).Trim();
+            bool parsedNumeric = long.TryParse(cleanId, out long parsedId);
+            var sale = await _dbContext.VpSales.AsNoTracking()
+                .Where(s => s.CustomerUserId == customerUserId
+                    && ((parsedNumeric && s.Id == parsedId) || s.OrderCode == cleanId || s.SaleCode == cleanId))
+                .Select(s => new { s.Id, s.DeliveryAddress })
+                .FirstOrDefaultAsync(cancellationToken);
 
-            bool isOwner = await _dbContext.VpSales.AsNoTracking()
-                .AnyAsync(s => s.Id == orderId && s.CustomerUserId == customerUserId, cancellationToken);
-
-            if (!isOwner)
+            if (sale == null)
             {
                 return NotFound(ApiResponse<object>.Fail("Order not found for this customer."));
             }
 
+            if (originLat < -90m || originLat > 90m || originLng < -180m || originLng > 180m || (originLat == 0m && originLng == 0m))
+            {
+                return StatusCode(422, new { success = false, message = "Valid origin coordinates are required.", code = "ORIGIN_COORDS_INVALID" });
+            }
+
             decimal? resolvedDestLat = destLat;
             decimal? resolvedDestLng = destLng;
-            if (!resolvedDestLat.HasValue || !resolvedDestLng.HasValue)
+            bool destValid = resolvedDestLat.HasValue && resolvedDestLng.HasValue
+                && !(resolvedDestLat.Value == 0m && resolvedDestLng.Value == 0m)
+                && resolvedDestLat.Value >= -90m && resolvedDestLat.Value <= 90m
+                && resolvedDestLng.Value >= -180m && resolvedDestLng.Value <= 180m;
+
+            if (!destValid)
             {
-                await using var conn = new MySqlConnector.MySqlConnection(_connectionString);
-                await conn.OpenAsync(cancellationToken);
-                await using var addrCmd = new MySqlConnector.MySqlCommand(
-                    "SELECT latitude, longitude FROM customer_delivery_addresses WHERE user_id = @uid AND latitude IS NOT NULL AND longitude IS NOT NULL ORDER BY is_default DESC, id DESC LIMIT 1;",
-                    conn);
-                addrCmd.Parameters.AddWithValue("@uid", customerUserId);
-                await using var addrReader = await addrCmd.ExecuteReaderAsync(cancellationToken);
-                if (await addrReader.ReadAsync(cancellationToken))
-                {
-                    resolvedDestLat = addrReader.GetDecimal(0);
-                    resolvedDestLng = addrReader.GetDecimal(1);
-                }
+                (resolvedDestLat, resolvedDestLng) = await ResolveCustomerDestinationAsync(
+                    customerUserId, sale.DeliveryAddress, cancellationToken);
             }
 
             if (!resolvedDestLat.HasValue || !resolvedDestLng.HasValue)

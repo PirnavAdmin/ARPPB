@@ -500,52 +500,135 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             }
         }
 
-        [HttpGet("{id}/dispatch")]
-        public async Task<IActionResult> GetDispatch(string id, CancellationToken ct)
+        private async Task<long> ResolveVendorOrderIdAsync(long vendorId, string id, CancellationToken ct)
         {
-            var vendorId = await VendorIdAsync(ct);
-            var numericId = ParseNumericId(id);
-            var dispatch = await _orders.GetDispatchAsync(vendorId, numericId, ct);
-            if (dispatch == null)
+            string clean = (id ?? string.Empty).Trim();
+            bool isNumeric = long.TryParse(clean, out long numericId);
+            var matchedId = await _db.VpSales.AsNoTracking()
+                .Where(s => s.VendorId == vendorId && ((isNumeric && s.Id == numericId) || s.OrderCode == clean || s.SaleCode == clean))
+                .Select(s => (long?)s.Id)
+                .FirstOrDefaultAsync(ct);
+
+            if (matchedId.HasValue) return matchedId.Value;
+            return ParseNumericId(id);
+        }
+
+        private async Task<(decimal? Lat, decimal? Lng)> ResolveCustomerDestinationAsync(
+            long customerUserId,
+            string? orderDeliveryAddress,
+            CancellationToken ct)
+        {
+            if (customerUserId <= 0) return (null, null);
+
+            var candidates = await _db.CustomerDeliveryAddresses.AsNoTracking()
+                .Where(a => a.UserId == customerUserId
+                    && a.Latitude.HasValue
+                    && a.Longitude.HasValue
+                    && !(a.Latitude.Value == 0m && a.Longitude.Value == 0m)
+                    && a.Latitude.Value >= -90m && a.Latitude.Value <= 90m
+                    && a.Longitude.Value >= -180m && a.Longitude.Value <= 180m)
+                .OrderByDescending(a => a.IsDefault)
+                .ThenByDescending(a => a.Id)
+                .Select(a => new
+                {
+                    a.FullAddress,
+                    a.District,
+                    a.State,
+                    a.PinCode,
+                    a.Latitude,
+                    a.Longitude,
+                })
+                .ToListAsync(ct);
+
+            if (candidates.Count == 0) return (null, null);
+
+            if (!string.IsNullOrWhiteSpace(orderDeliveryAddress))
             {
-                return Success<object?>(null);
+                string normOrder = NormalizeAddress(orderDeliveryAddress);
+                var exactMatch = candidates.FirstOrDefault(a =>
+                    NormalizeAddress($"{a.FullAddress}, {a.District}, {a.State} - {a.PinCode}") == normOrder);
+                if (exactMatch != null) return (exactMatch.Latitude, exactMatch.Longitude);
+
+                var partialMatch = candidates.FirstOrDefault(a =>
+                    !string.IsNullOrWhiteSpace(a.FullAddress)
+                    && normOrder.Contains(NormalizeAddress(a.FullAddress), StringComparison.Ordinal)
+                    && (string.IsNullOrWhiteSpace(a.PinCode) || normOrder.Contains(a.PinCode.Trim(), StringComparison.Ordinal)));
+                if (partialMatch != null) return (partialMatch.Latitude, partialMatch.Longitude);
             }
+
+            var fallback = candidates[0];
+            return (fallback.Latitude, fallback.Longitude);
+        }
+
+        private static string NormalizeAddress(string value) =>
+            System.Text.RegularExpressions.Regex.Replace(value.Trim().ToLowerInvariant(), @"\s+", " ");
+
+        private async Task<object> BuildEnrichedDispatchResponseAsync(
+            long vendorId,
+            OrderDispatchDto dispatch,
+            CancellationToken ct)
+        {
+            var sale = await _db.VpSales.AsNoTracking()
+                .Where(s => s.Id == dispatch.OrderId && s.VendorId == vendorId)
+                .Select(s => new { s.OrderCode, s.CustomerUserId, s.DeliveryAddress })
+                .FirstOrDefaultAsync(ct);
 
             decimal? deliveryLatitude = null;
             decimal? deliveryLongitude = null;
-
-            var customerUserId = await _db.VpSales
-                .AsNoTracking()
-                .Where(s => s.Id == numericId && s.VendorId == vendorId)
-                .Select(s => (long?)s.CustomerUserId)
-                .FirstOrDefaultAsync(ct);
-
-            if (customerUserId.HasValue && customerUserId.Value > 0)
+            if (sale != null && sale.CustomerUserId > 0)
             {
-                var conn = _db.Database.GetDbConnection();
-                if (conn.State != System.Data.ConnectionState.Open)
+                (deliveryLatitude, deliveryLongitude) = await ResolveCustomerDestinationAsync(
+                    sale.CustomerUserId, sale.DeliveryAddress, ct);
+            }
+
+            string? trackingStatus = null;
+            string? trackingSessionId = null;
+            decimal? lastLatitude = null;
+            decimal? lastLongitude = null;
+            DateTime? lastLocationAt = null;
+
+            var connStr = _db.Database.GetConnectionString();
+            if (!string.IsNullOrWhiteSpace(connStr))
+            {
+                try
                 {
+                    await using var conn = new MySqlConnector.MySqlConnection(connStr);
                     await conn.OpenAsync(ct);
+                    await using var cmd = new MySqlConnector.MySqlCommand(
+                        @"SELECT tracking_status, tracking_session_id, last_latitude, last_longitude, last_location_at
+                          FROM vendor_order_dispatches
+                          WHERE order_id = @oid AND vendor_id = @vid
+                          ORDER BY id DESC LIMIT 1;",
+                        conn);
+                    cmd.Parameters.AddWithValue("@oid", dispatch.OrderId);
+                    cmd.Parameters.AddWithValue("@vid", vendorId);
+                    await using var reader = await cmd.ExecuteReaderAsync(ct);
+                    if (await reader.ReadAsync(ct))
+                    {
+                        trackingStatus = reader.IsDBNull(0) ? null : reader.GetString(0);
+                        trackingSessionId = reader.IsDBNull(1) ? null : reader.GetString(1);
+                        lastLatitude = reader.IsDBNull(2) ? null : reader.GetDecimal(2);
+                        lastLongitude = reader.IsDBNull(3) ? null : reader.GetDecimal(3);
+                        lastLocationAt = reader.IsDBNull(4) ? null : reader.GetDateTime(4);
+                    }
                 }
-
-                await using var addrCmd = conn.CreateCommand();
-                addrCmd.CommandText = "SELECT latitude, longitude FROM customer_delivery_addresses WHERE user_id = @uid AND latitude IS NOT NULL AND longitude IS NOT NULL ORDER BY is_default DESC, id DESC LIMIT 1;";
-                var p = addrCmd.CreateParameter();
-                p.ParameterName = "@uid";
-                p.Value = customerUserId.Value;
-                addrCmd.Parameters.Add(p);
-
-                await using var addrReader = await addrCmd.ExecuteReaderAsync(ct);
-                if (await addrReader.ReadAsync(ct))
+                catch
                 {
-                    deliveryLatitude = addrReader.GetDecimal(0);
-                    deliveryLongitude = addrReader.GetDecimal(1);
+                    // Non-blocking fallback if tracking columns differ
                 }
             }
 
-            return Success(new
+            if (lastLatitude == 0m && lastLongitude == 0m)
+            {
+                lastLatitude = null;
+                lastLongitude = null;
+            }
+
+            return new
             {
                 dispatch.OrderId,
+                orderCode = sale?.OrderCode,
+                deliveryAddress = sale?.DeliveryAddress,
                 dispatch.TransporterName,
                 dispatch.VehicleNumber,
                 dispatch.DriverName,
@@ -556,12 +639,31 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
                 dispatch.TransportCharges,
                 dispatch.Notes,
                 dispatch.ShipmentStatus,
+                trackingStatus,
+                trackingSessionId,
+                lastLatitude,
+                lastLongitude,
+                lastLocationAt,
                 dispatch.DetailsSavedAt,
                 dispatch.DispatchedAt,
                 dispatch.DeliveredAt,
                 deliveryLatitude,
                 deliveryLongitude,
-            });
+            };
+        }
+
+        [HttpGet("{id}/dispatch")]
+        public async Task<IActionResult> GetDispatch(string id, CancellationToken ct)
+        {
+            var vendorId = await VendorIdAsync(ct);
+            var numericId = await ResolveVendorOrderIdAsync(vendorId, id, ct);
+            var dispatch = await _orders.GetDispatchAsync(vendorId, numericId, ct);
+            if (dispatch == null)
+            {
+                return Success<object?>(null);
+            }
+
+            return Success(await BuildEnrichedDispatchResponseAsync(vendorId, dispatch, ct));
         }
 
         [HttpPut("{id}/dispatch")]
@@ -585,9 +687,9 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
                 throw new VendorPortalException(400, "Transport Charges cannot be negative.");
 
             var vendorId = await VendorIdAsync(ct);
-            var numericId = ParseNumericId(id);
+            var numericId = await ResolveVendorOrderIdAsync(vendorId, id, ct);
             var dispatch = await _orders.SaveDispatchAsync(vendorId, numericId, request, ct);
-            return Success(dispatch, "Transport details saved successfully.");
+            return Success(await BuildEnrichedDispatchResponseAsync(vendorId, dispatch, ct), "Transport details saved successfully.");
         }
 
         [HttpPut("{id}/dispatch/status")]
@@ -597,9 +699,9 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
                 throw new VendorPortalException(400, "Shipment status is required.");
 
             var vendorId = await VendorIdAsync(ct);
-            var numericId = ParseNumericId(id);
+            var numericId = await ResolveVendorOrderIdAsync(vendorId, id, ct);
             var dispatch = await _orders.UpdateDispatchStatusAsync(vendorId, numericId, request.Status, ct);
-            return Success(dispatch, $"Order marked as {request.Status.Trim()}.");
+            return Success(await BuildEnrichedDispatchResponseAsync(vendorId, dispatch, ct), $"Order marked as {request.Status.Trim()}.");
         }
 
         private async Task TryNotifyCustomerOrderStatusAsync(AgriPurchaseBilling.Application.DTOs.VendorPortal.SaleDto? sale, CancellationToken ct)
@@ -644,40 +746,35 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             CancellationToken ct)
         {
             var vendorId = await VendorIdAsync(ct);
-            var numericId = ParseNumericId(id);
+            var numericId = await ResolveVendorOrderIdAsync(vendorId, id, ct);
 
-            var customerUserId = await _db.VpSales
+            var sale = await _db.VpSales
                 .AsNoTracking()
                 .Where(s => s.Id == numericId && s.VendorId == vendorId)
-                .Select(s => (long?)s.CustomerUserId)
+                .Select(s => new { s.CustomerUserId, s.DeliveryAddress })
                 .FirstOrDefaultAsync(ct);
 
-            if (!customerUserId.HasValue)
+            if (sale == null)
             {
                 throw new VendorPortalException(404, "Order not found for this vendor.");
             }
 
+            if (originLat < -90m || originLat > 90m || originLng < -180m || originLng > 180m || (originLat == 0m && originLng == 0m))
+            {
+                return StatusCode(422, new { success = false, message = "Valid origin coordinates are required.", code = "ORIGIN_COORDS_INVALID" });
+            }
+
             decimal? resolvedDestLat = destLat;
             decimal? resolvedDestLng = destLng;
-            if (!resolvedDestLat.HasValue || !resolvedDestLng.HasValue)
+            bool destValid = resolvedDestLat.HasValue && resolvedDestLng.HasValue
+                && !(resolvedDestLat.Value == 0m && resolvedDestLng.Value == 0m)
+                && resolvedDestLat.Value >= -90m && resolvedDestLat.Value <= 90m
+                && resolvedDestLng.Value >= -180m && resolvedDestLng.Value <= 180m;
+
+            if (!destValid)
             {
-                var conn = _db.Database.GetDbConnection();
-                if (conn.State != System.Data.ConnectionState.Open)
-                {
-                    await conn.OpenAsync(ct);
-                }
-                await using var addrCmd = conn.CreateCommand();
-                addrCmd.CommandText = "SELECT latitude, longitude FROM customer_delivery_addresses WHERE user_id = @uid AND latitude IS NOT NULL AND longitude IS NOT NULL ORDER BY is_default DESC, id DESC LIMIT 1;";
-                var p = addrCmd.CreateParameter();
-                p.ParameterName = "@uid";
-                p.Value = customerUserId.Value;
-                addrCmd.Parameters.Add(p);
-                await using var addrReader = await addrCmd.ExecuteReaderAsync(ct);
-                if (await addrReader.ReadAsync(ct))
-                {
-                    resolvedDestLat = addrReader.GetDecimal(0);
-                    resolvedDestLng = addrReader.GetDecimal(1);
-                }
+                (resolvedDestLat, resolvedDestLng) = await ResolveCustomerDestinationAsync(
+                    sale.CustomerUserId, sale.DeliveryAddress, ct);
             }
 
             if (!resolvedDestLat.HasValue || !resolvedDestLng.HasValue)
@@ -697,7 +794,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         public async Task<IActionResult> StartTracking(string id, CancellationToken ct)
         {
             var vendorId = await VendorIdAsync(ct);
-            var numericId = ParseNumericId(id);
+            var numericId = await ResolveVendorOrderIdAsync(vendorId, id, ct);
             var sessionId = Guid.NewGuid().ToString("N");
             return Success(await _orders.StartTrackingAsync(vendorId, numericId, sessionId, ct), "Live tracking started.");
         }
@@ -706,7 +803,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         public async Task<IActionResult> PauseTracking(string id, CancellationToken ct)
         {
             var vendorId = await VendorIdAsync(ct);
-            var numericId = ParseNumericId(id);
+            var numericId = await ResolveVendorOrderIdAsync(vendorId, id, ct);
             var res = await _orders.PauseTrackingAsync(vendorId, numericId, ct);
             await _hubContext.Clients.Group(OrderTrackingHub.GroupName(numericId))
                 .SendAsync("TrackingStatusChanged", new { orderId = numericId, trackingStatus = "Paused", updatedAtUtc = DateTime.UtcNow }, ct);
@@ -717,7 +814,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         public async Task<IActionResult> ResumeTracking(string id, CancellationToken ct)
         {
             var vendorId = await VendorIdAsync(ct);
-            var numericId = ParseNumericId(id);
+            var numericId = await ResolveVendorOrderIdAsync(vendorId, id, ct);
             var res = await _orders.ResumeTrackingAsync(vendorId, numericId, ct);
             await _hubContext.Clients.Group(OrderTrackingHub.GroupName(numericId))
                 .SendAsync("TrackingStatusChanged", new { orderId = numericId, trackingStatus = "Live Tracking", updatedAtUtc = DateTime.UtcNow }, ct);
@@ -728,7 +825,7 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         public async Task<IActionResult> StopTracking(string id, CancellationToken ct)
         {
             var vendorId = await VendorIdAsync(ct);
-            var numericId = ParseNumericId(id);
+            var numericId = await ResolveVendorOrderIdAsync(vendorId, id, ct);
             var res = await _orders.StopTrackingAsync(vendorId, numericId, ct);
             await _hubContext.Clients.Group(OrderTrackingHub.GroupName(numericId))
                 .SendAsync("TrackingStatusChanged", new { orderId = numericId, trackingStatus = "Tracking Stopped", updatedAtUtc = DateTime.UtcNow }, ct);
@@ -738,11 +835,11 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
         [HttpPost("{id}/tracking/location")]
         public async Task<IActionResult> PushTrackingLocation(string id, [FromBody] PushTrackingLocationRequest request, CancellationToken ct)
         {
-            if (request.Latitude < -90 || request.Latitude > 90 || request.Longitude < -180 || request.Longitude > 180)
+            if (request.Latitude < -90 || request.Latitude > 90 || request.Longitude < -180 || request.Longitude > 180 || (request.Latitude == 0 && request.Longitude == 0))
                 throw new VendorPortalException(400, "Invalid GPS coordinates.");
 
             var vendorId = await VendorIdAsync(ct);
-            var numericId = ParseNumericId(id);
+            var numericId = await ResolveVendorOrderIdAsync(vendorId, id, ct);
             var res = await _orders.PushTrackingLocationAsync(vendorId, numericId, request.SessionId, request.Latitude, request.Longitude, ct);
             await _hubContext.Clients.Group(OrderTrackingHub.GroupName(numericId))
                 .SendAsync("LocationUpdated", new { orderId = numericId, latitude = request.Latitude, longitude = request.Longitude, updatedAtUtc = DateTime.UtcNow }, ct);

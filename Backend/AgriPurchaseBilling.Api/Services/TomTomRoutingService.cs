@@ -55,6 +55,12 @@ namespace AgriPurchaseBilling.Api.Services
             decimal destLng,
             CancellationToken ct = default)
         {
+            if (!IsValidCoord(originLat, originLng) || !IsValidCoord(destLat, destLng))
+            {
+                _logger.LogWarning("TomTom routing failed: TOMTOM_INVALID_COORDS.");
+                return TomTomRouteOutcome.Fail("TOMTOM_INVALID_COORDS", "Invalid origin or destination coordinates.");
+            }
+
             var apiKey = _configuration["TomTom:ApiKey"]?.Trim();
             if (string.IsNullOrWhiteSpace(apiKey))
             {
@@ -109,7 +115,20 @@ namespace AgriPurchaseBilling.Api.Services
                 if (!response.IsSuccessStatusCode)
                 {
                     var statusCode = (int)response.StatusCode;
-                    _logger.LogWarning("TomTom routing failed: TOMTOM_HTTP_{StatusCode}.", statusCode);
+                    string? rawError = null;
+                    try
+                    {
+                        rawError = await response.Content.ReadAsStringAsync(ct);
+                    }
+                    catch
+                    {
+                        // Ignore error body read failures
+                    }
+                    var sanitized = SanitizeErrorSnippet(rawError, apiKey);
+                    _logger.LogWarning(
+                        "TomTom routing failed: TOMTOM_HTTP_{StatusCode}. Detail: {Detail}",
+                        statusCode,
+                        sanitized);
                     return TomTomRouteOutcome.Fail($"TOMTOM_HTTP_{statusCode}", $"TomTom routing returned HTTP {statusCode}.");
                 }
 
@@ -129,25 +148,34 @@ namespace AgriPurchaseBilling.Api.Services
                     return TomTomRouteOutcome.Fail("TOMTOM_MISSING_SUMMARY", "TomTom route summary is missing.");
                 }
 
-                var lengthMeters = summary.TryGetProperty("lengthInMeters", out var lm) ? lm.GetDouble() : 0;
-                var travelSeconds = summary.TryGetProperty("travelTimeInSeconds", out var tts) ? tts.GetDouble() : 0;
+                var lengthMeters = summary.TryGetProperty("lengthInMeters", out var lm) ? lm.GetDouble() : -1;
+                var travelSeconds = summary.TryGetProperty("travelTimeInSeconds", out var tts) ? tts.GetDouble() : -1;
                 var delaySeconds = summary.TryGetProperty("trafficDelayInSeconds", out var tds) ? tds.GetDouble() : 0;
                 var arrivalTime = summary.TryGetProperty("arrivalTime", out var at) ? at.GetString() : null;
 
-                var coords = new List<double[]>();
-                if (firstRoute.TryGetProperty("legs", out var legs) && legs.GetArrayLength() > 0)
+                if (lengthMeters < 0 || travelSeconds <= 0)
                 {
-                    var leg0 = legs[0];
-                    if (leg0.TryGetProperty("points", out var points))
+                    _logger.LogWarning("TomTom routing failed: TOMTOM_INVALID_SUMMARY.");
+                    return TomTomRouteOutcome.Fail("TOMTOM_INVALID_SUMMARY", "TomTom route summary values are invalid.");
+                }
+
+                var coords = new List<double[]>();
+                if (firstRoute.TryGetProperty("legs", out var legs) && legs.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var leg in legs.EnumerateArray())
                     {
-                        foreach (var pt in points.EnumerateArray())
+                        if (leg.TryGetProperty("points", out var legPoints) && legPoints.ValueKind == JsonValueKind.Array)
                         {
-                            if (pt.TryGetProperty("latitude", out var pLat) && pt.TryGetProperty("longitude", out var pLng))
-                            {
-                                coords.Add(new[] { pLat.GetDouble(), pLng.GetDouble() });
-                            }
+                            AppendPoints(legPoints, coords);
                         }
                     }
+                }
+
+                // TomTom Orbis Routing API v2 may return geometry under routes[0].points
+                if (coords.Count < 2 && firstRoute.TryGetProperty("points", out var routePoints) && routePoints.ValueKind == JsonValueKind.Array)
+                {
+                    coords.Clear();
+                    AppendPoints(routePoints, coords);
                 }
 
                 if (coords.Count < 2)
@@ -171,6 +199,10 @@ namespace AgriPurchaseBilling.Api.Services
                 _cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
                 return TomTomRouteOutcome.Ok(result);
             }
+            catch (TaskCanceledException) when (ct.IsCancellationRequested)
+            {
+                return TomTomRouteOutcome.Fail("TOMTOM_CANCELLED", "TomTom routing request was cancelled.");
+            }
             catch (TaskCanceledException)
             {
                 _logger.LogWarning("TomTom routing failed: TOMTOM_TIMEOUT.");
@@ -186,6 +218,35 @@ namespace AgriPurchaseBilling.Api.Services
                 _logger.LogWarning(ex, "TomTom routing failed: TOMTOM_REQUEST_FAILED.");
                 return TomTomRouteOutcome.Fail("TOMTOM_REQUEST_FAILED", "TomTom routing request failed.");
             }
+        }
+
+        private static bool IsValidCoord(decimal lat, decimal lng) =>
+            lat >= -90m && lat <= 90m && lng >= -180m && lng <= 180m && !(lat == 0m && lng == 0m);
+
+        private static void AppendPoints(JsonElement pointsArray, List<double[]> target)
+        {
+            foreach (var pt in pointsArray.EnumerateArray())
+            {
+                if (pt.TryGetProperty("latitude", out var pLat) && pt.TryGetProperty("longitude", out var pLng))
+                {
+                    var lat = pLat.GetDouble();
+                    var lng = pLng.GetDouble();
+                    if (double.IsFinite(lat) && double.IsFinite(lng))
+                    {
+                        target.Add(new[] { lat, lng });
+                    }
+                }
+            }
+        }
+
+        private static string SanitizeErrorSnippet(string? raw, string apiKey)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "none";
+            var cleaned = raw.Replace(apiKey, "[REDACTED]", StringComparison.OrdinalIgnoreCase)
+                             .Replace("\r", " ")
+                             .Replace("\n", " ")
+                             .Trim();
+            return cleaned.Length > 240 ? cleaned[..240] : cleaned;
         }
     }
 }

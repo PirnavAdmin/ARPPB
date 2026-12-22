@@ -1,23 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Truck, MapPin, Phone, Clock, AlertCircle, Navigation, PackageCheck, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import * as signalR from '@microsoft/signalr';
 import api, { API_BASE_URL, getStoredAuthToken } from '../../../API/Config';
-import LiveTrackingMap, { getValidLatLng, haversineKm } from '../../../components/tracking/LiveTrackingMap';
-
-const TRUCK_ICON = L.divIcon({
-  className: 'custom-truck-marker',
-  html: `<div style="background:#0F766E;color:#fff;width:34px;height:34px;border-radius:9999px;display:flex;align-items:center;justify-content:center;border:3px solid #CCFBF1;box-shadow:0 2px 8px rgba(0,0,0,0.3);font-size:16px;">🚚</div>`,
-  iconSize: [34, 34],
-  iconAnchor: [17, 17],
-});
-
-const DEST_ICON = L.divIcon({
-  className: 'custom-dest-marker',
-  html: `<div style="background:#059669;color:#fff;width:30px;height:30px;border-radius:9999px;display:flex;align-items:center;justify-content:center;border:3px solid #D1FAE5;box-shadow:0 2px 8px rgba(0,0,0,0.3);font-size:14px;">📍</div>`,
-  iconSize: [30, 30],
-  iconAnchor: [15, 15],
-});
+import LiveTrackingMap, { getValidLatLng } from '../../../components/tracking/LiveTrackingMap';
 
 function formatDuration(seconds) {
   if (!Number.isFinite(seconds) || seconds <= 0) return '—';
@@ -28,10 +14,24 @@ function formatDuration(seconds) {
   return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
 }
 
-function formatEtaTime(seconds) {
+function formatEtaTime(seconds, estimatedArrivalTime = null) {
+  if (estimatedArrivalTime) {
+    const parsed = new Date(estimatedArrivalTime);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Asia/Kolkata',
+      });
+    }
+  }
   if (!Number.isFinite(seconds) || seconds <= 0) return '—';
   const eta = new Date(Date.now() + seconds * 1000);
-  return eta.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  return eta.toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Kolkata',
+  });
 }
 
 function formatTs(ts) {
@@ -55,15 +55,19 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
   const [remarks, setRemarks] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [connState, setConnState] = useState('Disconnected');
-  const [routeMetrics, setRouteMetrics] = useState({ distanceKm: null, durationSec: null, status: 'idle' });
-  const mapContainerRef = useRef(null);
-  const mapRef = useRef(null);
-  const truckMarkerRef = useRef(null);
-  const destMarkerRef = useRef(null);
-  const routeLineRef = useRef(null);
-  const roadRouteLineRef = useRef(null);
-  const directLineRef = useRef(null);
-  const lastRouteFetchRef = useRef(0);
+  const [routeMetrics, setRouteMetrics] = useState({
+    distanceKm: null,
+    durationSec: null,
+    trafficDelayMinutes: null,
+    estimatedArrivalTime: null,
+    isTrafficAware: false,
+    routingProvider: null,
+    status: 'idle',
+  });
+
+  const handleRouteMetricsChange = useCallback((nextMetrics) => {
+    setRouteMetrics(nextMetrics);
+  }, []);
 
   const orderId = order?.rawId || order?.id;
   const txnCode = order?.transactionCode || order?.transactionId || '';
@@ -80,7 +84,17 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
       : rawStatus === 'Cancelled'
       ? 'Tracking Cancelled'
       : rawStatus;
-  const hasCoords = getValidLatLng(tracking?.lastLatitude, tracking?.lastLongitude) !== null;
+
+  const vehiclePos = useMemo(
+    () => getValidLatLng(tracking?.lastLatitude, tracking?.lastLongitude),
+    [tracking?.lastLatitude, tracking?.lastLongitude]
+  );
+  const destPos = useMemo(
+    () => getValidLatLng(tracking?.deliveryLatitude, tracking?.deliveryLongitude),
+    [tracking?.deliveryLatitude, tracking?.deliveryLongitude]
+  );
+  const hasCoords = vehiclePos !== null;
+  const hasDestCoords = destPos !== null;
   const hasTransport = Boolean(tracking?.vehicleNumber || tracking?.transporterName);
 
   useEffect(() => {
@@ -164,6 +178,10 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
         setRouteMetrics({
           distanceKm: Number(evt.remainingDistanceKm),
           durationSec: Number(evt.estimatedDurationSec),
+          trafficDelayMinutes: evt.trafficDelayMinutes ?? null,
+          estimatedArrivalTime: evt.estimatedArrivalTime ?? null,
+          isTrafficAware: Boolean(evt.isTrafficAware),
+          routingProvider: evt.routingProvider || null,
           status: 'ok',
         });
       }
@@ -194,165 +212,6 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
       connection.stop().catch(() => {});
     };
   }, [isOpen, tracking?.orderId, isTerminalOrder]);
-
-  useEffect(() => {
-    if (!isOpen || loading || !mapContainerRef.current) return;
-
-    const vehiclePos = getValidLatLng(tracking?.lastLatitude, tracking?.lastLongitude);
-    const destPos = getValidLatLng(tracking?.deliveryLatitude, tracking?.deliveryLongitude);
-    const initialCenter = vehiclePos || destPos || [20.5937, 78.9629];
-    const initialZoom = vehiclePos || destPos ? 14 : 5;
-
-    if (mapRef.current && mapRef.current.getContainer() !== mapContainerRef.current) {
-      mapRef.current.remove();
-      mapRef.current = null;
-      truckMarkerRef.current = null;
-      destMarkerRef.current = null;
-      routeLineRef.current = null;
-      roadRouteLineRef.current = null;
-      directLineRef.current = null;
-    }
-
-    if (!mapRef.current) {
-      mapRef.current = L.map(mapContainerRef.current).setView(initialCenter, initialZoom);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors',
-      }).addTo(mapRef.current);
-      requestAnimationFrame(() => mapRef.current?.invalidateSize());
-      setTimeout(() => mapRef.current?.invalidateSize(), 300);
-    } else {
-      mapRef.current.invalidateSize();
-    }
-
-    if (vehiclePos) {
-      const [lat, lng] = vehiclePos;
-      if (!truckMarkerRef.current) {
-        truckMarkerRef.current = L.marker([lat, lng], { icon: TRUCK_ICON }).addTo(mapRef.current);
-      } else {
-        const from = truckMarkerRef.current.getLatLng();
-        if (from.lat !== lat || from.lng !== lng) {
-          const start = performance.now();
-          const duration = 600;
-          const animate = (now) => {
-            const t = Math.min(1, (now - start) / duration);
-            truckMarkerRef.current?.setLatLng([
-              from.lat + (lat - from.lat) * t,
-              from.lng + (lng - from.lng) * t,
-            ]);
-            if (t < 1) requestAnimationFrame(animate);
-          };
-          requestAnimationFrame(animate);
-        }
-      }
-      truckMarkerRef.current.bindPopup(
-        `<strong>${tracking?.vehicleNumber || 'Delivery Vehicle'}</strong><br/>${statusText}`
-      );
-    } else if (truckMarkerRef.current && mapRef.current) {
-      mapRef.current.removeLayer(truckMarkerRef.current);
-      truckMarkerRef.current = null;
-    }
-
-    const pts = Array.isArray(tracking?.routePoints)
-      ? tracking.routePoints
-          .map((p) => [Number(p.latitude), Number(p.longitude)])
-          .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b))
-      : [];
-
-    if (pts.length > 1) {
-      if (!routeLineRef.current) {
-        routeLineRef.current = L.polyline(pts, { color: '#0F766E', weight: 4, opacity: 0.85 }).addTo(mapRef.current);
-      } else {
-        routeLineRef.current.setLatLngs(pts);
-      }
-    }
-
-    if (destPos && mapRef.current) {
-      const [dLat, dLng] = destPos;
-      if (!destMarkerRef.current) {
-        destMarkerRef.current = L.marker([dLat, dLng], { icon: DEST_ICON }).addTo(mapRef.current);
-      } else {
-        destMarkerRef.current.setLatLng([dLat, dLng]);
-      }
-      destMarkerRef.current.bindPopup(`<strong>Delivery Destination</strong><br/>${tracking?.deliveryAddress || 'Customer Address'}`);
-
-      if (vehiclePos) {
-        const [lat, lng] = vehiclePos;
-        const osrmBase = (import.meta.env.VITE_OSRM_BASE_URL || '').replace(/\/+$/, '');
-        const now = Date.now();
-        if (osrmBase && now - lastRouteFetchRef.current > 30000) {
-          lastRouteFetchRef.current = now;
-          fetch(`${osrmBase}/route/v1/driving/${lng},${lat};${dLng},${dLat}?overview=full&geometries=geojson`)
-            .then((r) => (r.ok ? r.json() : null))
-            .then((json) => {
-              const route = json?.routes?.[0];
-              if (!route || !mapRef.current) {
-                setRouteMetrics({ distanceKm: null, durationSec: null, status: 'unavailable' });
-                return;
-              }
-              const coords = (route.geometry?.coordinates || []).map(([lo, la]) => [la, lo]);
-              if (coords.length > 1) {
-                if (!roadRouteLineRef.current) {
-                  roadRouteLineRef.current = L.polyline(coords, { color: '#2563EB', weight: 4, opacity: 0.9 }).addTo(mapRef.current);
-                } else {
-                  roadRouteLineRef.current.setLatLngs(coords);
-                }
-              }
-              setRouteMetrics({
-                distanceKm: Number((route.distance / 1000).toFixed(2)),
-                durationSec: Number(route.duration),
-                status: 'ok',
-              });
-            })
-            .catch(() => setRouteMetrics({ distanceKm: null, durationSec: null, status: 'unavailable' }));
-        } else if (!osrmBase) {
-          setRouteMetrics({ distanceKm: null, durationSec: null, status: 'unavailable' });
-          if (!directLineRef.current) {
-            directLineRef.current = L.polyline([[lat, lng], [dLat, dLng]], {
-              color: '#0F766E',
-              weight: 2.5,
-              opacity: 0.7,
-              dashArray: '6, 8',
-            }).addTo(mapRef.current);
-          } else {
-            directLineRef.current.setLatLngs([[lat, lng], [dLat, dLng]]);
-          }
-        }
-      }
-    } else {
-      if (destMarkerRef.current && mapRef.current) {
-        mapRef.current.removeLayer(destMarkerRef.current);
-        destMarkerRef.current = null;
-      }
-      if (directLineRef.current && mapRef.current) {
-        mapRef.current.removeLayer(directLineRef.current);
-        directLineRef.current = null;
-      }
-      setRouteMetrics({ distanceKm: null, durationSec: null, status: 'unavailable' });
-    }
-  }, [tracking, isOpen, loading, statusText]);
-
-  useEffect(() => {
-    if (!isOpen || !mapContainerRef.current || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => {
-      mapRef.current?.invalidateSize();
-    });
-    observer.observe(mapContainerRef.current);
-    return () => observer.disconnect();
-  }, [isOpen, loading, hasCoords]);
-
-  useEffect(() => {
-    return () => {
-      if (mapRef.current) {
-        mapRef.current.remove();
-        mapRef.current = null;
-        truckMarkerRef.current = null;
-        destMarkerRef.current = null;
-        routeLineRef.current = null;
-        roadRouteLineRef.current = null;
-        directLineRef.current = null;
-      }
-    };
-  }, [isOpen]);
 
   if (!isOpen || !order) return null;
 
@@ -451,73 +310,66 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
         </div>
       ) : (
         <>
-          {hasCoords ? (
+          {hasCoords || hasDestCoords ? (
             <div className="space-y-2">
-              {(() => {
-                const destPos = getValidLatLng(tracking?.deliveryLatitude, tracking?.deliveryLongitude);
-                const vehiclePos = getValidLatLng(tracking?.lastLatitude, tracking?.lastLongitude);
-                const straightKm = destPos && vehiclePos
-                  ? haversineKm(vehiclePos[0], vehiclePos[1], destPos[0], destPos[1])
-                  : null;
-                if (routeMetrics.status === 'ok') {
-                  return (
-                    <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 bg-white border border-[#CCFBF1] rounded-lg px-3 py-2 text-xs">
-                      <div>
-                        <span className="text-[10px] text-slate-500 block">Delivery Status</span>
-                        <span className="font-semibold text-[#0F766E]">{tracking?.shipmentStatus || statusText}</span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-slate-500 block">Remaining Distance</span>
-                        <span className="font-semibold text-slate-900">
-                          {routeMetrics.distanceKm != null ? `${routeMetrics.distanceKm} km` : '—'}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-slate-500 block">
-                          {routeMetrics.isTrafficAware ? 'Live Traffic ETA' : 'Approximate ETA'}
-                        </span>
-                        <span className="font-semibold text-[#0F766E]">{formatDuration(routeMetrics.durationSec)}</span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-slate-500 block">Expected Arrival</span>
-                        <span className="font-semibold text-slate-900">{formatEtaTime(routeMetrics.durationSec)}</span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-slate-500 block">Traffic Delay</span>
-                        <span className="font-semibold text-slate-900">
-                          {routeMetrics.isTrafficAware && routeMetrics.trafficDelayMinutes > 0
-                            ? `+${routeMetrics.trafficDelayMinutes} min`
-                            : '—'}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-slate-500 block">Tracking</span>
-                        <span className={`font-semibold ${connState === 'Live' ? 'text-emerald-600' : 'text-slate-600'}`}>
-                          {connState === 'Live' ? 'Live' : connState}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                }
-                return (
-                  <div className="flex items-center justify-between bg-white border border-[#CCFBF1] rounded-lg px-3 py-2 text-xs">
-                    <span className="text-[11px] text-slate-500">
-                      {straightKm != null ? 'Straight-line distance' : 'Destination'}
-                    </span>
-                    <span className="font-semibold text-[#0F766E]">
-                      {straightKm != null ? `${straightKm} km` : 'Destination unavailable'}
+              {routeMetrics.status === 'ok' ? (
+                <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 bg-white border border-[#CCFBF1] rounded-lg px-3 py-2 text-xs">
+                  <div>
+                    <span className="text-[10px] text-slate-500 block">Delivery Status</span>
+                    <span className="font-semibold text-[#0F766E]">{tracking?.shipmentStatus || statusText}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-500 block">Remaining Distance</span>
+                    <span className="font-semibold text-slate-900">
+                      {routeMetrics.distanceKm != null ? `${routeMetrics.distanceKm} km` : '—'}
                     </span>
                   </div>
-                );
-              })()}
+                  <div>
+                    <span className="text-[10px] text-slate-500 block">
+                      {routeMetrics.isTrafficAware ? 'Live Traffic ETA' : 'Approximate ETA'}
+                    </span>
+                    <span className="font-semibold text-[#0F766E]">{formatDuration(routeMetrics.durationSec)}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-500 block">Expected Arrival</span>
+                    <span className="font-semibold text-slate-900">
+                      {formatEtaTime(routeMetrics.durationSec, routeMetrics.estimatedArrivalTime)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-500 block">Traffic Delay</span>
+                    <span className="font-semibold text-slate-900">
+                      {routeMetrics.isTrafficAware && routeMetrics.trafficDelayMinutes > 0
+                        ? `+${routeMetrics.trafficDelayMinutes} min`
+                        : '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-500 block">Tracking</span>
+                    <span className={`font-semibold ${connState === 'Live' && !tracking?.isStale ? 'text-emerald-600' : 'text-slate-600'}`}>
+                      {connState === 'Live' && !tracking?.isStale ? 'Live' : connState}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between bg-white border border-[#CCFBF1] rounded-lg px-3 py-2 text-xs">
+                  <span className="text-[11px] text-slate-500">
+                    {hasDestCoords ? 'Route Status' : 'Destination'}
+                  </span>
+                  <span className="font-semibold text-[#0F766E]">
+                    {hasDestCoords ? (hasCoords ? 'Route unavailable' : 'Waiting for vehicle GPS') : 'Destination unavailable'}
+                  </span>
+                </div>
+              )}
               <LiveTrackingMap
+                orderId={tracking?.orderId || null}
                 routeEndpoint={
                   tracking?.orderId
                     ? `/api/v1/customer/orders/${encodeURIComponent(tracking.orderId)}/tracking/route`
                     : null
                 }
-                vehiclePosition={getValidLatLng(tracking?.lastLatitude, tracking?.lastLongitude)}
-                destinationPosition={getValidLatLng(tracking?.deliveryLatitude, tracking?.deliveryLongitude)}
+                vehiclePosition={vehiclePos}
+                destinationPosition={destPos}
                 routePoints={tracking?.routePoints || []}
                 vehicleLabel={tracking?.vehicleNumber || 'Delivery Partner'}
                 destinationLabel={tracking?.deliveryAddress || order?.deliveryAddress || 'Your Delivery Location'}
@@ -525,15 +377,19 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
                 destinationTooltip="Your Delivery Location"
                 trackingStatus={statusText}
                 heightClass="h-64"
-                onRouteMetricsChange={setRouteMetrics}
+                onRouteMetricsChange={handleRouteMetricsChange}
               />
               <div className="flex flex-wrap items-center justify-between text-[11px] text-slate-500">
                 <span>
-                  {tracking.isStale ? 'Last known location (not live)' : 'Live vehicle position'}
+                  {!hasCoords
+                    ? 'Showing saved delivery destination'
+                    : tracking?.isStale
+                    ? 'Last known location (not live)'
+                    : 'Live vehicle position'}
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <Clock className="w-3 h-3" />
-                  Last Updated: {formatTs(tracking.lastLocationAt)}
+                  Last Updated: {formatTs(tracking?.lastLocationAt)}
                 </span>
               </div>
             </div>
