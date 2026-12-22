@@ -646,4 +646,171 @@ BEGIN
         v_effective_amount AS `effective_amount`;
 END$$
 
+-- ----------------------------------------------------------------------------
+-- 4. Batch payment/UTR enrichment for Middleman incoming customer orders
+-- ----------------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS `sp_mc_orders_enrichment_get`$$
+CREATE PROCEDURE `sp_mc_orders_enrichment_get`(
+    IN p_middleman_user_id BIGINT,
+    IN p_order_ids TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_order_codes_lower TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+)
+BEGIN
+    DECLARE v_ids TEXT COLLATE utf8mb4_unicode_ci DEFAULT TRIM(COALESCE(p_order_ids, ''));
+    DECLARE v_codes TEXT COLLATE utf8mb4_unicode_ci DEFAULT LOWER(TRIM(COALESCE(p_order_codes_lower, '')));
+
+    -- Result Set 1: Matching vp_sales records (paired codes + authoritative paid/status)
+    SELECT
+        v.`id`,
+        v.`order_code`,
+        v.`sale_code`,
+        v.`amount_received`,
+        v.`payment_status`,
+        v.`order_status`
+      FROM `vp_sales` v
+     WHERE v.`middleman_id` = p_middleman_user_id
+       AND v.`vendor_id` = 0
+       AND (
+           (v_ids <> '' AND FIND_IN_SET(CAST(v.`id` AS CHAR) COLLATE utf8mb4_unicode_ci, v_ids) > 0)
+           OR (v_codes <> '' AND (
+               (COALESCE(v.`order_code`, '') <> '' AND FIND_IN_SET(LOWER(TRIM(v.`order_code`)) COLLATE utf8mb4_unicode_ci, v_codes) > 0)
+               OR (COALESCE(v.`sale_code`, '') <> '' AND FIND_IN_SET(LOWER(TRIM(v.`sale_code`)) COLLATE utf8mb4_unicode_ci, v_codes) > 0)
+           ))
+       );
+
+    -- Result Set 2: Matching customer_payments with latest attempt UTR fallback
+    SELECT
+        cp.`id`,
+        cp.`sale_id`,
+        cp.`order_code`,
+        NULLIF(TRIM(COALESCE(cp.`latest_transaction_reference`, '')), '') AS `latest_transaction_reference`,
+        cp.`latest_transaction_date`,
+        NULLIF(TRIM(COALESCE(cp.`payment_method`, '')), '') AS `payment_method`,
+        (
+            SELECT NULLIF(TRIM(a.`transaction_reference`), '')
+              FROM `customer_payment_attempts` a
+             WHERE a.`customer_payment_id` = cp.`id`
+               AND NULLIF(TRIM(COALESCE(a.`transaction_reference`, '')), '') IS NOT NULL
+             ORDER BY a.`submitted_at` DESC, a.`id` DESC
+             LIMIT 1
+        ) AS `attempt_transaction_reference`,
+        (
+            SELECT a.`transaction_date`
+              FROM `customer_payment_attempts` a
+             WHERE a.`customer_payment_id` = cp.`id`
+               AND NULLIF(TRIM(COALESCE(a.`transaction_reference`, '')), '') IS NOT NULL
+             ORDER BY a.`submitted_at` DESC, a.`id` DESC
+             LIMIT 1
+        ) AS `attempt_transaction_date`
+      FROM `customer_payments` cp
+     WHERE (
+         LOWER(TRIM(COALESCE(cp.`seller_type`, ''))) COLLATE utf8mb4_unicode_ci = 'middleman'
+         OR cp.`seller_id` = p_middleman_user_id
+     )
+       AND (
+           (cp.`sale_id` IS NOT NULL AND (
+               (v_ids <> '' AND FIND_IN_SET(CAST(cp.`sale_id` AS CHAR) COLLATE utf8mb4_unicode_ci, v_ids) > 0)
+               OR EXISTS (
+                   SELECT 1 FROM `vp_sales` v
+                    WHERE v.`id` = cp.`sale_id`
+                      AND v.`middleman_id` = p_middleman_user_id
+                      AND v.`vendor_id` = 0
+                      AND v_codes <> ''
+                      AND (
+                          (COALESCE(v.`order_code`, '') <> '' AND FIND_IN_SET(LOWER(TRIM(v.`order_code`)) COLLATE utf8mb4_unicode_ci, v_codes) > 0)
+                          OR (COALESCE(v.`sale_code`, '') <> '' AND FIND_IN_SET(LOWER(TRIM(v.`sale_code`)) COLLATE utf8mb4_unicode_ci, v_codes) > 0)
+                      )
+               )
+           ))
+           OR (COALESCE(cp.`order_code`, '') <> '' AND (
+               (v_codes <> '' AND FIND_IN_SET(LOWER(TRIM(cp.`order_code`)) COLLATE utf8mb4_unicode_ci, v_codes) > 0)
+               OR EXISTS (
+                   SELECT 1 FROM `vp_sales` v
+                    WHERE v.`middleman_id` = p_middleman_user_id
+                      AND v.`vendor_id` = 0
+                      AND v_ids <> ''
+                      AND FIND_IN_SET(CAST(v.`id` AS CHAR) COLLATE utf8mb4_unicode_ci, v_ids) > 0
+                      AND (
+                          LOWER(TRIM(COALESCE(v.`order_code`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(cp.`order_code`)) COLLATE utf8mb4_unicode_ci
+                          OR LOWER(TRIM(COALESCE(v.`sale_code`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(cp.`order_code`)) COLLATE utf8mb4_unicode_ci
+                      )
+               )
+           ))
+       )
+     ORDER BY cp.`updated_at` DESC, cp.`id` DESC;
+
+    -- Result Set 3: Fallback middleman_payments reference numbers
+    SELECT
+        mp.`transaction_id`,
+        NULLIF(TRIM(COALESCE(mp.`reference_no`, '')), '') AS `reference_no`,
+        mp.`payment_date`,
+        NULLIF(TRIM(COALESCE(mp.`payment_mode`, '')), '') AS `payment_mode`
+      FROM `middleman_payments` mp
+     WHERE mp.`middleman_id` = p_middleman_user_id
+       AND NULLIF(TRIM(COALESCE(mp.`reference_no`, '')), '') IS NOT NULL
+       AND (
+           (v_codes <> '' AND FIND_IN_SET(LOWER(TRIM(mp.`transaction_id`)) COLLATE utf8mb4_unicode_ci, v_codes) > 0)
+           OR EXISTS (
+               SELECT 1 FROM `vp_sales` v
+                WHERE v.`middleman_id` = p_middleman_user_id
+                  AND v.`vendor_id` = 0
+                  AND v_ids <> ''
+                  AND FIND_IN_SET(CAST(v.`id` AS CHAR) COLLATE utf8mb4_unicode_ci, v_ids) > 0
+                  AND (
+                      LOWER(TRIM(COALESCE(v.`order_code`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(mp.`transaction_id`)) COLLATE utf8mb4_unicode_ci
+                      OR LOWER(TRIM(COALESCE(v.`sale_code`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(mp.`transaction_id`)) COLLATE utf8mb4_unicode_ci
+                  )
+           )
+       )
+     ORDER BY mp.`payment_date` DESC, mp.`id` DESC;
+END$$
+
+-- ----------------------------------------------------------------------------
+-- 5. Resolve Customer notification target for Middleman order status updates
+-- ----------------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS `sp_mc_order_notification_target_get`$$
+CREATE PROCEDURE `sp_mc_order_notification_target_get`(
+    IN p_order_identifier VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+)
+BEGIN
+    DECLARE v_clean_id VARCHAR(64) COLLATE utf8mb4_unicode_ci DEFAULT TRIM(COALESCE(p_order_identifier, ''));
+    DECLARE v_customer_user_id BIGINT DEFAULT NULL;
+    DECLARE v_order_code VARCHAR(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+
+    IF v_clean_id <> '' THEN
+        SELECT
+            CASE WHEN TRIM(COALESCE(ms.`buyer_id`, '')) REGEXP '^[0-9]+$' THEN CAST(TRIM(ms.`buyer_id`) AS UNSIGNED) ELSE NULL END,
+            ms.`sale_code`
+          INTO v_customer_user_id, v_order_code
+          FROM `middleman_sales` ms
+         WHERE LOWER(TRIM(COALESCE(ms.`buyer_type`, ''))) COLLATE utf8mb4_unicode_ci = 'customer'
+           AND (
+               LOWER(TRIM(COALESCE(ms.`sale_code`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_id) COLLATE utf8mb4_unicode_ci
+               OR (v_clean_id REGEXP '^[0-9]+$' AND ms.`id` = CAST(v_clean_id AS UNSIGNED))
+           )
+         ORDER BY ms.`id` DESC
+         LIMIT 1;
+
+        IF v_customer_user_id IS NULL THEN
+            SELECT v.`customer_user_id`, COALESCE(NULLIF(TRIM(v.`order_code`), ''), v.`sale_code`)
+              INTO v_customer_user_id, v_order_code
+              FROM `vp_sales` v
+             WHERE v.`vendor_id` = 0
+               AND COALESCE(v.`middleman_id`, 0) > 0
+               AND COALESCE(v.`customer_user_id`, 0) > 0
+               AND (
+                   LOWER(TRIM(COALESCE(v.`order_code`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_id) COLLATE utf8mb4_unicode_ci
+                   OR LOWER(TRIM(COALESCE(v.`sale_code`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_id) COLLATE utf8mb4_unicode_ci
+                   OR (v_clean_id REGEXP '^[0-9]+$' AND v.`id` = CAST(v_clean_id AS UNSIGNED))
+               )
+             ORDER BY v.`id` DESC
+             LIMIT 1;
+        END IF;
+    END IF;
+
+    SELECT
+        v_customer_user_id AS `customer_user_id`,
+        v_order_code AS `order_code`;
+END$$
+
 DELIMITER ;

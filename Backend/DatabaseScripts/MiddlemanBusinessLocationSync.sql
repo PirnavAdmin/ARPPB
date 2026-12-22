@@ -397,4 +397,149 @@ BEGIN
     END IF;
 END$$
 
+-- ----------------------------------------------------------------------------
+-- 4. Paginated Middleman profile directory list (replaces inline Users EF)
+-- ----------------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS `sp_MiddlemanProfile_GetAll`$$
+CREATE PROCEDURE `sp_MiddlemanProfile_GetAll`(
+    IN p_status VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_district VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_search VARCHAR(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_page INT,
+    IN p_page_size INT
+)
+BEGIN
+    DECLARE v_status VARCHAR(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+    DECLARE v_district VARCHAR(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+    DECLARE v_search VARCHAR(160) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+    DECLARE v_page INT DEFAULT 1;
+    DECLARE v_size INT DEFAULT 10;
+    DECLARE v_offset INT DEFAULT 0;
+
+    IF p_page IS NOT NULL AND p_page > 0 THEN SET v_page = p_page; END IF;
+    IF p_page_size IS NOT NULL AND p_page_size > 0 THEN SET v_size = LEAST(p_page_size, 100); END IF;
+    SET v_offset = (v_page - 1) * v_size;
+
+    IF p_status IS NOT NULL AND TRIM(p_status) <> '' AND LOWER(TRIM(p_status)) <> 'all' THEN
+        SET v_status = TRIM(p_status);
+    END IF;
+    IF p_district IS NOT NULL AND TRIM(p_district) <> '' AND LOWER(TRIM(p_district)) <> 'all' THEN
+        SET v_district = TRIM(p_district);
+    END IF;
+    IF p_search IS NOT NULL AND TRIM(p_search) <> '' THEN
+        SET v_search = CONCAT('%', LOWER(TRIM(p_search)), '%');
+    END IF;
+
+    -- Result Set 1: Total count
+    SELECT COUNT(*) AS `TotalItems`
+      FROM `Users` u
+      LEFT JOIN `Middleman` rm ON rm.`UserId` = u.`Id`
+      LEFT JOIN `MiddlemanProfiles` mp ON mp.`UserId` = u.`Id`
+     WHERE LOWER(TRIM(COALESCE(u.`Role`, ''))) COLLATE utf8mb4_unicode_ci = 'middleman'
+       AND (v_status IS NULL OR (LOWER(v_status) = 'active' AND u.`IsActive` = 1) OR (LOWER(v_status) <> 'active' AND u.`IsActive` = 0))
+       AND (v_district IS NULL OR COALESCE(mp.`District`, '') COLLATE utf8mb4_unicode_ci = v_district COLLATE utf8mb4_unicode_ci)
+       AND (
+           v_search IS NULL
+           OR LOWER(COALESCE(u.`FullName`, '')) COLLATE utf8mb4_unicode_ci LIKE v_search
+           OR LOWER(COALESCE(u.`Mobile`, '')) COLLATE utf8mb4_unicode_ci LIKE v_search
+           OR LOWER(COALESCE(u.`Email`, '')) COLLATE utf8mb4_unicode_ci LIKE v_search
+           OR LOWER(COALESCE(rm.`MiddlemanPortalId`, '')) COLLATE utf8mb4_unicode_ci LIKE v_search
+           OR LOWER(COALESCE(mp.`RegisteredBusinessName`, '')) COLLATE utf8mb4_unicode_ci LIKE v_search
+           OR LOWER(COALESCE(mp.`District`, '')) COLLATE utf8mb4_unicode_ci LIKE v_search
+       );
+
+    -- Result Set 2: Paginated profiles
+    SELECT
+        COALESCE(mp.`Id`, u.`Id`) AS `Id`,
+        u.`Id` AS `UserId`,
+        COALESCE(rm.`MiddlemanPortalId`, mp.`MiddlemanPortalId`, CONCAT('MID-', LPAD(u.`Id`, 4, '0'))) AS `MiddlemanPortalId`,
+        mp.`BusinessLogoUrl` AS `BusinessLogoUrl`,
+        COALESCE(NULLIF(mp.`RegisteredBusinessName`, ''), u.`FullName`) AS `RegisteredBusinessName`,
+        mp.`RegistrationLicenseNo` AS `RegistrationLicenseNo`,
+        mp.`Gstin` AS `Gstin`,
+        COALESCE(mp.`OwnerName`, u.`FullName`) AS `OwnerName`,
+        u.`Mobile` AS `Mobile`,
+        u.`Email` AS `Email`,
+        mp.`PremisesAddress` AS `PremisesAddress`,
+        mp.`VillageArea` AS `VillageArea`,
+        mp.`Mandal` AS `Mandal`,
+        mp.`District` AS `District`,
+        COALESCE(mp.`State`, 'Andhra Pradesh') AS `State`,
+        mp.`PinCode` AS `PinCode`,
+        COALESCE(NULLIF(mp.`Country`, ''), 'India') AS `Country`,
+        mp.`Latitude` AS `Latitude`,
+        mp.`Longitude` AS `Longitude`,
+        mp.`AccountHolderName` AS `AccountHolderName`,
+        mp.`BankName` AS `BankName`,
+        mp.`AccountNumber` AS `AccountNumber`,
+        mp.`IfscCode` AS `IfscCode`,
+        mp.`BranchName` AS `BranchName`,
+        CASE WHEN u.`IsActive` = 1 THEN 'Active' ELSE 'Inactive' END AS `Status`,
+        u.`CreatedAt` AS `CreatedAt`,
+        u.`UpdatedAt` AS `UpdatedAt`
+      FROM `Users` u
+      LEFT JOIN `Middleman` rm ON rm.`UserId` = u.`Id`
+      LEFT JOIN `MiddlemanProfiles` mp ON mp.`UserId` = u.`Id`
+     WHERE LOWER(TRIM(COALESCE(u.`Role`, ''))) COLLATE utf8mb4_unicode_ci = 'middleman'
+       AND (v_status IS NULL OR (LOWER(v_status) = 'active' AND u.`IsActive` = 1) OR (LOWER(v_status) <> 'active' AND u.`IsActive` = 0))
+       AND (v_district IS NULL OR COALESCE(mp.`District`, '') COLLATE utf8mb4_unicode_ci = v_district COLLATE utf8mb4_unicode_ci)
+       AND (
+           v_search IS NULL
+           OR LOWER(COALESCE(u.`FullName`, '')) COLLATE utf8mb4_unicode_ci LIKE v_search
+           OR LOWER(COALESCE(u.`Mobile`, '')) COLLATE utf8mb4_unicode_ci LIKE v_search
+           OR LOWER(COALESCE(u.`Email`, '')) COLLATE utf8mb4_unicode_ci LIKE v_search
+           OR LOWER(COALESCE(rm.`MiddlemanPortalId`, '')) COLLATE utf8mb4_unicode_ci LIKE v_search
+           OR LOWER(COALESCE(mp.`RegisteredBusinessName`, '')) COLLATE utf8mb4_unicode_ci LIKE v_search
+           OR LOWER(COALESCE(mp.`District`, '')) COLLATE utf8mb4_unicode_ci LIKE v_search
+       )
+     ORDER BY u.`CreatedAt` DESC
+     LIMIT v_size OFFSET v_offset;
+END$$
+
+-- ----------------------------------------------------------------------------
+-- 5. Check current user mobile + mobile/email uniqueness for profile updates
+-- ----------------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS `sp_MiddlemanProfile_CheckContactAvailability`$$
+CREATE PROCEDURE `sp_MiddlemanProfile_CheckContactAvailability`(
+    IN p_user_id BIGINT,
+    IN p_mobile VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_email VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+)
+BEGIN
+    DECLARE v_clean_mobile VARCHAR(20) COLLATE utf8mb4_unicode_ci DEFAULT TRIM(COALESCE(p_mobile, ''));
+    DECLARE v_clean_email VARCHAR(100) COLLATE utf8mb4_unicode_ci DEFAULT TRIM(COALESCE(p_email, ''));
+    DECLARE v_current_mobile VARCHAR(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+    DECLARE v_mobile_conflict TINYINT(1) DEFAULT 0;
+    DECLARE v_email_conflict TINYINT(1) DEFAULT 0;
+
+    SELECT u.`Mobile`
+      INTO v_current_mobile
+      FROM `Users` u
+     WHERE u.`Id` = p_user_id
+     LIMIT 1;
+
+    IF v_clean_mobile <> '' THEN
+        SELECT CASE WHEN EXISTS (
+            SELECT 1 FROM `Users` u
+             WHERE u.`Id` <> p_user_id
+               AND COALESCE(u.`Mobile`, '') COLLATE utf8mb4_unicode_ci = v_clean_mobile COLLATE utf8mb4_unicode_ci
+        ) THEN 1 ELSE 0 END
+          INTO v_mobile_conflict;
+    END IF;
+
+    IF v_clean_email <> '' THEN
+        SELECT CASE WHEN EXISTS (
+            SELECT 1 FROM `Users` u
+             WHERE u.`Id` <> p_user_id
+               AND LOWER(COALESCE(u.`Email`, '')) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_email) COLLATE utf8mb4_unicode_ci
+        ) THEN 1 ELSE 0 END
+          INTO v_email_conflict;
+    END IF;
+
+    SELECT
+        v_current_mobile AS `CurrentMobile`,
+        v_mobile_conflict AS `MobileConflict`,
+        v_email_conflict AS `EmailConflict`;
+END$$
+
 DELIMITER ;

@@ -416,6 +416,12 @@ BEGIN
                    AND `customer_user_id` = `p_customer_user_id`
                    AND LOWER(COALESCE(`order_status`, '')) NOT IN ('cancelled', 'rejected');
 
+                CALL `sp_mc_order_log_fulfilment_event`(
+                    v_res_order_code,
+                    'Delivered',
+                    CONCAT('Customer confirmed goods receipt.', IF(v_clean_remarks IS NOT NULL, CONCAT(' Remarks: ', v_clean_remarks), ''))
+                );
+
                 SELECT
                     v_res_order_id AS `order_id`,
                     v_res_order_code AS `order_code`,
@@ -488,6 +494,12 @@ BEGIN
                        `updated_at` = v_now
                  WHERE `id` = v_ms_id
                    AND LOWER(COALESCE(`status`, '')) NOT IN ('rejected', 'cancelled');
+
+                CALL `sp_mc_order_log_fulfilment_event`(
+                    v_res_order_code,
+                    'Delivered',
+                    CONCAT('Customer confirmed goods receipt.', IF(v_clean_remarks IS NOT NULL, CONCAT(' Remarks: ', v_clean_remarks), ''))
+                );
 
                 SELECT
                     v_res_order_id AS `order_id`,

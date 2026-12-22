@@ -299,7 +299,7 @@ export const MiddlemanTransactionHistory = {
   incomingCustomerPayments: endpoint("GET", "/api/v1/middleman/transaction-history/incoming/customer/{orderId}/payments"),
   verifyIncomingCustomerPayment: endpoint("POST", "/api/v1/middleman/transaction-history/incoming/customer/{orderId}/payments/{attemptId}/verify"),
   rejectIncomingCustomerPayment: endpoint("POST", "/api/v1/middleman/transaction-history/incoming/customer/{orderId}/payments/{attemptId}/reject"),
-  updateCustomerFulfilmentStatus: endpoint("PUT", "/api/v1/middleman/transaction-history/incoming/customer/{orderId}/fulfilment-status"),
+  updateFulfilmentStatus: endpoint("PUT", "/api/v1/middleman/transaction-history/incoming/{source}/{orderId}/fulfilment-status"),
 };
 
 // --------------------------------------------------

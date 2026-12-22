@@ -1,14 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
-using AgriPurchaseBilling.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace Backend.AgriPurchaseBilling.Api.Controllers
 {
@@ -21,16 +21,17 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
     {
         private readonly IMiddlemanProfileService _service;
         private readonly IOtpService _otpService;
-        private readonly AppDbContext _context;
+        private readonly string _connectionString;
 
         public MiddlemanProfileController(
             IMiddlemanProfileService service,
             IOtpService otpService,
-            AppDbContext context)
+            IConfiguration configuration)
         {
             _service = service;
             _otpService = otpService;
-            _context = context;
+            _connectionString = configuration.GetConnectionString("DefaultConnection")
+                ?? throw new InvalidOperationException("DefaultConnection is not configured.");
         }
 
         private long CurrentUserId
@@ -116,79 +117,65 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         [ProducesResponseType(typeof(ApiResponse<MiddlemanProfilePageDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetAllMiddlemen([FromQuery] MiddlemanProfileQueryDto query, CancellationToken ct)
         {
-            var usersQuery = _context.Users
-                .AsNoTracking()
-                .Include(u => u.Middleman)
-                .Include(u => u.MiddlemanProfile)
-                .Where(u => u.Role == global::AgriPurchaseBilling.Domain.Enums.UserRole.Middleman);
-
-            if (!string.IsNullOrWhiteSpace(query.Status) && !query.Status.Equals("ALL", StringComparison.OrdinalIgnoreCase))
-            {
-                bool active = query.Status.Equals("Active", StringComparison.OrdinalIgnoreCase);
-                usersQuery = usersQuery.Where(u => u.IsActive == active);
-            }
-
-            if (!string.IsNullOrWhiteSpace(query.District) && !query.District.Equals("ALL", StringComparison.OrdinalIgnoreCase))
-            {
-                usersQuery = usersQuery.Where(u => u.MiddlemanProfile != null && u.MiddlemanProfile.District == query.District);
-            }
-
-            if (!string.IsNullOrWhiteSpace(query.Search))
-            {
-                var s = query.Search.Trim().ToLower();
-                usersQuery = usersQuery.Where(u =>
-                    u.FullName.ToLower().Contains(s) ||
-                    u.Mobile.Contains(s) ||
-                    (u.Email != null && u.Email.ToLower().Contains(s)) ||
-                    (u.Middleman != null && u.Middleman.MiddlemanPortalId.ToLower().Contains(s)) ||
-                    (u.MiddlemanProfile != null && (
-                        u.MiddlemanProfile.RegisteredBusinessName.ToLower().Contains(s) ||
-                        (u.MiddlemanProfile.District != null && u.MiddlemanProfile.District.ToLower().Contains(s)))));
-            }
-
-            var totalItems = await usersQuery.CountAsync(ct);
             var page = query.Page > 0 ? query.Page : 1;
             var pageSize = query.PageSize > 0 ? query.PageSize : 10;
 
-            var items = await usersQuery
-                .OrderByDescending(u => u.CreatedAt)
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
-                .Select(u => new MiddlemanProfileDto
+            await using var conn = new MySqlConnector.MySqlConnection(_connectionString);
+            await conn.OpenAsync(ct);
+
+            await using var cmd = new MySqlConnector.MySqlCommand(
+                "CALL sp_MiddlemanProfile_GetAll(@p_status, @p_district, @p_search, @p_page, @p_page_size);", conn);
+            cmd.Parameters.AddWithValue("@p_status", (object?)query.Status?.Trim() ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@p_district", (object?)query.District?.Trim() ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@p_search", (object?)query.Search?.Trim() ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@p_page", page);
+            cmd.Parameters.AddWithValue("@p_page_size", pageSize);
+
+            int totalItems = 0;
+            var items = new List<MiddlemanProfileDto>();
+
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            if (await reader.ReadAsync(ct))
+            {
+                totalItems = reader.GetInt32("TotalItems");
+            }
+
+            if (await reader.NextResultAsync(ct))
+            {
+                while (await reader.ReadAsync(ct))
                 {
-                    Id = u.MiddlemanProfile != null ? u.MiddlemanProfile.Id : u.Id,
-                    UserId = u.Id,
-                    MiddlemanPortalId = u.Middleman != null ? u.Middleman.MiddlemanPortalId : (u.MiddlemanProfile != null ? u.MiddlemanProfile.MiddlemanPortalId : $"MID-{u.Id:D4}"),
-                    BusinessLogoUrl = u.MiddlemanProfile != null ? u.MiddlemanProfile.BusinessLogoUrl : null,
-                    RegisteredBusinessName = u.MiddlemanProfile != null && !string.IsNullOrWhiteSpace(u.MiddlemanProfile.RegisteredBusinessName)
-                        ? u.MiddlemanProfile.RegisteredBusinessName
-                        : u.FullName,
-                    RegistrationLicenseNo = u.MiddlemanProfile != null ? u.MiddlemanProfile.RegistrationLicenseNo : null,
-                    Gstin = u.MiddlemanProfile != null ? u.MiddlemanProfile.Gstin : null,
-                    OwnerName = u.MiddlemanProfile != null ? u.MiddlemanProfile.OwnerName : u.FullName,
-                    Mobile = u.Mobile,
-                    Email = u.Email,
-                    PremisesAddress = u.MiddlemanProfile != null ? u.MiddlemanProfile.PremisesAddress : null,
-                    VillageArea = u.MiddlemanProfile != null ? u.MiddlemanProfile.VillageArea : null,
-                    Mandal = u.MiddlemanProfile != null ? u.MiddlemanProfile.Mandal : null,
-                    District = u.MiddlemanProfile != null ? u.MiddlemanProfile.District : null,
-                    State = u.MiddlemanProfile != null ? u.MiddlemanProfile.State : "Andhra Pradesh",
-                    PinCode = u.MiddlemanProfile != null ? u.MiddlemanProfile.PinCode : null,
-                    Country = u.MiddlemanProfile != null && !string.IsNullOrWhiteSpace(u.MiddlemanProfile.Country)
-                        ? u.MiddlemanProfile.Country
-                        : "India",
-                    Latitude = u.MiddlemanProfile != null ? u.MiddlemanProfile.Latitude : null,
-                    Longitude = u.MiddlemanProfile != null ? u.MiddlemanProfile.Longitude : null,
-                    AccountHolderName = u.MiddlemanProfile != null ? u.MiddlemanProfile.AccountHolderName : null,
-                    BankName = u.MiddlemanProfile != null ? u.MiddlemanProfile.BankName : null,
-                    AccountNumber = u.MiddlemanProfile != null ? u.MiddlemanProfile.AccountNumber : null,
-                    IfscCode = u.MiddlemanProfile != null ? u.MiddlemanProfile.IfscCode : null,
-                    BranchName = u.MiddlemanProfile != null ? u.MiddlemanProfile.BranchName : null,
-                    Status = u.IsActive ? "Active" : "Inactive",
-                    CreatedAt = u.CreatedAt,
-                    UpdatedAt = u.UpdatedAt
-                })
-                .ToListAsync(ct);
+                    items.Add(new MiddlemanProfileDto
+                    {
+                        Id = reader.GetInt64("Id"),
+                        UserId = reader.GetInt64("UserId"),
+                        MiddlemanPortalId = reader.GetString("MiddlemanPortalId"),
+                        BusinessLogoUrl = reader.IsDBNull(reader.GetOrdinal("BusinessLogoUrl")) ? null : reader.GetString("BusinessLogoUrl"),
+                        RegisteredBusinessName = reader.GetString("RegisteredBusinessName"),
+                        RegistrationLicenseNo = reader.IsDBNull(reader.GetOrdinal("RegistrationLicenseNo")) ? null : reader.GetString("RegistrationLicenseNo"),
+                        Gstin = reader.IsDBNull(reader.GetOrdinal("Gstin")) ? null : reader.GetString("Gstin"),
+                        OwnerName = reader.GetString("OwnerName"),
+                        Mobile = reader.GetString("Mobile"),
+                        Email = reader.IsDBNull(reader.GetOrdinal("Email")) ? null : reader.GetString("Email"),
+                        PremisesAddress = reader.IsDBNull(reader.GetOrdinal("PremisesAddress")) ? null : reader.GetString("PremisesAddress"),
+                        VillageArea = reader.IsDBNull(reader.GetOrdinal("VillageArea")) ? null : reader.GetString("VillageArea"),
+                        Mandal = reader.IsDBNull(reader.GetOrdinal("Mandal")) ? null : reader.GetString("Mandal"),
+                        District = reader.IsDBNull(reader.GetOrdinal("District")) ? null : reader.GetString("District"),
+                        State = reader.IsDBNull(reader.GetOrdinal("State")) ? "Andhra Pradesh" : reader.GetString("State"),
+                        PinCode = reader.IsDBNull(reader.GetOrdinal("PinCode")) ? null : reader.GetString("PinCode"),
+                        Country = reader.IsDBNull(reader.GetOrdinal("Country")) ? "India" : reader.GetString("Country"),
+                        Latitude = reader.IsDBNull(reader.GetOrdinal("Latitude")) ? (decimal?)null : reader.GetDecimal("Latitude"),
+                        Longitude = reader.IsDBNull(reader.GetOrdinal("Longitude")) ? (decimal?)null : reader.GetDecimal("Longitude"),
+                        AccountHolderName = reader.IsDBNull(reader.GetOrdinal("AccountHolderName")) ? null : reader.GetString("AccountHolderName"),
+                        BankName = reader.IsDBNull(reader.GetOrdinal("BankName")) ? null : reader.GetString("BankName"),
+                        AccountNumber = reader.IsDBNull(reader.GetOrdinal("AccountNumber")) ? null : reader.GetString("AccountNumber"),
+                        IfscCode = reader.IsDBNull(reader.GetOrdinal("IfscCode")) ? null : reader.GetString("IfscCode"),
+                        BranchName = reader.IsDBNull(reader.GetOrdinal("BranchName")) ? null : reader.GetString("BranchName"),
+                        Status = reader.GetString("Status"),
+                        CreatedAt = reader.GetDateTime("CreatedAt"),
+                        UpdatedAt = reader.GetDateTime("UpdatedAt")
+                    });
+                }
+            }
 
             var pageResult = new MiddlemanProfilePageDto
             {
@@ -199,6 +186,31 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             };
 
             return Ok(ApiResponse<MiddlemanProfilePageDto>.Ok(pageResult, "Middlemen list retrieved successfully."));
+        }
+
+        private async Task<(string? CurrentMobile, bool MobileConflict, bool EmailConflict)> CheckUserContactAvailabilityAsync(
+            long userId,
+            string? mobile,
+            string? email,
+            CancellationToken ct)
+        {
+            await using var conn = new MySqlConnector.MySqlConnection(_connectionString);
+            await conn.OpenAsync(ct);
+
+            await using var cmd = new MySqlConnector.MySqlCommand(
+                "CALL sp_MiddlemanProfile_CheckContactAvailability(@p_uid, @p_mobile, @p_email);", conn);
+            cmd.Parameters.AddWithValue("@p_uid", userId);
+            cmd.Parameters.AddWithValue("@p_mobile", (object?)mobile?.Trim() ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@p_email", (object?)email?.Trim() ?? DBNull.Value);
+
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct))
+                return (null, false, false);
+
+            var currentMobile = reader.IsDBNull(reader.GetOrdinal("CurrentMobile")) ? null : reader.GetString("CurrentMobile");
+            var mobileConflict = reader.GetInt32("MobileConflict") != 0;
+            var emailConflict = reader.GetInt32("EmailConflict") != 0;
+            return (currentMobile, mobileConflict, emailConflict);
         }
 
         /// <summary>
@@ -212,24 +224,19 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             CancellationToken ct)
         {
             var userId = CurrentUserId;
+            var newMobile = request.NewMobile.Trim();
 
-            var currentMobile = await _context.Users
-                .Where(x => x.Id == userId)
-                .Select(x => x.Mobile)
-                .FirstOrDefaultAsync(ct);
-
+            var (currentMobile, mobileConflict, _) = await CheckUserContactAvailabilityAsync(userId, newMobile, null, ct);
             if (currentMobile == null)
             {
                 currentMobile = "9876543210";
             }
 
-            var newMobile = request.NewMobile.Trim();
             if (newMobile == currentMobile)
                 return BadRequest(ApiResponse<string>.Fail(
                     "The new mobile number is the same as your current mobile number."));
 
-            if (await _context.Users.AnyAsync(
-                    x => x.Mobile == newMobile && x.Id != userId, ct))
+            if (mobileConflict)
                 return Conflict(ApiResponse<string>.Fail(
                     "This mobile number is already registered."));
 
@@ -251,8 +258,8 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             var userId = CurrentUserId;
             var newMobile = request.NewMobile.Trim();
 
-            if (await _context.Users.AnyAsync(
-                    x => x.Mobile == newMobile && x.Id != userId, ct))
+            var (_, mobileConflict, _) = await CheckUserContactAvailabilityAsync(userId, newMobile, null, ct);
+            if (mobileConflict)
                 return Conflict(ApiResponse<string>.Fail(
                     "This mobile number is already registered."));
 
@@ -284,20 +291,17 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
 
             if (!request.LocationOnly)
             {
-                var currentMobile = await _context.Users
-                    .Where(x => x.Id == userId)
-                    .Select(x => x.Mobile)
-                    .FirstOrDefaultAsync(ct);
-
                 newMobile = (request.Mobile ?? string.Empty).Trim();
+                var (currentMobile, mobileConflict, emailConflict) = await CheckUserContactAvailabilityAsync(
+                    userId, newMobile, request.Email, ct);
+
                 mobileChanged = !string.IsNullOrWhiteSpace(newMobile) &&
                                 !string.IsNullOrWhiteSpace(currentMobile) &&
                                 !string.Equals(currentMobile, newMobile, StringComparison.Ordinal);
 
                 if (mobileChanged)
                 {
-                    if (await _context.Users.AnyAsync(
-                            x => x.Mobile == newMobile && x.Id != userId, ct))
+                    if (mobileConflict)
                         return Conflict(ApiResponse<MiddlemanProfileDto>.Fail(
                             "Mobile number is already registered."));
 
@@ -309,15 +313,9 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
                             "Please verify the OTP sent to your new mobile number before updating your profile."));
                 }
 
-                if (!string.IsNullOrWhiteSpace(request.Email))
-                {
-                    var duplicateEmail = await _context.Users.AnyAsync(
-                        x => x.Email == request.Email && x.Id != userId, ct);
-
-                    if (duplicateEmail)
-                        return Conflict(ApiResponse<MiddlemanProfileDto>.Fail(
-                            "Email address is already registered."));
-                }
+                if (!string.IsNullOrWhiteSpace(request.Email) && emailConflict)
+                    return Conflict(ApiResponse<MiddlemanProfileDto>.Fail(
+                        "Email address is already registered."));
             }
 
             var result = await _service.UpdateAsync(numId, userId, request, ct);

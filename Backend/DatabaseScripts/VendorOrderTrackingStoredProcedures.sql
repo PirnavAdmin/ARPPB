@@ -209,7 +209,7 @@ CREATE PROCEDURE `sp_customer_order_tracking_get`(
 BEGIN
     SELECT
         s.`id` AS `order_id`,
-        s.`sale_code` AS `order_code`,
+        COALESCE(NULLIF(TRIM(s.`order_code`), ''), s.`sale_code`) AS `order_code`,
         s.`customer_user_id`,
         s.`delivery_address`,
         d.`transporter_name`,

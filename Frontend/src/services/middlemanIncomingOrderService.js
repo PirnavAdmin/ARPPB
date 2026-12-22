@@ -347,9 +347,10 @@ export async function rejectMiddlemanCustomerPaymentAttemptApi(orderId, attemptI
 }
 
 /**
- * PUT /api/v1/middleman/transaction-history/incoming/customer/{orderId}/fulfilment-status
+ * PUT /api/v1/middleman/transaction-history/incoming/{source}/{orderId}/fulfilment-status
  */
-export async function updateMiddlemanCustomerFulfilmentStatusApi(orderId, status) {
+export async function updateMiddlemanIncomingFulfilmentStatusApi(source, orderId, status) {
+  const normalizedSource = normalizeSource(source);
   if (!orderId && orderId !== 0) {
     throw new Error('Order ID is required.');
   }
@@ -359,7 +360,8 @@ export async function updateMiddlemanCustomerFulfilmentStatusApi(orderId, status
   }
   try {
     const res = await api.put(
-      Endpoints.MiddlemanTransactionHistory.updateCustomerFulfilmentStatus({
+      Endpoints.MiddlemanTransactionHistory.updateFulfilmentStatus({
+        source: normalizedSource,
         orderId: encodeURIComponent(String(orderId)),
       }),
       { status: cleanStatus }
@@ -369,7 +371,7 @@ export async function updateMiddlemanCustomerFulfilmentStatusApi(orderId, status
     }
     const dto = res?.data?.data ?? res?.data ?? null;
     return {
-      order: dto ? mapMiddlemanIncomingOrderDto(dto, 'customer') : null,
+      order: dto ? mapMiddlemanIncomingOrderDto(dto, normalizedSource) : null,
       message: res?.data?.message || `Order marked as ${cleanStatus}.`,
     };
   } catch (err) {

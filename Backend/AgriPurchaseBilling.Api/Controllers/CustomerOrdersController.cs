@@ -261,23 +261,8 @@ namespace AgriPurchaseBilling.Api.Controllers
                     return NotFound(ApiResponse<CustomerOrderDetailDto>.Fail("Order not found."));
                 }
 
-                return Ok(ApiResponse<CustomerOrderDetailDto>.Ok(new CustomerOrderDetailDto
-                {
-                    Id = s.Id,
-                    OrderId = s.SaleCode,
-                    OrderDate = s.CreatedAt,
-                    Product = s.CropName,
-                    Category = s.Variety,
-                    Quantity = s.Quantity,
-                    Unit = s.Unit,
-                    UnitPrice = s.PricePerUnit,
-                    TotalAmount = s.TotalAmount,
-                    OrderStatus = s.Status,
-                    OtpStatus = s.OtpStatus ?? "Pending",
-                    PaymentStatus = "Pending",
-                    SellerName = $"Middleman #{s.MiddlemanId}",
-                    DeliveryAddress = s.DeliveryAddress ?? string.Empty
-                }, "Order details retrieved."));
+                var mmDto = await BuildMiddlemanLegacyOrderDetailAsync(s, cancellationToken);
+                return Ok(ApiResponse<CustomerOrderDetailDto>.Ok(mmDto, "Order details retrieved."));
             }
 
             var result = await _orderService.GetOrderByIdAsync(customerUserId, id, cancellationToken);
@@ -484,23 +469,8 @@ namespace AgriPurchaseBilling.Api.Controllers
                     return NotFound(ApiResponse<CustomerOrderDetailDto>.Fail("Order not found."));
                 }
 
-                return Ok(ApiResponse<CustomerOrderDetailDto>.Ok(new CustomerOrderDetailDto
-                {
-                    Id = s.Id,
-                    OrderId = s.SaleCode,
-                    OrderDate = s.CreatedAt,
-                    Product = s.CropName,
-                    Category = s.Variety,
-                    Quantity = s.Quantity,
-                    Unit = s.Unit,
-                    UnitPrice = s.PricePerUnit,
-                    TotalAmount = s.TotalAmount,
-                    OrderStatus = s.Status,
-                    OtpStatus = s.OtpStatus ?? "Pending",
-                    PaymentStatus = "Pending",
-                    SellerName = $"Middleman #{s.MiddlemanId}",
-                    DeliveryAddress = s.DeliveryAddress ?? string.Empty
-                }, "Order details retrieved."));
+                var mmDto = await BuildMiddlemanLegacyOrderDetailAsync(s, cancellationToken);
+                return Ok(ApiResponse<CustomerOrderDetailDto>.Ok(mmDto, "Order details retrieved."));
             }
 
             var result = await _orderService.GetOrderByIdAsync(customerUserId, id, cancellationToken);
@@ -1270,6 +1240,84 @@ namespace AgriPurchaseBilling.Api.Controllers
                     return BadRequest(ApiResponse<object>.Fail(raw.Substring(4)));
                 return BadRequest(ApiResponse<object>.Fail(raw));
             }
+        }
+
+        private async Task<CustomerOrderDetailDto> BuildMiddlemanLegacyOrderDetailAsync(
+            AgriPurchaseBilling.Domain.Entities.MiddlemanSale s,
+            CancellationToken cancellationToken)
+        {
+            var mmStatus = string.Equals(s.Status, "Accepted", StringComparison.OrdinalIgnoreCase)
+                ? "Confirmed"
+                : s.Status;
+            var mmTimeline = new List<CustomerOrderTimelineDto>();
+
+            try
+            {
+                await using var tlConn = new MySqlConnector.MySqlConnection(_connectionString);
+                await tlConn.OpenAsync(cancellationToken);
+                await using var tlCmd = new MySqlConnector.MySqlCommand(
+                    "CALL sp_mc_order_fulfilment_timeline_get(@p_mm, @p_id);", tlConn);
+                tlCmd.Parameters.AddWithValue("@p_mm", s.MiddlemanId);
+                tlCmd.Parameters.AddWithValue("@p_id", s.SaleCode);
+
+                await using var tlReader = await tlCmd.ExecuteReaderAsync(cancellationToken);
+                if (await tlReader.ReadAsync(cancellationToken) && !tlReader.IsDBNull(tlReader.GetOrdinal("fulfilment_status")))
+                {
+                    var pipelineStatus = tlReader.GetString("fulfilment_status");
+                    if (!string.IsNullOrWhiteSpace(pipelineStatus) &&
+                        !string.Equals(mmStatus, "Cancelled", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(mmStatus, "Rejected", StringComparison.OrdinalIgnoreCase))
+                    {
+                        mmStatus = pipelineStatus;
+                    }
+                }
+
+                if (await tlReader.NextResultAsync(cancellationToken))
+                {
+                    while (await tlReader.ReadAsync(cancellationToken))
+                    {
+                        var st = tlReader.IsDBNull(tlReader.GetOrdinal("status")) ? string.Empty : tlReader.GetString("status");
+                        var nt = tlReader.IsDBNull(tlReader.GetOrdinal("note")) ? string.Empty : tlReader.GetString("note");
+                        var ts = tlReader.IsDBNull(tlReader.GetOrdinal("event_at"))
+                            ? string.Empty
+                            : DateTime.SpecifyKind(tlReader.GetDateTime("event_at"), DateTimeKind.Utc)
+                                .AddHours(5.5)
+                                .ToString("yyyy-MM-dd HH:mm:ss");
+                        if (!string.IsNullOrWhiteSpace(st))
+                        {
+                            mmTimeline.Add(new CustomerOrderTimelineDto
+                            {
+                                Status = st,
+                                Timestamp = ts,
+                                Note = nt
+                            });
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Non-blocking timeline lookup
+            }
+
+            return new CustomerOrderDetailDto
+            {
+                Id = s.Id,
+                OrderId = s.SaleCode,
+                OrderDate = s.CreatedAt,
+                Product = s.CropName,
+                Category = s.Variety,
+                Quantity = s.Quantity,
+                Unit = s.Unit,
+                UnitPrice = s.PricePerUnit,
+                TotalAmount = s.TotalAmount,
+                OrderStatus = mmStatus,
+                OtpStatus = s.OtpStatus ?? "Pending",
+                PaymentStatus = "Pending",
+                SellerName = $"Middleman #{s.MiddlemanId}",
+                DeliveryAddress = s.DeliveryAddress ?? string.Empty,
+                Timeline = mmTimeline
+            };
         }
 
         private bool TryGetAuthenticatedCustomerUserId(out long customerUserId)

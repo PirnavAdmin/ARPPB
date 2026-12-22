@@ -89,6 +89,8 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string? OrderNotes { get; set; }
         public string? SupportingDocuments { get; set; }
         public DateTime CreatedAt { get; set; }
+        public string? FulfilmentStatus { get; set; }
+        public List<MiddlemanOrderTimelineEntryDto> Timeline { get; set; } = new();
     }
 
     public class MiddlemanIncomingCustomerOrderDto

@@ -396,35 +396,103 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             }).ToList();
 
             // Timeline derived strictly from real database timestamps (not fabricated)
-            var timeline = new List<CustomerOrderTimelineDto>
+            var resolvedOrderStatus = sale.OrderStatus;
+            var timeline = new List<CustomerOrderTimelineDto>();
+
+            if (sale.VendorId == 0 && sale.MiddlemanId.HasValue && sale.MiddlemanId.Value > 0)
             {
-                new()
+                try
+                {
+                    var connStr = _context.Database.GetConnectionString();
+                    if (!string.IsNullOrWhiteSpace(connStr))
+                    {
+                        var identifier = !string.IsNullOrWhiteSpace(sale.OrderCode)
+                            ? sale.OrderCode.Trim()
+                            : (!string.IsNullOrWhiteSpace(sale.SaleCode) ? sale.SaleCode.Trim() : sale.Id.ToString());
+
+                        await using var conn = new MySqlConnector.MySqlConnection(connStr);
+                        await conn.OpenAsync(cancellationToken);
+                        await using var cmd = new MySqlConnector.MySqlCommand(
+                            "CALL sp_mc_order_fulfilment_timeline_get(@p_mm, @p_id);", conn);
+                        cmd.Parameters.AddWithValue("@p_mm", sale.MiddlemanId.Value);
+                        cmd.Parameters.AddWithValue("@p_id", identifier);
+
+                        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+                        if (await reader.ReadAsync(cancellationToken) && !reader.IsDBNull(reader.GetOrdinal("fulfilment_status")))
+                        {
+                            var pipelineStatus = reader.GetString("fulfilment_status");
+                            if (!string.IsNullOrWhiteSpace(pipelineStatus) &&
+                                !string.Equals(resolvedOrderStatus, "Cancelled", StringComparison.OrdinalIgnoreCase) &&
+                                !string.Equals(resolvedOrderStatus, "Rejected", StringComparison.OrdinalIgnoreCase))
+                            {
+                                resolvedOrderStatus = pipelineStatus;
+                            }
+                        }
+
+                        if (await reader.NextResultAsync(cancellationToken))
+                        {
+                            while (await reader.ReadAsync(cancellationToken))
+                            {
+                                var stageStatus = reader.IsDBNull(reader.GetOrdinal("status")) ? string.Empty : reader.GetString("status");
+                                var stageNote = reader.IsDBNull(reader.GetOrdinal("note")) ? string.Empty : reader.GetString("note");
+                                var stageTs = reader.IsDBNull(reader.GetOrdinal("event_at"))
+                                    ? string.Empty
+                                    : DateTime.SpecifyKind(reader.GetDateTime("event_at"), DateTimeKind.Utc)
+                                        .AddHours(5.5)
+                                        .ToString("yyyy-MM-dd HH:mm:ss");
+                                if (!string.IsNullOrWhiteSpace(stageStatus))
+                                {
+                                    timeline.Add(new CustomerOrderTimelineDto
+                                    {
+                                        Status = stageStatus,
+                                        Timestamp = stageTs,
+                                        Note = stageNote
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+                catch
+                {
+                    timeline.Clear();
+                }
+            }
+
+            if (timeline.Count == 0)
+            {
+                if (string.Equals(resolvedOrderStatus, "Accepted", StringComparison.OrdinalIgnoreCase))
+                {
+                    resolvedOrderStatus = "Confirmed";
+                }
+
+                timeline.Add(new CustomerOrderTimelineDto
                 {
                     Status = "New",
                     Timestamp = sale.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"),
                     Note = "Order placed and logged in system."
+                });
+
+                if (!string.Equals(resolvedOrderStatus, "New", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(resolvedOrderStatus, "Draft", StringComparison.OrdinalIgnoreCase))
+                {
+                    timeline.Add(new CustomerOrderTimelineDto
+                    {
+                        Status = resolvedOrderStatus,
+                        Timestamp = sale.UpdatedAt.ToString("yyyy-MM-dd HH:mm:ss"),
+                        Note = $"Order status progressed to {resolvedOrderStatus}."
+                    });
                 }
-            };
 
-            if (!string.Equals(sale.OrderStatus, "New", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(sale.OrderStatus, "Draft", StringComparison.OrdinalIgnoreCase))
-            {
-                timeline.Add(new()
+                if (sale.DeliveredAt.HasValue)
                 {
-                    Status = sale.OrderStatus,
-                    Timestamp = sale.UpdatedAt.ToString("yyyy-MM-dd HH:mm:ss"),
-                    Note = $"Order status progressed to {sale.OrderStatus}."
-                });
-            }
-
-            if (sale.DeliveredAt.HasValue)
-            {
-                timeline.Add(new()
-                {
-                    Status = "Delivered",
-                    Timestamp = sale.DeliveredAt.Value.ToString("yyyy-MM-dd HH:mm:ss"),
-                    Note = "Order delivered to destination."
-                });
+                    timeline.Add(new CustomerOrderTimelineDto
+                    {
+                        Status = "Delivered",
+                        Timestamp = sale.DeliveredAt.Value.ToString("yyyy-MM-dd HH:mm:ss"),
+                        Note = "Order delivered to destination."
+                    });
+                }
             }
 
             return new CustomerOrderDetailDto
@@ -433,7 +501,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 OrderId = sale.OrderCode,
                 TransactionId = string.IsNullOrWhiteSpace(sale.SaleCode) ? null : sale.SaleCode,
                 OrderDate = sale.SaleDate,
-                OrderStatus = sale.OrderStatus,
+                OrderStatus = resolvedOrderStatus,
                 OtpStatus = sale.OtpStatus,
                 ExpectedDeliveryDate = sale.ExpectedDeliveryDate,
                 ExpectedPaymentDate = sale.ExpectedPaymentDate,

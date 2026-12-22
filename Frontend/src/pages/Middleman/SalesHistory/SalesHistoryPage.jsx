@@ -50,7 +50,7 @@ import {
   fetchMiddlemanIncomingOrderByIdApi,
   acceptMiddlemanIncomingOrderApi,
   rejectMiddlemanIncomingOrderApi,
-  updateMiddlemanCustomerFulfilmentStatusApi,
+  updateMiddlemanIncomingFulfilmentStatusApi,
   normalizeIncomingOrderStatus,
 } from '../../../services/middlemanIncomingOrderService';
 import { getPaymentStatusBadgeClasses, calculatePaymentStatus } from '../../../utils/middleman/paymentStatusHelpers';
@@ -665,19 +665,20 @@ export const SalesHistoryPage = () => {
     [loadIncomingOrdersBySource, refreshLedger]
   );
 
-  const handleAdvanceCustomerFulfilment = useCallback(
+  const handleAdvanceOrderFulfilment = useCallback(
     async (order, nextStage) => {
       if (!order || !nextStage || updatingFulfilmentStage) return;
       const targetId = order.orderCode || order.orderId || order.saleId;
       if (!targetId) return;
+      const source = order.isCustomer ? 'customer' : 'vendor';
       setUpdatingFulfilmentStage(true);
       try {
-        const res = await updateMiddlemanCustomerFulfilmentStatusApi(targetId, nextStage);
+        const res = await updateMiddlemanIncomingFulfilmentStatusApi(source, targetId, nextStage);
         if (res?.order) {
           setSelectedSale((prev) => (prev ? { ...prev, ...res.order } : res.order));
         }
         toast.success(res?.message || `Order marked as ${nextStage}.`);
-        await loadIncomingOrdersBySource('customer', true);
+        await loadIncomingOrdersBySource(source, true);
       } catch (err) {
         toast.error(err?.message || `Unable to mark order as ${nextStage}.`);
       } finally {
@@ -687,16 +688,17 @@ export const SalesHistoryPage = () => {
     [updatingFulfilmentStage, loadIncomingOrdersBySource]
   );
 
-  const handleCustomerDispatchUpdated = useCallback(async () => {
-    if (!selectedSale?.isCustomer || selectedSale?.isLegacySale) return;
+  const handleOrderDispatchUpdated = useCallback(async () => {
+    if (!selectedSale || selectedSale?.isLegacySale) return;
     const targetId = selectedSale.orderCode || selectedSale.orderId || selectedSale.saleId;
     if (!targetId) return;
+    const source = selectedSale.isCustomer ? 'customer' : 'vendor';
     try {
-      const refreshed = await fetchMiddlemanIncomingOrderByIdApi('customer', targetId);
+      const refreshed = await fetchMiddlemanIncomingOrderByIdApi(source, targetId);
       if (refreshed) {
         setSelectedSale((prev) => (prev ? { ...prev, ...refreshed } : refreshed));
       }
-      await loadIncomingOrdersBySource('customer', true);
+      await loadIncomingOrdersBySource(source, true);
     } catch {
       // Non-blocking refresh
     }
@@ -1503,8 +1505,8 @@ export const SalesHistoryPage = () => {
                     </div>
                   )}
 
-                  {/* 7-Stage Order Fulfilment Pipeline (Sales to Customers only) */}
-                  {liveSelectedSale.isCustomer && (
+                  {/* 7-Stage Order Fulfilment Pipeline (Incoming Vendor & Customer Orders) */}
+                  {!liveSelectedSale.isLegacySale && (
                     <CustomerOrderFulfilmentTimeline
                       currentStatus={
                         liveSelectedSale.fulfilmentStatus ||
@@ -1719,7 +1721,7 @@ export const SalesHistoryPage = () => {
                   <VendorOrderTransportSection
                     order={liveSelectedSale}
                     isAccepted={decisionStatus === 'Accepted'}
-                    onDispatchUpdated={liveSelectedSale.isCustomer ? handleCustomerDispatchUpdated : undefined}
+                    onDispatchUpdated={!liveSelectedSale.isLegacySale ? handleOrderDispatchUpdated : undefined}
                   />
                   </div>
 
@@ -1741,8 +1743,7 @@ export const SalesHistoryPage = () => {
                     </div>
 
                     <div className="flex items-center gap-2 ml-auto">
-                      {liveSelectedSale.isCustomer &&
-                        !liveSelectedSale.isLegacySale &&
+                      {!liveSelectedSale.isLegacySale &&
                         decisionStatus === 'Accepted' &&
                         (() => {
                           const currentStage = normalizeMiddlemanPipelineStatus(
@@ -1754,7 +1755,7 @@ export const SalesHistoryPage = () => {
                             <button
                               type="button"
                               disabled={updatingFulfilmentStage}
-                              onClick={() => handleAdvanceCustomerFulfilment(liveSelectedSale, nextStage)}
+                              onClick={() => handleAdvanceOrderFulfilment(liveSelectedSale, nextStage)}
                               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#0F766E] text-white hover:bg-[#115E59] disabled:opacity-50 shadow-xs transition-colors cursor-pointer"
                             >
                               {updatingFulfilmentStage ? (
