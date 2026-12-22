@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Check, Printer, X, ArrowRight } from 'lucide-react';
 import { useFarmer } from '../context/FarmerContext';
 import { formatCurrency, formatDate } from '../utils/farmerHelpers';
@@ -6,6 +6,9 @@ import {
   acceptFarmerOrder,
   cancelFarmerOrder,
   updateFarmerOrderStatus,
+  getFarmerOrderPayments,
+  verifyFarmerOrderPayment,
+  rejectFarmerOrderPayment,
 } from '../../../services/farmerOrdersService';
 import StatusBadge from './StatusBadge';
 import MiddlemanOrderTransportTrackingSection from './MiddlemanOrderTransportTrackingSection';
@@ -47,11 +50,51 @@ function TransactionModal({ transaction, onClose }) {
   const [localStatus, setLocalStatus] = useState(
     transaction?.orderStatus || transaction?.transactionStatus || 'New'
   );
+  const [paymentData, setPaymentData] = useState(null);
+  const [paymentLoading, setPaymentLoading] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
+  const [paymentSuccess, setPaymentSuccess] = useState('');
+  const [paymentApiUnavailable, setPaymentApiUnavailable] = useState(false);
+  const [actionAttemptId, setActionAttemptId] = useState(null);
+  const [confirmVerifyAttempt, setConfirmVerifyAttempt] = useState(null);
+  const [rejectAttempt, setRejectAttempt] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
+
+  const targetOrderId = transaction?.orderId || transaction?.id;
+
+  const fetchOrderPayments = useCallback(async () => {
+    if (!targetOrderId) return;
+    setPaymentLoading(true);
+    setPaymentError('');
+    setPaymentApiUnavailable(false);
+    try {
+      const data = await getFarmerOrderPayments(targetOrderId);
+      setPaymentData(data ?? null);
+    } catch (err) {
+      const status = err?.response?.status;
+      if (status === 404 || status === 405 || status === 501) {
+        setPaymentApiUnavailable(true);
+      } else {
+        setPaymentError(
+          err?.response?.data?.message || err?.message || 'Failed to load payment details.'
+        );
+      }
+    } finally {
+      setPaymentLoading(false);
+    }
+  }, [targetOrderId]);
 
   useEffect(() => {
     setLocalStatus(transaction?.orderStatus || transaction?.transactionStatus || 'New');
     setActionError('');
-  }, [transaction]);
+    setPaymentSuccess('');
+    setConfirmVerifyAttempt(null);
+    setRejectAttempt(null);
+    setRejectReason('');
+    if (targetOrderId) {
+      fetchOrderPayments();
+    }
+  }, [transaction, targetOrderId, fetchOrderPayments]);
 
   if (!transaction) return null;
 
@@ -90,6 +133,50 @@ function TransactionModal({ transaction, onClose }) {
     if (linkedOtp) {
       onClose();
       setActiveOtpRequest(linkedOtp);
+    }
+  };
+
+  const handleVerifyAttempt = async (attempt) => {
+    if (!attempt || actionAttemptId || paymentApiUnavailable) return;
+    setActionAttemptId(attempt.id);
+    setPaymentError('');
+    setPaymentSuccess('');
+    try {
+      await verifyFarmerOrderPayment(orderId, attempt.id);
+      setConfirmVerifyAttempt(null);
+      setPaymentSuccess(
+        `Verified UTR ${attempt.transactionReference || ''} (${formatCurrency(attempt.amount)}).`
+      );
+      await fetchOrderPayments();
+      await refreshSales?.();
+    } catch (err) {
+      setPaymentError(err?.response?.data?.message || err?.message || 'Failed to verify payment.');
+    } finally {
+      setActionAttemptId(null);
+    }
+  };
+
+  const handleRejectAttempt = async (e) => {
+    e.preventDefault();
+    if (!rejectAttempt || actionAttemptId || paymentApiUnavailable) return;
+    if (!rejectReason.trim()) {
+      setPaymentError('Rejection reason is required.');
+      return;
+    }
+    setActionAttemptId(rejectAttempt.id);
+    setPaymentError('');
+    setPaymentSuccess('');
+    try {
+      await rejectFarmerOrderPayment(orderId, rejectAttempt.id, rejectReason.trim());
+      setRejectAttempt(null);
+      setRejectReason('');
+      setPaymentSuccess('Payment attempt rejected.');
+      await fetchOrderPayments();
+      await refreshSales?.();
+    } catch (err) {
+      setPaymentError(err?.response?.data?.message || err?.message || 'Failed to reject payment.');
+    } finally {
+      setActionAttemptId(null);
     }
   };
 
@@ -354,6 +441,224 @@ function TransactionModal({ transaction, onClose }) {
                   </tr>
                 </tbody>
               </table>
+            </div>
+          </div>
+
+          {/* Payment Summary & UTR Verification History */}
+          <div className="rounded-xl border border-slate-200 overflow-hidden text-xs">
+            <div className="px-4 py-2.5 bg-[#F0FDFA] border-b border-[#CCFBF1] flex items-center justify-between flex-wrap gap-2">
+              <span className="font-bold text-[#0F766E] uppercase tracking-wider">
+                Payment Summary &amp; UTR Verification
+              </span>
+              <div className="flex items-center gap-2">
+                {(paymentData?.paymentMode || transaction.paymentMode) && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-white border border-[#99F6E4] text-[#0F766E] font-semibold">
+                    Mode: {paymentData?.paymentMode || transaction.paymentMode}
+                  </span>
+                )}
+                {(paymentData?.paymentType || (Number(paymentData?.verifiedPaidAmount ?? transaction.amountReceived ?? 0) > 0 && Number(paymentData?.remainingBalance ?? transaction.outstandingBalance ?? 0) > 0 ? 'Partial Payment' : null)) && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
+                    {paymentData?.paymentType || 'Partial Payment'}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="p-4 space-y-3">
+              {paymentApiUnavailable && (
+                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-medium">
+                  Farmer order payment history &amp; UTR verification API (`/api/v1/farmer/orders/{orderId}/payments`) is not yet available on the backend. Showing order-level payment details only.
+                </div>
+              )}
+              {paymentError && (
+                <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 font-medium">
+                  {paymentError}
+                </div>
+              )}
+              {paymentSuccess && (
+                <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-medium">
+                  {paymentSuccess}
+                </div>
+              )}
+
+              {paymentLoading && !paymentData ? (
+                <div className="text-slate-500 py-2">Loading payment details...</div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 bg-slate-50/70 p-3 rounded-lg border border-slate-200">
+                    <div>
+                      <span className="text-slate-500 block">Order Total</span>
+                      <strong className="text-slate-900">
+                        {formatCurrency(paymentData?.orderTotal ?? transaction.totalAmount ?? 0)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">Verified Paid</span>
+                      <strong className="text-emerald-700">
+                        {formatCurrency(paymentData?.verifiedPaidAmount ?? transaction.amountReceived ?? 0)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">Pending Verification</span>
+                      <strong className="text-amber-700">
+                        {formatCurrency(paymentData?.pendingVerificationAmount ?? 0)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">Remaining Balance</span>
+                      <strong className="text-[#0F766E]">
+                        {formatCurrency(
+                          paymentData?.remainingBalance ??
+                            transaction.outstandingBalance ??
+                            Math.max(
+                              0,
+                              Number(transaction.totalAmount || 0) -
+                                Number(transaction.amountReceived || 0)
+                            )
+                        )}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">Payment Status</span>
+                      <StatusBadge status={paymentData?.paymentStatus || transaction.paymentStatus} />
+                    </div>
+                  </div>
+
+                  {Array.isArray(paymentData?.attempts) && paymentData.attempts.length > 0 ? (
+                    <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-[#F0FDFA] border-b border-[#CCFBF1] text-[#0F766E]">
+                            <th className="px-3 py-2 font-bold uppercase">Date</th>
+                            <th className="px-3 py-2 font-bold uppercase">Buyer</th>
+                            <th className="px-3 py-2 font-bold uppercase">UTR</th>
+                            <th className="px-3 py-2 font-bold uppercase">Method</th>
+                            <th className="px-3 py-2 font-bold uppercase text-right">Amount</th>
+                            <th className="px-3 py-2 font-bold uppercase">Status</th>
+                            <th className="px-3 py-2 font-bold uppercase text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {paymentData.attempts.map((att) => (
+                            <tr key={att.id}>
+                              <td className="px-3 py-2 text-slate-600 whitespace-nowrap">
+                                {formatDate(att.submittedAt || att.transactionDate)}
+                              </td>
+                              <td className="px-3 py-2 font-medium text-slate-900">
+                                {transaction.buyerName || transaction.buyerCategory || 'Buyer'}
+                              </td>
+                              <td className="px-3 py-2 font-mono text-slate-900">
+                                {att.transactionReference || '—'}
+                              </td>
+                              <td className="px-3 py-2">{att.paymentMethod || '—'}</td>
+                              <td className="px-3 py-2 text-right font-bold text-slate-900">
+                                {formatCurrency(att.amount ?? 0)}
+                              </td>
+                              <td className="px-3 py-2">
+                                <StatusBadge status={att.attemptStatus} />
+                                {att.attemptStatus === 'Rejected' && att.rejectionReason && (
+                                  <span className="block text-[10px] text-red-600 mt-0.5">
+                                    {att.rejectionReason}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2 text-right whitespace-nowrap">
+                                {att.attemptStatus === 'Pending Verification' ? (
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(actionAttemptId) || paymentApiUnavailable}
+                                      onClick={() => setConfirmVerifyAttempt(att)}
+                                      className="px-2.5 py-1 rounded-md bg-emerald-600 text-white font-semibold hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                                    >
+                                      Verify
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(actionAttemptId) || paymentApiUnavailable}
+                                      onClick={() => {
+                                        setRejectAttempt(att);
+                                        setRejectReason('');
+                                      }}
+                                      className="px-2.5 py-1 rounded-md bg-red-600 text-white font-semibold hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                                    >
+                                      Reject
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-400">—</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="text-slate-500 py-1">No UTR payment attempts submitted yet.</div>
+                  )}
+
+                  {confirmVerifyAttempt && (
+                    <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-emerald-900 font-medium">
+                        Confirm verifying UTR <strong>{confirmVerifyAttempt.transactionReference}</strong> for{' '}
+                        <strong>{formatCurrency(confirmVerifyAttempt.amount)}</strong>?
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={Boolean(actionAttemptId)}
+                          onClick={() => handleVerifyAttempt(confirmVerifyAttempt)}
+                          className="px-3 py-1 rounded-md bg-emerald-700 text-white font-semibold hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+                        >
+                          {actionAttemptId === confirmVerifyAttempt.id ? 'Verifying...' : 'Confirm Verify'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(actionAttemptId)}
+                          onClick={() => setConfirmVerifyAttempt(null)}
+                          className="px-3 py-1 rounded-md border border-emerald-300 text-emerald-800 font-semibold hover:bg-emerald-100 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {rejectAttempt && (
+                    <form onSubmit={handleRejectAttempt} className="p-3 rounded-lg bg-red-50 border border-red-200 space-y-2">
+                      <div className="font-medium text-red-900">
+                        Reject UTR <strong>{rejectAttempt.transactionReference}</strong> ({formatCurrency(rejectAttempt.amount)})
+                      </div>
+                      <input
+                        type="text"
+                        value={rejectReason}
+                        onChange={(e) => setRejectReason(e.target.value)}
+                        placeholder="Enter rejection reason (required)"
+                        className="w-full px-3 py-1.5 rounded-md border border-red-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-red-500"
+                        required
+                      />
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="submit"
+                          disabled={Boolean(actionAttemptId)}
+                          className="px-3 py-1 rounded-md bg-red-700 text-white font-semibold hover:bg-red-800 disabled:opacity-50 cursor-pointer"
+                        >
+                          {actionAttemptId === rejectAttempt.id ? 'Rejecting...' : 'Confirm Reject'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(actionAttemptId)}
+                          onClick={() => setRejectAttempt(null)}
+                          className="px-3 py-1 rounded-md border border-red-300 text-red-800 font-semibold hover:bg-red-100 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </>
+              )}
             </div>
           </div>
 

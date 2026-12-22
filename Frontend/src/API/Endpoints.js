@@ -610,6 +610,9 @@ export const FarmerOrders = {
   accept: (id) => `/api/v1/farmer/orders/${id}/accept`,
   reject: (id) => `/api/v1/farmer/orders/${id}/reject`,
   cancel: (id) => `/api/v1/farmer/orders/${id}/cancel`,
+  payments: (id) => `/api/v1/farmer/orders/${id}/payments`,
+  verifyPayment: (id, attemptId) => `/api/v1/farmer/orders/${id}/payments/${attemptId}/verify`,
+  rejectPayment: (id, attemptId) => `/api/v1/farmer/orders/${id}/payments/${attemptId}/reject`,
 };
 
 // Aliases for backward compatibility

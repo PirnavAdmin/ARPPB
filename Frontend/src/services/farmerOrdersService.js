@@ -76,3 +76,18 @@ export async function cancelFarmerOrder(id, reason) {
   const response = await api.post(FarmerOrders.cancel(id), { reason });
   return unwrap(response);
 }
+
+export async function getFarmerOrderPayments(id) {
+  const response = await api.get(FarmerOrders.payments(id));
+  return unwrap(response);
+}
+
+export async function verifyFarmerOrderPayment(id, attemptId) {
+  const response = await api.post(FarmerOrders.verifyPayment(id, attemptId), {});
+  return unwrap(response);
+}
+
+export async function rejectFarmerOrderPayment(id, attemptId, reason) {
+  const response = await api.post(FarmerOrders.rejectPayment(id, attemptId), { reason });
+  return unwrap(response);
+}
