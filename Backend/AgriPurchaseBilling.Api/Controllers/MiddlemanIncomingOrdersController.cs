@@ -1,9 +1,4 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Security.Claims;
-using System.Threading;
-using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using AgriPurchaseBilling.Domain.Enums;
@@ -1021,15 +1016,27 @@ namespace AgriPurchaseBilling.Api.Controllers
             return Ok(ApiResponse<object>.Ok(ReadMvDispatchDto(reader), "Transport details saved successfully."));
         }
 
-        [HttpPost("{source}/{orderId}/dispatch/mark-dispatched")]
-        [EndpointSummary("Mark incoming order as Dispatched (vendor | customer)")]
-        public async Task<IActionResult> MarkOrderDispatched([FromRoute] string source, [FromRoute] string orderId, CancellationToken ct) =>
-            await ExecuteOrderTransportSpAsync(source, "order_dispatch_mark_dispatched", orderId, null, null, null, "Order marked as Dispatched.", ct);
+        [HttpPost("{source}/{orderId}/dispatch/{dispatchAction}")]
+        [EndpointSummary("Update incoming order dispatch status (mark-dispatched | mark-delivered) (vendor | customer)")]
+        public async Task<IActionResult> UpdateOrderDispatchStatus(
+            [FromRoute] string source,
+            [FromRoute] string orderId,
+            [FromRoute] string dispatchAction,
+            CancellationToken ct)
+        {
+            var normalizedAction = dispatchAction?.Trim().ToLowerInvariant();
+            var (spSuffix, message) = normalizedAction switch
+            {
+                "mark-dispatched" => ("order_dispatch_mark_dispatched", "Order marked as Dispatched."),
+                "mark-delivered" => ("order_dispatch_mark_delivered", "Order marked as Delivered."),
+                _ => (string.Empty, string.Empty)
+            };
 
-        [HttpPost("{source}/{orderId}/dispatch/mark-delivered")]
-        [EndpointSummary("Mark incoming order as Delivered (vendor | customer)")]
-        public async Task<IActionResult> MarkOrderDelivered([FromRoute] string source, [FromRoute] string orderId, CancellationToken ct) =>
-            await ExecuteOrderTransportSpAsync(source, "order_dispatch_mark_delivered", orderId, null, null, null, "Order marked as Delivered.", ct);
+            if (string.IsNullOrEmpty(spSuffix))
+                return BadRequest(ApiResponse<object>.Fail("Invalid dispatch action. Allowed values are: mark-dispatched, mark-delivered."));
+
+            return await ExecuteOrderTransportSpAsync(source, spSuffix, orderId, null, null, null, message, ct);
+        }
 
         [HttpPost("{source}/{orderId}/tracking/{trackingAction}")]
         [EndpointSummary("Control live GPS tracking (start | pause | resume | stop) for an incoming order (vendor | customer)")]
