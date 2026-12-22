@@ -54,7 +54,7 @@ export default function CustomerOrderFulfilmentTimeline({
   }));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       <OrderFulfillmentPipeline
         steps={MIDDLEMAN_PIPELINE_STEPS}
         currentIdx={currentIdx}
@@ -66,24 +66,24 @@ export default function CustomerOrderFulfilmentTimeline({
       />
 
       {normalizedTimeline.length > 0 && (
-        <div className="p-4 rounded-xl border border-[#E2E8F0] bg-white space-y-2.5">
+        <div className="p-3 rounded-xl border border-[#E2E8F0] bg-white space-y-2">
           <h4 className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
             <Clock className="w-3.5 h-3.5 text-[#0F766E]" />
             Chronological Status History
           </h4>
-          <div className="space-y-2">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-1.5">
             {normalizedTimeline.map((log, i) => (
               <div
                 key={`${log.status}-${i}`}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs py-1.5 border-b last:border-b-0 border-[#E2E8F0]"
+                className="flex flex-wrap items-center justify-between gap-1.5 text-xs py-1 border-b border-[#E2E8F0]/70"
               >
-                <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded-md bg-[#CCFBF1] text-[#0F766E] font-bold text-[11px]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="px-2 py-0.5 rounded-md bg-[#CCFBF1] text-[#0F766E] font-bold text-[11px] shrink-0">
                     {log.status}
                   </span>
-                  <span className="text-[#0F172A] font-medium">{log.note}</span>
+                  <span className="text-[#0F172A] font-medium truncate">{log.note}</span>
                 </div>
-                <span className="text-[11px] font-mono text-[#64748B]">
+                <span className="text-[11px] font-mono text-[#64748B] shrink-0">
                   {log.timestamp}
                 </span>
               </div>
