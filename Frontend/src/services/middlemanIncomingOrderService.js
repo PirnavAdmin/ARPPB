@@ -346,6 +346,14 @@ export async function rejectMiddlemanCustomerPaymentAttemptApi(orderId, attemptI
   }
 }
 
+function normalizeSource(source) {
+  const clean = String(source || '').trim().toLowerCase();
+  if (clean === 'customer' || clean === 'vendor') {
+    return clean;
+  }
+  throw new Error('Invalid order source. Allowed values are: vendor, customer.');
+}
+
 /**
  * PUT /api/v1/middleman/transaction-history/incoming/{source}/{orderId}/fulfilment-status
  */
