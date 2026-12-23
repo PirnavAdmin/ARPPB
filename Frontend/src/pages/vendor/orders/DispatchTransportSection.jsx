@@ -403,11 +403,22 @@ export default function DispatchTransportSection({ order }) {
     (async () => {
       try {
         let found = await geocodeQuery(addr);
-        if (!found) {
-          const pinMatch = addr.match(/\b\d{6}\b/);
-          if (pinMatch) {
-            found = await geocodeQuery(`${pinMatch[0]}, India`);
+        const pinMatch = addr.match(/\b(\d{6})\b/);
+        if (!found && addr.includes(',')) {
+          const parts = addr
+            .split(',')
+            .map((p) => p.trim())
+            .filter(Boolean);
+          if (parts.length >= 2) {
+            const tail = parts.slice(-3).join(', ');
+            found = await geocodeQuery(tail);
           }
+        }
+        if (!found && pinMatch) {
+          found = await geocodeQuery(`${pinMatch[1]}, India`);
+        }
+        if (!found && order?.district && order?.state) {
+          found = await geocodeQuery(`${order.district}, ${order.state}, India`);
         }
         if (!cancelled && found) {
           setGeocodedDestPos(found);
