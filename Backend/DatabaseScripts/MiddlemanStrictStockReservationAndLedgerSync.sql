@@ -631,12 +631,14 @@ BEGIN
     );
 
     IF v_mm_portal_user_id IS NOT NULL AND v_mm_portal_user_id > 0 THEN
-        INSERT INTO `middleman_notifications` (`middleman_id`, `title`, `message`, `type`, `priority`, `related_id`, `is_read`, `created_at`)
-        VALUES (
+        INSERT INTO `MiddlemanNotifications` (
+            `UserId`, `Title`, `Description`, `Category`, `Priority`,
+            `ActorName`, `ReferenceNumber`, `ModuleUrl`, `IsRead`, `CreatedAt`
+        ) VALUES (
             v_mm_portal_user_id,
             CONCAT('New Vendor Purchase Order - ', p_purchase_code),
             CONCAT(COALESCE(v_vendor_name, 'Vendor'), ' placed order ', p_purchase_code, ' for ', p_quantity, ' ', v_clean_unit, ' of ', TRIM(p_crop_name), '.'),
-            'order', 'high', p_purchase_code, 0, UTC_TIMESTAMP(6)
+            'Sales', 'High', COALESCE(v_vendor_name, 'Vendor'), p_purchase_code, '/middleman/vendor-sales', 0, NOW(6)
         );
     END IF;
 
