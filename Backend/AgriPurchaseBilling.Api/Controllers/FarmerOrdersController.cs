@@ -347,34 +347,26 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         public Task<IActionResult> MarkMiddlemanOrderDelivered([FromRoute] string id, CancellationToken ct = default) =>
             ExecuteFmTransportSpAsync("sp_fm_order_dispatch_mark_delivered", id, null, null, null, "Order marked as Delivered.", ct);
 
-        [HttpPost("customers/{id}/tracking/start")]
-        [HttpPost("vendors/{id}/tracking/start")]
-        [HttpPost("middlemen/{id}/tracking/start")]
-        public Task<IActionResult> StartMiddlemanOrderTracking([FromRoute] string id, CancellationToken ct = default) =>
-            ExecuteFmTransportSpAsync("sp_fm_order_tracking_start", id, System.Guid.NewGuid().ToString("N"), null, null, "Live tracking started.", ct);
+        [HttpPost("{buyerCategory:regex(^(customers|vendors|middlemen)$)}/{id}/tracking/{trackingAction:regex(^(start|pause|resume|stop)$)}")]
+        public Task<IActionResult> HandleMiddlemanOrderTrackingAction(
+            [FromRoute] string buyerCategory,
+            [FromRoute] string id,
+            [FromRoute] string trackingAction,
+            CancellationToken ct = default)
+        {
+            return trackingAction.ToLowerInvariant() switch
+            {
+                "start" => ExecuteFmTransportSpAsync("sp_fm_order_tracking_start", id, System.Guid.NewGuid().ToString("N"), null, null, "Live tracking started.", ct),
+                "pause" => ExecuteFmTransportSpAsync("sp_fm_order_tracking_pause", id, null, null, null, "Live tracking paused.", ct),
+                "resume" => ExecuteFmTransportSpAsync("sp_fm_order_tracking_resume", id, null, null, null, "Live tracking resumed.", ct),
+                "stop" => ExecuteFmTransportSpAsync("sp_fm_order_tracking_stop", id, null, null, null, "Live tracking stopped.", ct),
+                _ => Task.FromResult<IActionResult>(NotFound(ApiResponse<object>.Fail("Invalid tracking action.")))
+            };
+        }
 
-        [HttpPost("customers/{id}/tracking/pause")]
-        [HttpPost("vendors/{id}/tracking/pause")]
-        [HttpPost("middlemen/{id}/tracking/pause")]
-        public Task<IActionResult> PauseMiddlemanOrderTracking([FromRoute] string id, CancellationToken ct = default) =>
-            ExecuteFmTransportSpAsync("sp_fm_order_tracking_pause", id, null, null, null, "Live tracking paused.", ct);
-
-        [HttpPost("customers/{id}/tracking/resume")]
-        [HttpPost("vendors/{id}/tracking/resume")]
-        [HttpPost("middlemen/{id}/tracking/resume")]
-        public Task<IActionResult> ResumeMiddlemanOrderTracking([FromRoute] string id, CancellationToken ct = default) =>
-            ExecuteFmTransportSpAsync("sp_fm_order_tracking_resume", id, null, null, null, "Live tracking resumed.", ct);
-
-        [HttpPost("customers/{id}/tracking/stop")]
-        [HttpPost("vendors/{id}/tracking/stop")]
-        [HttpPost("middlemen/{id}/tracking/stop")]
-        public Task<IActionResult> StopMiddlemanOrderTracking([FromRoute] string id, CancellationToken ct = default) =>
-            ExecuteFmTransportSpAsync("sp_fm_order_tracking_stop", id, null, null, null, "Live tracking stopped.", ct);
-
-        [HttpPost("customers/{id}/tracking/location")]
-        [HttpPost("vendors/{id}/tracking/location")]
-        [HttpPost("middlemen/{id}/tracking/location")]
+        [HttpPost("{buyerCategory:regex(^(customers|vendors|middlemen)$)}/{id}/tracking/location")]
         public Task<IActionResult> PushMiddlemanOrderTrackingLocation(
+            [FromRoute] string buyerCategory,
             [FromRoute] string id,
             [FromBody] FmPushLocationRequest request,
             CancellationToken ct = default)
