@@ -142,7 +142,7 @@ END$$
 DROP PROCEDURE IF EXISTS `sp_vp_purchase_farmer_tracking_points_get`$$
 CREATE PROCEDURE `sp_vp_purchase_farmer_tracking_points_get`(
     IN p_order_id BIGINT,
-    IN p_session_id VARCHAR(64)
+    IN p_session_id VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
 )
 BEGIN
     SELECT
@@ -151,7 +151,7 @@ BEGIN
         `recorded_at`
     FROM `farmer_middleman_order_tracking_points`
     WHERE `order_id` = p_order_id
-      AND `tracking_session_id` = p_session_id
+      AND `tracking_session_id` = p_session_id COLLATE utf8mb4_unicode_ci
     ORDER BY `recorded_at` ASC
     LIMIT 200;
 END$$
@@ -162,7 +162,7 @@ END$$
 DROP PROCEDURE IF EXISTS `sp_mv_order_tracking_points_get`$$
 CREATE PROCEDURE `sp_mv_order_tracking_points_get`(
     IN p_purchase_id BIGINT,
-    IN p_session_id VARCHAR(64)
+    IN p_session_id VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
 )
 BEGIN
     SELECT
@@ -171,7 +171,7 @@ BEGIN
         `recorded_at`
     FROM `middleman_vendor_order_tracking_points`
     WHERE `purchase_id` = p_purchase_id
-      AND `tracking_session_id` = p_session_id
+      AND `tracking_session_id` = p_session_id COLLATE utf8mb4_unicode_ci
     ORDER BY `recorded_at` ASC
     LIMIT 200;
 END$$
