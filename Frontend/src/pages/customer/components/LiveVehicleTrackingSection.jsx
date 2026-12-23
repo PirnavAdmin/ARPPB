@@ -112,7 +112,7 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
         setError(null);
       } catch (err) {
         if (!cancelled) {
-          setError('Unable to load live tracking. Please try again.');
+          setError(err?.response?.data?.message || 'Unable to load live tracking. Please try again.');
         }
       } finally {
         if (!cancelled && initial) setLoading(false);

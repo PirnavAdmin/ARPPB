@@ -357,7 +357,7 @@ export default function DispatchTransportSection({ order }) {
 
   const vehiclePos = localGpsPos || backendPos;
 
-  const destPos = useMemo(
+  const directDestPos = useMemo(
     () =>
       getValidLatLng(trackingState?.deliveryLatitude, trackingState?.deliveryLongitude) ||
       getValidLatLng(dispatch?.deliveryLatitude, dispatch?.deliveryLongitude) ||
@@ -371,6 +371,58 @@ export default function DispatchTransportSection({ order }) {
       order?.deliveryLongitude,
     ]
   );
+
+  const [geocodedDestPos, setGeocodedDestPos] = useState(null);
+
+  useEffect(() => {
+    if (directDestPos) {
+      setGeocodedDestPos(null);
+      return;
+    }
+    const addr = String(order?.deliveryAddress || '').trim();
+    if (!addr) {
+      setGeocodedDestPos(null);
+      return;
+    }
+
+    let cancelled = false;
+    const geocodeQuery = async (q) => {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`
+      );
+      if (!res.ok) return null;
+      const list = await res.json();
+      if (Array.isArray(list) && list.length > 0) {
+        const lat = Number(list[0].lat);
+        const lng = Number(list[0].lon);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
+      }
+      return null;
+    };
+
+    (async () => {
+      try {
+        let found = await geocodeQuery(addr);
+        if (!found) {
+          const pinMatch = addr.match(/\b\d{6}\b/);
+          if (pinMatch) {
+            found = await geocodeQuery(`${pinMatch[0]}, India`);
+          }
+        }
+        if (!cancelled && found) {
+          setGeocodedDestPos(found);
+        }
+      } catch {
+        // Non-fatal geocoding fallback
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [directDestPos, order?.deliveryAddress]);
+
+  const destPos = directDestPos || geocodedDestPos;
 
   const routePts = useMemo(
     () =>
