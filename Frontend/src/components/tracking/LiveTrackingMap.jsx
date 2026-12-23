@@ -362,10 +362,19 @@ export default function LiveTrackingMap({
     const shouldFetch =
       !hasSuccessfulRoute
         ? now - lastRouteAttemptAtRef.current >= RETRY_BACKOFF_MS
-        : now - lastRouteSuccessAtRef.current >= refreshInterval ||
+        : (movedKm >= 1 && now - lastRouteAttemptAtRef.current >= 1500) ||
+          now - lastRouteSuccessAtRef.current >= refreshInterval ||
           (movedKm >= 0.1 && now - lastRouteAttemptAtRef.current >= OSRM_REFRESH_MS);
 
     if (!shouldFetch) return;
+
+    if (movedKm >= 5 && autoFollowRef.current && mapRef.current) {
+      mapRef.current.fitBounds([[vehicleLat, vehicleLng], [destLat, destLng]], {
+        padding: [50, 50],
+        maxZoom: 15,
+      });
+      hasFittedBoundsRef.current = true;
+    }
 
     inFlightRouteRef.current = true;
     lastRouteAttemptAtRef.current = now;

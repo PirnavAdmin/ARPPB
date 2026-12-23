@@ -443,25 +443,33 @@ export default function DispatchTransportSection({ order }) {
     [localRoutePoints, trackingState?.routePoints, dispatch?.routePoints]
   );
 
-  const formatIstEta = (metrics) => {
-    if (metrics.status !== 'ok' || !Number.isFinite(metrics.durationSec) || metrics.durationSec <= 0) {
-      return 'Route unavailable';
+  const formatDuration = (seconds) => {
+    if (!Number.isFinite(seconds) || seconds <= 0) return '—';
+    const mins = Math.round(seconds / 60);
+    if (mins < 60) return `${mins} min`;
+    const hrs = Math.floor(mins / 60);
+    const rem = mins % 60;
+    return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
+  };
+
+  const formatEtaTime = (seconds, estimatedArrivalTime = null) => {
+    if (estimatedArrivalTime) {
+      const parsed = new Date(estimatedArrivalTime);
+      if (!Number.isNaN(parsed.getTime())) {
+        return parsed.toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          timeZone: 'Asia/Kolkata',
+        });
+      }
     }
-    const mins = Math.max(1, Math.round(metrics.durationSec / 60));
-    let arrivalDate = metrics.estimatedArrivalTime ? new Date(metrics.estimatedArrivalTime) : null;
-    if (!arrivalDate || Number.isNaN(arrivalDate.getTime())) {
-      arrivalDate = new Date(Date.now() + metrics.durationSec * 1000);
-    }
-    const arrivalText = arrivalDate.toLocaleTimeString('en-IN', {
+    if (!Number.isFinite(seconds) || seconds <= 0) return '—';
+    const eta = new Date(Date.now() + seconds * 1000);
+    return eta.toLocaleTimeString('en-IN', {
       hour: '2-digit',
       minute: '2-digit',
       timeZone: 'Asia/Kolkata',
     });
-    const delayText =
-      metrics.isTrafficAware && metrics.trafficDelayMinutes > 0
-        ? ` · +${metrics.trafficDelayMinutes}m delay`
-        : '';
-    return `${mins} min (${arrivalText})${delayText}`;
   };
 
   const stageTimestamp = (key) => {
@@ -830,21 +838,25 @@ export default function DispatchTransportSection({ order }) {
                       {routeMetrics.isTrafficAware ? 'Live Traffic ETA' : 'Approximate ETA'}
                     </span>
                     <span className="font-semibold text-slate-900">
-                      {routeMetrics.status === 'ok' && routeMetrics.durationText
-                        ? routeMetrics.durationText
-                        : formatIstEta(routeMetrics)}
+                      {routeMetrics.status === 'ok'
+                        ? formatDuration(routeMetrics.durationSec)
+                        : 'Route unavailable'}
                     </span>
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-500 block">Expected Arrival</span>
                     <span className="font-semibold text-slate-900">
-                      {routeMetrics.etaText || '—'}
+                      {routeMetrics.status === 'ok'
+                        ? formatEtaTime(routeMetrics.durationSec, routeMetrics.estimatedArrivalTime)
+                        : '—'}
                     </span>
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-500 block">Traffic Delay / Sync</span>
                     <span className="font-semibold text-slate-900">
-                      {routeMetrics.trafficDelayText || syncStatus}
+                      {routeMetrics.isTrafficAware && routeMetrics.trafficDelayMinutes > 0
+                        ? `+${routeMetrics.trafficDelayMinutes} min (${syncStatus})`
+                        : syncStatus}
                     </span>
                   </div>
                 </div>
