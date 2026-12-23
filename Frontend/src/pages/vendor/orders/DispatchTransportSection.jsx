@@ -806,7 +806,7 @@ export default function DispatchTransportSection({ order }) {
                     </span>
                   )}
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-[#F5FAF8] border border-[#CCFBF1] rounded-lg px-3 py-2 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 bg-[#F5FAF8] border border-[#CCFBF1] rounded-lg px-3 py-2 text-xs">
                   <div>
                     <span className="text-[10px] text-slate-500 block">GPS Status</span>
                     <span className="font-semibold text-[#0F766E]">{gpsStatus}</span>
@@ -830,12 +830,22 @@ export default function DispatchTransportSection({ order }) {
                       {routeMetrics.isTrafficAware ? 'Live Traffic ETA' : 'Approximate ETA'}
                     </span>
                     <span className="font-semibold text-slate-900">
-                      {formatIstEta(routeMetrics)}
+                      {routeMetrics.status === 'ok' && routeMetrics.durationText
+                        ? routeMetrics.durationText
+                        : formatIstEta(routeMetrics)}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-500 block">Backend Sync</span>
-                    <span className="font-semibold text-slate-900">{syncStatus}</span>
+                    <span className="text-[10px] text-slate-500 block">Expected Arrival</span>
+                    <span className="font-semibold text-slate-900">
+                      {routeMetrics.etaText || '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-500 block">Traffic Delay / Sync</span>
+                    <span className="font-semibold text-slate-900">
+                      {routeMetrics.trafficDelayText || syncStatus}
+                    </span>
                   </div>
                 </div>
 
