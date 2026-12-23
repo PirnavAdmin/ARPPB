@@ -31,7 +31,7 @@ function formatEtaTime(seconds, estimatedArrivalTime = null) {
     hour: '2-digit',
     minute: '2-digit',
     timeZone: 'Asia/Kolkata',
-  });
+  }) + ' IST';
 }
 
 function formatTs(ts) {
@@ -142,6 +142,10 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
     const token = getStoredAuthToken('Customer');
     if (!token) return;
 
+    const isMiddlemanOrder = tracking?.orderSource === 'Middleman';
+    const joinMethod = isMiddlemanOrder ? 'JoinMiddlemanCustomerOrderTracking' : 'JoinOrderTracking';
+    const leaveMethod = isMiddlemanOrder ? 'LeaveMiddlemanCustomerOrderTracking' : 'LeaveOrderTracking';
+
     let disposed = false;
     setConnState('Connecting');
     const hubUrl = `${API_BASE_URL || ''}/hubs/order-tracking`;
@@ -191,7 +195,7 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
     connection.onreconnected(() => {
       if (disposed) return;
       setConnState('Live');
-      connection.invoke('JoinOrderTracking', Number(numericOrderId)).catch(() => {});
+      connection.invoke(joinMethod, Number(numericOrderId)).catch(() => {});
     });
     connection.onclose(() => !disposed && setConnState('Disconnected'));
 
@@ -200,7 +204,7 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
       .then(() => {
         if (disposed) return;
         setConnState('Live');
-        return connection.invoke('JoinOrderTracking', Number(numericOrderId));
+        return connection.invoke(joinMethod, Number(numericOrderId));
       })
       .catch(() => {
         if (!disposed) setConnState('Disconnected');
@@ -208,10 +212,10 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
 
     return () => {
       disposed = true;
-      connection.invoke('LeaveOrderTracking', Number(numericOrderId)).catch(() => {});
+      connection.invoke(leaveMethod, Number(numericOrderId)).catch(() => {});
       connection.stop().catch(() => {});
     };
-  }, [isOpen, tracking?.orderId, isTerminalOrder]);
+  }, [isOpen, tracking?.orderId, tracking?.orderSource, isTerminalOrder]);
 
   if (!isOpen || !order) return null;
 
@@ -365,7 +369,11 @@ export default function LiveVehicleTrackingSection({ order, isOpen }) {
                 orderId={tracking?.orderId || null}
                 routeEndpoint={
                   tracking?.orderId
-                    ? `/api/v1/customer/orders/${encodeURIComponent(tracking.orderId)}/tracking/route`
+                    ? `/api/v1/customer/orders/${encodeURIComponent(tracking.orderId)}/tracking/route${
+                        tracking?.orderSource === 'Middleman'
+                          ? `?source=middleman${txnCode ? `&txn=${encodeURIComponent(txnCode)}` : ''}`
+                          : ''
+                      }`
                     : null
                 }
                 vehiclePosition={vehiclePos}

@@ -1,10 +1,13 @@
 using System.Security.Claims;
+using AgriPurchaseBilling.Api.Hubs;
+using AgriPurchaseBilling.Api.Services;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using AgriPurchaseBilling.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 
 namespace AgriPurchaseBilling.Api.Controllers
 {
@@ -931,7 +934,94 @@ namespace AgriPurchaseBilling.Api.Controllers
             if (!await reader.ReadAsync(ct))
                 return Ok(ApiResponse<object?>.Ok(null, "No transport details added yet."));
 
-            return Ok(ApiResponse<object>.Ok(ReadMvDispatchDto(reader), "Transport details retrieved."));
+            var baseDto = ReadMvDispatchDto(reader);
+            var sessionId = reader.IsDBNull(reader.GetOrdinal("tracking_session_id")) ? null : reader.GetString("tracking_session_id");
+            await reader.CloseAsync();
+
+            var (destAddr, destLat, destLng) = await ResolveDestinationAsync(conn, parsedSource, middlemanUserId, resolvedId.Value, ct);
+            var routePoints = await LoadRoutePointsAsync(conn, parsedSource, resolvedId.Value, sessionId, ct);
+
+            return Ok(ApiResponse<object>.Ok(new
+            {
+                id = (long)baseDto.GetType().GetProperty("id")!.GetValue(baseDto)!,
+                purchaseId = (long)baseDto.GetType().GetProperty("purchaseId")!.GetValue(baseDto)!,
+                purchaseCode = (string?)baseDto.GetType().GetProperty("purchaseCode")!.GetValue(baseDto),
+                middlemanUserId = (long)baseDto.GetType().GetProperty("middlemanUserId")!.GetValue(baseDto)!,
+                vendorId = (long)baseDto.GetType().GetProperty("vendorId")!.GetValue(baseDto)!,
+                transporterName = (string)baseDto.GetType().GetProperty("transporterName")!.GetValue(baseDto)!,
+                vehicleNumber = (string)baseDto.GetType().GetProperty("vehicleNumber")!.GetValue(baseDto)!,
+                driverName = (string)baseDto.GetType().GetProperty("driverName")!.GetValue(baseDto)!,
+                driverContact = (string)baseDto.GetType().GetProperty("driverContact")!.GetValue(baseDto)!,
+                lrNumber = (string)baseDto.GetType().GetProperty("lrNumber")!.GetValue(baseDto)!,
+                dispatchDate = (string)baseDto.GetType().GetProperty("dispatchDate")!.GetValue(baseDto)!,
+                expectedDeliveryDate = (string)baseDto.GetType().GetProperty("expectedDeliveryDate")!.GetValue(baseDto)!,
+                transportCharges = (decimal)baseDto.GetType().GetProperty("transportCharges")!.GetValue(baseDto)!,
+                notes = (string?)baseDto.GetType().GetProperty("notes")!.GetValue(baseDto),
+                shipmentStatus = (string)baseDto.GetType().GetProperty("shipmentStatus")!.GetValue(baseDto)!,
+                detailsSavedAt = (DateTime?)baseDto.GetType().GetProperty("detailsSavedAt")!.GetValue(baseDto),
+                dispatchedAt = (DateTime?)baseDto.GetType().GetProperty("dispatchedAt")!.GetValue(baseDto),
+                deliveredAt = (DateTime?)baseDto.GetType().GetProperty("deliveredAt")!.GetValue(baseDto),
+                trackingStatus = (string)baseDto.GetType().GetProperty("trackingStatus")!.GetValue(baseDto)!,
+                trackingSessionId = sessionId,
+                trackingStartedAt = (DateTime?)baseDto.GetType().GetProperty("trackingStartedAt")!.GetValue(baseDto),
+                trackingPausedAt = (DateTime?)baseDto.GetType().GetProperty("trackingPausedAt")!.GetValue(baseDto),
+                trackingStoppedAt = (DateTime?)baseDto.GetType().GetProperty("trackingStoppedAt")!.GetValue(baseDto),
+                lastLatitude = (decimal?)baseDto.GetType().GetProperty("lastLatitude")!.GetValue(baseDto),
+                lastLongitude = (decimal?)baseDto.GetType().GetProperty("lastLongitude")!.GetValue(baseDto),
+                lastLocationAt = (DateTime?)baseDto.GetType().GetProperty("lastLocationAt")!.GetValue(baseDto),
+                receivingRemarks = (string?)baseDto.GetType().GetProperty("receivingRemarks")!.GetValue(baseDto),
+                deliveryAddress = destAddr,
+                deliveryLatitude = destLat,
+                deliveryLongitude = destLng,
+                routePoints
+            }, "Transport details retrieved."));
+        }
+
+        [HttpGet("{source}/{orderId}/tracking/route")]
+        [EndpointSummary("Calculate live road route for a Middleman incoming order (vendor | customer)")]
+        public async Task<IActionResult> GetOrderTrackingRoute(
+            [FromRoute] string source,
+            [FromRoute] string orderId,
+            [FromQuery] decimal originLat,
+            [FromQuery] decimal originLng,
+            [FromQuery] decimal? destLat,
+            [FromQuery] decimal? destLng,
+            [FromServices] TomTomRoutingService tomtom,
+            CancellationToken ct)
+        {
+            if (!TryGetAuthenticatedMiddlemanUserId(out long middlemanUserId))
+                return Unauthorized(ApiResponse<object>.Fail("Invalid or missing middleman authentication claim."));
+
+            if (!TryParseSource(source, out var parsedSource))
+                return BadRequest(ApiResponse<object>.Fail("Invalid order source. Allowed values are: vendor, customer."));
+
+            var (resolvedId, _, _, _) = await ResolveAuthorizedTransportOrderAsync(parsedSource, middlemanUserId, orderId, ct);
+            if (!resolvedId.HasValue)
+                return NotFound(ApiResponse<object>.Fail(GetOrderNotFoundMessage(parsedSource)));
+
+            decimal? resolvedDestLat = destLat;
+            decimal? resolvedDestLng = destLng;
+            if (!resolvedDestLat.HasValue || !resolvedDestLng.HasValue)
+            {
+                var connStr = GetDefaultConnectionString();
+                if (!string.IsNullOrWhiteSpace(connStr))
+                {
+                    await using var conn = new MySqlConnector.MySqlConnection(connStr);
+                    await conn.OpenAsync(ct);
+                    var (_, dLat, dLng) = await ResolveDestinationAsync(conn, parsedSource, middlemanUserId, resolvedId.Value, ct);
+                    resolvedDestLat ??= dLat;
+                    resolvedDestLng ??= dLng;
+                }
+            }
+
+            if (!resolvedDestLat.HasValue || !resolvedDestLng.HasValue)
+                return StatusCode(422, ApiResponse<object>.Fail("Delivery coordinates are unavailable for this order."));
+
+            var outcome = await tomtom.CalculateRouteAsync(originLat, originLng, resolvedDestLat.Value, resolvedDestLng.Value, ct);
+            if (outcome.Route == null)
+                return StatusCode(502, ApiResponse<object>.Fail(outcome.ErrorMessage ?? "Routing service unavailable."));
+
+            return Ok(ApiResponse<object>.Ok(outcome.Route));
         }
 
         [HttpPut("{source}/{orderId}/dispatch")]
@@ -1128,6 +1218,48 @@ namespace AgriPurchaseBilling.Api.Controllers
 
                 var dto = ReadMvDispatchDto(reader);
                 await reader.CloseAsync();
+
+                var hub = HttpContext.RequestServices.GetService<IHubContext<OrderTrackingHub>>();
+                if (hub != null)
+                {
+                    var groupName = isVendor
+                        ? OrderTrackingHub.MiddlemanVendorGroupName(resolvedId.Value)
+                        : OrderTrackingHub.MiddlemanCustomerGroupName(resolvedId.Value);
+
+                    if (spSuffix == "order_tracking_push_location" && lat.HasValue && lng.HasValue)
+                    {
+                        await hub.Clients.Group(groupName).SendAsync(
+                            "LocationUpdated",
+                            new
+                            {
+                                orderId = resolvedId.Value,
+                                latitude = lat.Value,
+                                longitude = lng.Value,
+                                updatedAtUtc = DateTime.UtcNow
+                            },
+                            ct);
+                    }
+                    else if (spSuffix is "order_tracking_start" or "order_tracking_pause" or "order_tracking_resume" or "order_tracking_stop")
+                    {
+                        var nextStatus = spSuffix switch
+                        {
+                            "order_tracking_start" => "Live Tracking",
+                            "order_tracking_pause" => "Paused",
+                            "order_tracking_resume" => "Live Tracking",
+                            "order_tracking_stop" => "Tracking Stopped",
+                            _ => string.Empty
+                        };
+                        await hub.Clients.Group(groupName).SendAsync(
+                            "TrackingStatusChanged",
+                            new
+                            {
+                                orderId = resolvedId.Value,
+                                trackingStatus = nextStatus,
+                                updatedAtUtc = DateTime.UtcNow
+                            },
+                            ct);
+                    }
+                }
 
                 if (spSuffix is "order_dispatch_mark_dispatched" or "order_dispatch_mark_delivered")
                 {
@@ -1352,6 +1484,83 @@ namespace AgriPurchaseBilling.Api.Controllers
             {
                 // Non-blocking enrichment
             }
+        }
+
+        private async Task<(string? Address, decimal? Latitude, decimal? Longitude)> ResolveDestinationAsync(
+            MySqlConnector.MySqlConnection conn,
+            IncomingOrderSource source,
+            long middlemanUserId,
+            long orderId,
+            CancellationToken ct)
+        {
+            string? address = null;
+            decimal? lat = null;
+            decimal? lng = null;
+
+            var spName = source == IncomingOrderSource.Vendor
+                ? "CALL sp_mv_order_destination_get(@p_mm, @p_id);"
+                : "CALL sp_mc_order_destination_get(@p_mm, @p_id);";
+
+            await using (var cmd = new MySqlConnector.MySqlCommand(spName, conn))
+            {
+                cmd.Parameters.AddWithValue("@p_mm", middlemanUserId);
+                cmd.Parameters.AddWithValue("@p_id", orderId);
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                if (await r.ReadAsync(ct))
+                {
+                    address = r.IsDBNull(r.GetOrdinal("delivery_address")) ? null : r.GetString("delivery_address");
+                    lat = r.IsDBNull(r.GetOrdinal("delivery_latitude")) ? (decimal?)null : r.GetDecimal("delivery_latitude");
+                    lng = r.IsDBNull(r.GetOrdinal("delivery_longitude")) ? (decimal?)null : r.GetDecimal("delivery_longitude");
+                }
+            }
+
+            if ((!lat.HasValue || !lng.HasValue) && !string.IsNullOrWhiteSpace(address))
+            {
+                var tomtom = HttpContext.RequestServices.GetService<TomTomRoutingService>();
+                if (tomtom != null)
+                {
+                    var geocoded = await tomtom.GeocodeAddressAsync(address, ct);
+                    if (geocoded.HasValue)
+                    {
+                        lat = geocoded.Value.Latitude;
+                        lng = geocoded.Value.Longitude;
+                    }
+                }
+            }
+
+            return (address, lat, lng);
+        }
+
+        private static async Task<List<object>> LoadRoutePointsAsync(
+            MySqlConnector.MySqlConnection conn,
+            IncomingOrderSource source,
+            long orderId,
+            string? sessionId,
+            CancellationToken ct)
+        {
+            var points = new List<object>();
+            if (string.IsNullOrWhiteSpace(sessionId))
+                return points;
+
+            var spName = source == IncomingOrderSource.Vendor
+                ? "CALL sp_mv_order_tracking_points_get(@p_id, @p_sess);"
+                : "CALL sp_mc_order_tracking_points_get(@p_id, @p_sess);";
+
+            await using var cmd = new MySqlConnector.MySqlCommand(spName, conn);
+            cmd.Parameters.AddWithValue("@p_id", orderId);
+            cmd.Parameters.AddWithValue("@p_sess", sessionId);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+            {
+                points.Add(new
+                {
+                    latitude = r.GetDecimal("latitude"),
+                    longitude = r.GetDecimal("longitude"),
+                    recordedAt = r.GetDateTime("recorded_at"),
+                });
+            }
+
+            return points;
         }
 
         private static object ReadMvDispatchDto(MySqlConnector.MySqlDataReader r) => new

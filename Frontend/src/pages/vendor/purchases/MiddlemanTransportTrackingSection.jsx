@@ -1,6 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import { useEffect, useState } from 'react';
 import {
   Truck,
   MapPin,
@@ -12,16 +10,30 @@ import {
   PackageCheck,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import api from '../../../API/Config';
+import * as signalR from '@microsoft/signalr';
+import api, { API_BASE_URL, getStoredAuthToken } from '../../../API/Config';
+import LiveTrackingMap, { getValidLatLng, haversineKm } from '../../../components/tracking/LiveTrackingMap';
 import { formatCurrency } from '../../../utils/formatCurrency';
 import { formatDate } from '../../../utils/formatDate';
 
-const TRUCK_ICON = L.divIcon({
-  className: 'custom-truck-marker',
-  html: `<div style="background:#0F766E;color:#fff;width:34px;height:34px;border-radius:9999px;display:flex;align-items:center;justify-content:center;border:3px solid #CCFBF1;box-shadow:0 2px 8px rgba(0,0,0,0.3);font-size:16px;">🚚</div>`,
-  iconSize: [34, 34],
-  iconAnchor: [17, 17],
-});
+function formatDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '—';
+  const mins = Math.round(seconds / 60);
+  if (mins < 60) return `${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
+}
+
+function formatEtaTimeIst(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '—';
+  const eta = new Date(Date.now() + seconds * 1000);
+  return eta.toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+  }) + ' IST';
+}
 
 function formatTs(ts) {
   if (!ts) return '—';
@@ -44,11 +56,13 @@ export default function MiddlemanTransportTrackingSection({ purchase }) {
   const [error, setError] = useState(null);
   const [remarks, setRemarks] = useState('');
   const [confirming, setConfirming] = useState(false);
+  const [connState, setConnState] = useState('Disconnected');
+  const [routeMetrics, setRouteMetrics] = useState({ distanceKm: null, durationSec: null, trafficDelayMinutes: null, isTrafficAware: false, status: 'idle' });
 
-  const mapContainerRef = useRef(null);
-  const mapRef = useRef(null);
-  const truckMarkerRef = useRef(null);
-  const routeLineRef = useRef(null);
+  const transport = data?.transport ?? null;
+  const points = Array.isArray(data?.points) ? data.points : [];
+  const isTerminal = ['Delivered', 'Completed', 'Cancelled'].includes(transport?.shipmentStatus) ||
+    ['Delivered', 'Cancelled'].includes(transport?.trackingStatus);
 
   useEffect(() => {
     if (!purchaseId) return;
@@ -57,7 +71,7 @@ export default function MiddlemanTransportTrackingSection({ purchase }) {
     const load = async (initial = false) => {
       if (initial) setLoading(true);
       try {
-        const res = await api.get(`/api/v1/vendor/purchases/${encodeURIComponent(purchaseId)}/transport-tracking`);
+        const res = await api.get(`/api/v1/vendor/purchases/${encodeURIComponent(purchaseId)}/transport-tracking?supplierCategory=Middleman`);
         if (cancelled) return;
         setData(res?.data?.data ?? null);
         setError(null);
@@ -71,61 +85,91 @@ export default function MiddlemanTransportTrackingSection({ purchase }) {
     };
 
     load(true);
+    if (connState === 'Live' || isTerminal) {
+      return () => {
+        cancelled = true;
+      };
+    }
     const timer = setInterval(() => load(false), 10000);
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [purchaseId]);
-
-  const transport = data?.transport ?? null;
-  const points = Array.isArray(data?.points) ? data.points : [];
+  }, [purchaseId, connState, isTerminal]);
 
   useEffect(() => {
-    if (!mapContainerRef.current || !transport?.lastLatitude || !transport?.lastLongitude) return;
-    const lat = Number(transport.lastLatitude);
-    const lng = Number(transport.lastLongitude);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-
-    if (!mapRef.current) {
-      mapRef.current = L.map(mapContainerRef.current).setView([lat, lng], 14);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors',
-      }).addTo(mapRef.current);
-    } else {
-      mapRef.current.setView([lat, lng], mapRef.current.getZoom());
+    const numericPurchaseId = transport?.purchaseId;
+    if (!numericPurchaseId || isTerminal) {
+      setConnState('Disconnected');
+      return;
     }
 
-    if (!truckMarkerRef.current) {
-      truckMarkerRef.current = L.marker([lat, lng], { icon: TRUCK_ICON }).addTo(mapRef.current);
-    } else {
-      truckMarkerRef.current.setLatLng([lat, lng]);
-    }
+    const token = getStoredAuthToken('Vendor');
+    if (!token) return;
 
-    if (points.length > 1) {
-      const latLngs = points
-        .map((p) => [Number(p.latitude), Number(p.longitude)])
-        .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b));
-      if (latLngs.length > 1) {
-        if (!routeLineRef.current) {
-          routeLineRef.current = L.polyline(latLngs, { color: '#0F766E', weight: 4 }).addTo(mapRef.current);
-        } else {
-          routeLineRef.current.setLatLngs(latLngs);
-        }
-      }
-    }
-  }, [transport?.lastLatitude, transport?.lastLongitude, points]);
+    let disposed = false;
+    setConnState('Connecting');
+    const hubUrl = `${API_BASE_URL || ''}/hubs/order-tracking`;
+    const connection = new signalR.HubConnectionBuilder()
+      .withUrl(hubUrl, { accessTokenFactory: () => getStoredAuthToken('Vendor') || '' })
+      .withAutomaticReconnect()
+      .build();
 
-  useEffect(() => {
+    connection.on('LocationUpdated', (evt) => {
+      if (disposed || !evt) return;
+      setData((prev) => {
+        if (!prev?.transport) return prev;
+        const nextPts = Array.isArray(prev.points)
+          ? [...prev.points.slice(-499), { latitude: evt.latitude, longitude: evt.longitude, recordedAt: evt.updatedAtUtc || new Date().toISOString() }]
+          : [{ latitude: evt.latitude, longitude: evt.longitude, recordedAt: evt.updatedAtUtc || new Date().toISOString() }];
+        return {
+          ...prev,
+          transport: {
+            ...prev.transport,
+            lastLatitude: evt.latitude,
+            lastLongitude: evt.longitude,
+            lastLocationAt: evt.updatedAtUtc || new Date().toISOString(),
+            trackingStatus: 'Live Tracking',
+          },
+          points: nextPts,
+        };
+      });
+    });
+
+    connection.on('TrackingStatusChanged', (evt) => {
+      if (disposed || !evt) return;
+      setData((prev) =>
+        prev?.transport
+          ? { ...prev, transport: { ...prev.transport, trackingStatus: evt.trackingStatus } }
+          : prev
+      );
+    });
+
+    connection.onreconnecting(() => !disposed && setConnState('Connecting'));
+    connection.onreconnected(() => {
+      if (disposed) return;
+      setConnState('Live');
+      connection.invoke('JoinMiddlemanVendorOrderTracking', Number(numericPurchaseId)).catch(() => {});
+    });
+    connection.onclose(() => !disposed && setConnState('Disconnected'));
+
+    connection
+      .start()
+      .then(() => {
+        if (disposed) return;
+        setConnState('Live');
+        return connection.invoke('JoinMiddlemanVendorOrderTracking', Number(numericPurchaseId));
+      })
+      .catch(() => {
+        if (!disposed) setConnState('Disconnected');
+      });
+
     return () => {
-      if (mapRef.current) {
-        mapRef.current.remove();
-        mapRef.current = null;
-        truckMarkerRef.current = null;
-        routeLineRef.current = null;
-      }
+      disposed = true;
+      connection.invoke('LeaveMiddlemanVendorOrderTracking', Number(numericPurchaseId)).catch(() => {});
+      connection.stop().catch(() => {});
     };
-  }, []);
+  }, [transport?.purchaseId, isTerminal]);
 
   const handleConfirmReceipt = async () => {
     if (!purchaseId || confirming) return;
@@ -252,7 +296,18 @@ export default function MiddlemanTransportTrackingSection({ purchase }) {
             <Navigation className="w-4 h-4" />
             <span>Live Vehicle Tracking</span>
           </h4>
-          <div className="flex items-center gap-3 text-[11px]">
+          <div className="flex items-center gap-2 text-[11px]">
+            {!isTerminal && transport.trackingStatus !== 'Tracking Not Started' && (
+              <span className={`px-2 py-0.5 rounded-full font-semibold ${
+                connState === 'Live'
+                  ? 'bg-emerald-100 text-emerald-700'
+                  : connState === 'Connecting'
+                    ? 'bg-amber-100 text-amber-700'
+                    : 'bg-slate-200 text-slate-600'
+              }`}>
+                {connState}
+              </span>
+            )}
             <span className="px-2 py-0.5 rounded-full font-semibold bg-teal-50 text-[#0F766E] border border-teal-200">
               {transport.trackingStatus}
             </span>
@@ -263,18 +318,89 @@ export default function MiddlemanTransportTrackingSection({ purchase }) {
           </div>
         </div>
 
-        {hasCoords ? (
-          <div ref={mapContainerRef} className="w-full h-64 rounded-xl border border-brand-border z-0" />
-        ) : (
-          <div className="p-6 rounded-xl border border-dashed border-brand-border bg-brand-background text-center text-xs text-brand-secondary space-y-1">
-            <MapPin className="w-5 h-5 text-brand-primary mx-auto" />
-            <p className="font-semibold text-brand-text">
-              {transport.trackingStatus === 'Live Tracking'
-                ? 'Waiting for live GPS coordinates from the vehicle...'
-                : `Status: ${transport.trackingStatus}. No GPS coordinates recorded yet.`}
-            </p>
-          </div>
-        )}
+        {(() => {
+          const vehiclePos = getValidLatLng(transport?.lastLatitude, transport?.lastLongitude);
+          const destPos = getValidLatLng(data?.deliveryLatitude, data?.deliveryLongitude);
+          const straightKm = vehiclePos && destPos
+            ? haversineKm(vehiclePos[0], vehiclePos[1], destPos[0], destPos[1])
+            : null;
+
+          if (!vehiclePos && !destPos) {
+            return (
+              <div className="p-6 rounded-xl border border-dashed border-brand-border bg-brand-background text-center text-xs text-brand-secondary space-y-1">
+                <MapPin className="w-5 h-5 text-brand-primary mx-auto" />
+                <p className="font-semibold text-brand-text">
+                  {transport.trackingStatus === 'Live Tracking'
+                    ? 'Waiting for live GPS coordinates from the vehicle...'
+                    : `Status: ${transport.trackingStatus}. No GPS coordinates recorded yet.`}
+                </p>
+              </div>
+            );
+          }
+
+          return (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 bg-[#F5FAF8] border border-[#CCFBF1] rounded-lg px-3 py-2 text-xs">
+                <div>
+                  <span className="text-[10px] text-slate-500 block">Delivery Status</span>
+                  <span className="font-semibold text-[#0F766E]">{transport?.shipmentStatus || transport?.trackingStatus}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 block">Remaining Distance</span>
+                  <span className="font-semibold text-slate-900">
+                    {routeMetrics.status === 'ok' && routeMetrics.distanceKm != null
+                      ? `${routeMetrics.distanceKm} km`
+                      : straightKm != null
+                        ? `~${straightKm} km`
+                        : '—'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 block">
+                    {routeMetrics.isTrafficAware ? 'Live Traffic ETA' : 'Approximate ETA'}
+                  </span>
+                  <span className="font-semibold text-[#0F766E]">
+                    {routeMetrics.status === 'ok' ? formatDuration(routeMetrics.durationSec) : '—'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 block">Expected Arrival</span>
+                  <span className="font-semibold text-slate-900">
+                    {routeMetrics.status === 'ok' ? formatEtaTimeIst(routeMetrics.durationSec) : '—'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 block">Traffic Delay</span>
+                  <span className="font-semibold text-slate-900">
+                    {routeMetrics.isTrafficAware && routeMetrics.trafficDelayMinutes > 0
+                      ? `+${routeMetrics.trafficDelayMinutes} min`
+                      : '—'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 block">Tracking</span>
+                  <span className={`font-semibold ${connState === 'Live' ? 'text-emerald-600' : 'text-slate-600'}`}>
+                    {connState === 'Live' ? 'Live' : connState}
+                  </span>
+                </div>
+              </div>
+
+              <LiveTrackingMap
+                routeEndpoint={`/api/v1/vendor/purchases/${encodeURIComponent(purchaseId)}/tracking/route?supplierCategory=Middleman`}
+                vehiclePosition={vehiclePos}
+                destinationPosition={destPos}
+                routePoints={points}
+                vehicleLabel={transport?.vehicleNumber || 'Delivery Partner'}
+                destinationLabel={data?.deliveryAddress || 'Vendor Delivery Location'}
+                vehicleTooltip="Delivery Partner"
+                destinationTooltip="Your Delivery Location"
+                trackingStatus={transport?.trackingStatus}
+                heightClass="h-[320px]"
+                onRouteMetricsChange={setRouteMetrics}
+              />
+            </div>
+          );
+        })()}
       </div>
 
       {/* Goods Receiving */}

@@ -948,37 +948,11 @@ namespace AgriPurchaseBilling.Api.Controllers
             }
             await reader.CloseAsync();
 
-            // Fallback: Middleman-to-Customer order tracking
-            await using var mmCmd = new MySqlConnector.MySqlCommand(@"
-                SELECT
-                    d.sale_id AS order_id,
-                    COALESCE(d.sale_code, CONCAT('MM-', d.sale_id)) AS order_code,
-                    d.transporter_name,
-                    d.vehicle_number,
-                    d.driver_name,
-                    d.driver_contact,
-                    d.lr_number,
-                    d.dispatch_date,
-                    d.expected_delivery_date,
-                    d.transport_charges,
-                    d.notes,
-                    d.shipment_status,
-                    CASE
-                        WHEN d.shipment_status = 'Delivered' THEN 'Delivered'
-                        ELSE COALESCE(d.tracking_status, 'Tracking Not Started')
-                    END AS tracking_status,
-                    d.tracking_session_id,
-                    d.last_latitude,
-                    d.last_longitude,
-                    d.last_location_at,
-                    d.dispatched_at,
-                    d.delivered_at,
-                    d.receiving_remarks
-                FROM middleman_customer_order_dispatches d
-                WHERE d.sale_id = @p_order_id
-                   OR (d.sale_code IS NOT NULL AND (d.sale_code = @p_raw_id OR (@p_txn <> '' AND d.sale_code = @p_txn)))
-                ORDER BY d.id DESC
-                LIMIT 1;", conn);
+            // Fallback: Middleman-to-Customer order tracking (strictly scoped to authenticated customer)
+            await using var mmCmd = new MySqlConnector.MySqlCommand(
+                "CALL sp_mc_order_tracking_get_for_customer(@p_customer, @p_order_id, @p_raw_id, @p_txn);",
+                conn);
+            mmCmd.Parameters.AddWithValue("@p_customer", customerUserId);
             mmCmd.Parameters.AddWithValue("@p_order_id", orderId);
             mmCmd.Parameters.AddWithValue("@p_raw_id", id?.Trim() ?? string.Empty);
             mmCmd.Parameters.AddWithValue("@p_txn", txn?.Trim() ?? string.Empty);
@@ -1126,12 +1100,19 @@ namespace AgriPurchaseBilling.Api.Controllers
             var mmRawStatus = mmReader.GetString("tracking_status");
             var mmIsStale = string.Equals(mmRawStatus, "Live Tracking", StringComparison.OrdinalIgnoreCase)
                 && (!mmLastLocAt.HasValue || (DateTime.UtcNow - DateTime.SpecifyKind(mmLastLocAt.Value, DateTimeKind.Utc)).TotalSeconds > 90);
+            var mmDeliveryAddress = mmReader.IsDBNull(mmReader.GetOrdinal("delivery_address")) ? null : mmReader.GetString("delivery_address");
+            var mmDeliveryLat = mmReader.IsDBNull(mmReader.GetOrdinal("delivery_latitude")) ? (decimal?)null : mmReader.GetDecimal("delivery_latitude");
+            var mmDeliveryLng = mmReader.IsDBNull(mmReader.GetOrdinal("delivery_longitude")) ? (decimal?)null : mmReader.GetDecimal("delivery_longitude");
+            var mmOrderId = mmReader.GetInt64("order_id");
 
             var mmPayload = new
             {
-                orderId = mmReader.GetInt64("order_id"),
+                orderId = mmOrderId,
                 orderCode = mmReader.GetString("order_code"),
-                deliveryAddress = (string?)null,
+                orderSource = "Middleman",
+                deliveryAddress = mmDeliveryAddress,
+                deliveryLatitude = mmDeliveryLat,
+                deliveryLongitude = mmDeliveryLng,
                 transporterName = mmReader.IsDBNull(mmReader.GetOrdinal("transporter_name")) ? null : mmReader.GetString("transporter_name"),
                 vehicleNumber = mmReader.IsDBNull(mmReader.GetOrdinal("vehicle_number")) ? null : mmReader.GetString("vehicle_number"),
                 driverName = mmReader.IsDBNull(mmReader.GetOrdinal("driver_name")) ? null : mmReader.GetString("driver_name"),
@@ -1154,13 +1135,27 @@ namespace AgriPurchaseBilling.Api.Controllers
             };
             await mmReader.CloseAsync();
 
+            if ((!mmDeliveryLat.HasValue || !mmDeliveryLng.HasValue) && !string.IsNullOrWhiteSpace(mmDeliveryAddress))
+            {
+                var tomtom = HttpContext.RequestServices.GetService<AgriPurchaseBilling.Api.Services.TomTomRoutingService>();
+                if (tomtom != null)
+                {
+                    var geocoded = await tomtom.GeocodeAddressAsync(mmDeliveryAddress, cancellationToken);
+                    if (geocoded.HasValue)
+                    {
+                        mmDeliveryLat = geocoded.Value.Latitude;
+                        mmDeliveryLng = geocoded.Value.Longitude;
+                    }
+                }
+            }
+
             var mmRoutePoints = new List<object>();
             if (!string.IsNullOrWhiteSpace(mmSessionId))
             {
                 await using var mmPtsCmd = new MySqlConnector.MySqlCommand(
-                    "SELECT latitude, longitude, recorded_at FROM middleman_customer_order_tracking_points WHERE sale_id = @p_order_id AND tracking_session_id = @p_session_id ORDER BY recorded_at ASC LIMIT 500;",
+                    "CALL sp_mc_order_tracking_points_get(@p_order_id, @p_session_id);",
                     conn);
-                mmPtsCmd.Parameters.AddWithValue("@p_order_id", orderId);
+                mmPtsCmd.Parameters.AddWithValue("@p_order_id", mmOrderId);
                 mmPtsCmd.Parameters.AddWithValue("@p_session_id", mmSessionId);
                 await using var mmPtsReader = await mmPtsCmd.ExecuteReaderAsync(cancellationToken);
                 while (await mmPtsReader.ReadAsync(cancellationToken))
@@ -1178,7 +1173,10 @@ namespace AgriPurchaseBilling.Api.Controllers
             {
                 mmPayload.orderId,
                 mmPayload.orderCode,
+                mmPayload.orderSource,
                 mmPayload.deliveryAddress,
+                deliveryLatitude = mmDeliveryLat,
+                deliveryLongitude = mmDeliveryLng,
                 mmPayload.transporterName,
                 mmPayload.vehicleNumber,
                 mmPayload.driverName,
@@ -1402,6 +1400,8 @@ namespace AgriPurchaseBilling.Api.Controllers
             [FromQuery] decimal originLng,
             [FromQuery] decimal? destLat,
             [FromQuery] decimal? destLng,
+            [FromQuery] string? source,
+            [FromQuery] string? txn,
             [FromServices] AgriPurchaseBilling.Api.Services.TomTomRoutingService tomtom,
             CancellationToken cancellationToken)
         {
@@ -1412,16 +1412,15 @@ namespace AgriPurchaseBilling.Api.Controllers
 
             string cleanId = (id ?? string.Empty).Trim();
             bool parsedNumeric = long.TryParse(cleanId, out long parsedId);
-            var sale = await _dbContext.VpSales.AsNoTracking()
-                .Where(s => s.CustomerUserId == customerUserId
-                    && ((parsedNumeric && s.Id == parsedId) || s.OrderCode == cleanId || s.SaleCode == cleanId))
-                .Select(s => new { s.Id, s.DeliveryAddress })
-                .FirstOrDefaultAsync(cancellationToken);
+            bool preferMiddleman = string.Equals(source?.Trim(), "middleman", StringComparison.OrdinalIgnoreCase);
 
-            if (sale == null)
-            {
-                return NotFound(ApiResponse<object>.Fail("Order not found for this customer."));
-            }
+            var sale = preferMiddleman
+                ? null
+                : await _dbContext.VpSales.AsNoTracking()
+                    .Where(s => s.CustomerUserId == customerUserId
+                        && ((parsedNumeric && s.Id == parsedId) || s.OrderCode == cleanId || s.SaleCode == cleanId))
+                    .Select(s => new { s.Id, s.DeliveryAddress })
+                    .FirstOrDefaultAsync(cancellationToken);
 
             if (originLat < -90m || originLat > 90m || originLng < -180m || originLng > 180m || (originLat == 0m && originLng == 0m))
             {
@@ -1434,11 +1433,49 @@ namespace AgriPurchaseBilling.Api.Controllers
                 && !(resolvedDestLat.Value == 0m && resolvedDestLng.Value == 0m)
                 && resolvedDestLat.Value >= -90m && resolvedDestLat.Value <= 90m
                 && resolvedDestLng.Value >= -180m && resolvedDestLng.Value <= 180m;
-
             if (!destValid)
+            {
+                resolvedDestLat = null;
+                resolvedDestLng = null;
+            }
+
+            string? fallbackAddress = null;
+            if (sale == null)
+            {
+                await using var mmConn = new MySqlConnector.MySqlConnection(_connectionString);
+                await mmConn.OpenAsync(cancellationToken);
+                await using var mmCmd = new MySqlConnector.MySqlCommand(
+                    "CALL sp_mc_order_tracking_get_for_customer(@p_customer, @p_order_id, @p_raw_id, @p_txn);",
+                    mmConn);
+                mmCmd.Parameters.AddWithValue("@p_customer", customerUserId);
+                mmCmd.Parameters.AddWithValue("@p_order_id", parsedNumeric ? parsedId : 0L);
+                mmCmd.Parameters.AddWithValue("@p_raw_id", cleanId);
+                mmCmd.Parameters.AddWithValue("@p_txn", txn?.Trim() ?? string.Empty);
+
+                await using var mmReader = await mmCmd.ExecuteReaderAsync(cancellationToken);
+                if (!await mmReader.ReadAsync(cancellationToken))
+                {
+                    return NotFound(ApiResponse<object>.Fail("Order not found for this customer."));
+                }
+
+                fallbackAddress = mmReader.IsDBNull(mmReader.GetOrdinal("delivery_address")) ? null : mmReader.GetString("delivery_address");
+                resolvedDestLat ??= mmReader.IsDBNull(mmReader.GetOrdinal("delivery_latitude")) ? (decimal?)null : mmReader.GetDecimal("delivery_latitude");
+                resolvedDestLng ??= mmReader.IsDBNull(mmReader.GetOrdinal("delivery_longitude")) ? (decimal?)null : mmReader.GetDecimal("delivery_longitude");
+            }
+            else if (!resolvedDestLat.HasValue || !resolvedDestLng.HasValue)
             {
                 (resolvedDestLat, resolvedDestLng) = await ResolveCustomerDestinationAsync(
                     customerUserId, sale.DeliveryAddress, cancellationToken);
+            }
+
+            if ((!resolvedDestLat.HasValue || !resolvedDestLng.HasValue) && !string.IsNullOrWhiteSpace(fallbackAddress))
+            {
+                var geocoded = await tomtom.GeocodeAddressAsync(fallbackAddress, cancellationToken);
+                if (geocoded.HasValue)
+                {
+                    resolvedDestLat = geocoded.Value.Latitude;
+                    resolvedDestLng = geocoded.Value.Longitude;
+                }
             }
 
             if (!resolvedDestLat.HasValue || !resolvedDestLng.HasValue)

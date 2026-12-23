@@ -248,5 +248,98 @@ namespace AgriPurchaseBilling.Api.Services
                              .Trim();
             return cleaned.Length > 240 ? cleaned[..240] : cleaned;
         }
+
+        public async Task<(decimal Latitude, decimal Longitude)?> GeocodeAddressAsync(
+            string? address,
+            CancellationToken ct = default)
+        {
+            var normalized = string.Join(", ",
+                (address ?? string.Empty)
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Distinct(StringComparer.OrdinalIgnoreCase));
+
+            if (string.IsNullOrWhiteSpace(normalized) || normalized.Length < 4)
+            {
+                return null;
+            }
+
+            var cacheKey = $"geocode_addr:{normalized.ToLowerInvariant()}";
+            if (_cache.TryGetValue(cacheKey, out (decimal Lat, decimal Lng) cachedCoords))
+            {
+                return cachedCoords;
+            }
+
+            var apiKey = _configuration["TomTom:ApiKey"]?.Trim();
+            if (!string.IsNullOrWhiteSpace(apiKey) &&
+                !string.Equals(apiKey, "YOUR_TOMTOM_API_KEY", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(apiKey, "PASTE_NEW_KEY_HERE", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(apiKey, "YOUR_ACTUAL_NEW_KEY", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var client = _httpClientFactory.CreateClient("TomTom");
+                    client.Timeout = TimeSpan.FromSeconds(8);
+                    var ttUrl = $"https://api.tomtom.com/search/2/geocode/{Uri.EscapeDataString(normalized)}.json?limit=1&countrySet=IN&key={Uri.EscapeDataString(apiKey)}";
+                    using var resp = await client.GetAsync(ttUrl, ct);
+                    if (resp.IsSuccessStatusCode)
+                    {
+                        await using var stream = await resp.Content.ReadAsStreamAsync(ct);
+                        using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+                        if (doc.RootElement.TryGetProperty("results", out var results) && results.GetArrayLength() > 0)
+                        {
+                            var first = results[0];
+                            if (first.TryGetProperty("position", out var pos) &&
+                                pos.TryGetProperty("lat", out var latEl) &&
+                                pos.TryGetProperty("lon", out var lonEl))
+                            {
+                                var coords = (Math.Round(latEl.GetDecimal(), 7), Math.Round(lonEl.GetDecimal(), 7));
+                                _cache.Set(cacheKey, coords, TimeSpan.FromHours(24));
+                                return coords;
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(ex, "TomTom geocode failed for address; falling back to Nominatim.");
+                }
+            }
+
+            try
+            {
+                var client = _httpClientFactory.CreateClient();
+                client.Timeout = TimeSpan.FromSeconds(8);
+                using var req = new HttpRequestMessage(
+                    HttpMethod.Get,
+                    $"https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q={Uri.EscapeDataString(normalized)}");
+                req.Headers.TryAddWithoutValidation("User-Agent", "ARPPB-Tracking/1.0");
+
+                using var resp = await client.SendAsync(req, ct);
+                if (resp.IsSuccessStatusCode)
+                {
+                    await using var stream = await resp.Content.ReadAsStreamAsync(ct);
+                    using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() > 0)
+                    {
+                        var first = doc.RootElement[0];
+                        if (first.TryGetProperty("lat", out var latEl) &&
+                            first.TryGetProperty("lon", out var lonEl) &&
+                            decimal.TryParse(latEl.GetString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var lat) &&
+                            decimal.TryParse(lonEl.GetString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var lon))
+                        {
+                            var coords = (Math.Round(lat, 7), Math.Round(lon, 7));
+                            _cache.Set(cacheKey, coords, TimeSpan.FromHours(24));
+                            return coords;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Nominatim geocode fallback failed.");
+            }
+
+            return null;
+        }
     }
 }

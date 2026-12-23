@@ -13,6 +13,7 @@ import {
   Clock,
 } from 'lucide-react';
 import api from '../../../../API/Config';
+import LiveTrackingMap, { getValidLatLng, haversineKm } from '../../../../components/tracking/LiveTrackingMap';
 
 const EMPTY_FORM = {
   transporterName: '',
@@ -39,6 +40,25 @@ function formatTs(ts) {
   });
 }
 
+function formatDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '—';
+  const mins = Math.round(seconds / 60);
+  if (mins < 60) return `${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
+}
+
+function formatEtaTimeIst(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '—';
+  const eta = new Date(Date.now() + seconds * 1000);
+  return eta.toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+  }) + ' IST';
+}
+
 export const VendorOrderTransportSection = ({ order, isAccepted, onDispatchUpdated }) => {
   const orderId = order?.orderId ?? order?.orderCode ?? order?.saleId;
   const source = order?.isCustomer ? 'customer' : 'vendor';
@@ -53,8 +73,15 @@ export const VendorOrderTransportSection = ({ order, isAccepted, onDispatchUpdat
   const [errors, setErrors] = useState({});
   const [feedback, setFeedback] = useState(null);
   const [gpsError, setGpsError] = useState(null);
+  const [localGpsPos, setLocalGpsPos] = useState(null);
+  const [gpsAccuracy, setGpsAccuracy] = useState(null);
+  const [gpsStatus, setGpsStatus] = useState('Idle');
+  const [syncStatus, setSyncStatus] = useState('Idle');
+  const [localRoutePoints, setLocalRoutePoints] = useState([]);
+  const [routeMetrics, setRouteMetrics] = useState({ distanceKm: null, durationSec: null, trafficDelayMinutes: null, isTrafficAware: false, status: 'idle' });
   const watchIdRef = useRef(null);
   const lastPushRef = useRef(0);
+  const sessionIdRef = useRef('');
 
   const stopGpsWatcher = () => {
     if (watchIdRef.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
@@ -69,6 +96,13 @@ export const VendorOrderTransportSection = ({ order, isAccepted, onDispatchUpdat
 
   useEffect(() => {
     stopGpsWatcher();
+    setLocalGpsPos(null);
+    setGpsAccuracy(null);
+    setGpsStatus('Idle');
+    setSyncStatus('Idle');
+    setLocalRoutePoints([]);
+    setRouteMetrics({ distanceKm: null, durationSec: null, trafficDelayMinutes: null, isTrafficAware: false, status: 'idle' });
+    lastPushRef.current = 0;
     if (!orderId || !isAccepted) {
       setDispatch(null);
       setForm(EMPTY_FORM);
@@ -98,6 +132,9 @@ export const VendorOrderTransportSection = ({ order, isAccepted, onDispatchUpdat
             transportCharges: data.transportCharges ?? '',
             notes: data.notes || '',
           });
+          if (data.trackingStatus === 'Live Tracking' && data.shipmentStatus !== 'Delivered') {
+            startGpsWatcher(data.trackingSessionId || '');
+          }
         } else {
           setForm(EMPTY_FORM);
         }
@@ -114,35 +151,67 @@ export const VendorOrderTransportSection = ({ order, isAccepted, onDispatchUpdat
     };
   }, [orderId, isAccepted]);
 
+  const pushPositionToBackend = async (pos, sessionId) => {
+    const lat = Number(pos.coords.latitude.toFixed(7));
+    const lng = Number(pos.coords.longitude.toFixed(7));
+    setLocalGpsPos([lat, lng]);
+    setGpsAccuracy(Number.isFinite(pos.coords.accuracy) ? Math.round(pos.coords.accuracy) : null);
+    setGpsStatus('Active');
+    setGpsError(null);
+    setLocalRoutePoints((prev) => [...prev.slice(-499), { latitude: lat, longitude: lng }]);
+
+    const now = Date.now();
+    if (now - lastPushRef.current < 8000) return;
+    lastPushRef.current = now;
+    setSyncStatus('Syncing...');
+    try {
+      const res = await api.post(`${basePath}/tracking/location`, {
+        sessionId: sessionId || sessionIdRef.current || '',
+        latitude: lat,
+        longitude: lng,
+      });
+      const updated = res?.data?.data;
+      if (updated) {
+        setDispatch((prev) => ({
+          ...prev,
+          ...updated,
+          deliveryAddress: updated.deliveryAddress ?? prev?.deliveryAddress,
+          deliveryLatitude: updated.deliveryLatitude ?? prev?.deliveryLatitude,
+          deliveryLongitude: updated.deliveryLongitude ?? prev?.deliveryLongitude,
+        }));
+      }
+      setSyncStatus('Synced');
+      setGpsError(null);
+    } catch {
+      setSyncStatus('Retry pending');
+      setGpsError('Temporary network issue sending GPS location.');
+    }
+  };
+
   const startGpsWatcher = (sessionId) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGpsStatus('Unsupported');
       setGpsError('Geolocation is not supported by this browser.');
       return;
     }
     stopGpsWatcher();
+    sessionIdRef.current = sessionId || '';
+    setGpsStatus('Acquiring GPS...');
     setGpsError(null);
-    watchIdRef.current = navigator.geolocation.watchPosition(
-      async (pos) => {
-        const now = Date.now();
-        if (now - lastPushRef.current < 8000) return;
-        lastPushRef.current = now;
-        try {
-          const res = await api.post(
-            `${basePath}/tracking/location`,
-            {
-              sessionId,
-              latitude: Number(pos.coords.latitude.toFixed(7)),
-              longitude: Number(pos.coords.longitude.toFixed(7)),
-            }
-          );
-          const updated = res?.data?.data;
-          if (updated) setDispatch(updated);
-          setGpsError(null);
-        } catch {
-          setGpsError('Temporary network issue sending GPS location.');
-        }
-      },
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => pushPositionToBackend(pos, sessionIdRef.current),
       (err) => {
+        setGpsStatus('Permission Denied');
+        setGpsError(err?.message || 'Location permission denied or unavailable.');
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    );
+
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (pos) => pushPositionToBackend(pos, sessionIdRef.current),
+      (err) => {
+        setGpsStatus('Signal Lost');
         setGpsError(err?.message || 'Location permission denied or unavailable.');
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
@@ -244,11 +313,20 @@ export const VendorOrderTransportSection = ({ order, isAccepted, onDispatchUpdat
         `${basePath}/tracking/${action}`
       );
       const updated = res?.data?.data ?? null;
-      setDispatch(updated);
+      setDispatch((prev) => (updated ? {
+        ...prev,
+        ...updated,
+        deliveryAddress: updated.deliveryAddress ?? prev?.deliveryAddress,
+        deliveryLatitude: updated.deliveryLatitude ?? prev?.deliveryLatitude,
+        deliveryLongitude: updated.deliveryLongitude ?? prev?.deliveryLongitude,
+        routePoints: updated.routePoints ?? prev?.routePoints,
+      } : prev));
       if (action === 'start' || action === 'resume') {
+        lastPushRef.current = 0;
         startGpsWatcher(updated?.trackingSessionId || '');
       } else if (action === 'pause' || action === 'stop') {
         stopGpsWatcher();
+        setGpsStatus(action === 'pause' ? 'Paused' : 'Stopped');
       }
       setFeedback({ type: 'success', text: res?.data?.message || 'Tracking status updated.' });
     } catch (err) {
@@ -524,6 +602,104 @@ export const VendorOrderTransportSection = ({ order, isAccepted, onDispatchUpdat
               </div>
             </div>
           )}
+
+          {dispatch && (() => {
+            const backendPos = getValidLatLng(dispatch?.lastLatitude, dispatch?.lastLongitude);
+            const vehiclePos = localGpsPos || backendPos;
+            const destPos =
+              getValidLatLng(dispatch?.deliveryLatitude, dispatch?.deliveryLongitude) ||
+              getValidLatLng(order?.deliveryLatitude, order?.deliveryLongitude);
+            const destAddress =
+              dispatch?.deliveryAddress ||
+              order?.deliveryAddress ||
+              (order?.isCustomer ? 'Customer address unavailable' : 'Vendor address unavailable');
+            const routePts =
+              localRoutePoints.length > 0
+                ? localRoutePoints
+                : dispatch?.routePoints || [];
+            const straightKm =
+              vehiclePos && destPos
+                ? haversineKm(vehiclePos[0], vehiclePos[1], destPos[0], destPos[1])
+                : null;
+
+            return (
+              <div className="pt-3 border-t border-[#E2E8F0] space-y-2.5">
+                <div className="bg-white border border-[#CCFBF1] rounded-xl px-3 py-2 text-xs">
+                  <span className="text-[10px] text-[#64748B] block">
+                    {order?.isCustomer ? 'Customer Delivery Location' : 'Vendor Delivery Location'}
+                  </span>
+                  <span className="font-semibold text-[#1F2937]">{destAddress}</span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 bg-white border border-[#CCFBF1] rounded-xl px-3 py-2.5 text-xs">
+                  <div>
+                    <span className="text-[10px] text-[#64748B] block">GPS Status</span>
+                    <span className="font-semibold text-[#0F766E]">
+                      {gpsStatus !== 'Idle' ? gpsStatus : trackingStatus}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-[#64748B] block">GPS Accuracy</span>
+                    <span className="font-semibold text-[#1F2937]">
+                      {gpsAccuracy != null ? `±${gpsAccuracy} m` : '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-[#64748B] block">Remaining Distance</span>
+                    <span className="font-semibold text-[#0F766E]">
+                      {routeMetrics.status === 'ok' && routeMetrics.distanceKm != null
+                        ? `${routeMetrics.distanceKm} km`
+                        : straightKm != null
+                          ? `~${straightKm} km`
+                          : '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-[#64748B] block">
+                      {routeMetrics.isTrafficAware ? 'Live Traffic ETA' : 'Approximate ETA'}
+                    </span>
+                    <span className="font-semibold text-[#1F2937]">
+                      {routeMetrics.status === 'ok' && Number.isFinite(routeMetrics.durationSec) && routeMetrics.durationSec > 0
+                        ? formatDuration(routeMetrics.durationSec)
+                        : '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-[#64748B] block">Expected Arrival</span>
+                    <span className="font-semibold text-[#1F2937]">
+                      {routeMetrics.status === 'ok' && Number.isFinite(routeMetrics.durationSec) && routeMetrics.durationSec > 0
+                        ? formatEtaTimeIst(routeMetrics.durationSec)
+                        : '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-[#64748B] block">Traffic Delay / Sync</span>
+                    <span className="font-semibold text-[#1F2937]">
+                      {routeMetrics.isTrafficAware && routeMetrics.trafficDelayMinutes > 0
+                        ? `+${routeMetrics.trafficDelayMinutes} min`
+                        : syncStatus}
+                    </span>
+                  </div>
+                </div>
+
+                {(vehiclePos || destPos) && (
+                  <LiveTrackingMap
+                    routeEndpoint={`${basePath}/tracking/route`}
+                    vehiclePosition={vehiclePos}
+                    destinationPosition={destPos}
+                    routePoints={routePts}
+                    vehicleLabel={form.vehicleNumber || dispatch?.vehicleNumber || 'Delivery Vehicle'}
+                    destinationLabel={destAddress}
+                    vehicleTooltip="Your Location"
+                    destinationTooltip={order?.isCustomer ? 'Customer Location' : 'Vendor Location'}
+                    trackingStatus={trackingStatus}
+                    heightClass="h-[320px]"
+                    onRouteMetricsChange={setRouteMetrics}
+                  />
+                )}
+              </div>
+            );
+          })()}
         </>
       )}
     </div>

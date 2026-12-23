@@ -1,9 +1,12 @@
 using System.Threading;
 using System.Threading.Tasks;
+using AgriPurchaseBilling.Api.Services;
 using AgriPurchaseBilling.Application.DTOs.VendorPortal;
 using AgriPurchaseBilling.Application.Interfaces.VendorPortal;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
 {
@@ -143,9 +146,111 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
                 return Success<object?>(null, "No transport details available yet.");
             }
 
-            return isFarmerPurchase
-                ? Success(tracking)
-                : Success(tracking, "Transport and tracking details retrieved.");
+            if (isFarmerPurchase)
+            {
+                return Success(tracking);
+            }
+
+            var (destAddr, destLat, destLng) = await ResolveVendorDestinationAsync(vendorId, purchase.Id, ct);
+            return Success(new
+            {
+                transport = tracking.Transport,
+                points = tracking.Points,
+                deliveryAddress = destAddr,
+                deliveryLatitude = destLat,
+                deliveryLongitude = destLng,
+            }, "Transport and tracking details retrieved.");
+        }
+
+        /// <summary>Calculate live road route for a Vendor purchase from a Middleman.</summary>
+        [HttpGet("{id}/tracking/route")]
+        public async Task<IActionResult> GetPurchaseTrackingRoute(
+            string id,
+            [FromQuery] decimal originLat,
+            [FromQuery] decimal originLng,
+            [FromQuery] decimal? destLat,
+            [FromQuery] decimal? destLng,
+            [FromQuery] string? supplierCategory = null,
+            [FromServices] TomTomRoutingService? tomtom = null,
+            CancellationToken ct = default)
+        {
+            var vendorId = await VendorIdAsync(ct);
+            var (purchase, _) = await ResolvePurchaseAsync(vendorId, id, supplierCategory, ct);
+            if (purchase == null)
+            {
+                return NotFoundResponse("Purchase record not found.");
+            }
+
+            decimal? resolvedDestLat = destLat;
+            decimal? resolvedDestLng = destLng;
+            if (!resolvedDestLat.HasValue || !resolvedDestLng.HasValue)
+            {
+                var (_, dLat, dLng) = await ResolveVendorDestinationAsync(vendorId, purchase.Id, ct);
+                resolvedDestLat ??= dLat;
+                resolvedDestLng ??= dLng;
+            }
+
+            if (!resolvedDestLat.HasValue || !resolvedDestLng.HasValue)
+            {
+                return StatusCode(422, new { success = false, message = "Vendor delivery coordinates are unavailable.", code = "DESTINATION_COORDS_MISSING" });
+            }
+
+            tomtom ??= HttpContext.RequestServices.GetService<TomTomRoutingService>();
+            if (tomtom == null)
+            {
+                return StatusCode(502, new { success = false, message = "Routing service unavailable." });
+            }
+
+            var outcome = await tomtom.CalculateRouteAsync(originLat, originLng, resolvedDestLat.Value, resolvedDestLng.Value, ct);
+            if (outcome.Route == null)
+            {
+                return StatusCode(502, new { success = false, message = outcome.ErrorMessage ?? "Routing service unavailable.", code = outcome.ErrorCode ?? "TOMTOM_UNAVAILABLE" });
+            }
+
+            return Success(outcome.Route);
+        }
+
+        private async Task<(string? Address, decimal? Latitude, decimal? Longitude)> ResolveVendorDestinationAsync(
+            long vendorId, long purchaseId, CancellationToken ct)
+        {
+            string? address = null;
+            decimal? lat = null;
+            decimal? lng = null;
+
+            var connStr = HttpContext.RequestServices.GetService<IConfiguration>()?.GetConnectionString("DefaultConnection");
+            if (!string.IsNullOrWhiteSpace(connStr))
+            {
+                await using var conn = new MySqlConnector.MySqlConnection(connStr);
+                await conn.OpenAsync(ct);
+                await using var cmd = new MySqlConnector.MySqlCommand(
+                    "CALL sp_mv_order_destination_get_for_vendor(@p_vendor_id, @p_purchase_id);",
+                    conn);
+                cmd.Parameters.AddWithValue("@p_vendor_id", vendorId);
+                cmd.Parameters.AddWithValue("@p_purchase_id", purchaseId);
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                if (await r.ReadAsync(ct))
+                {
+                    address = r.IsDBNull(r.GetOrdinal("delivery_address")) ? null : r.GetString("delivery_address");
+                    lat = r.IsDBNull(r.GetOrdinal("delivery_latitude")) ? (decimal?)null : r.GetDecimal("delivery_latitude");
+                    lng = r.IsDBNull(r.GetOrdinal("delivery_longitude")) ? (decimal?)null : r.GetDecimal("delivery_longitude");
+                }
+            }
+
+            if ((!lat.HasValue || !lng.HasValue) && !string.IsNullOrWhiteSpace(address))
+            {
+                var tomtom = HttpContext.RequestServices.GetService<TomTomRoutingService>();
+                if (tomtom != null)
+                {
+                    var geocoded = await tomtom.GeocodeAddressAsync(address, ct);
+                    if (geocoded.HasValue)
+                    {
+                        lat = geocoded.Value.Latitude;
+                        lng = geocoded.Value.Longitude;
+                    }
+                }
+            }
+
+            return (address, lat, lng);
         }
 
         /// <summary>Confirm goods received by Vendor for a dispatched Middleman or Farmer purchase.</summary>
