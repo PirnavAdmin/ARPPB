@@ -58,6 +58,96 @@ export default function MiddlemanTransportTrackingSection({ purchase }) {
   const [confirming, setConfirming] = useState(false);
   const [connState, setConnState] = useState('Disconnected');
   const [routeMetrics, setRouteMetrics] = useState({ distanceKm: null, durationSec: null, trafficDelayMinutes: null, isTrafficAware: false, status: 'idle' });
+  const [geocodedDestPos, setGeocodedDestPos] = useState(null);
+  const [fallbackDestLabel, setFallbackDestLabel] = useState('');
+
+  const directDestPos = getValidLatLng(data?.deliveryLatitude, data?.deliveryLongitude);
+  const deliveryAddr = String(data?.deliveryAddress || '').trim();
+
+  useEffect(() => {
+    if (directDestPos) {
+      setGeocodedDestPos(null);
+      setFallbackDestLabel('');
+      return;
+    }
+
+    let cancelled = false;
+    const geocodeQuery = async (q) => {
+      if (!q) return null;
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`
+      );
+      if (!res.ok) return null;
+      const list = await res.json();
+      if (Array.isArray(list) && list.length > 0) {
+        const lat = Number(list[0].lat);
+        const lng = Number(list[0].lon);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) return [lat, lng];
+      }
+      return null;
+    };
+
+    (async () => {
+      try {
+        let addrToGeocode = deliveryAddr;
+        let vendorDistrict = '';
+        let vendorState = '';
+        let vendorPin = '';
+
+        if (!addrToGeocode) {
+          try {
+            const profRes = await api.get('/api/v1/vendor/profile');
+            const prof = profRes?.data?.data ?? profRes?.data ?? null;
+            const profPos = getValidLatLng(prof?.latitude, prof?.longitude);
+            const profAddr = [prof?.businessAddress, prof?.district, prof?.state, prof?.pinCode]
+              .map((s) => String(s || '').trim())
+              .filter(Boolean)
+              .join(', ');
+            if (!cancelled && profAddr) setFallbackDestLabel(profAddr);
+            if (profPos) {
+              if (!cancelled) setGeocodedDestPos(profPos);
+              return;
+            }
+            addrToGeocode = profAddr;
+            vendorDistrict = String(prof?.district || '').trim();
+            vendorState = String(prof?.state || '').trim();
+            vendorPin = String(prof?.pinCode || '').trim();
+          } catch {
+            // Non-fatal profile fallback
+          }
+        }
+
+        if (!addrToGeocode) return;
+
+        let found = await geocodeQuery(addrToGeocode);
+        const pinMatch = addrToGeocode.match(/\b(\d{6})\b/);
+        if (!found && addrToGeocode.includes(',')) {
+          const parts = addrToGeocode
+            .split(',')
+            .map((p) => p.trim())
+            .filter(Boolean);
+          if (parts.length >= 2) {
+            found = await geocodeQuery(parts.slice(-3).join(', '));
+          }
+        }
+        if (!found && (vendorPin || pinMatch)) {
+          found = await geocodeQuery(`${vendorPin || pinMatch[1]}, India`);
+        }
+        if (!found && vendorDistrict && vendorState) {
+          found = await geocodeQuery(`${vendorDistrict}, ${vendorState}, India`);
+        }
+        if (!cancelled && found) {
+          setGeocodedDestPos(found);
+        }
+      } catch {
+        // Non-fatal geocoding fallback
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [directDestPos?.[0], directDestPos?.[1], deliveryAddr]);
 
   const transport = data?.transport ?? null;
   const points = Array.isArray(data?.points) ? data.points : [];
@@ -320,7 +410,7 @@ export default function MiddlemanTransportTrackingSection({ purchase }) {
 
         {(() => {
           const vehiclePos = getValidLatLng(transport?.lastLatitude, transport?.lastLongitude);
-          const destPos = getValidLatLng(data?.deliveryLatitude, data?.deliveryLongitude);
+          const destPos = directDestPos || geocodedDestPos;
           const straightKm = vehiclePos && destPos
             ? haversineKm(vehiclePos[0], vehiclePos[1], destPos[0], destPos[1])
             : null;
@@ -391,7 +481,7 @@ export default function MiddlemanTransportTrackingSection({ purchase }) {
                 destinationPosition={destPos}
                 routePoints={points}
                 vehicleLabel={transport?.vehicleNumber || 'Delivery Partner'}
-                destinationLabel={data?.deliveryAddress || 'Vendor Delivery Location'}
+                destinationLabel={data?.deliveryAddress || fallbackDestLabel || 'Vendor Delivery Location'}
                 vehicleTooltip="Delivery Partner"
                 destinationTooltip="Your Delivery Location"
                 trackingStatus={transport?.trackingStatus}
