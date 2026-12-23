@@ -86,9 +86,6 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         /// Supports numeric ID, OTP code (e.g. OTP-2026-301), and Transaction code (e.g. TXN-2026-0001).
         /// </summary>
         [HttpPost("{id}/verify-otp")]
-        [HttpPost("{id}/verify")]
-        [HttpPost("/api/v1/farmer/sales/{id}/verify-otp")]
-        [HttpPost("/api/v1/farmer/sales/{id}/verify")]
         [AllowAnonymous]
         [ProducesResponseType(typeof(ApiResponse<SellOrderResponseDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<SellOrderResponseDto>), StatusCodes.Status400BadRequest)]
@@ -117,9 +114,6 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         /// Re-issues a fresh 6-digit OTP for a pending sale order via Stored Procedure.
         /// </summary>
         [HttpPost("{id}/resend-otp")]
-        [HttpPost("{id}/resend")]
-        [HttpPost("/api/v1/farmer/sales/{id}/resend-otp")]
-        [HttpPost("/api/v1/farmer/sales/{id}/resend")]
         [AllowAnonymous]
         [ProducesResponseType(typeof(ApiResponse<SellOrderResponseDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<SellOrderResponseDto>), StatusCodes.Status400BadRequest)]

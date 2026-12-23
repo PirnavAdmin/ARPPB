@@ -145,7 +145,6 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         /// Supports both POST .../{id}/verify and POST .../{id}/verify-otp with numeric saleId, OTP ID, or transaction code.
         /// </summary>
         [HttpPost("{id}/verify")]
-        [HttpPost("{id}/verify-otp")]
         [ProducesResponseType(typeof(ApiResponse<SellOrderResponseDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<SellOrderResponseDto>), StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> VerifyOtp(
@@ -174,7 +173,6 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         /// Supports both POST .../{id}/resend and POST .../{id}/resend-otp.
         /// </summary>
         [HttpPost("{id}/resend")]
-        [HttpPost("{id}/resend-otp")]
         [ProducesResponseType(typeof(ApiResponse<SellOrderResponseDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<SellOrderResponseDto>), StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> ResendOtp(
@@ -202,7 +200,6 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         /// Supports both POST .../{id}/reject and POST .../{id}/decline without requiring a request body.
         /// </summary>
         [HttpPost("{id}/reject")]
-        [HttpPost("{id}/decline")]
         [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status404NotFound)]
