@@ -449,10 +449,11 @@ export default function LiveTrackingMap({
           });
         });
 
+    const routeQuerySep = resolvedRouteEndpoint && resolvedRouteEndpoint.includes('?') ? '&' : '?';
     const requestPromise = resolvedRouteEndpoint
       ? api
           .get(
-            `${resolvedRouteEndpoint}?originLat=${vehicleLat}&originLng=${vehicleLng}&destLat=${destLat}&destLng=${destLng}`
+            `${resolvedRouteEndpoint}${routeQuerySep}originLat=${vehicleLat}&originLng=${vehicleLng}&destLat=${destLat}&destLng=${destLng}`
           )
           .then((res) => {
             if (reqSeq !== routeRequestSeqRef.current || !mapRef.current) return;

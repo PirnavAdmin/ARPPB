@@ -253,12 +253,18 @@ namespace AgriPurchaseBilling.Api.Services
             string? address,
             CancellationToken ct = default)
         {
-            var normalized = string.Join(", ",
-                (address ?? string.Empty)
-                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    .Distinct(StringComparer.OrdinalIgnoreCase));
+            var rawSegments = (address ?? string.Empty)
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
-            if (string.IsNullOrWhiteSpace(normalized) || normalized.Length < 4)
+            if (rawSegments.Count == 0)
+            {
+                return null;
+            }
+
+            var normalized = string.Join(", ", rawSegments);
+            if (normalized.Length < 4)
             {
                 return null;
             }
@@ -269,30 +275,97 @@ namespace AgriPurchaseBilling.Api.Services
                 return cachedCoords;
             }
 
+            var candidates = new List<string> { normalized };
+            var asciiSegments = rawSegments
+                .Select(s => System.Text.RegularExpressions.Regex.Replace(s, @"[^\x20-\x7E]", " ").Trim())
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (asciiSegments.Count > 0)
+            {
+                var asciiFull = string.Join(", ", asciiSegments);
+                if (!candidates.Contains(asciiFull, StringComparer.OrdinalIgnoreCase))
+                    candidates.Add(asciiFull);
+                if (asciiSegments.Count >= 3)
+                {
+                    var tail = string.Join(", ", asciiSegments.Skip(Math.Max(0, asciiSegments.Count - 3)));
+                    if (!candidates.Contains(tail, StringComparer.OrdinalIgnoreCase))
+                        candidates.Add(tail);
+                }
+            }
+
+            var pinMatch = System.Text.RegularExpressions.Regex.Match(normalized, @"\b([1-9]\d{5})\b");
+            if (pinMatch.Success)
+            {
+                var pinQuery = $"{pinMatch.Groups[1].Value}, India";
+                if (!candidates.Contains(pinQuery, StringComparer.OrdinalIgnoreCase))
+                    candidates.Add(pinQuery);
+            }
+
             var apiKey = _configuration["TomTom:ApiKey"]?.Trim();
-            if (!string.IsNullOrWhiteSpace(apiKey) &&
+            var hasTomTomKey = !string.IsNullOrWhiteSpace(apiKey) &&
                 !string.Equals(apiKey, "YOUR_TOMTOM_API_KEY", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(apiKey, "PASTE_NEW_KEY_HERE", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(apiKey, "YOUR_ACTUAL_NEW_KEY", StringComparison.OrdinalIgnoreCase))
+                !string.Equals(apiKey, "YOUR_ACTUAL_NEW_KEY", StringComparison.OrdinalIgnoreCase);
+
+            foreach (var query in candidates)
             {
+                if (hasTomTomKey)
+                {
+                    try
+                    {
+                        var client = _httpClientFactory.CreateClient("TomTom");
+                        client.Timeout = TimeSpan.FromSeconds(8);
+                        var ttUrl = $"https://api.tomtom.com/search/2/geocode/{Uri.EscapeDataString(query)}.json?limit=1&countrySet=IN&key={Uri.EscapeDataString(apiKey!)}";
+                        using var resp = await client.GetAsync(ttUrl, ct);
+                        if (resp.IsSuccessStatusCode)
+                        {
+                            await using var stream = await resp.Content.ReadAsStreamAsync(ct);
+                            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+                            if (doc.RootElement.TryGetProperty("results", out var results) && results.GetArrayLength() > 0)
+                            {
+                                var first = results[0];
+                                if (first.TryGetProperty("position", out var pos) &&
+                                    pos.TryGetProperty("lat", out var latEl) &&
+                                    pos.TryGetProperty("lon", out var lonEl))
+                                {
+                                    var coords = (Math.Round(latEl.GetDecimal(), 7), Math.Round(lonEl.GetDecimal(), 7));
+                                    _cache.Set(cacheKey, coords, TimeSpan.FromHours(24));
+                                    return coords;
+                                }
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogDebug(ex, "TomTom geocode failed for query '{Query}'; falling back.", query);
+                    }
+                }
+
                 try
                 {
-                    var client = _httpClientFactory.CreateClient("TomTom");
+                    var client = _httpClientFactory.CreateClient();
                     client.Timeout = TimeSpan.FromSeconds(8);
-                    var ttUrl = $"https://api.tomtom.com/search/2/geocode/{Uri.EscapeDataString(normalized)}.json?limit=1&countrySet=IN&key={Uri.EscapeDataString(apiKey)}";
-                    using var resp = await client.GetAsync(ttUrl, ct);
+                    using var req = new HttpRequestMessage(
+                        HttpMethod.Get,
+                        $"https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q={Uri.EscapeDataString(query)}");
+                    req.Headers.TryAddWithoutValidation("User-Agent", "ARPPB-Tracking/1.0");
+
+                    using var resp = await client.SendAsync(req, ct);
                     if (resp.IsSuccessStatusCode)
                     {
                         await using var stream = await resp.Content.ReadAsStreamAsync(ct);
                         using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
-                        if (doc.RootElement.TryGetProperty("results", out var results) && results.GetArrayLength() > 0)
+                        if (doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() > 0)
                         {
-                            var first = results[0];
-                            if (first.TryGetProperty("position", out var pos) &&
-                                pos.TryGetProperty("lat", out var latEl) &&
-                                pos.TryGetProperty("lon", out var lonEl))
+                            var first = doc.RootElement[0];
+                            if (first.TryGetProperty("lat", out var latEl) &&
+                                first.TryGetProperty("lon", out var lonEl) &&
+                                decimal.TryParse(latEl.GetString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var lat) &&
+                                decimal.TryParse(lonEl.GetString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var lon))
                             {
-                                var coords = (Math.Round(latEl.GetDecimal(), 7), Math.Round(lonEl.GetDecimal(), 7));
+                                var coords = (Math.Round(lat, 7), Math.Round(lon, 7));
                                 _cache.Set(cacheKey, coords, TimeSpan.FromHours(24));
                                 return coords;
                             }
@@ -301,42 +374,8 @@ namespace AgriPurchaseBilling.Api.Services
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogDebug(ex, "TomTom geocode failed for address; falling back to Nominatim.");
+                    _logger.LogDebug(ex, "Nominatim geocode fallback failed for query '{Query}'.", query);
                 }
-            }
-
-            try
-            {
-                var client = _httpClientFactory.CreateClient();
-                client.Timeout = TimeSpan.FromSeconds(8);
-                using var req = new HttpRequestMessage(
-                    HttpMethod.Get,
-                    $"https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q={Uri.EscapeDataString(normalized)}");
-                req.Headers.TryAddWithoutValidation("User-Agent", "ARPPB-Tracking/1.0");
-
-                using var resp = await client.SendAsync(req, ct);
-                if (resp.IsSuccessStatusCode)
-                {
-                    await using var stream = await resp.Content.ReadAsStreamAsync(ct);
-                    using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
-                    if (doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() > 0)
-                    {
-                        var first = doc.RootElement[0];
-                        if (first.TryGetProperty("lat", out var latEl) &&
-                            first.TryGetProperty("lon", out var lonEl) &&
-                            decimal.TryParse(latEl.GetString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var lat) &&
-                            decimal.TryParse(lonEl.GetString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var lon))
-                        {
-                            var coords = (Math.Round(lat, 7), Math.Round(lon, 7));
-                            _cache.Set(cacheKey, coords, TimeSpan.FromHours(24));
-                            return coords;
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "Nominatim geocode fallback failed.");
             }
 
             return null;

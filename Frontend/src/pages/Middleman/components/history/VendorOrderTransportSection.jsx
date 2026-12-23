@@ -59,6 +59,67 @@ function formatEtaTimeIst(seconds) {
   }) + ' IST';
 }
 
+const GEOCODE_CACHE = new Map();
+
+async function geocodeAddressFallback(address) {
+  const segments = Array.from(
+    new Set(
+      String(address || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    )
+  );
+  if (segments.length === 0) return null;
+
+  const full = segments.join(', ');
+  if (GEOCODE_CACHE.has(full)) return GEOCODE_CACHE.get(full);
+
+  const asciiSegments = Array.from(
+    new Set(
+      segments
+        .map((s) => s.replace(/[^\x20-\x7E]/g, ' ').trim())
+        .filter(Boolean)
+    )
+  );
+  const candidates = [full];
+  if (asciiSegments.length > 0) {
+    const asciiFull = asciiSegments.join(', ');
+    if (!candidates.includes(asciiFull)) candidates.push(asciiFull);
+    if (asciiSegments.length >= 3) {
+      const tail = asciiSegments.slice(-3).join(', ');
+      if (!candidates.includes(tail)) candidates.push(tail);
+    }
+  }
+  const pinMatch = full.match(/\b([1-9]\d{5})\b/);
+  if (pinMatch) {
+    const pinQuery = `${pinMatch[1]}, India`;
+    if (!candidates.includes(pinQuery)) candidates.push(pinQuery);
+  }
+
+  for (const query of candidates) {
+    try {
+      const resp = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(query)}`
+      );
+      if (!resp.ok) continue;
+      const json = await resp.json();
+      if (Array.isArray(json) && json.length > 0) {
+        const lat = Number(json[0].lat);
+        const lng = Number(json[0].lon);
+        if (Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0)) {
+          const coords = [lat, lng];
+          GEOCODE_CACHE.set(full, coords);
+          return coords;
+        }
+      }
+    } catch {
+      // Try next fallback candidate
+    }
+  }
+  return null;
+}
+
 export const VendorOrderTransportSection = ({ order, isAccepted, onDispatchUpdated }) => {
   const orderId = order?.orderId ?? order?.orderCode ?? order?.saleId;
   const source = order?.isCustomer ? 'customer' : 'vendor';
@@ -78,6 +139,7 @@ export const VendorOrderTransportSection = ({ order, isAccepted, onDispatchUpdat
   const [gpsStatus, setGpsStatus] = useState('Idle');
   const [syncStatus, setSyncStatus] = useState('Idle');
   const [localRoutePoints, setLocalRoutePoints] = useState([]);
+  const [geocodedDestPos, setGeocodedDestPos] = useState(null);
   const [routeMetrics, setRouteMetrics] = useState({ distanceKm: null, durationSec: null, trafficDelayMinutes: null, isTrafficAware: false, status: 'idle' });
   const watchIdRef = useRef(null);
   const lastPushRef = useRef(0);
@@ -101,6 +163,7 @@ export const VendorOrderTransportSection = ({ order, isAccepted, onDispatchUpdat
     setGpsStatus('Idle');
     setSyncStatus('Idle');
     setLocalRoutePoints([]);
+    setGeocodedDestPos(null);
     setRouteMetrics({ distanceKm: null, durationSec: null, trafficDelayMinutes: null, isTrafficAware: false, status: 'idle' });
     lastPushRef.current = 0;
     if (!orderId || !isAccepted) {
@@ -217,6 +280,27 @@ export const VendorOrderTransportSection = ({ order, isAccepted, onDispatchUpdat
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
     );
   };
+
+  const rawDestPos =
+    getValidLatLng(dispatch?.deliveryLatitude, dispatch?.deliveryLongitude) ||
+    getValidLatLng(order?.deliveryLatitude, order?.deliveryLongitude);
+  const rawDestAddress = dispatch?.deliveryAddress || order?.deliveryAddress || '';
+
+  useEffect(() => {
+    if (rawDestPos || !rawDestAddress) {
+      setGeocodedDestPos(null);
+      return;
+    }
+    let cancelled = false;
+    geocodeAddressFallback(rawDestAddress).then((coords) => {
+      if (!cancelled && coords) {
+        setGeocodedDestPos(coords);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [rawDestPos?.[0], rawDestPos?.[1], rawDestAddress]);
 
   if (!isAccepted) {
     return (
@@ -606,9 +690,7 @@ export const VendorOrderTransportSection = ({ order, isAccepted, onDispatchUpdat
           {dispatch && (() => {
             const backendPos = getValidLatLng(dispatch?.lastLatitude, dispatch?.lastLongitude);
             const vehiclePos = localGpsPos || backendPos;
-            const destPos =
-              getValidLatLng(dispatch?.deliveryLatitude, dispatch?.deliveryLongitude) ||
-              getValidLatLng(order?.deliveryLatitude, order?.deliveryLongitude);
+            const destPos = rawDestPos || geocodedDestPos;
             const destAddress =
               dispatch?.deliveryAddress ||
               order?.deliveryAddress ||
