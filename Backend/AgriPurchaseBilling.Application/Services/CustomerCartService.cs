@@ -636,7 +636,8 @@ namespace AgriPurchaseBilling.Application.Services
             }
             catch (Exception ex)
             {
-                return ApiResponse<CustomerCheckoutResultDto>.Fail($"Checkout failed: {ex.Message}");
+                var detail = ex.InnerException?.Message ?? ex.Message;
+                return ApiResponse<CustomerCheckoutResultDto>.Fail($"Checkout failed: {detail}");
             }
             finally
             {

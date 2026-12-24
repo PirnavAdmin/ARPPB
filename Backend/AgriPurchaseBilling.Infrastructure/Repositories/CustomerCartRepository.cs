@@ -128,6 +128,14 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 .Select(s => s.OrderCode)
                 .ToListAsync(cancellationToken);
 
+            var paymentOrderCodes = await _context.CustomerPayments
+                .AsNoTracking()
+                .Where(p => p.SellerType == "Vendor")
+                .Select(p => p.OrderCode)
+                .ToListAsync(cancellationToken);
+
+            existingCodes.AddRange(paymentOrderCodes);
+
             int maxSeq = 0;
             foreach (var code in existingCodes)
             {
