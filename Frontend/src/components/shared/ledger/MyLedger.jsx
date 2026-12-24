@@ -704,11 +704,14 @@ export default function MyLedger({
     },
   ];
 
+  const isMiddleman = portal === 'middleman';
+
   const columns = [
     {
       key: 'date',
       label: 'Date',
       sortable: true,
+      className: isMiddleman ? 'min-w-[110px] py-3.5 whitespace-nowrap' : '',
       render: (row) => (
         <span className="font-medium text-xs whitespace-nowrap">
           {formatDate(row.date)}
@@ -719,12 +722,16 @@ export default function MyLedger({
       key: 'transactionId',
       label: 'Transaction ID',
       sortable: true,
+      className: isMiddleman ? 'min-w-[185px] py-3.5 whitespace-nowrap' : '',
       render: (row) => (
-        <div>
-          <span className="font-bold text-brand-primary block">
+        <div className={isMiddleman ? 'space-y-0.5' : ''}>
+          <span className="font-bold text-brand-primary block whitespace-nowrap">
             {row.transactionId}
           </span>
-          <span className="text-[11px] font-mono text-brand-muted">
+          <span
+            className={`text-[11px] font-mono text-brand-muted block ${isMiddleman ? 'max-w-[210px] truncate' : ''}`}
+            title={isMiddleman ? `${row.id} • ${row.category}` : undefined}
+          >
             {row.id} • {row.category}
           </span>
         </div>
@@ -733,8 +740,12 @@ export default function MyLedger({
     {
       key: 'description',
       label: 'Description',
+      className: isMiddleman ? 'min-w-[210px] max-w-[260px] py-3.5' : '',
       render: (row) => (
-        <p className="text-xs text-brand-text max-w-xs leading-snug">
+        <p
+          className={`text-xs text-brand-text leading-snug ${isMiddleman ? 'line-clamp-2' : 'max-w-xs'}`}
+          title={isMiddleman ? row.description : undefined}
+        >
           {row.description}
         </p>
       ),
@@ -743,12 +754,16 @@ export default function MyLedger({
       key: 'partyName',
       label: 'Party Name',
       sortable: true,
+      className: isMiddleman ? 'min-w-[155px] max-w-[200px] py-3.5' : '',
       render: (row) => (
-        <div>
-          <span className="font-semibold text-brand-text block">
+        <div className={isMiddleman ? 'space-y-0.5 min-w-0' : ''}>
+          <span
+            className={`font-semibold text-brand-text block ${isMiddleman ? 'truncate' : ''}`}
+            title={isMiddleman ? row.partyName : undefined}
+          >
             {row.partyName}
           </span>
-          <span className="text-[10px] font-mono text-brand-muted">
+          <span className="text-[10px] font-mono text-brand-muted block whitespace-nowrap">
             {row.partyId}
           </span>
         </div>
@@ -757,6 +772,8 @@ export default function MyLedger({
     {
       key: 'partyCategory',
       label: 'Party Category',
+      align: isMiddleman ? 'center' : undefined,
+      className: isMiddleman ? 'min-w-[125px] py-3.5 whitespace-nowrap' : '',
       render: (row) => <VendorStatusBadge status={row.partyCategory} />,
     },
     {
@@ -764,9 +781,10 @@ export default function MyLedger({
       label: 'Debit (Dr)',
       align: 'right',
       sortable: true,
+      className: isMiddleman ? 'min-w-[120px] py-3.5 whitespace-nowrap' : '',
       render: (row) =>
         row.debit > 0 ? (
-          <span className="font-bold text-brand-text">
+          <span className="font-bold text-brand-text whitespace-nowrap">
             {formatCurrency(row.debit)}
           </span>
         ) : (
@@ -778,9 +796,10 @@ export default function MyLedger({
       label: 'Credit (Cr)',
       align: 'right',
       sortable: true,
+      className: isMiddleman ? 'min-w-[120px] py-3.5 whitespace-nowrap' : '',
       render: (row) =>
         row.credit > 0 ? (
-          <span className="font-bold text-brand-primary">
+          <span className="font-bold text-brand-primary whitespace-nowrap">
             {formatCurrency(row.credit)}
           </span>
         ) : (
@@ -808,12 +827,13 @@ export default function MyLedger({
       key: 'runningBalance',
       label: 'Running Balance',
       align: 'right',
+      className: isMiddleman ? 'min-w-[140px] py-3.5 whitespace-nowrap' : '',
       render: (row) => (
-        <div className="text-right">
+        <div className="text-right whitespace-nowrap">
           <span className="font-bold text-brand-text block">
             {formatCurrency(Math.abs(row.runningBalance || 0))}
           </span>
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-brand-primary">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-brand-primary block">
             {row.balanceLabel || 'Party Bal'}
           </span>
         </div>
@@ -822,6 +842,7 @@ export default function MyLedger({
     {
       key: 'expectedPaymentDate',
       label: 'Expected Payment Date',
+      className: isMiddleman ? 'min-w-[165px] py-3.5 whitespace-nowrap' : '',
       render: (row) => (
         <span className="text-xs whitespace-nowrap">
           {formatDate(row.expectedPaymentDate)}
@@ -831,12 +852,15 @@ export default function MyLedger({
     {
       key: 'status',
       label: 'Status',
+      align: isMiddleman ? 'center' : undefined,
+      className: isMiddleman ? 'min-w-[120px] py-3.5 whitespace-nowrap' : '',
       render: (row) => <VendorStatusBadge status={row.status} />,
     },
     {
       key: 'actions',
       label: 'Actions',
       align: 'right',
+      className: isMiddleman ? 'min-w-[340px] py-3.5 whitespace-nowrap' : '',
       render: (row) => {
         const allowSettle = canSettleRow
           ? canSettleRow(row.raw) || canSettleRow(row)
@@ -858,6 +882,56 @@ export default function MyLedger({
         const allowDelete = Boolean(
           onDeleteRow && (canDeleteRow ? canDeleteRow(row.raw || row) : false)
         );
+
+        if (isMiddleman) {
+          return (
+            <div className="inline-flex items-center justify-end gap-2">
+              <div className="w-[178px] flex items-center justify-end shrink-0">
+                {allowSettle && onQuickSettleRow ? (
+                  <button
+                    type="button"
+                    onClick={() => handleSettleButtonClick(row)}
+                    className="inline-flex items-center justify-center gap-1.5 px-2.5 h-8 text-xs font-bold rounded-lg bg-brand-primary text-white hover:bg-brand-secondary transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    title={isPartiallyPaid ? 'Settle Remaining Balance' : 'Record Settlement Payment'}
+                  >
+                    <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isPartiallyPaid ? 'Settle Remaining Amount' : 'Settle / Pay'}</span>
+                  </button>
+                ) : (
+                  <span className="h-8" aria-hidden="true" />
+                )}
+              </div>
+
+              <div className="w-[86px] flex items-center justify-center shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setSelectedVoucherId(row.id)}
+                  className="inline-flex items-center justify-center gap-1.5 w-full h-8 px-2.5 text-xs font-semibold rounded-lg bg-brand-light text-brand-primary hover:bg-brand-primary hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title="View Voucher Details"
+                >
+                  <Eye className="w-3.5 h-3.5 shrink-0" />
+                  <span>Voucher</span>
+                </button>
+              </div>
+
+              <div className="w-8 h-8 flex items-center justify-center shrink-0">
+                {allowDelete ? (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteRow(row.raw || row)}
+                    className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-rose-600 border border-rose-200 bg-rose-50/70 hover:bg-rose-100 transition-colors cursor-pointer shrink-0"
+                    title="Delete Manual Ledger Entry"
+                    aria-label="Delete Manual Ledger Entry"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <span className="w-8 h-8" aria-hidden="true" />
+                )}
+              </div>
+            </div>
+          );
+        }
 
         return (
           <div className="flex items-center justify-end gap-1.5">
