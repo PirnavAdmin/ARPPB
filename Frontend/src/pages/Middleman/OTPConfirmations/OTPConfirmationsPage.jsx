@@ -40,7 +40,13 @@ export const OTPConfirmationsPage = () => {
       otp ||
       record?.demoOtpCode ||
       record?.otpCode ||
-      '488031';
+      '';
+    if (!String(code).trim()) {
+      return {
+        success: false,
+        message: 'Please enter the OTP code.',
+      };
+    }
     const result = await confirmTransaction(targetId, code);
     if (result && typeof result === 'object' && 'success' in result) {
       return result;
@@ -70,7 +76,7 @@ export const OTPConfirmationsPage = () => {
       _otpId;
     const res = await resendMiddlemanOtpApi(targetId).catch(() => null);
     await refreshConfirmations?.({ force: true });
-    return res?.data?.demoOtpCode || res?.data?.otpCode || record?.demoOtpCode || '488031';
+    return res?.data?.demoOtpCode || res?.data?.otpCode || record?.demoOtpCode || '';
   };
 
   if (loadingStates?.confirmations && confirmations.length === 0) {

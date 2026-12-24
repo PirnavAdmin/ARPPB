@@ -27,7 +27,7 @@ namespace AgriPurchaseBilling.Application.DTOs
         public decimal Amount => TransactionAmount;
         public string OtpStatus { get; set; } = "Pending";
         public string? OtpCode { get; set; }
-        public string DemoOtpCode => OtpCode ?? "488031";
+        public string DemoOtpCode => OtpCode ?? string.Empty;
         public string RequestDate { get; set; } = string.Empty;
         public string InitiatedDate => RequestDate;
         public string? ExpiryDate { get; set; }

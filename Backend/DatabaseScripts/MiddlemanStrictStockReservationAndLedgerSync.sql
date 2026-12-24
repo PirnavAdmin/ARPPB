@@ -1303,7 +1303,7 @@ BEGIN
             FROM `middleman_vendor_sales` mvs
             WHERE mvs.`middleman_id` = p_middleman_id
               AND mvs.`quantity` > 0
-              AND (LOWER(COALESCE(mvs.`status`, '')) IN ('accepted', 'confirmed', 'completed')
+              AND (LOWER(COALESCE(mvs.`status`, '')) IN ('accepted', 'confirmed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered', 'completed')
                    OR LOWER(COALESCE(mvs.`otp_status`, '')) IN ('confirmed', 'verified'))
 
             UNION ALL
@@ -1321,7 +1321,7 @@ BEGIN
             FROM `vendor_middleman_purchases` p
             INNER JOIN `vendor_middlemen` vm ON vm.`Id` = p.`MiddlemanId`
             WHERE COALESCE(p.`PaymentStatus`, '') <> 'Draft'
-              AND LOWER(COALESCE(p.`OrderStatus`, '')) IN ('accepted', 'confirmed', 'completed')
+              AND LOWER(COALESCE(p.`OrderStatus`, '')) IN ('accepted', 'confirmed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered', 'completed')
               AND p.`Quantity` > 0
               AND (
                   EXISTS (
@@ -1356,7 +1356,7 @@ BEGIN
             WHERE ms.`middleman_id` = p_middleman_id
               AND LOWER(COALESCE(ms.`buyer_type`, '')) = 'customer'
               AND ms.`quantity` > 0
-              AND (LOWER(COALESCE(ms.`status`, '')) IN ('accepted', 'confirmed', 'completed')
+              AND (LOWER(COALESCE(ms.`status`, '')) IN ('accepted', 'confirmed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered', 'completed')
                    OR LOWER(COALESCE(ms.`otp_status`, '')) IN ('confirmed', 'verified'))
 
             UNION ALL
@@ -1382,7 +1382,7 @@ BEGIN
               AND v.`vendor_id` = 0
               AND i.`quantity` > 0
               AND LOWER(COALESCE(v.`order_status`, '')) <> 'draft'
-              AND (LOWER(COALESCE(v.`order_status`, '')) IN ('accepted', 'confirmed', 'completed', 'delivered')
+              AND (LOWER(COALESCE(v.`order_status`, '')) IN ('accepted', 'confirmed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered', 'completed')
                    OR LOWER(COALESCE(v.`otp_status`, '')) IN ('confirmed', 'verified'))
               AND NOT EXISTS (
                   SELECT 1 FROM `middleman_sales` ms2

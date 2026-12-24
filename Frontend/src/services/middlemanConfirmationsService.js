@@ -5,7 +5,7 @@ function normalizeConfirmationItem(item) {
   if (!item || typeof item !== 'object') return item;
   const confirmationCode = item.confirmationCode || item.confirmationId || '';
   const uniqueId = confirmationCode || item.transactionId || item.id;
-  const otpCode = item.otpCode || item.demoOtpCode || item.backendOtp || '488031';
+  const otpCode = item.otpCode || item.demoOtpCode || item.backendOtp || '';
   return {
     ...item,
     rawId: item.rawId ?? item.id,

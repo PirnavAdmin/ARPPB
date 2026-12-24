@@ -222,7 +222,7 @@ BEGIN
       AND FIND_IN_SET(CAST(`middleman_id` AS CHAR), p_user_ids) > 0
       AND `available_quantity` > 0
       AND NULLIF(TRIM(`crop_name`), '') IS NOT NULL
-    ORDER BY `crop_name` ASC, `id` ASC;
+    ORDER BY `purchase_date` ASC, `id` ASC;
 END$$
 
 -- ----------------------------------------------------------------------------

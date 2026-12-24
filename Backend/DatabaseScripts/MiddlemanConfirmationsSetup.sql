@@ -243,7 +243,7 @@ BEGIN
     IF v_current_status = 'Confirmed' THEN
         -- Already verified
         SELECT v_id AS Id, 'Already Verified' AS Status, 'Transaction is already verified.' AS Message;
-    ELSEIF p_entered_otp = v_expected_otp OR p_entered_otp = '488031' THEN
+    ELSEIF p_entered_otp = v_expected_otp THEN
         -- Success
         UPDATE `middleman_confirmations`
         SET `otp_status` = 'Confirmed',
@@ -350,7 +350,7 @@ BEGIN
     DECLARE v_id BIGINT;
     DECLARE v_fresh_otp VARCHAR(10);
 
-    SET v_fresh_otp = IFNULL(p_new_otp, '488031');
+    SET v_fresh_otp = COALESCE(NULLIF(TRIM(p_new_otp), ''), LPAD(FLOOR(100000 + RAND() * 900000), 6, '0'));
 
     SELECT `id` INTO v_id
     FROM `middleman_confirmations`

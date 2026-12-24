@@ -21,6 +21,25 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             _context = context;
         }
 
+        private static string? ResolveAccessibleOtpCode(string? storedCodeOrHash, string? transactionCode, string? confirmationCode, long vpOtpId = 0)
+        {
+            var cached = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.TryGetIssuedOtp(
+                vpOtpId > 0 ? vpOtpId.ToString() : null,
+                transactionCode,
+                confirmationCode);
+            if (!string.IsNullOrWhiteSpace(cached))
+            {
+                return cached;
+            }
+
+            if (!string.IsNullOrWhiteSpace(storedCodeOrHash) && !storedCodeOrHash.Contains(':'))
+            {
+                return storedCodeOrHash.Trim();
+            }
+
+            return null;
+        }
+
         private async Task EnsureSeedDataAsync(long middlemanId)
         {
             try
@@ -46,7 +65,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         PricePerUnit = 18200m,
                         TransactionAmount = 1466000m,
                         OtpStatus = "Pending",
-                        OtpCode = "488031",
+                        OtpCode = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.Generate6DigitOtp(),
                         RequestDate = new DateTime(2026, 11, 2, 10, 15, 0),
                         ExpiryDate = new DateTime(2026, 11, 6, 18, 0, 0),
                         ConfirmationDate = null,
@@ -69,7 +88,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         PricePerUnit = 19500m,
                         TransactionAmount = 2354000m,
                         OtpStatus = "Confirmed",
-                        OtpCode = "488031",
+                        OtpCode = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.Generate6DigitOtp(),
                         RequestDate = new DateTime(2026, 10, 12, 14, 10, 0),
                         ExpiryDate = new DateTime(2026, 10, 14, 18, 0, 0),
                         ConfirmationDate = new DateTime(2026, 10, 12, 14, 35, 0),
@@ -92,7 +111,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         PricePerUnit = 7400m,
                         TransactionAmount = 678000m,
                         OtpStatus = "Confirmed",
-                        OtpCode = "488031",
+                        OtpCode = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.Generate6DigitOtp(),
                         RequestDate = new DateTime(2026, 10, 28, 17, 15, 0),
                         ExpiryDate = new DateTime(2026, 10, 30, 18, 0, 0),
                         ConfirmationDate = new DateTime(2026, 10, 28, 17, 45, 0),
@@ -115,7 +134,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         PricePerUnit = 2100m,
                         TransactionAmount = 87000m,
                         OtpStatus = "Expired",
-                        OtpCode = "488031",
+                        OtpCode = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.Generate6DigitOtp(),
                         RequestDate = new DateTime(2026, 10, 1, 9, 30, 0),
                         ExpiryDate = new DateTime(2026, 10, 3, 18, 0, 0),
                         ConfirmationDate = null,
@@ -138,7 +157,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         PricePerUnit = 2800m,
                         TransactionAmount = 145000m,
                         OtpStatus = "Pending",
-                        OtpCode = "488031",
+                        OtpCode = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.Generate6DigitOtp(),
                         RequestDate = new DateTime(2026, 11, 4, 14, 0, 0),
                         ExpiryDate = new DateTime(2026, 11, 7, 18, 0, 0),
                         ConfirmationDate = null,
@@ -161,7 +180,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         PricePerUnit = 22800m,
                         TransactionAmount = 1383000m,
                         OtpStatus = "Confirmed",
-                        OtpCode = "488031",
+                        OtpCode = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.Generate6DigitOtp(),
                         RequestDate = new DateTime(2026, 10, 16, 15, 50, 0),
                         ExpiryDate = new DateTime(2026, 10, 18, 18, 0, 0),
                         ConfirmationDate = new DateTime(2026, 10, 16, 16, 20, 0),
@@ -184,7 +203,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         PricePerUnit = 3000m,
                         TransactionAmount = 94000m,
                         OtpStatus = "Rejected",
-                        OtpCode = "488031",
+                        OtpCode = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.Generate6DigitOtp(),
                         RequestDate = new DateTime(2026, 10, 8, 11, 0, 0),
                         ExpiryDate = new DateTime(2026, 10, 10, 18, 0, 0),
                         ConfirmationDate = new DateTime(2026, 10, 8, 16, 30, 0),
@@ -207,7 +226,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         PricePerUnit = 2450m,
                         TransactionAmount = 50500m,
                         OtpStatus = "Pending",
-                        OtpCode = "488031",
+                        OtpCode = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.Generate6DigitOtp(),
                         RequestDate = new DateTime(2026, 11, 3, 16, 20, 0),
                         ExpiryDate = new DateTime(2026, 11, 6, 18, 0, 0),
                         ConfirmationDate = null,
@@ -230,7 +249,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         PricePerUnit = 23500m,
                         TransactionAmount = 356000m,
                         OtpStatus = "Confirmed",
-                        OtpCode = "488031",
+                        OtpCode = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.Generate6DigitOtp(),
                         RequestDate = new DateTime(2026, 10, 20, 13, 10, 0),
                         ExpiryDate = new DateTime(2026, 10, 22, 18, 0, 0),
                         ConfirmationDate = new DateTime(2026, 10, 20, 13, 40, 0),
@@ -592,7 +611,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                                 PricePerUnit = vo.Quantity > 0 ? Math.Round(vo.Amount / vo.Quantity, 2) : vo.Amount,
                                 TransactionAmount = vo.Amount,
                                 OtpStatus = vo.OtpStatus,
-                                OtpCode = vo.OtpHash ?? "488031",
+                                OtpCode = ResolveAccessibleOtpCode(null, code, vo.ConfirmationCode ?? $"CONF-VP-{vo.Id:D4}", vo.Id),
                                 RequestDate = vo.SentAt.ToString("yyyy-MM-dd HH:mm"),
                                 ExpiryDate = vo.ExpiresAt?.ToString("yyyy-MM-dd HH:mm"),
                                 ConfirmationDate = vo.ConfirmedAt?.ToString("yyyy-MM-dd HH:mm"),
@@ -629,7 +648,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         PricePerUnit = s.PricePerUnit,
                         TransactionAmount = s.TotalAmount,
                         OtpStatus = otpStatus,
-                        OtpCode = s.OtpCode ?? "488031",
+                        OtpCode = ResolveAccessibleOtpCode(s.OtpCode, s.SaleCode, $"CONF-FP-{s.Id:D4}"),
                         RequestDate = s.CreatedAt.ToString("yyyy-MM-dd HH:mm"),
                         ExpiryDate = s.OtpExpiresAt?.ToString("yyyy-MM-dd HH:mm"),
                         ConfirmationDate = s.ConfirmedAt?.ToString("yyyy-MM-dd HH:mm"),
@@ -1008,7 +1027,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                     PricePerUnit = sellOrder.PricePerUnit,
                     TransactionAmount = sellOrder.TotalAmount,
                     OtpStatus = string.IsNullOrWhiteSpace(sellOrder.OtpStatus) ? "Pending" : sellOrder.OtpStatus,
-                    OtpCode = sellOrder.OtpCode ?? "488031",
+                    OtpCode = ResolveAccessibleOtpCode(sellOrder.OtpCode, sellOrder.SaleCode, $"CONF-FP-{sellOrder.Id:D4}"),
                     RequestDate = sellOrder.CreatedAt.ToString("yyyy-MM-dd HH:mm"),
                     ExpiryDate = sellOrder.OtpExpiresAt?.ToString("yyyy-MM-dd HH:mm"),
                     ConfirmationDate = sellOrder.ConfirmedAt?.ToString("yyyy-MM-dd HH:mm"),
@@ -1109,16 +1128,20 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             return null;
         }
 
-        private async Task<MiddlemanConfirmationDto> MapVendorOtpToDtoAsync(long middlemanId, VpOtpConfirmation vo)
+        private async Task<MiddlemanConfirmationDto> MapVendorOtpToDtoAsync(long middlemanId, VpOtpConfirmation vo, string? issuedPlainOtp = null)
         {
             var vp = await _context.VendorProfiles.AsNoTracking()
                 .FirstOrDefaultAsync(p => p.VendorId == vo.VendorId);
+            var confCode = vo.ConfirmationCode ?? $"CONF-VP-{vo.Id:D4}";
+            var resolvedOtp = !string.IsNullOrWhiteSpace(issuedPlainOtp)
+                ? issuedPlainOtp.Trim()
+                : ResolveAccessibleOtpCode(null, vo.TransactionCode, confCode, vo.Id);
 
             return new MiddlemanConfirmationDto
             {
                 Id = vo.Id,
                 MiddlemanId = middlemanId,
-                ConfirmationCode = vo.ConfirmationCode ?? $"CONF-VP-{vo.Id:D4}",
+                ConfirmationCode = confCode,
                 TransactionId = vo.TransactionCode.Trim(),
                 TransactionType = "Vendor Sale",
                 PartyType = "Vendor",
@@ -1132,7 +1155,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 PricePerUnit = vo.Quantity > 0 ? Math.Round(vo.Amount / vo.Quantity, 2) : vo.Amount,
                 TransactionAmount = vo.Amount,
                 OtpStatus = string.Equals(vo.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase) ? "Confirmed" : vo.OtpStatus,
-                OtpCode = vo.OtpHash ?? "488031",
+                OtpCode = resolvedOtp,
                 RequestDate = vo.SentAt.ToString("yyyy-MM-dd HH:mm"),
                 ExpiryDate = vo.ExpiresAt?.ToString("yyyy-MM-dd HH:mm"),
                 ConfirmationDate = vo.ConfirmedAt?.ToString("yyyy-MM-dd HH:mm"),
@@ -1186,6 +1209,11 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 string.Equals(status, "Accepted", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(status, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(status, "Processing", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(status, "Packed", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(status, "Shipped", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(status, "Dispatched", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(status, "In Transit", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(status, "Delivered", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(status, "Completed", StringComparison.OrdinalIgnoreCase))
             {
                 throw new AgriPurchaseBilling.Application.Interfaces.VendorPortal.VendorPortalException(
@@ -1402,6 +1430,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         public async Task<MiddlemanConfirmationDto> ResendOtpAsync(long middlemanId, string id)
         {
             var cleanId = id?.Trim() ?? string.Empty;
+            var freshOtp = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.Generate6DigitOtp();
+            var freshExpiry = DateTime.UtcNow.AddHours(48);
             var entity = await FindMiddlemanConfirmationAsync(middlemanId, cleanId);
 
             if (entity == null)
@@ -1411,11 +1441,16 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
                 if (sellOrder != null)
                 {
-                    sellOrder.OtpCode = "488031";
+                    sellOrder.OtpCode = freshOtp;
                     sellOrder.OtpStatus = "Pending";
-                    sellOrder.OtpExpiresAt = DateTime.UtcNow.AddHours(48);
+                    sellOrder.OtpExpiresAt = freshExpiry;
                     sellOrder.UpdatedAt = DateTime.UtcNow;
                     await _context.SaveChangesAsync();
+                    AgriPurchaseBilling.Application.Security.OtpSecurityHelper.CacheIssuedOtp(
+                        freshOtp,
+                        freshExpiry,
+                        sellOrder.SaleCode,
+                        $"CONF-FP-{sellOrder.Id:D4}");
 
                     var fm = await _context.Farmers.AsNoTracking().Include(f => f.User)
                         .FirstOrDefaultAsync(f => f.Id == sellOrder.FarmerId);
@@ -1447,22 +1482,33 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 var vpOtp = await FindVendorInitiatedOtpAsync(middlemanId, cleanId);
                 if (vpOtp != null)
                 {
-                    vpOtp.OtpHash = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.HashSaltedSha256Otp("488031");
+                    vpOtp.OtpHash = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.HashSaltedSha256Otp(freshOtp);
                     vpOtp.OtpStatus = "Pending";
-                    vpOtp.ExpiresAt = DateTime.UtcNow.AddHours(48);
+                    vpOtp.ExpiresAt = freshExpiry;
                     vpOtp.UpdatedAt = DateTime.UtcNow;
-                    await SyncVendorAndCustomerOtpAsync(vpOtp.TransactionCode, isVendor: true, isCustomer: false, newStatus: "Pending", newOtpCode: "488031", newExpiry: vpOtp.ExpiresAt);
+                    AgriPurchaseBilling.Application.Security.OtpSecurityHelper.CacheIssuedOtp(
+                        freshOtp,
+                        freshExpiry,
+                        vpOtp.Id.ToString(),
+                        vpOtp.TransactionCode,
+                        vpOtp.ConfirmationCode);
+                    await SyncVendorAndCustomerOtpAsync(vpOtp.TransactionCode, isVendor: true, isCustomer: false, newStatus: "Pending", newOtpCode: freshOtp, newExpiry: freshExpiry);
                     await _context.SaveChangesAsync();
-                    return await MapVendorOtpToDtoAsync(middlemanId, vpOtp);
+                    return await MapVendorOtpToDtoAsync(middlemanId, vpOtp, freshOtp);
                 }
 
                 throw new InvalidOperationException($"Confirmation record '{id}' not found.");
             }
 
-            entity.OtpCode = "488031";
+            entity.OtpCode = freshOtp;
             entity.OtpStatus = "Pending";
-            entity.ExpiryDate = DateTime.UtcNow.AddHours(48);
+            entity.ExpiryDate = freshExpiry;
             entity.UpdatedAt = DateTime.UtcNow;
+            AgriPurchaseBilling.Application.Security.OtpSecurityHelper.CacheIssuedOtp(
+                freshOtp,
+                freshExpiry,
+                entity.TransactionId,
+                entity.ConfirmationCode);
 
             try
             {
@@ -1532,7 +1578,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                                     string.Equals(sellOrder.OtpStatus, "Not Required", StringComparison.OrdinalIgnoreCase)
                             ? sellOrder.OtpStatus
                             : "Cancelled",
-                        OtpCode = sellOrder.OtpCode ?? "488031",
+                        OtpCode = ResolveAccessibleOtpCode(sellOrder.OtpCode, sellOrder.SaleCode, $"CONF-FP-{sellOrder.Id:D4}"),
                         RequestDate = sellOrder.CreatedAt.ToString("yyyy-MM-dd HH:mm"),
                         ExpiryDate = sellOrder.OtpExpiresAt?.ToString("yyyy-MM-dd HH:mm"),
                         Notes = sellOrder.Notes
@@ -1661,7 +1707,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 PricePerUnit = x.PricePerUnit,
                 TransactionAmount = x.TransactionAmount,
                 OtpStatus = x.OtpStatus,
-                OtpCode = x.OtpCode ?? "488031",
+                OtpCode = ResolveAccessibleOtpCode(x.OtpCode, x.TransactionId, x.ConfirmationCode),
                 RequestDate = x.RequestDate.ToString("yyyy-MM-dd HH:mm"),
                 ExpiryDate = x.ExpiryDate?.ToString("yyyy-MM-dd HH:mm"),
                 ConfirmationDate = x.ConfirmationDate?.ToString("yyyy-MM-dd HH:mm"),
