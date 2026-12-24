@@ -83,6 +83,7 @@ function MySales({ initialCategory = 'All' }) {
           orderStatus: o.orderStatus || o.transactionStatus || 'New',
           otpStatus: o.otpStatus || 'Pending',
           paymentStatus: o.paymentStatus || 'Pending',
+          utrNumber: o.utrNumber || o.transactionReference || o.utr || '',
           expectedPaymentDate: o.expectedDeliveryDate || o.expectedPaymentDate,
         };
       });
@@ -347,6 +348,18 @@ function MySales({ initialCategory = 'All' }) {
           {formatDate(val)}
         </span>
       ),
+    },
+    {
+      key: 'utrNumber',
+      label: 'UTR Number',
+      render: (val, row) => {
+        const utr = val || row.transactionReference || row.utr;
+        return (
+          <span style={{ fontSize: '0.82rem', fontFamily: 'monospace', color: utr ? 'var(--farmer-text)' : 'var(--farmer-secondary)', whiteSpace: 'nowrap' }}>
+            {utr || 'N/A'}
+          </span>
+        );
+      },
     },
     {
       key: 'paymentStatus',
