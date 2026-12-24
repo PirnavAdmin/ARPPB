@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
   ShoppingCart,
@@ -20,6 +21,7 @@ import {
   Home,
   ChevronRight,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useDebounce } from '../../../hooks/useDebounce';
 import { usePagination } from '../../../hooks/usePagination';
@@ -33,6 +35,109 @@ import VendorDataTable from '../../../pages/vendor/VendorDataTable';
 import VendorPagination from '../../../pages/vendor/VendorPagination';
 import VendorModal from '../../../pages/vendor/VendorModal';
 import VendorStatusBadge from '../../../pages/vendor/VendorStatusBadge';
+
+function MiddlemanLedgerModal({
+  isOpen,
+  onClose,
+  title,
+  subtitle = '',
+  size = 'lg',
+  children,
+  footer = null,
+}) {
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    const htmlEl = document.documentElement;
+    const bodyEl = document.body;
+    const scrollX = window.scrollX || window.pageXOffset || htmlEl.scrollLeft || 0;
+    const scrollY = window.scrollY || window.pageYOffset || htmlEl.scrollTop || 0;
+    const scrollbarWidth = Math.max(0, window.innerWidth - htmlEl.clientWidth);
+
+    const prevHtmlOverflow = htmlEl.style.overflow;
+    const prevHtmlOverflowY = htmlEl.style.overflowY;
+    const prevHtmlPaddingRight = htmlEl.style.paddingRight;
+
+    htmlEl.style.overflow = 'hidden';
+    htmlEl.style.overflowY = 'hidden';
+
+    if (scrollbarWidth > 0) {
+      const computedHtmlPaddingRight = parseFloat(window.getComputedStyle(htmlEl).paddingRight) || 0;
+      htmlEl.style.paddingRight = `${computedHtmlPaddingRight + scrollbarWidth}px`;
+    }
+
+    window.scrollTo(scrollX, scrollY);
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+
+      htmlEl.style.overflow = prevHtmlOverflow;
+      htmlEl.style.overflowY = prevHtmlOverflowY;
+      htmlEl.style.paddingRight = prevHtmlPaddingRight;
+
+      window.scrollTo(scrollX, scrollY);
+    };
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  const sizeClass =
+    size === 'sm'
+      ? 'max-w-md'
+      : size === 'md'
+      ? 'max-w-xl'
+      : size === 'xl'
+      ? 'max-w-5xl'
+      : 'max-w-3xl';
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="middleman-ledger-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-brand-text/50 backdrop-blur-xs overscroll-contain"
+    >
+      <div
+        className={`relative w-full ${sizeClass} max-h-[min(85vh,calc(100vh-2rem))] bg-brand-surface rounded-xl border border-brand-border shadow-xl overflow-hidden flex flex-col`}
+      >
+        <div className="flex items-start justify-between gap-4 px-5 py-3.5 bg-brand-light/40 border-b border-brand-border shrink-0">
+          <div>
+            <h2 id="middleman-ledger-modal-title" className="text-base font-bold text-brand-primary">
+              {title}
+            </h2>
+            {subtitle && <p className="text-xs text-brand-muted mt-0.5">{subtitle}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="p-1.5 rounded-lg text-brand-muted hover:text-brand-primary hover:bg-brand-light transition-colors cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain">
+          {children}
+        </div>
+
+        {footer && (
+          <div className="px-5 py-3 bg-brand-background border-t border-brand-border flex items-center justify-end gap-2.5 shrink-0">
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body
+  );
+}
 import VendorExportMenu from '../../../pages/vendor/VendorExportMenu';
 
 const ICON_MAP = {
@@ -1159,39 +1264,42 @@ export default function MyLedger({
       </div>
 
       {/* Voucher Details Modal */}
-      <VendorModal
-        isOpen={Boolean(selectedVoucher)}
-        onClose={() => setSelectedVoucherId(null)}
-        title={`Accounting Voucher Details – ${selectedVoucher?.id || ''}`}
-        subtitle={
-          selectedVoucher
-            ? `Category: ${selectedVoucher.category} | Reference ID: ${selectedVoucher.transactionId}`
-            : ''
-        }
-        size="lg"
-        footer={
-          selectedVoucher && (
-            <div className="flex items-center justify-between w-full">
-              <button
-                type="button"
-                onClick={() => handlePrintVoucher(selectedVoucher)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg bg-brand-primary text-white hover:bg-brand-secondary transition-colors cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                Print Accounting Voucher
-              </button>
+      {(() => {
+        const VoucherModalTag = isMiddleman ? MiddlemanLedgerModal : VendorModal;
+        return (
+          <VoucherModalTag
+            isOpen={Boolean(selectedVoucher)}
+            onClose={() => setSelectedVoucherId(null)}
+            title={`Accounting Voucher Details – ${selectedVoucher?.id || ''}`}
+            subtitle={
+              selectedVoucher
+                ? `Category: ${selectedVoucher.category} | Reference ID: ${selectedVoucher.transactionId}`
+                : ''
+            }
+            size="lg"
+            footer={
+              selectedVoucher && (
+                <div className="flex items-center justify-between w-full">
+                  <button
+                    type="button"
+                    onClick={() => handlePrintVoucher(selectedVoucher)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg bg-brand-primary text-white hover:bg-brand-secondary transition-colors cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    Print Accounting Voucher
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => setSelectedVoucherId(null)}
-                className="px-4 py-2 text-xs font-semibold rounded-lg border border-brand-border text-brand-text hover:bg-brand-background cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-          )
-        }
-      >
+                  <button
+                    type="button"
+                    onClick={() => setSelectedVoucherId(null)}
+                    className="px-4 py-2 text-xs font-semibold rounded-lg border border-brand-border text-brand-text hover:bg-brand-background cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              )
+            }
+          >
         {selectedVoucher && selectedVoucherFinancials && (
           <div className="space-y-4 text-xs">
             {/* Header Badge Strip */}
@@ -1468,14 +1576,35 @@ export default function MyLedger({
             </div>
           </div>
         )}
-      </VendorModal>
+          </VoucherModalTag>
+        );
+      })()}
 
       {/* Custom Settlement Modal (e.g. Vendor Portal full settlement form) */}
       {customSettlementModal}
 
       {/* Built-in Settlement Modal (e.g. Middleman Portal settlement) */}
-      {!customSettlementModal && (
-        <VendorModal
+      {!customSettlementModal && (() => {
+        const SettleModalTag = isMiddleman ? MiddlemanLedgerModal : VendorModal;
+        const origAmt = settlingEntry
+          ? Number(settlingEntry.raw?.originalAmount) || Math.max(
+              Number(settlingEntry.debit || 0),
+              Number(settlingEntry.credit || 0)
+            )
+          : 0;
+        const prevSettled = settlingEntry
+          ? Number(settlingEntry.raw?.paidAmount ?? settlingEntry.settledAmount ?? 0)
+          : 0;
+        const curOutstanding = settlingEntry
+          ? (settlingEntry.outstandingAmount > 0
+              ? Number(settlingEntry.outstandingAmount)
+              : Math.max(0, origAmt - prevSettled))
+          : 0;
+        const numEntered = Number(settleAmount) || 0;
+        const isInvalidSettle = numEntered <= 0 || numEntered > curOutstanding || isSubmittingSettle;
+
+        return (
+        <SettleModalTag
           isOpen={Boolean(settlingEntry)}
           onClose={() => setSettlingEntry(null)}
           title={`Record Financial Settlement – ${
@@ -1483,6 +1612,30 @@ export default function MyLedger({
           }`}
           subtitle="Post supplier payment or buyer receipt directly to the Financial Ledger"
           size="md"
+          footer={isMiddleman && settlingEntry ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setSettlingEntry(null)}
+                disabled={isSubmittingSettle}
+                className="px-4 py-2 rounded-lg text-xs font-semibold border border-brand-border text-brand-text hover:bg-brand-background cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="middleman-ledger-settle-form"
+                disabled={isInvalidSettle}
+                className={`px-5 py-2 rounded-lg text-xs font-bold text-white transition-colors cursor-pointer ${
+                  isInvalidSettle
+                    ? 'bg-brand-muted opacity-50 cursor-not-allowed'
+                    : 'bg-brand-primary hover:bg-brand-secondary'
+                }`}
+              >
+                {isSubmittingSettle ? 'Posting Settlement...' : 'Confirm & Post Settlement'}
+              </button>
+            </>
+          ) : null}
         >
           {settlingEntry && (() => {
             const origAmt = Number(settlingEntry.raw?.originalAmount) || Math.max(
@@ -1502,6 +1655,7 @@ export default function MyLedger({
 
             return (
               <form
+                id="middleman-ledger-settle-form"
                 onSubmit={handleConfirmBuiltInSettle}
                 className="space-y-4 text-xs"
               >
@@ -1676,6 +1830,7 @@ export default function MyLedger({
                   </div>
                 </div>
 
+                {!isMiddleman && (
                 <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-brand-border">
                   <button
                     type="button"
@@ -1697,11 +1852,13 @@ export default function MyLedger({
                     {isSubmittingSettle ? 'Posting Settlement...' : 'Confirm & Post Settlement'}
                   </button>
                 </div>
+                )}
               </form>
             );
           })()}
-        </VendorModal>
-      )}
+        </SettleModalTag>
+        );
+      })()}
     </div>
   );
 }
