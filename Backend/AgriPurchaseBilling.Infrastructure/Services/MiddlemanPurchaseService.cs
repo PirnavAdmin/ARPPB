@@ -879,7 +879,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             await _context.SaveChangesAsync();
 
             var confCode = $"CONF-F-{purchase.Id:D4}";
-            var otpCode = "488031";
+            var otpCode = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.Generate6DigitOtp();
             var expiryDate = DateTime.UtcNow.AddHours(48);
             var conf = new MiddlemanConfirmation
             {

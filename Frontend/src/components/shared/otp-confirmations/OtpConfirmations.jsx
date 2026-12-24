@@ -497,7 +497,7 @@ export default function OtpConfirmations({
         return (
           <div className="space-y-1">
             <VendorStatusBadge status={row.otpStatus} />
-            {!isDone && (
+            {!isDone && row.demoOtpCode && (
               <span className="block text-[10px] font-mono font-bold text-brand-primary">
                 Demo OTP: {row.demoOtpCode}
               </span>
@@ -819,9 +819,15 @@ export default function OtpConfirmations({
                 <span className="text-brand-muted font-medium">
                   Active Demo OTP Code:
                 </span>
-                <span className="px-3 py-1 rounded-md bg-brand-primary text-white font-mono text-sm font-extrabold tracking-widest">
-                  {verifyingRecord.demoOtpCode}
-                </span>
+                {verifyingRecord.demoOtpCode ? (
+                  <span className="px-3 py-1 rounded-md bg-brand-primary text-white font-mono text-sm font-extrabold tracking-widest">
+                    {verifyingRecord.demoOtpCode}
+                  </span>
+                ) : (
+                  <span className="text-xs font-semibold text-amber-700">
+                    Click &quot;Resend Fresh OTP&quot; to issue a new code
+                  </span>
+                )}
               </div>
             </div>
 
@@ -843,15 +849,17 @@ export default function OtpConfirmations({
                           placeholder="Enter 6-digit OTP"
                           className="flex-1 px-3 py-2 text-sm font-mono font-bold tracking-widest rounded-lg border border-brand-border bg-brand-surface text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-primary"
                         />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setOtpInput(verifyingRecord.demoOtpCode)
-                          }
-                          className="px-3 py-2 text-xs font-semibold rounded-lg bg-brand-light text-brand-primary hover:bg-brand-secondary hover:text-white transition-colors cursor-pointer"
-                        >
-                          Auto-Fill Demo OTP
-                        </button>
+                        {verifyingRecord.demoOtpCode && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOtpInput(verifyingRecord.demoOtpCode)
+                            }
+                            className="px-3 py-2 text-xs font-semibold rounded-lg bg-brand-light text-brand-primary hover:bg-brand-secondary hover:text-white transition-colors cursor-pointer"
+                          >
+                            Auto-Fill Demo OTP
+                          </button>
+                        )}
                       </div>
                     </div>
 

@@ -103,7 +103,13 @@ const isConfirmedTransaction = (transaction) => {
     otpStatus === 'verified' ||
     status === 'completed' ||
     status === 'confirmed' ||
-    status === 'accepted'
+    status === 'accepted' ||
+    status === 'processing' ||
+    status === 'packed' ||
+    status === 'shipped' ||
+    status === 'dispatched' ||
+    status === 'in transit' ||
+    status === 'delivered'
   );
 };
 
@@ -1153,7 +1159,13 @@ export const MiddlemanProvider = ({ children }) => {
           confItem?.transactionId ||
           confItem?.id ||
           confirmationId;
-        const codeToVerify = otpCode || confItem?.demoOtpCode || confItem?.otpCode || '488031';
+        const codeToVerify = otpCode || confItem?.demoOtpCode || confItem?.otpCode || '';
+        if (!String(codeToVerify).trim()) {
+          return {
+            success: false,
+            message: 'Please enter the OTP code or click Resend Fresh OTP.',
+          };
+        }
 
         const verifyRes = await verifyMiddlemanOtpApi(targetId, codeToVerify);
         if (!verifyRes?.success) {

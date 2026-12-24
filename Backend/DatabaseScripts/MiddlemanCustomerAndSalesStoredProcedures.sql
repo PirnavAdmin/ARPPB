@@ -396,7 +396,7 @@ BEGIN
             p_middleman_id, `v_conf_id`, `v_sale_code`, 'Customer Sale',
             'Customer', p_customer_id, p_customer_name, p_mobile, p_crop_name, IFNULL(p_variety, 'Standard'),
             p_quantity, IFNULL(p_unit, 'Quintal'), p_rate, p_final_amount,
-            'Pending', '488031', NOW(), DATE_ADD(NOW(), INTERVAL 48 HOUR), p_notes,
+            'Pending', LPAD(FLOOR(100000 + RAND() * 900000), 6, '0'), NOW(), DATE_ADD(NOW(), INTERVAL 48 HOUR), p_notes,
             NOW(), NOW()
         );
     END IF;

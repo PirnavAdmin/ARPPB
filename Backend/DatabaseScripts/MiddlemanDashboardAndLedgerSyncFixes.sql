@@ -897,7 +897,7 @@ BEGIN
              AND LOWER(COALESCE(mp.`otp_status`, '')) NOT IN ('rejected', 'cancelled')
              AND (
                  LOWER(COALESCE(mp.`otp_status`, '')) IN ('verified', 'confirmed')
-                 OR LOWER(COALESCE(mp.`status`, '')) IN ('completed', 'confirmed', 'accepted')
+                 OR LOWER(COALESCE(mp.`status`, '')) IN ('completed', 'confirmed', 'accepted', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered')
                  OR EXISTS (
                      SELECT 1 FROM `farmer_my_sales` fms
                       WHERE fms.`is_active` = 1 AND LOWER(COALESCE(fms.`buyer_category`, '')) = 'middleman'
@@ -910,7 +910,7 @@ BEGIN
             FROM `farmer_my_sales` fms
            WHERE fms.`is_active` = 1
              AND LOWER(COALESCE(fms.`buyer_category`, '')) = 'middleman'
-             AND LOWER(COALESCE(fms.`status`, '')) IN ('accepted', 'confirmed', 'completed', 'processing')
+             AND LOWER(COALESCE(fms.`status`, '')) IN ('accepted', 'confirmed', 'completed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered')
              AND RIGHT(REGEXP_REPLACE(COALESCE(fms.`buyer_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci IN (v_mm_mob_user, v_mm_mob_prof)
              AND RIGHT(REGEXP_REPLACE(COALESCE(fms.`buyer_mobile`, ''), '[^0-9]', ''), 10) <> ''
              AND NOT EXISTS (
@@ -924,7 +924,7 @@ BEGIN
            WHERE fsp.`is_active` = 1
              AND LOWER(COALESCE(fsp.`buyer_category`, '')) = 'middleman'
              AND LOWER(COALESCE(fsp.`status`, '')) NOT IN ('rejected', 'cancelled')
-             AND (LOWER(COALESCE(fsp.`status`, '')) IN ('accepted', 'confirmed', 'completed')
+             AND (LOWER(COALESCE(fsp.`status`, '')) IN ('accepted', 'confirmed', 'completed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered')
                   OR LOWER(COALESCE(fsp.`otp_status`, '')) IN ('verified', 'confirmed'))
              AND RIGHT(REGEXP_REPLACE(COALESCE(fsp.`buyer_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci IN (v_mm_mob_user, v_mm_mob_prof)
              AND RIGHT(REGEXP_REPLACE(COALESCE(fsp.`buyer_mobile`, ''), '[^0-9]', ''), 10) <> ''
@@ -936,7 +936,7 @@ BEGIN
              AND NOT EXISTS (
                  SELECT 1 FROM `farmer_my_sales` fms2
                   WHERE fms2.`is_active` = 1 AND LOWER(COALESCE(fms2.`buyer_category`, '')) = 'middleman'
-                    AND LOWER(COALESCE(fms2.`status`, '')) IN ('accepted', 'confirmed', 'completed', 'processing')
+                    AND LOWER(COALESCE(fms2.`status`, '')) IN ('accepted', 'confirmed', 'completed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered')
                     AND LOWER(TRIM(fms2.`sale_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(fsp.`sale_code`)) COLLATE utf8mb4_unicode_ci
              )
       ) p_src;
@@ -952,7 +952,7 @@ BEGIN
              AND LOWER(COALESCE(mvs.`otp_status`, '')) NOT IN ('rejected', 'cancelled')
              AND (
                  LOWER(COALESCE(mvs.`otp_status`, '')) IN ('verified', 'confirmed')
-                 OR LOWER(COALESCE(mvs.`status`, '')) IN ('completed', 'confirmed', 'accepted')
+                 OR LOWER(COALESCE(mvs.`status`, '')) IN ('completed', 'confirmed', 'accepted', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered')
                  OR EXISTS (
                      SELECT 1 FROM `vp_otp_confirmations` vo
                       WHERE vo.`party_category` = 'Middleman'
@@ -980,7 +980,7 @@ BEGIN
                    )
                    AND LOWER(COALESCE(vp.`OrderStatus`, '')) NOT IN ('rejected', 'cancelled')
                    AND (
-                       LOWER(COALESCE(vp.`OrderStatus`, '')) IN ('accepted', 'confirmed', 'completed')
+                       LOWER(COALESCE(vp.`OrderStatus`, '')) IN ('accepted', 'confirmed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered', 'completed')
                        OR EXISTS (
                            SELECT 1 FROM `vp_otp_confirmations` vo2
                             WHERE vo2.`party_category` = 'Middleman'
@@ -1003,7 +1003,7 @@ BEGIN
              AND LOWER(COALESCE(ms.`otp_status`, '')) NOT IN ('rejected', 'cancelled')
              AND (
                  LOWER(COALESCE(ms.`otp_status`, '')) IN ('verified', 'confirmed')
-                 OR LOWER(COALESCE(ms.`status`, '')) IN ('completed', 'confirmed', 'accepted')
+                 OR LOWER(COALESCE(ms.`status`, '')) IN ('completed', 'confirmed', 'accepted', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered')
              )
           UNION ALL
           SELECT v.`total_amount` AS `amt`, 0.00 AS `leg_cogs`
@@ -1014,7 +1014,7 @@ BEGIN
              AND LOWER(COALESCE(v.`order_status`, '')) NOT IN ('rejected', 'cancelled')
              AND LOWER(COALESCE(v.`otp_status`, '')) NOT IN ('rejected', 'cancelled')
              AND (
-                 LOWER(COALESCE(v.`order_status`, '')) IN ('accepted', 'confirmed', 'completed', 'delivered')
+                 LOWER(COALESCE(v.`order_status`, '')) IN ('accepted', 'confirmed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered', 'completed')
                  OR LOWER(COALESCE(v.`otp_status`, '')) IN ('verified', 'confirmed')
              )
              AND NOT EXISTS (
@@ -1131,7 +1131,7 @@ BEGIN
                AND LOWER(COALESCE(mp.`otp_status`, '')) NOT IN ('rejected', 'cancelled')
                AND (
                    LOWER(COALESCE(mp.`otp_status`, '')) IN ('verified', 'confirmed')
-                   OR LOWER(COALESCE(mp.`status`, '')) IN ('completed', 'confirmed', 'accepted')
+                   OR LOWER(COALESCE(mp.`status`, '')) IN ('completed', 'confirmed', 'accepted', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered')
                    OR EXISTS (
                        SELECT 1 FROM `farmer_my_sales` fms
                         WHERE fms.`is_active` = 1 AND LOWER(COALESCE(fms.`buyer_category`, '')) = 'middleman'
@@ -1144,7 +1144,7 @@ BEGIN
               FROM `farmer_my_sales` fms
              WHERE fms.`is_active` = 1
                AND LOWER(COALESCE(fms.`buyer_category`, '')) = 'middleman'
-               AND LOWER(COALESCE(fms.`status`, '')) IN ('accepted', 'confirmed', 'completed', 'processing')
+               AND LOWER(COALESCE(fms.`status`, '')) IN ('accepted', 'confirmed', 'completed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered')
                AND RIGHT(REGEXP_REPLACE(COALESCE(fms.`buyer_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci IN (v_mm_mob_user, v_mm_mob_prof)
                AND RIGHT(REGEXP_REPLACE(COALESCE(fms.`buyer_mobile`, ''), '[^0-9]', ''), 10) <> ''
                AND NOT EXISTS (
@@ -1158,7 +1158,7 @@ BEGIN
              WHERE fsp.`is_active` = 1
                AND LOWER(COALESCE(fsp.`buyer_category`, '')) = 'middleman'
                AND LOWER(COALESCE(fsp.`status`, '')) NOT IN ('rejected', 'cancelled')
-               AND (LOWER(COALESCE(fsp.`status`, '')) IN ('accepted', 'confirmed', 'completed')
+               AND (LOWER(COALESCE(fsp.`status`, '')) IN ('accepted', 'confirmed', 'completed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered')
                     OR LOWER(COALESCE(fsp.`otp_status`, '')) IN ('verified', 'confirmed'))
                AND RIGHT(REGEXP_REPLACE(COALESCE(fsp.`buyer_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci IN (v_mm_mob_user, v_mm_mob_prof)
                AND RIGHT(REGEXP_REPLACE(COALESCE(fsp.`buyer_mobile`, ''), '[^0-9]', ''), 10) <> ''
@@ -1170,7 +1170,7 @@ BEGIN
                AND NOT EXISTS (
                    SELECT 1 FROM `farmer_my_sales` fms2
                     WHERE fms2.`is_active` = 1 AND LOWER(COALESCE(fms2.`buyer_category`, '')) = 'middleman'
-                      AND LOWER(COALESCE(fms2.`status`, '')) IN ('accepted', 'confirmed', 'completed', 'processing')
+                      AND LOWER(COALESCE(fms2.`status`, '')) IN ('accepted', 'confirmed', 'completed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered')
                       AND LOWER(TRIM(fms2.`sale_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(fsp.`sale_code`)) COLLATE utf8mb4_unicode_ci
                )
             UNION ALL
@@ -1181,7 +1181,7 @@ BEGIN
                AND LOWER(COALESCE(mvs.`otp_status`, '')) NOT IN ('rejected', 'cancelled')
                AND (
                    LOWER(COALESCE(mvs.`otp_status`, '')) IN ('verified', 'confirmed')
-                   OR LOWER(COALESCE(mvs.`status`, '')) IN ('completed', 'confirmed', 'accepted')
+                   OR LOWER(COALESCE(mvs.`status`, '')) IN ('completed', 'confirmed', 'accepted', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered')
                    OR EXISTS (
                        SELECT 1 FROM `vp_otp_confirmations` vo
                         WHERE vo.`party_category` = 'Middleman'
@@ -1209,7 +1209,7 @@ BEGIN
                      )
                      AND LOWER(COALESCE(vp.`OrderStatus`, '')) NOT IN ('rejected', 'cancelled')
                      AND (
-                         LOWER(COALESCE(vp.`OrderStatus`, '')) IN ('accepted', 'confirmed', 'completed')
+                         LOWER(COALESCE(vp.`OrderStatus`, '')) IN ('accepted', 'confirmed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered', 'completed')
                          OR EXISTS (
                              SELECT 1 FROM `vp_otp_confirmations` vo2
                               WHERE vo2.`party_category` = 'Middleman'
@@ -1232,7 +1232,7 @@ BEGIN
                AND LOWER(COALESCE(ms.`otp_status`, '')) NOT IN ('rejected', 'cancelled')
                AND (
                    LOWER(COALESCE(ms.`otp_status`, '')) IN ('verified', 'confirmed')
-                   OR LOWER(COALESCE(ms.`status`, '')) IN ('completed', 'confirmed', 'accepted')
+                   OR LOWER(COALESCE(ms.`status`, '')) IN ('completed', 'confirmed', 'accepted', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered')
                )
             UNION ALL
             SELECT v.`sale_date`, 'Customer Sale', v.`total_amount`
@@ -1243,7 +1243,7 @@ BEGIN
                AND LOWER(COALESCE(v.`order_status`, '')) NOT IN ('rejected', 'cancelled')
                AND LOWER(COALESCE(v.`otp_status`, '')) NOT IN ('rejected', 'cancelled')
                AND (
-                   LOWER(COALESCE(v.`order_status`, '')) IN ('accepted', 'confirmed', 'completed', 'delivered')
+                   LOWER(COALESCE(v.`order_status`, '')) IN ('accepted', 'confirmed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered', 'completed')
                    OR LOWER(COALESCE(v.`otp_status`, '')) IN ('verified', 'confirmed')
                )
                AND NOT EXISTS (
@@ -1446,7 +1446,7 @@ BEGIN
             vp.`Unit` COLLATE utf8mb4_unicode_ci,
             vp.`RatePerUnit`,
             vp.`TotalAmount`,
-            IF(LOWER(COALESCE(vp.`OrderStatus`, '')) IN ('accepted', 'confirmed', 'completed'), 'Confirmed', IF(LOWER(COALESCE(vp.`OrderStatus`, '')) IN ('rejected', 'cancelled'), 'Rejected', 'Pending')),
+            IF(LOWER(COALESCE(vp.`OrderStatus`, '')) IN ('accepted', 'confirmed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered', 'completed'), 'Confirmed', IF(LOWER(COALESCE(vp.`OrderStatus`, '')) IN ('rejected', 'cancelled'), 'Rejected', 'Pending')),
             DATE(vp.`PurchaseDate`),
             vp.`OrderStatus` COLLATE utf8mb4_unicode_ci,
             GREATEST(0.00, vp.`TotalAmount` - vp.`DueAmount`)
@@ -1587,7 +1587,7 @@ BEGIN
               LEFT JOIN `Users` u ON u.`Id` = f.`UserId`
              WHERE fms.`is_active` = 1
                AND LOWER(COALESCE(fms.`buyer_category`, '')) = 'middleman'
-               AND LOWER(COALESCE(fms.`status`, '')) IN ('accepted', 'confirmed', 'completed', 'processing')
+               AND LOWER(COALESCE(fms.`status`, '')) IN ('accepted', 'confirmed', 'completed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered')
                AND RIGHT(REGEXP_REPLACE(COALESCE(fms.`buyer_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci IN (v_mm_mob_user, v_mm_mob_prof)
                AND RIGHT(REGEXP_REPLACE(COALESCE(fms.`buyer_mobile`, ''), '[^0-9]', ''), 10) <> ''
             UNION ALL
@@ -1606,14 +1606,14 @@ BEGIN
              WHERE fsp.`is_active` = 1
                AND LOWER(COALESCE(fsp.`buyer_category`, '')) = 'middleman'
                AND LOWER(COALESCE(fsp.`status`, '')) NOT IN ('rejected', 'cancelled')
-               AND (LOWER(COALESCE(fsp.`status`, '')) IN ('accepted', 'confirmed', 'completed')
+               AND (LOWER(COALESCE(fsp.`status`, '')) IN ('accepted', 'confirmed', 'completed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered')
                     OR LOWER(COALESCE(fsp.`otp_status`, '')) IN ('verified', 'confirmed'))
                AND RIGHT(REGEXP_REPLACE(COALESCE(fsp.`buyer_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci IN (v_mm_mob_user, v_mm_mob_prof)
                AND RIGHT(REGEXP_REPLACE(COALESCE(fsp.`buyer_mobile`, ''), '[^0-9]', ''), 10) <> ''
                AND NOT EXISTS (
                    SELECT 1 FROM `farmer_my_sales` fms2
                     WHERE fms2.`is_active` = 1 AND LOWER(COALESCE(fms2.`buyer_category`, '')) = 'middleman'
-                      AND LOWER(COALESCE(fms2.`status`, '')) IN ('accepted', 'confirmed', 'completed', 'processing')
+                      AND LOWER(COALESCE(fms2.`status`, '')) IN ('accepted', 'confirmed', 'completed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered')
                       AND LOWER(TRIM(fms2.`sale_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(fsp.`sale_code`)) COLLATE utf8mb4_unicode_ci
                )
         ) src
@@ -1643,7 +1643,7 @@ BEGIN
           LEFT JOIN `Users` vu ON vu.`Id` = vtbl.`UserId`
           LEFT JOIN `vendor_profiles` vprof ON vprof.`vendor_id` = vm.`VendorId`
          WHERE COALESCE(vp.`PaymentStatus`, '') <> 'Draft'
-           AND LOWER(COALESCE(vp.`OrderStatus`, '')) IN ('accepted', 'confirmed', 'completed')
+           AND LOWER(COALESCE(vp.`OrderStatus`, '')) IN ('accepted', 'confirmed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered', 'completed')
            AND (
                EXISTS (
                    SELECT 1 FROM `vendor_middleman_links` vml
@@ -1672,7 +1672,7 @@ BEGIN
            AND LOWER(COALESCE(v.`order_status`, '')) NOT IN ('rejected', 'cancelled')
            AND LOWER(COALESCE(v.`otp_status`, '')) NOT IN ('rejected', 'cancelled')
            AND (
-               LOWER(COALESCE(v.`order_status`, '')) IN ('accepted', 'confirmed', 'completed', 'delivered')
+               LOWER(COALESCE(v.`order_status`, '')) IN ('accepted', 'confirmed', 'processing', 'packed', 'shipped', 'dispatched', 'in transit', 'delivered', 'completed')
                OR LOWER(COALESCE(v.`otp_status`, '')) IN ('verified', 'confirmed')
            )
            AND NOT EXISTS (

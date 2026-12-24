@@ -765,6 +765,13 @@ namespace AgriPurchaseBilling.Api.Controllers
                 vpSale.OtpStatus = "Pending";
                 vpSale.UpdatedAt = now;
                 await db.SaveChangesAsync(cancellationToken);
+                AgriPurchaseBilling.Application.Security.OtpSecurityHelper.CacheIssuedOtp(
+                    newOtp,
+                    expiresAt,
+                    vpOtp.Id.ToString(),
+                    vpSale.SaleCode,
+                    vpSale.OrderCode,
+                    vpOtp.ConfirmationCode);
 
                 return Ok(ApiResponse<CustomerConfirmationDetailDto>.Ok(
                     new CustomerConfirmationDetailDto

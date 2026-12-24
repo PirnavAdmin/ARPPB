@@ -591,6 +591,16 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             return (vendorTableId, portalUser, portalUser.Vendor, profile);
         }
 
+        private static readonly HashSet<string> ConfirmedVendorOrderStatuses = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "Accepted", "Confirmed", "Processing", "Packed", "Shipped", "Dispatched", "In Transit", "Delivered", "Completed"
+        };
+
+        private static bool IsConfirmedVendorOrder(string? orderStatus, string? otpStatus) =>
+            (!string.IsNullOrWhiteSpace(orderStatus) && ConfirmedVendorOrderStatuses.Contains(orderStatus.Trim())) ||
+            string.Equals(otpStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(otpStatus, "Verified", StringComparison.OrdinalIgnoreCase);
+
         private async Task<List<MiddlemanVendorSaleDto>> ReadVendorPortalPurchasesForMiddlemanAsync(
             long middlemanId,
             HashSet<string> mmMobiles,
@@ -711,12 +721,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         profilesByVendorId.TryGetValue(row.VendorTableId, out var vp);
                         otpStatusByCode.TryGetValue(row.PurchaseCode.Trim(), out var otpSt);
 
-                        bool isConfirmed =
-                            string.Equals(row.OrderStatus, "Accepted", StringComparison.OrdinalIgnoreCase) ||
-                            string.Equals(row.OrderStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
-                            string.Equals(row.OrderStatus, "Completed", StringComparison.OrdinalIgnoreCase) ||
-                            string.Equals(otpSt, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
-                            string.Equals(otpSt, "Verified", StringComparison.OrdinalIgnoreCase);
+                        bool isConfirmed = IsConfirmedVendorOrder(row.OrderStatus, otpSt);
                         bool isRejected =
                             !isConfirmed && (
                                 string.Equals(row.OrderStatus, "Rejected", StringComparison.OrdinalIgnoreCase) ||
@@ -1131,12 +1136,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 }
                 else if (st == "accepted" || st == "confirmed" || st == "completed")
                 {
-                    filtered = filtered.Where(x =>
-                        string.Equals(x.Status, "Accepted", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(x.Status, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(x.Status, "Completed", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(x.OtpStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(x.OtpStatus, "Verified", StringComparison.OrdinalIgnoreCase));
+                    filtered = filtered.Where(x => IsConfirmedVendorOrder(x.Status, x.OtpStatus));
                 }
                 else if (st == "rejected" || st == "cancelled")
                 {
@@ -1488,6 +1488,11 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var confCode = $"CONF-V-{entity.Id:D4}";
             var otpCode = AgriPurchaseBilling.Application.Security.OtpSecurityHelper.Generate6DigitOtp();
             var expiryDate = DateTime.UtcNow.AddHours(48);
+            AgriPurchaseBilling.Application.Security.OtpSecurityHelper.CacheIssuedOtp(
+                otpCode,
+                expiryDate,
+                entity.SaleId,
+                confCode);
             var conf = new MiddlemanConfirmation
             {
                 MiddlemanId = entity.MiddlemanId,

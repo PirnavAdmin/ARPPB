@@ -1,9 +1,54 @@
-﻿using System.Security.Cryptography;
+﻿using System.Collections.Concurrent;
+using System.Security.Cryptography;
 
 namespace AgriPurchaseBilling.Application.Security
 {
     public static class OtpSecurityHelper
     {
+        private static readonly ConcurrentDictionary<string, (string Otp, DateTime ExpiresAt)> IssuedOtpCache =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Stores an issued plaintext 6-digit OTP by one or more lookup keys (confirmation ID, transaction code)
+        /// so demo/testing UIs can display and autofill newly generated dynamic OTPs even when the DB persists a hash.
+        /// </summary>
+        public static void CacheIssuedOtp(string otp, DateTime expiresAt, params string?[] keys)
+        {
+            var cleanOtp = otp?.Trim();
+            if (string.IsNullOrWhiteSpace(cleanOtp) || cleanOtp.Contains(':')) return;
+            var effectiveExpiry = expiresAt > DateTime.UtcNow ? expiresAt : DateTime.UtcNow.AddMinutes(10);
+
+            foreach (var key in keys)
+            {
+                if (!string.IsNullOrWhiteSpace(key))
+                {
+                    IssuedOtpCache[key.Trim()] = (cleanOtp, effectiveExpiry);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Retrieves a cached plaintext OTP for the first matching key if it has not expired.
+        /// </summary>
+        public static string? TryGetIssuedOtp(params string?[] keys)
+        {
+            var now = DateTime.UtcNow;
+            foreach (var key in keys)
+            {
+                if (string.IsNullOrWhiteSpace(key)) continue;
+                var normalizedKey = key.Trim();
+                if (IssuedOtpCache.TryGetValue(normalizedKey, out var entry))
+                {
+                    if (entry.ExpiresAt > now)
+                    {
+                        return entry.Otp;
+                    }
+                    IssuedOtpCache.TryRemove(normalizedKey, out _);
+                }
+            }
+            return null;
+        }
+
         private const int SaltSize = 16;
         private const int KeySize = 32;
         private const int Iterations = 100000;

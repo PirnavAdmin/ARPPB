@@ -628,6 +628,13 @@ namespace AgriPurchaseBilling.Api.Controllers
                 };
                 _dbContext.VpOtpConfirmations.Add(otpRow);
                 await _dbContext.SaveChangesAsync(cancellationToken);
+                AgriPurchaseBilling.Application.Security.OtpSecurityHelper.CacheIssuedOtp(
+                    otp,
+                    expiresAt,
+                    otpRow.Id.ToString(),
+                    sale.SaleCode,
+                    sale.OrderCode,
+                    confirmationCode);
 
                 createdOrderSummaries.Add(new
                 {
