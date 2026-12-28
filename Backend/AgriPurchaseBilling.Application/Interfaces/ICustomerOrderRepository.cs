@@ -3,7 +3,7 @@ using AgriPurchaseBilling.Application.DTOs;
 namespace AgriPurchaseBilling.Application.Interfaces
 {
     /// <summary>
-    /// Read-only repository interface for Customer My Orders.
+    /// Repository interface for Customer My Orders and multi-seller remaining/partial payments.
     /// Strictly scoped to the authenticated customer's user identity.
     /// </summary>
     public interface ICustomerOrderRepository
@@ -24,19 +24,30 @@ namespace AgriPurchaseBilling.Application.Interfaces
             string orderIdentifier,
             CancellationToken cancellationToken = default);
 
-        Task<CustomerOrderPaymentDetailsDto?> GetOrderPaymentDetailsAsync(
+        Task<(int StatusCode, string? ErrorMessage, CustomerOrderPaymentDetailsDto? Data)> GetOrderPaymentDetailsAsync(
+            long customerUserId,
+            string orderIdentifier,
+            decimal? requestedAmount = null,
+            CancellationToken cancellationToken = default);
+
+        Task<(int StatusCode, string? ErrorMessage, CustomerOrderPaymentsSummaryDto? Data)> GetOrderPaymentsAsync(
             long customerUserId,
             string orderIdentifier,
             CancellationToken cancellationToken = default);
 
-        Task<(bool Found, bool Eligible, string? ErrorMessage, SubmitOrderPaymentReferenceResponseDto? Data)> SubmitPaymentReferenceAsync(
+        Task<List<CustomerOrderPaymentBatchSummaryDto>> GetPaymentSummariesBatchAsync(
+            long customerUserId,
+            IEnumerable<string> orderCodes,
+            CancellationToken cancellationToken = default);
+
+        Task<(int StatusCode, string? ErrorMessage, CustomerPaymentSubmitResultDto? Data)> SubmitPaymentReferenceAsync(
             long customerUserId,
             string orderIdentifier,
             string? paymentMethod,
             string transactionReference,
             DateTime transactionDate,
             decimal? amount,
+            string? clientRequestId,
             CancellationToken cancellationToken = default);
     }
 }
-

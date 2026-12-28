@@ -72,7 +72,28 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string AccountNumber { get; set; } = string.Empty;
         public bool IsMasked { get; set; } = true;
         public string IfscCode { get; set; } = string.Empty;
+        public string? UpiId { get; set; }
+        public string? UpiQrData { get; set; }
+        public string? UpiQrImageBase64 { get; set; }
+        public bool IsUpiAvailable { get; set; }
+        public bool IsBankTransferAvailable { get; set; }
         public DateTime? LastUpdatedAt { get; set; }
+    }
+
+    public class VendorUpiDetailsDto
+    {
+        public string SellerName { get; set; } = string.Empty;
+        public string? UpiId { get; set; }
+        public string? UpiQrData { get; set; }
+        public string? UpiQrImageBase64 { get; set; }
+        public bool IsUpiAvailable { get; set; }
+        public DateTime? LastUpdatedAt { get; set; }
+    }
+
+    public class UpdateVendorUpiRequest
+    {
+        [StringLength(255, ErrorMessage = "UPI ID cannot exceed 255 characters.")]
+        public string? UpiId { get; set; }
     }
 
     // Owner name and email are saved to the user account (they are the vendor's login identity);
@@ -141,6 +162,13 @@ namespace AgriPurchaseBilling.Application.DTOs
 
         [Required, RegularExpression(@"^[A-Za-z]{4}0[A-Za-z0-9]{6}$", ErrorMessage = "IFSC code format is invalid.")]
         public string IfscCode { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Optional UPI ID (VPA). When null, the vendor's previously saved UPI ID is preserved.
+        /// Pass an empty string ("") to clear the saved UPI ID.
+        /// </summary>
+        [StringLength(255, ErrorMessage = "UPI ID cannot exceed 255 characters.")]
+        public string? UpiId { get; set; }
 
         public bool ConfirmUpdate { get; set; }
     }

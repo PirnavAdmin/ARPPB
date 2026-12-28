@@ -10,6 +10,7 @@ export function CustomerPagination({
   onPageChange,
   onPageSizeChange,
   pageSizeOptions = [6, 9, 12, 24],
+  entityLabel = 'records',
 }) {
   if (totalRecords === 0) return null;
 
@@ -33,9 +34,8 @@ export function CustomerPagination({
     <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 bg-white border-t border-[#E2E8F0] text-xs text-[#64748B]">
       <div className="flex items-center gap-3">
         <span>
-          Showing <strong className="text-[#0F172A]">{startIndex}</strong> to{' '}
-          <strong className="text-[#0F172A]">{endIndex}</strong> of{' '}
-          <strong className="text-[#0F172A]">{totalRecords}</strong> records
+          Showing <strong className="text-[#111827] tabular-nums">{startIndex}–{endIndex}</strong> of{' '}
+          <strong className="text-[#111827] tabular-nums">{totalRecords}</strong> {entityLabel}
         </span>
         {onPageSizeChange && (
           <div className="flex items-center gap-1.5">
@@ -80,8 +80,8 @@ export function CustomerPagination({
                 onClick={() => onPageChange(pg)}
                 className={`min-w-[30px] h-7 px-2 rounded-lg font-semibold transition-colors cursor-pointer ${
                   pg === currentPage
-                    ? 'bg-[#0F766E] text-white shadow-xs'
-                    : 'bg-white border border-[#E2E8F0] text-[#0F172A] hover:bg-[#CCFBF1] hover:text-[#0F766E]'
+                    ? 'bg-[#10746F] text-white shadow-xs'
+                    : 'bg-white border border-[#E2E8F0] text-[#111827] hover:bg-[#CCFBF1] hover:text-[#10746F]'
                 }`}
               >
                 {pg}

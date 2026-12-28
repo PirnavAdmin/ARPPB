@@ -1,4 +1,4 @@
-﻿using AgriPurchaseBilling.Application.DTOs;
+using AgriPurchaseBilling.Application.DTOs;
 
 namespace AgriPurchaseBilling.Application.Interfaces
 {
@@ -19,6 +19,8 @@ namespace AgriPurchaseBilling.Application.Interfaces
 
         Task<VendorBankDetailsDto?> GetBankDetailsAsync(long userId, bool reveal, CancellationToken cancellationToken = default);
         Task<VendorBankDetailsDto?> UpdateBankDetailsAsync(long userId, UpdateVendorBankDetailsRequest request, CancellationToken cancellationToken = default);
+        Task<VendorUpiDetailsDto?> GetUpiDetailsAsync(long userId, CancellationToken cancellationToken = default);
+        Task<VendorUpiDetailsDto?> UpdateUpiDetailsAsync(long userId, UpdateVendorUpiRequest request, CancellationToken cancellationToken = default);
 
         /// <summary>Business types, districts and states for the form dropdowns.</summary>
         VendorProfileOptionsDto GetOptions();

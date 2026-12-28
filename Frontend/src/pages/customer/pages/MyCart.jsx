@@ -139,11 +139,11 @@ export function MyCart() {
     setPaymentOptionsLoading(true);
     loadCartPaymentOptions(vendorIds, farmerIds, middlemanIds)
       .then((res) => {
-        if (cancelled) return;
-        setPaymentOptionsByVendor(res?.vendors || {});
-        setPaymentOptionsByFarmer(res?.farmers || {});
-        setPaymentOptionsByMiddleman(res?.middlemen || {});
-        setPaymentOptionsNotice(res?.errorMessage || '');
+        if (cancelled || !res) return;
+        setPaymentOptionsByVendor(res.vendors || {});
+        setPaymentOptionsByFarmer(res.farmers || {});
+        setPaymentOptionsByMiddleman(res.middlemen || {});
+        setPaymentOptionsNotice(res.errorMessage || '');
       })
       .catch((err) => {
         if (cancelled) return;

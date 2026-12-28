@@ -8,12 +8,12 @@ export function formatCompactId(value, prefixLen = 7, suffixLen = 4) {
   return `${str.slice(0, prefixLen)}...${str.slice(-suffixLen)}`;
 }
 
-export function CompactOrderId({ value, className = '', showCopy = true }) {
+export function CompactOrderId({ value, className = '', showCopy = true, truncate = true }) {
   const [copied, setCopied] = useState(false);
   const fullId = String(value || '').trim();
   if (!fullId) return null;
 
-  const displayId = formatCompactId(fullId);
+  const displayId = truncate ? formatCompactId(fullId) : fullId;
 
   const handleCopy = async (e) => {
     e.stopPropagation();
@@ -27,8 +27,8 @@ export function CompactOrderId({ value, className = '', showCopy = true }) {
   };
 
   return (
-    <span className={`inline-flex items-center gap-1 max-w-full min-w-0 ${className}`}>
-      <span className="truncate" title={fullId}>
+    <span className={`inline-flex items-center gap-1.5 max-w-full min-w-0 ${truncate ? '' : 'whitespace-nowrap'} ${className}`}>
+      <span className={truncate ? 'truncate' : 'whitespace-nowrap'} title={fullId}>
         {displayId}
       </span>
       {showCopy && (

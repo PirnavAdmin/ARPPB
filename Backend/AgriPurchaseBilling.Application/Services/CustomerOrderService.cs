@@ -239,33 +239,90 @@ namespace AgriPurchaseBilling.Application.Services
             }
         }
 
-        public async Task<ApiResponse<CustomerOrderPaymentDetailsDto>> GetOrderPaymentDetailsAsync(
+        public async Task<(int StatusCode, ApiResponse<CustomerOrderPaymentDetailsDto> Response)> GetOrderPaymentDetailsAsync(
+            long customerUserId,
+            string orderIdentifier,
+            decimal? requestedAmount = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (customerUserId <= 0)
+            {
+                return (401, ApiResponse<CustomerOrderPaymentDetailsDto>.Fail("Invalid authenticated customer identity."));
+            }
+
+            if (string.IsNullOrWhiteSpace(orderIdentifier))
+            {
+                return (400, ApiResponse<CustomerOrderPaymentDetailsDto>.Fail("Order identifier is required."));
+            }
+
+            if (requestedAmount.HasValue)
+            {
+                if (requestedAmount.Value <= 0m)
+                {
+                    return (400, ApiResponse<CustomerOrderPaymentDetailsDto>.Fail("Requested payment amount must be greater than zero."));
+                }
+
+                if (decimal.Round(requestedAmount.Value, 2, MidpointRounding.AwayFromZero) != requestedAmount.Value)
+                {
+                    return (400, ApiResponse<CustomerOrderPaymentDetailsDto>.Fail("Requested payment amount may have at most 2 decimal places."));
+                }
+            }
+
+            var (statusCode, errorMessage, details) = await _orderRepository.GetOrderPaymentDetailsAsync(
+                customerUserId,
+                orderIdentifier.Trim(),
+                requestedAmount,
+                cancellationToken);
+
+            if (statusCode != 200 || details == null)
+            {
+                return (statusCode == 200 ? 404 : statusCode,
+                    ApiResponse<CustomerOrderPaymentDetailsDto>.Fail(errorMessage ?? "Order not found."));
+            }
+
+            return (200, ApiResponse<CustomerOrderPaymentDetailsDto>.Ok(
+                details,
+                "Order payment details retrieved successfully."));
+        }
+
+        public async Task<(int StatusCode, ApiResponse<CustomerOrderPaymentsSummaryDto> Response)> GetOrderPaymentsAsync(
             long customerUserId,
             string orderIdentifier,
             CancellationToken cancellationToken = default)
         {
             if (customerUserId <= 0)
             {
-                return ApiResponse<CustomerOrderPaymentDetailsDto>.Fail("Invalid authenticated customer identity.");
+                return (401, ApiResponse<CustomerOrderPaymentsSummaryDto>.Fail("Invalid authenticated customer identity."));
             }
 
             if (string.IsNullOrWhiteSpace(orderIdentifier))
             {
-                return ApiResponse<CustomerOrderPaymentDetailsDto>.Fail("Order identifier is required.");
+                return (400, ApiResponse<CustomerOrderPaymentsSummaryDto>.Fail("Order identifier is required."));
             }
 
-            var details = await _orderRepository.GetOrderPaymentDetailsAsync(customerUserId, orderIdentifier, cancellationToken);
-            if (details == null)
+            var (statusCode, errorMessage, summary) = await _orderRepository.GetOrderPaymentsAsync(
+                customerUserId,
+                orderIdentifier.Trim(),
+                cancellationToken);
+
+            if (statusCode != 200 || summary == null)
             {
-                return ApiResponse<CustomerOrderPaymentDetailsDto>.Fail("Order not found.");
+                return (statusCode == 200 ? 404 : statusCode,
+                    ApiResponse<CustomerOrderPaymentsSummaryDto>.Fail(errorMessage ?? "Order not found."));
             }
 
-            return ApiResponse<CustomerOrderPaymentDetailsDto>.Ok(
-                details,
-                "Order payment details retrieved successfully.");
+            return (200, ApiResponse<CustomerOrderPaymentsSummaryDto>.Ok(
+                summary,
+                "Order payment summary and history retrieved successfully."));
         }
 
-        public async Task<ApiResponse<SubmitOrderPaymentReferenceResponseDto>> SubmitPaymentReferenceAsync(
+        public Task<List<CustomerOrderPaymentBatchSummaryDto>> GetPaymentSummariesBatchAsync(
+            long customerUserId,
+            IEnumerable<string> orderCodes,
+            CancellationToken cancellationToken = default) =>
+            _orderRepository.GetPaymentSummariesBatchAsync(customerUserId, orderCodes, cancellationToken);
+
+        public async Task<(int StatusCode, ApiResponse<SubmitOrderPaymentReferenceResponseDto> Response)> SubmitPaymentReferenceAsync(
             long customerUserId,
             string orderIdentifier,
             SubmitOrderPaymentReferenceRequestDto request,
@@ -273,53 +330,81 @@ namespace AgriPurchaseBilling.Application.Services
         {
             if (customerUserId <= 0)
             {
-                return ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Invalid authenticated customer identity.");
+                return (401, ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Invalid authenticated customer identity."));
             }
 
             if (string.IsNullOrWhiteSpace(orderIdentifier))
             {
-                return ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Order identifier is required.");
+                return (400, ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Order identifier is required."));
+            }
+
+            string? normalizedMethod = null;
+            if (!string.IsNullOrWhiteSpace(request?.PaymentMethod))
+            {
+                normalizedMethod = AgriPurchaseBilling.Application.Helpers.PaymentCalculationHelper.NormalizePaymentMethod(request.PaymentMethod);
+                if (normalizedMethod == null)
+                {
+                    return (400, ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Unsupported payment method. Allowed values are UPI or BankTransfer."));
+                }
+                if (string.Equals(normalizedMethod, "COD", StringComparison.OrdinalIgnoreCase))
+                {
+                    return (400, ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Cash on Delivery orders do not accept online or bank transfer UTR submission."));
+                }
             }
 
             string cleanRef = (request?.TransactionReference ?? string.Empty).Trim();
-            if (cleanRef.Length < 6 || cleanRef.Length > 40)
+            var (isValidRef, refError) = AgriPurchaseBilling.Application.Helpers.PaymentCalculationHelper.ValidateTransactionReference(
+                cleanRef,
+                normalizedMethod);
+            if (!isValidRef)
             {
-                return ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Enter a valid 6 to 40 character alphanumeric UTR / transaction reference.");
+                return (400, ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail(refError ?? "Invalid UTR / transaction reference."));
             }
 
             DateTime txDate = request?.TransactionDate ?? DateTime.UtcNow;
             if (txDate > DateTime.UtcNow.AddDays(1))
             {
-                return ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Transaction date cannot be in the future.");
+                return (400, ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Transaction date cannot be in the future."));
             }
 
             if (request?.Amount is <= 0m)
             {
-                return ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Payment amount must be greater than zero.");
+                return (400, ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Payment amount must be greater than zero."));
             }
 
-            var (found, eligible, errorMessage, data) = await _orderRepository.SubmitPaymentReferenceAsync(
+            string? clientReqId = string.IsNullOrWhiteSpace(request?.ClientRequestId)
+                ? null
+                : request!.ClientRequestId!.Trim();
+            if (clientReqId != null && clientReqId.Length > 64)
+            {
+                return (400, ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("clientRequestId cannot exceed 64 characters."));
+            }
+
+            var (statusCode, errorMessage, data) = await _orderRepository.SubmitPaymentReferenceAsync(
                 customerUserId,
-                orderIdentifier,
-                request?.PaymentMethod,
+                orderIdentifier.Trim(),
+                normalizedMethod,
                 cleanRef,
                 txDate,
                 request?.Amount,
+                clientReqId,
                 cancellationToken);
 
-            if (!found)
+            if (statusCode != 200 || data == null)
             {
-                return ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Order not found.");
+                return (statusCode == 200 ? 400 : statusCode,
+                    ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail(
+                        errorMessage ?? "Order is not eligible for payment reference submission."));
             }
 
-            if (!eligible || data == null)
-            {
-                return ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail(errorMessage ?? "Order is not eligible for payment reference submission.");
-            }
+            string sellerLabel = string.IsNullOrWhiteSpace(data.Response.SellerType)
+                ? "seller"
+                : data.Response.SellerType!.ToLowerInvariant();
+            string msg = data.Response.IsIdempotentReplay == true
+                ? "Payment reference already processed (idempotent submission)."
+                : $"Payment reference submitted successfully and is pending {sellerLabel} verification.";
 
-            return ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Ok(
-                data,
-                "Payment reference submitted successfully and is pending vendor verification.");
+            return (200, ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Ok(data.Response, msg));
         }
     }
 }

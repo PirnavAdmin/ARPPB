@@ -108,6 +108,21 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     ("p_branch_name", (request.BranchName ?? string.Empty).Trim()),
                     ("p_account_number", (request.AccountNumber ?? string.Empty).Trim()),
                     ("p_ifsc_code", (request.IfscCode ?? string.Empty).Trim().ToUpperInvariant()),
+                    ("p_upi_id", string.IsNullOrWhiteSpace(request.UpiId) ? null : request.UpiId.Trim()),
+                },
+                RowMapper.ReadScalarLongAsync,
+                cancellationToken) > 0;
+
+        public async Task<bool> UpsertUpiAsync(
+            long vendorProfileId,
+            string? upiId,
+            CancellationToken cancellationToken = default) =>
+            await _db.ProcAsync(
+                "sp_VendorProfile_UpsertUpi",
+                new (string, object?)[]
+                {
+                    ("p_vendor_profile_id", vendorProfileId),
+                    ("p_upi_id", string.IsNullOrWhiteSpace(upiId) ? null : upiId.Trim()),
                 },
                 RowMapper.ReadScalarLongAsync,
                 cancellationToken) > 0;
@@ -230,6 +245,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     BranchName = GetStr(reader, "BranchName"),
                     AccountNumber = GetStr(reader, "AccountNumber"),
                     IfscCode = GetStr(reader, "IfscCode"),
+                    UpiId = HasColumn(reader, "UpiId") && !IsNull(reader, "UpiId") ? GetStr(reader, "UpiId") : null,
                     IsPrimary = GetBool(reader, "IsPrimary"),
                     CreatedAt = GetNullableUtc(reader, "CreatedAt") ?? DateTime.UtcNow,
                     UpdatedAt = GetNullableUtc(reader, "UpdatedAt") ?? DateTime.UtcNow,

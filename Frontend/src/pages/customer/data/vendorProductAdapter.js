@@ -4,25 +4,25 @@ import { readStorage } from '../../../services/api';
 import { INITIAL_INVENTORY as VENDOR_INITIAL_INVENTORY } from '../../../data/mockInventory';
 import { INITIAL_PRODUCTS as VENDOR_INITIAL_PRODUCTS } from '../../../data/mockProducts';
 import { INITIAL_PRODUCTS as CUSTOMER_INITIAL_PRODUCTS } from './customerData';
-import { createAgriArtwork } from './productArtwork';
+import { resolveProductImage } from './productImageResolver';
 
 /**
  * Image mapping for known vendor product IDs (Raw Materials & Finished Products)
  */
 export const VENDOR_IMAGE_MAPPING = {
   // Finished Products
-  'PROD-0001': '/assets/product-images/paddy.jpg', // Rice
-  'PROD-0002': '/assets/product-images/groundnut.jpg', // Groundnut Oil
-  'PROD-0003': '/assets/product-images/wheat.jpg', // Wheat Flour
-  'PROD-0004': '/assets/product-images/red-chillies.jpg', // Chilli Powder
-  'PROD-0005': '/assets/product-images/yellow-maize.jpg', // Processed Maize Products
-  'PROD-0006': '/assets/product-images/turmeric.jpg', // Turmeric Powder
+  'PROD-0001': '/assets/product-images/rice.jpg', // Rice
+  'PROD-0002': '/assets/product-images/groundnut-oil.webp', // Groundnut Oil
+  'PROD-0003': '/assets/product-images/wheat-flour.jpg', // Wheat Flour
+  'PROD-0004': '/assets/product-images/red-chilli-powder.jpg', // Chilli Powder
+  'PROD-0005': '/assets/product-images/yellow-maize-kernels.jpg', // Processed Maize Products
+  'PROD-0006': '/assets/product-images/turmeric-powder.jpg', // Turmeric Powder
   'PROD-0007': '/assets/product-images/paddy-straw-husk.jpg', // Rice Bran (By-product)
   // Raw Material Inventory Batches
   'STK-0001': '/assets/product-images/paddy.jpg', // Paddy BPT 5204
   'STK-0002': '/assets/product-images/groundnut.jpg', // Groundnut K-6
   'STK-0003': '/assets/product-images/red-chillies.jpg', // Chilli Teja S17
-  'STK-0004': '/assets/product-images/yellow-maize.jpg', // Maize Hybrid Yellow
+  'STK-0004': '/assets/product-images/yellow-maize-kernels.jpg', // Maize Hybrid Yellow
   'STK-0005': '/assets/product-images/turmeric.jpg', // Turmeric Duggirala
   'STK-0006': '/assets/product-images/cotton.jpg', // Cotton Bunny Bt
   'STK-0007': '/assets/product-images/whole-red-gram.jpg', // Red Gram (Toor)
@@ -32,43 +32,13 @@ export const VENDOR_IMAGE_MAPPING = {
 };
 
 /**
- * Resolves a reliable image URL or fallback artwork for any finished product or raw material.
+ * Resolves a reliable image URL via the centralized Customer crop-to-image resolver.
  */
 export function resolveVendorProductImage(vp) {
-  if (vp?.imageUrl && typeof vp.imageUrl === 'string' && vp.imageUrl.trim() !== '') {
-    return vp.imageUrl.trim();
-  }
-  if (vp?.id && VENDOR_IMAGE_MAPPING[vp.id]) {
+  if (vp?.id && VENDOR_IMAGE_MAPPING[vp.id] && !vp?.imageUrl) {
     return VENDOR_IMAGE_MAPPING[vp.id];
   }
-
-  const text = `${vp?.productName || vp?.cropName || ''} ${vp?.cropVariety || ''} ${vp?.sourceRawMaterial || ''}`.toLowerCase();
-  if (text.includes('paddy') || text.includes('rice')) return '/assets/product-images/paddy.jpg';
-  if (text.includes('wheat') || text.includes('atta') || text.includes('flour')) return '/assets/product-images/wheat.jpg';
-  if (text.includes('maize') || text.includes('corn') || text.includes('grit')) return '/assets/product-images/yellow-maize.jpg';
-  if (text.includes('groundnut') || text.includes('peanut') || text.includes('oil')) return '/assets/product-images/groundnut.jpg';
-  if (text.includes('chilli') || text.includes('mirchi')) return '/assets/product-images/red-chillies.jpg';
-  if (text.includes('turmeric') || text.includes('haldi')) return '/assets/product-images/turmeric.jpg';
-  if (text.includes('cotton') || text.includes('kapas')) return '/assets/product-images/cotton.jpg';
-  if (text.includes('sugarcane')) return '/assets/product-images/sugarcane.jpg';
-  if (text.includes('soybean')) return '/assets/product-images/soybean.jpg';
-  if (text.includes('mustard')) return '/assets/product-images/mustard-seeds.jpg';
-  if (text.includes('sunflower')) return '/assets/product-images/sunflower-seeds.jpg';
-  if (text.includes('toor') || text.includes('red gram')) return '/assets/product-images/whole-red-gram.jpg';
-  if (text.includes('bengal') || text.includes('chana') || text.includes('gram')) return '/assets/product-images/bengal-gram.jpg';
-  if (text.includes('moong')) return '/assets/product-images/green-moong.jpg';
-  if (text.includes('coriander') || text.includes('dhania')) return '/assets/product-images/coriander-seeds.jpg';
-  if (text.includes('coconut') || text.includes('copra')) return '/assets/product-images/coconut-copra.jpg';
-  if (text.includes('bran') || text.includes('husk') || text.includes('straw') || text.includes('feed')) {
-    return '/assets/product-images/paddy-straw-husk.jpg';
-  }
-
-  return createAgriArtwork({
-    palette: 'foodGrains',
-    motif: 'grains',
-    label: vp?.productName || vp?.cropName || 'Agri Product',
-    tag: vp?.cropName ? 'RAW LOT' : 'PROCESSED',
-  });
+  return resolveProductImage(vp);
 }
 
 /**

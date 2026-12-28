@@ -82,7 +82,85 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         }
 
         /// <summary>
+        /// Gets the authenticated middleman's UPI ID and generated UPI QR payload/image.
+        /// Strictly scoped to the authenticated JWT NameIdentifier claim.
+        /// </summary>
+        [HttpGet("upi")]
+        [Authorize(Roles = "Middleman")]
+        [EndpointSummary("Get logged-in middleman UPI payment details")]
+        [ProducesResponseType(typeof(ApiResponse<MiddlemanUpiDetailsDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        public async Task<IActionResult> GetMyUpiDetails(CancellationToken ct)
+        {
+            if (StrictAuthenticatedUserId is not long userId)
+                return Unauthorized(ApiResponse<MiddlemanUpiDetailsDto>.Fail("Invalid or missing Middleman authentication claim."));
+
+            var details = await _service.GetUpiDetailsAsync(userId, ct);
+            return details == null
+                ? NotFound(ApiResponse<MiddlemanUpiDetailsDto>.Fail("Middleman profile not found."))
+                : Ok(ApiResponse<MiddlemanUpiDetailsDto>.Ok(details, "Middleman UPI details retrieved successfully."));
+        }
+
+        /// <summary>
+        /// Saves, updates, or clears the authenticated middleman's optional UPI ID without modifying bank/profile fields.
+        /// </summary>
+        [HttpPut("upi")]
+        [Authorize(Roles = "Middleman")]
+        [EndpointSummary("Save or update logged-in middleman UPI ID")]
+        [ProducesResponseType(typeof(ApiResponse<MiddlemanUpiDetailsDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<MiddlemanUpiDetailsDto>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        public async Task<IActionResult> UpdateMyUpiDetails(
+            [FromBody] UpdateMiddlemanUpiRequest request,
+            CancellationToken ct)
+        {
+            if (StrictAuthenticatedUserId is not long userId)
+                return Unauthorized(ApiResponse<MiddlemanUpiDetailsDto>.Fail("Invalid or missing Middleman authentication claim."));
+
+            try
+            {
+                var details = await _service.UpdateUpiDetailsAsync(userId, request, ct);
+                return details == null
+                    ? NotFound(ApiResponse<MiddlemanUpiDetailsDto>.Fail("Middleman profile not found."))
+                    : Ok(ApiResponse<MiddlemanUpiDetailsDto>.Ok(details, "Middleman UPI details updated successfully."));
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(ApiResponse<MiddlemanUpiDetailsDto>.Fail(ex.Message));
+            }
+        }
+
+        /// <summary>
+        /// Gets the authenticated middleman's bank &amp; UPI payment settings. Account number is masked unless reveal=true.
+        /// </summary>
+        [HttpGet("bank-details")]
+        [Authorize(Roles = "Middleman")]
+        [EndpointSummary("Get logged-in middleman bank and UPI details")]
+        [ProducesResponseType(typeof(ApiResponse<MiddlemanBankDetailsDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        public async Task<IActionResult> GetMyBankDetails([FromQuery] bool reveal = false, CancellationToken ct = default)
+        {
+            if (StrictAuthenticatedUserId is not long userId)
+                return Unauthorized(ApiResponse<MiddlemanBankDetailsDto>.Fail("Invalid or missing Middleman authentication claim."));
+
+            var details = await _service.GetBankDetailsAsync(userId, reveal, ct);
+            return details == null
+                ? NotFound(ApiResponse<MiddlemanBankDetailsDto>.Fail("Middleman profile not found."))
+                : Ok(ApiResponse<MiddlemanBankDetailsDto>.Ok(details, "Middleman bank details retrieved successfully."));
+        }
+
+        private long? StrictAuthenticatedUserId
+        {
+            get
+            {
+                var value = User.FindFirstValue(ClaimTypes.NameIdentifier);
+                return long.TryParse(value, out var id) && id > 0 ? id : null;
+            }
+        }
+
+        /// <summary>
         /// Gets a middleman profile by profile ID or code (e.g. 1 or MID-8842).
+        /// Non-admin Middleman callers can only access their own profile to protect payment details.
         /// GET /api/v1/middleman-profile/{id}
         /// GET /api/v1/middleman/profile/{id}
         /// </summary>
@@ -91,10 +169,17 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         public async Task<IActionResult> GetById(string id, CancellationToken ct)
         {
             var userId = CurrentUserId;
+            var isAdmin = User.IsInRole("Admin");
             var numId = ResolveProfileId(id);
             if (numId <= 0) numId = userId;
 
             var profile = await _service.GetByIdAsync(numId, ct);
+
+            if (profile != null && !isAdmin && profile.UserId != userId)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden,
+                    ApiResponse<MiddlemanProfileDto>.Fail("You can only view your own middleman profile."));
+            }
 
             if (profile == null)
             {
@@ -170,6 +255,12 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
                         AccountNumber = reader.IsDBNull(reader.GetOrdinal("AccountNumber")) ? null : reader.GetString("AccountNumber"),
                         IfscCode = reader.IsDBNull(reader.GetOrdinal("IfscCode")) ? null : reader.GetString("IfscCode"),
                         BranchName = reader.IsDBNull(reader.GetOrdinal("BranchName")) ? null : reader.GetString("BranchName"),
+                        UpiId = ReadNullableStringIfExists(reader, "UpiId"),
+                        IsUpiAvailable = !string.IsNullOrWhiteSpace(ReadNullableStringIfExists(reader, "UpiId")),
+                        IsBankTransferAvailable = !reader.IsDBNull(reader.GetOrdinal("AccountNumber"))
+                            && !string.IsNullOrWhiteSpace(reader.GetString("AccountNumber"))
+                            && !reader.IsDBNull(reader.GetOrdinal("IfscCode"))
+                            && !string.IsNullOrWhiteSpace(reader.GetString("IfscCode")),
                         Status = reader.GetString("Status"),
                         CreatedAt = reader.GetDateTime("CreatedAt"),
                         UpdatedAt = reader.GetDateTime("UpdatedAt")
@@ -318,26 +409,45 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
                         "Email address is already registered."));
             }
 
-            var result = await _service.UpdateAsync(numId, userId, request, ct);
-            if (result == null)
+            try
             {
-                result = await _service.UpdateAsync(userId, userId, request, ct);
+                var result = await _service.UpdateAsync(numId, userId, request, ct);
+                if (result == null)
+                {
+                    result = await _service.UpdateAsync(userId, userId, request, ct);
+                }
+
+                if (result == null)
+                    return NotFound(ApiResponse<MiddlemanProfileDto>.Fail(
+                        "Middleman profile not found or you do not have permission to update it."));
+
+                // Consume only after the profile and Users mobile update succeeded.
+                if (mobileChanged)
+                    await _otpService.ConsumeMiddlemanMobileChangeOtpAsync(
+                        userId, newMobile, ct);
+
+                return Ok(ApiResponse<MiddlemanProfileDto>.Ok(
+                    result,
+                    request.LocationOnly
+                        ? "Business location updated successfully."
+                        : "Middleman profile updated successfully."));
             }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(ApiResponse<MiddlemanProfileDto>.Fail(ex.Message));
+            }
+        }
 
-            if (result == null)
-                return NotFound(ApiResponse<MiddlemanProfileDto>.Fail(
-                    "Middleman profile not found or you do not have permission to update it."));
-
-            // Consume only after the profile and Users mobile update succeeded.
-            if (mobileChanged)
-                await _otpService.ConsumeMiddlemanMobileChangeOtpAsync(
-                    userId, newMobile, ct);
-
-            return Ok(ApiResponse<MiddlemanProfileDto>.Ok(
-                result,
-                request.LocationOnly
-                    ? "Business location updated successfully."
-                    : "Middleman profile updated successfully."));
+        private static string? ReadNullableStringIfExists(System.Data.Common.DbDataReader reader, string columnName)
+        {
+            for (int i = 0; i < reader.FieldCount; i++)
+            {
+                if (string.Equals(reader.GetName(i), columnName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return reader.IsDBNull(i) ? null : reader.GetString(i);
+                }
+            }
+            return null;
         }
     }
 }

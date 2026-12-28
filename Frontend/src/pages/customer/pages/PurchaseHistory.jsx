@@ -9,6 +9,8 @@ import {
   Calendar,
   MapPin,
   Package,
+  Download,
+  Loader2,
 } from 'lucide-react';
 import { useCustomer } from '../context/useCustomer';
 import { useDebounce } from '../../../hooks/useDebounce';
@@ -24,9 +26,16 @@ import CustomerOrderTable from '../components/CustomerOrderTable';
 import CustomerPagination from '../components/CustomerPagination';
 import CustomerStatusBadge from '../components/CustomerStatusBadge';
 import CustomerModal from '../components/CustomerModal';
+import CustomerInvoicePreviewModal, { exportInvoiceElementToPdf } from '../components/CustomerInvoicePreviewModal';
+import {
+  buildSafeInvoiceFilename,
+  enrichOrderWithPaymentsForInvoice,
+} from '../utils/customerInvoiceHelper';
+import { fetchCustomerOrderById } from '../../../services/customer/customerOrderService';
+import { mapBackendOrderToUiOrder } from '../data/customerDtoAdapter';
 
 export function PurchaseHistory() {
-  const { purchaseHistory, categories } = useCustomer();
+  const { purchaseHistory, categories, profile } = useCustomer();
 
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearch = useDebounce(searchQuery, 200);
@@ -37,7 +46,54 @@ export function PurchaseHistory() {
   const [toDate, setToDate] = useState('');
 
   const [selectedTxn, setSelectedTxn] = useState(null);
+  const [downloadingPdfOrder, setDownloadingPdfOrder] = useState(null);
+  const [isDownloadingInvoice, setIsDownloadingInvoice] = useState(false);
   const purchaseHistoryTableRef = useRef(null);
+
+  const handleDownloadPurchaseInvoice = async (txn) => {
+    const orderCode = txn?.orderId || txn?.saleId || txn?.id;
+    if (!orderCode || isDownloadingInvoice) return;
+    setIsDownloadingInvoice(true);
+    try {
+      let invoiceOrder = {
+        id: txn.orderId || txn.id,
+        orderId: txn.orderId || String(txn.id),
+        displayOrderId: txn.displayOrderId || null,
+        transactionId: txn.transactionId || '',
+        orderDate: txn.purchaseDate || '',
+        orderStatus: txn.status || '',
+        product: txn.productName || '',
+        category: txn.category || '',
+        sellerName: txn.sellerName || '',
+        sellerCategory: txn.sellerCategory || '',
+        batchReference: txn.batchReference || '',
+        quantity: txn.quantity ?? 1,
+        unitPrice: txn.unitPrice ?? 0,
+        totalAmount: txn.totalAmount ?? 0,
+        expectedPaymentDate: txn.expectedPaymentDate || '',
+      };
+      try {
+        const dto = await fetchCustomerOrderById(txn.orderId || orderCode);
+        if (dto) {
+          invoiceOrder = { ...invoiceOrder, ...mapBackendOrderToUiOrder(dto) };
+        }
+      } catch {
+        // Keep available purchase history fields without inventing missing payment data
+      }
+      invoiceOrder = await enrichOrderWithPaymentsForInvoice(invoiceOrder);
+      setDownloadingPdfOrder(invoiceOrder);
+      await new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 120)));
+      });
+      const el = document.getElementById('arppb-invoice-offscreen-body');
+      await exportInvoiceElementToPdf(el, buildSafeInvoiceFilename(invoiceOrder.orderId || orderCode));
+    } catch (err) {
+      console.error('Failed to download invoice:', err);
+    } finally {
+      setDownloadingPdfOrder(null);
+      setIsDownloadingInvoice(false);
+    }
+  };
 
   const filteredHistory = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
@@ -397,13 +453,28 @@ export function PurchaseHistory() {
         }
         size="md"
         footer={
-          <button
-            type="button"
-            onClick={() => setSelectedTxn(null)}
-            className="px-4 py-2 text-xs font-semibold rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
-          >
-            Close
-          </button>
+          <div className="flex flex-wrap items-center justify-between w-full gap-2">
+            <button
+              type="button"
+              onClick={() => handleDownloadPurchaseInvoice(selectedTxn)}
+              disabled={!selectedTxn || isDownloadingInvoice}
+              className="h-9 inline-flex items-center gap-1.5 px-3.5 text-xs font-bold rounded-xl bg-[#094C3D] text-white hover:bg-[#0D5E4C] disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              {isDownloadingInvoice ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Download className="w-3.5 h-3.5" />
+              )}
+              <span>{isDownloadingInvoice ? 'Generating PDF...' : 'Download Invoice'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedTxn(null)}
+              className="px-4 py-2 text-xs font-semibold rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
         }
       >
         {selectedTxn && (
@@ -472,6 +543,15 @@ export function PurchaseHistory() {
           </div>
         )}
       </CustomerModal>
+
+      {downloadingPdfOrder && (
+        <CustomerInvoicePreviewModal
+          isOpen={true}
+          order={downloadingPdfOrder}
+          customerProfile={profile}
+          offscreen={true}
+        />
+      )}
     </div>
   );
 }

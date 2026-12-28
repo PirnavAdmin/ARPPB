@@ -458,7 +458,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             long userId = ResolveUserId(null);
             if (userId <= 0) return Unauthorized(ApiResponse<FarmerOrderPaymentDetailsDto>.Fail("Unable to determine authenticated farmer."));
             var res = await _paymentService.GetOrderPaymentsAsync(userId, id, ct);
-            return res.Success ? Ok(res) : NotFound(res);
+            return ToPaymentResult(res);
         }
 
         [HttpPost("{id}/payments/{attemptId:long}/verify")]
@@ -472,7 +472,20 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             long userId = ResolveUserId(null);
             if (userId <= 0) return Unauthorized(ApiResponse<FarmerOrderPaymentDetailsDto>.Fail("Unable to determine authenticated farmer."));
             var res = await _paymentService.VerifyOrRejectPaymentAttemptAsync(userId, id, attemptId, request, ct);
-            return res.Success ? Ok(res) : BadRequest(res);
+            return ToPaymentResult(res);
+        }
+
+        private IActionResult ToPaymentResult(ApiResponse<FarmerOrderPaymentDetailsDto> res)
+        {
+            if (res.Success) return Ok(res);
+            var msg = res.Message ?? string.Empty;
+            int sep = msg.IndexOf('|');
+            if (sep > 0 && int.TryParse(msg[..sep], out int statusCode))
+            {
+                return StatusCode(statusCode, ApiResponse<FarmerOrderPaymentDetailsDto>.Fail(msg[(sep + 1)..]));
+            }
+            if (msg.Contains("not found", StringComparison.OrdinalIgnoreCase)) return NotFound(res);
+            return BadRequest(res);
         }
 
         public sealed class FmUpsertDispatchRequest

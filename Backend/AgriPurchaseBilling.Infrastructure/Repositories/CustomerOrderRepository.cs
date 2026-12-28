@@ -230,6 +230,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 decimal totalQty = s.Items.Sum(i => i.Quantity);
                 string unit = firstItem?.Unit ?? string.Empty;
 
+                decimal remaining = Math.Max(0m, s.TotalAmount - s.AmountReceived);
                 return new CustomerOrderListDto
                 {
                     Id = s.Id,
@@ -241,8 +242,16 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                     Quantity = totalQty,
                     Unit = unit,
                     TotalAmount = s.TotalAmount,
+                    OrderTotal = s.TotalAmount,
                     AmountPaid = s.AmountReceived,
-                    RemainingBalance = Math.Max(0m, s.TotalAmount - s.AmountReceived),
+                    VerifiedPaidAmount = s.AmountReceived,
+                    PendingVerificationAmount = 0m,
+                    RemainingBalance = remaining,
+                    AvailableToPay = remaining,
+                    CanMakePayment = remaining > 0m &&
+                        !string.Equals(s.OrderStatus, "Cancelled", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(s.OrderStatus, "Rejected", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(ResolvePaymentMethodFromTerms(s.PaymentTerms), "COD", StringComparison.OrdinalIgnoreCase),
                     PaymentStatus = string.IsNullOrWhiteSpace(s.PaymentStatus) ? "Unpaid" : s.PaymentStatus,
                     PaymentMethod = ResolvePaymentMethodFromTerms(s.PaymentTerms),
                     SellerName = s.VendorId == 0 && s.MiddlemanId.HasValue && s.MiddlemanId.Value > 0
@@ -506,8 +515,16 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 ExpectedDeliveryDate = sale.ExpectedDeliveryDate,
                 ExpectedPaymentDate = sale.ExpectedPaymentDate,
                 TotalAmount = sale.TotalAmount,
+                OrderTotal = sale.TotalAmount,
                 AmountPaid = sale.AmountReceived,
+                VerifiedPaidAmount = sale.AmountReceived,
+                PendingVerificationAmount = 0m,
                 RemainingBalance = Math.Max(0m, sale.TotalAmount - sale.AmountReceived),
+                AvailableToPay = Math.Max(0m, sale.TotalAmount - sale.AmountReceived),
+                CanMakePayment = Math.Max(0m, sale.TotalAmount - sale.AmountReceived) > 0m &&
+                    !string.Equals(resolvedOrderStatus, "Cancelled", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(resolvedOrderStatus, "Rejected", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(ResolvePaymentMethodFromTerms(sale.PaymentTerms), "COD", StringComparison.OrdinalIgnoreCase),
                 PaymentStatus = string.IsNullOrWhiteSpace(sale.PaymentStatus) ? "Unpaid" : sale.PaymentStatus,
                 PaymentMethod = ResolvePaymentMethodFromTerms(sale.PaymentTerms),
                 DeliveryAddress = sale.DeliveryAddress,
@@ -526,265 +543,462 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             };
         }
 
-        public async Task<CustomerOrderPaymentDetailsDto?> GetOrderPaymentDetailsAsync(
+        public async Task<(int StatusCode, string? ErrorMessage, CustomerOrderPaymentDetailsDto? Data)> GetOrderPaymentDetailsAsync(
+            long customerUserId,
+            string orderIdentifier,
+            decimal? requestedAmount = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(orderIdentifier))
+            {
+                return (400, "Order identifier is required.", null);
+            }
+
+            var connStr = _context.Database.GetConnectionString();
+            if (string.IsNullOrWhiteSpace(connStr))
+            {
+                return (500, "Database connection string is not configured.", null);
+            }
+
+            try
+            {
+                await using var conn = new MySqlConnector.MySqlConnection(connStr);
+                await conn.OpenAsync(cancellationToken);
+
+                await using var cmd = new MySqlConnector.MySqlCommand(
+                    "CALL sp_customer_order_payment_details_get(@p_customer, @p_order_id);", conn);
+                cmd.Parameters.AddWithValue("@p_customer", customerUserId);
+                cmd.Parameters.AddWithValue("@p_order_id", orderIdentifier.Trim());
+
+                await using var r = await cmd.ExecuteReaderAsync(cancellationToken);
+                if (!await r.ReadAsync(cancellationToken))
+                {
+                    return (404, "Order not found.", null);
+                }
+
+                string orderCode = ReadString(r, "order_code") ?? string.Empty;
+                long sellerId = r.GetInt64(r.GetOrdinal("seller_id"));
+                string sellerType = ReadString(r, "seller_type") ?? "Vendor";
+                string sellerName = ReadString(r, "seller_name") ?? $"{sellerType} #{sellerId}";
+                string? upiId = ReadString(r, "upi_id");
+                if (string.IsNullOrWhiteSpace(upiId)) upiId = null;
+                else upiId = upiId.Trim();
+
+                string? accHolder = ReadString(r, "account_holder_name");
+                string? bankName = ReadString(r, "bank_name");
+                string? branchName = ReadString(r, "branch_name");
+                string? accNumber = ReadString(r, "account_number");
+                string? ifsc = ReadString(r, "ifsc_code");
+                decimal orderTotal = r.GetDecimal(r.GetOrdinal("order_total"));
+                decimal verifiedPaid = r.GetDecimal(r.GetOrdinal("verified_paid_amount"));
+                decimal pendingAmount = r.GetDecimal(r.GetOrdinal("pending_verification_amount"));
+                decimal remaining = r.GetDecimal(r.GetOrdinal("remaining_balance"));
+                decimal availableToPay = r.GetDecimal(r.GetOrdinal("available_to_pay"));
+                string? paymentMethod = ReadString(r, "payment_method");
+                string paymentMode = ReadString(r, "payment_mode") ?? "Full";
+                string paymentStatus = ReadString(r, "payment_status") ?? "Unpaid";
+                bool canMakePayment = Convert.ToInt32(r.GetValue(r.GetOrdinal("can_make_payment"))) == 1;
+                string? restrictionReason = ReadString(r, "payment_restriction_reason");
+
+                if (requestedAmount.HasValue)
+                {
+                    if (!canMakePayment || availableToPay <= 0m)
+                    {
+                        return (400, restrictionReason ?? "This order is not eligible for online payment QR generation.", null);
+                    }
+
+                    if (requestedAmount.Value > availableToPay)
+                    {
+                        return (400,
+                            $"Requested QR amount ({requestedAmount.Value:0.00}) cannot exceed available payable balance ({availableToPay:0.00}).",
+                            null);
+                    }
+                }
+
+                decimal? qrAmount = canMakePayment && availableToPay > 0m
+                    ? (requestedAmount ?? availableToPay)
+                    : (decimal?)null;
+
+                string? upiQrData = upiId != null && qrAmount.HasValue
+                    ? AgriPurchaseBilling.Application.Helpers.PaymentCalculationHelper.BuildUpiPaymentIntent(
+                        upiId,
+                        sellerName,
+                        qrAmount.Value,
+                        orderCode,
+                        $"Order {orderCode}")
+                    : null;
+                string? upiQrImageBase64 = upiQrData != null
+                    ? AgriPurchaseBilling.Application.Helpers.PaymentCalculationHelper.GenerateUpiQrImageBase64(upiQrData)
+                    : null;
+
+                bool hasBank = !string.IsNullOrWhiteSpace(accNumber) && !string.IsNullOrWhiteSpace(ifsc);
+
+                var dto = new CustomerOrderPaymentDetailsDto
+                {
+                    OrderId = orderCode,
+                    VendorId = sellerId,
+                    SellerId = sellerId,
+                    SellerType = sellerType,
+                    SellerName = sellerName,
+                    UpiId = upiId,
+                    UpiQrData = upiQrData,
+                    UpiQrImageBase64 = upiQrImageBase64,
+                    QrAmount = qrAmount,
+                    IsUpiAvailable = upiId != null,
+                    IsBankTransferAvailable = hasBank,
+                    AmountPayable = availableToPay,
+                    OrderTotal = orderTotal,
+                    VerifiedPaidAmount = verifiedPaid,
+                    PendingVerificationAmount = pendingAmount,
+                    RemainingBalance = remaining,
+                    AvailableToPay = availableToPay,
+                    PaymentMethod = paymentMethod,
+                    PaymentMode = paymentMode,
+                    PaymentStatus = paymentStatus,
+                    CanMakePayment = canMakePayment,
+                    PaymentRestrictionReason = restrictionReason,
+                    BankDetails = !hasBank
+                        ? null
+                        : new CustomerCartVendorBankDetailsDto
+                        {
+                            AccountHolderName = !string.IsNullOrWhiteSpace(accHolder) ? accHolder : sellerName,
+                            BankName = bankName ?? string.Empty,
+                            BranchName = branchName ?? string.Empty,
+                            FullAccountNumber = accNumber!.Trim(),
+                            IfscCode = ifsc!.Trim()
+                        }
+                };
+
+                return (200, null, dto);
+            }
+            catch (MySqlConnector.MySqlException ex) when (ex.Number == 1644)
+            {
+                var (status, msg) = ParseSpError(ex.Message);
+                return (status, msg, null);
+            }
+        }
+
+        public async Task<(int StatusCode, string? ErrorMessage, CustomerOrderPaymentsSummaryDto? Data)> GetOrderPaymentsAsync(
             long customerUserId,
             string orderIdentifier,
             CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(orderIdentifier))
             {
-                return null;
+                return (400, "Order identifier is required.", null);
             }
 
-            string cleanId = orderIdentifier.Trim().ToLowerInvariant();
-            bool isNumeric = long.TryParse(cleanId, out long numericId);
-
-            var sale = await _context.VpSales.AsNoTracking()
-                .Where(s =>
-                    s.CustomerUserId == customerUserId &&
-                    s.OrderStatus.ToLower() != "draft" &&
-                    ((isNumeric && s.Id == numericId) || s.OrderCode.ToLower() == cleanId))
-                .Select(s => new { s.OrderCode, s.VendorId, s.MiddlemanId, s.TotalAmount })
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (sale == null)
+            var connStr = _context.Database.GetConnectionString();
+            if (string.IsNullOrWhiteSpace(connStr))
             {
-                return null;
+                return (500, "Database connection string is not configured.", null);
             }
 
-            if (sale.VendorId == 0 && sale.MiddlemanId.HasValue && sale.MiddlemanId.Value > 0)
+            try
             {
-                long mmUid = sale.MiddlemanId.Value;
-                var mmProfile = await _context.MiddlemanProfiles.AsNoTracking()
-                    .Where(mp => mp.UserId == mmUid)
-                    .FirstOrDefaultAsync(cancellationToken);
-                string mmSellerName = mmProfile != null && !string.IsNullOrWhiteSpace(mmProfile.RegisteredBusinessName)
-                    ? mmProfile.RegisteredBusinessName
-                    : (mmProfile != null && !string.IsNullOrWhiteSpace(mmProfile.OwnerName) ? mmProfile.OwnerName : $"Middleman #{mmUid}");
-                string accNo = (mmProfile?.AccountNumber ?? string.Empty).Trim();
-                bool hasBank = mmProfile != null && !string.IsNullOrWhiteSpace(accNo) && !string.IsNullOrWhiteSpace(mmProfile.IfscCode);
+                await using var conn = new MySqlConnector.MySqlConnection(connStr);
+                await conn.OpenAsync(cancellationToken);
 
-                return new CustomerOrderPaymentDetailsDto
+                await using var cmd = new MySqlConnector.MySqlCommand(
+                    "CALL sp_customer_order_payments_get(@p_customer, @p_order_id);", conn);
+                cmd.Parameters.AddWithValue("@p_customer", customerUserId);
+                cmd.Parameters.AddWithValue("@p_order_id", orderIdentifier.Trim());
+
+                await using var r = await cmd.ExecuteReaderAsync(cancellationToken);
+                if (!await r.ReadAsync(cancellationToken))
                 {
-                    OrderId = sale.OrderCode,
-                    VendorId = mmUid,
-                    SellerName = mmSellerName,
-                    AmountPayable = sale.TotalAmount,
-                    BankDetails = !hasBank
-                        ? null
-                        : new CustomerCartVendorBankDetailsDto
-                        {
-                            AccountHolderName = !string.IsNullOrWhiteSpace(mmProfile!.AccountHolderName) ? mmProfile.AccountHolderName : mmSellerName,
-                            BankName = mmProfile.BankName ?? string.Empty,
-                            BranchName = mmProfile.BranchName ?? string.Empty,
-                            FullAccountNumber = accNo,
-                            IfscCode = mmProfile.IfscCode ?? string.Empty
-                        }
+                    return (404, "Order not found.", null);
+                }
+
+                var summary = new CustomerOrderPaymentsSummaryDto
+                {
+                    OrderId = r.GetInt64(r.GetOrdinal("order_id")),
+                    OrderCode = ReadString(r, "order_code") ?? string.Empty,
+                    SellerId = r.GetInt64(r.GetOrdinal("seller_id")),
+                    SellerType = ReadString(r, "seller_type") ?? string.Empty,
+                    SellerName = ReadString(r, "seller_name") ?? string.Empty,
+                    OrderTotal = r.GetDecimal(r.GetOrdinal("order_total")),
+                    VerifiedPaidAmount = r.GetDecimal(r.GetOrdinal("verified_paid_amount")),
+                    PendingVerificationAmount = r.GetDecimal(r.GetOrdinal("pending_verification_amount")),
+                    RemainingBalance = r.GetDecimal(r.GetOrdinal("remaining_balance")),
+                    AvailableToPay = r.GetDecimal(r.GetOrdinal("available_to_pay")),
+                    PaymentMethod = ReadString(r, "payment_method"),
+                    PaymentMode = ReadString(r, "payment_mode") ?? "Full",
+                    PaymentStatus = ReadString(r, "payment_status") ?? "Unpaid",
+                    CanMakePayment = Convert.ToInt32(r.GetValue(r.GetOrdinal("can_make_payment"))) == 1,
+                    PaymentRestrictionReason = ReadString(r, "payment_restriction_reason")
                 };
-            }
 
-            var vendorProfile = await _context.VendorProfiles.AsNoTracking()
-                .Where(vp => vp.VendorId == sale.VendorId)
-                .OrderBy(vp => vp.Id)
-                .Select(vp => new { vp.Id, vp.BusinessName })
-                .FirstOrDefaultAsync(cancellationToken);
-
-            string sellerName = vendorProfile != null && !string.IsNullOrWhiteSpace(vendorProfile.BusinessName)
-                ? vendorProfile.BusinessName
-                : await _context.Vendors.AsNoTracking()
-                    .Where(v => v.Id == sale.VendorId)
-                    .Select(v => v.VendorCode)
-                    .FirstOrDefaultAsync(cancellationToken) ?? $"Vendor #{sale.VendorId}";
-
-            var primaryBank = vendorProfile == null
-                ? null
-                : await _context.VendorBankAccounts.AsNoTracking()
-                    .Where(b => b.VendorProfileId == vendorProfile.Id && b.IsPrimary)
-                    .OrderBy(b => b.Id)
-                    .FirstOrDefaultAsync(cancellationToken);
-
-            return new CustomerOrderPaymentDetailsDto
-            {
-                OrderId = sale.OrderCode,
-                VendorId = sale.VendorId,
-                SellerName = sellerName,
-                AmountPayable = sale.TotalAmount,
-                BankDetails = primaryBank == null
-                    ? null
-                    : new CustomerCartVendorBankDetailsDto
+                if (await r.NextResultAsync(cancellationToken))
+                {
+                    while (await r.ReadAsync(cancellationToken))
                     {
-                        AccountHolderName = primaryBank.AccountHolderName,
-                        BankName = primaryBank.BankName,
-                        BranchName = primaryBank.BranchName,
-                        FullAccountNumber = (primaryBank.AccountNumber ?? string.Empty).Trim(),
-                        IfscCode = primaryBank.IfscCode
+                        summary.Attempts.Add(new CustomerPaymentAttemptDto
+                        {
+                            AttemptId = r.GetInt64(r.GetOrdinal("attempt_id")),
+                            AttemptNumber = r.GetInt32(r.GetOrdinal("attempt_number")),
+                            Amount = r.GetDecimal(r.GetOrdinal("amount")),
+                            PaymentMethod = ReadString(r, "payment_method") ?? string.Empty,
+                            TransactionReference = ReadString(r, "transaction_reference"),
+                            TransactionDate = ReadNullableDateTime(r, "transaction_date"),
+                            SubmittedAt = r.GetDateTime(r.GetOrdinal("submitted_at")),
+                            VerificationStatus = ReadString(r, "verification_status") ?? string.Empty,
+                            VerifiedAt = ReadNullableDateTime(r, "verified_at"),
+                            RejectedAt = ReadNullableDateTime(r, "rejected_at"),
+                            RejectionReason = ReadString(r, "rejection_reason"),
+                            AttemptSource = ReadString(r, "attempt_source")
+                        });
                     }
-            };
+                }
+
+                return (200, null, summary);
+            }
+            catch (MySqlConnector.MySqlException ex) when (ex.Number == 1644)
+            {
+                var (status, msg) = ParseSpError(ex.Message);
+                return (status, msg, null);
+            }
         }
 
-        private static string? ResolvePaymentMethodFromTerms(string? paymentTerms)
+        public async Task<List<CustomerOrderPaymentBatchSummaryDto>> GetPaymentSummariesBatchAsync(
+            long customerUserId,
+            IEnumerable<string> orderCodes,
+            CancellationToken cancellationToken = default)
         {
-            if (string.IsNullOrWhiteSpace(paymentTerms)) return null;
-            string t = paymentTerms.Trim();
-            if (t.Equals("COD", StringComparison.OrdinalIgnoreCase) ||
-                t.Contains("Cash on Delivery", StringComparison.OrdinalIgnoreCase))
+            var distinctCodes = orderCodes?
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Select(c => c.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList() ?? new List<string>();
+
+            var results = new List<CustomerOrderPaymentBatchSummaryDto>();
+            if (distinctCodes.Count == 0 || customerUserId <= 0)
             {
-                return "COD";
+                return results;
             }
-            if (t.Equals("BankTransfer", StringComparison.OrdinalIgnoreCase) ||
-                t.Contains("Bank Transfer", StringComparison.OrdinalIgnoreCase))
+
+            var connStr = _context.Database.GetConnectionString();
+            if (string.IsNullOrWhiteSpace(connStr))
             {
-                return "BankTransfer";
+                return results;
             }
-            if (t.Equals("UPI", StringComparison.OrdinalIgnoreCase))
+
+            try
             {
-                return "UPI";
+                await using var conn = new MySqlConnector.MySqlConnection(connStr);
+                await conn.OpenAsync(cancellationToken);
+
+                await using var cmd = new MySqlConnector.MySqlCommand(
+                    "CALL sp_customer_order_payment_summaries_batch(@p_customer, @p_codes);", conn);
+                cmd.Parameters.AddWithValue("@p_customer", customerUserId);
+                cmd.Parameters.AddWithValue("@p_codes", string.Join(",", distinctCodes));
+
+                await using var r = await cmd.ExecuteReaderAsync(cancellationToken);
+                while (await r.ReadAsync(cancellationToken))
+                {
+                    results.Add(new CustomerOrderPaymentBatchSummaryDto
+                    {
+                        SellerType = ReadString(r, "seller_type") ?? string.Empty,
+                        SellerId = r.GetInt64(r.GetOrdinal("seller_id")),
+                        OrderCode = ReadString(r, "order_code") ?? string.Empty,
+                        SaleId = ReadNullableInt64(r, "sale_id"),
+                        CustomerFarmerOrderLinkId = ReadNullableInt64(r, "customer_farmer_order_link_id"),
+                        PaymentMethod = ReadString(r, "payment_method"),
+                        PaymentMode = ReadString(r, "payment_mode") ?? "Full",
+                        PaymentStatus = ReadString(r, "payment_status") ?? "Unpaid",
+                        VerifiedPaidAmount = r.GetDecimal(r.GetOrdinal("verified_paid_amount")),
+                        PendingVerificationAmount = r.GetDecimal(r.GetOrdinal("pending_verification_amount"))
+                    });
+                }
             }
-            return null;
+            catch
+            {
+                // Graceful fallback if batch enrichment SP is unavailable
+            }
+
+            return results;
         }
 
-        public async Task<(bool Found, bool Eligible, string? ErrorMessage, SubmitOrderPaymentReferenceResponseDto? Data)> SubmitPaymentReferenceAsync(
+        private static string? ResolvePaymentMethodFromTerms(string? paymentTerms) =>
+            AgriPurchaseBilling.Application.Helpers.PaymentCalculationHelper.NormalizePaymentMethod(paymentTerms);
+
+        public async Task<(int StatusCode, string? ErrorMessage, CustomerPaymentSubmitResultDto? Data)> SubmitPaymentReferenceAsync(
             long customerUserId,
             string orderIdentifier,
             string? paymentMethod,
             string transactionReference,
             DateTime transactionDate,
             decimal? amount,
+            string? clientRequestId,
             CancellationToken cancellationToken = default)
         {
-            string cleanId = orderIdentifier.Trim().ToLowerInvariant();
-            bool hasNumericId = long.TryParse(cleanId, out long numericId);
-
-            var sale = await _context.VpSales
-                .FirstOrDefaultAsync(
-                    s => s.CustomerUserId == customerUserId &&
-                         s.OrderStatus.ToLower() != "draft" &&
-                         ((hasNumericId && s.Id == numericId) || s.OrderCode.ToLower() == cleanId),
-                    cancellationToken);
-
-            if (sale == null)
+            var connStr = _context.Database.GetConnectionString();
+            if (string.IsNullOrWhiteSpace(connStr))
             {
-                return (false, false, "Order not found.", null);
+                return (500, "Database connection string is not configured.", null);
             }
 
-            if (string.Equals(sale.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase))
+            CustomerPaymentSubmitResultDto? submitResult = null;
+            try
             {
-                return (true, false, "Order payment is already marked as Paid.", null);
-            }
+                await using var conn = new MySqlConnector.MySqlConnection(connStr);
+                await conn.OpenAsync(cancellationToken);
 
-            string resolvedMethod = ResolvePaymentMethodFromTerms(sale.PaymentTerms) ?? (string.IsNullOrWhiteSpace(paymentMethod) ? "BankTransfer" : paymentMethod.Trim());
-            if (string.Equals(resolvedMethod, "COD", StringComparison.OrdinalIgnoreCase))
-            {
-                return (true, false, "Cash on Delivery orders do not accept bank transfer reference submission.", null);
-            }
+                await using var cmd = new MySqlConnector.MySqlCommand(
+                    "CALL sp_customer_order_payment_submit(@p_customer, @p_order_id, @p_method, @p_amount, @p_ref, @p_date, @p_req_id);",
+                    conn);
+                cmd.Parameters.AddWithValue("@p_customer", customerUserId);
+                cmd.Parameters.AddWithValue("@p_order_id", orderIdentifier.Trim());
+                cmd.Parameters.AddWithValue("@p_method", string.IsNullOrWhiteSpace(paymentMethod) ? DBNull.Value : paymentMethod.Trim());
+                cmd.Parameters.AddWithValue("@p_amount", amount.HasValue ? Math.Round(amount.Value, 2, MidpointRounding.AwayFromZero) : DBNull.Value);
+                cmd.Parameters.AddWithValue("@p_ref", transactionReference.Trim());
+                cmd.Parameters.AddWithValue("@p_date", transactionDate);
+                cmd.Parameters.AddWithValue("@p_req_id", string.IsNullOrWhiteSpace(clientRequestId) ? DBNull.Value : clientRequestId.Trim());
 
-            // Validate amount against remaining balance without prematurely crediting AmountReceived
-            // before Vendor verification (sp_vp_order_payment_attempt_verify credits verified amounts).
-            decimal outstandingBefore = Math.Max(0m, sale.TotalAmount - sale.AmountReceived);
-            decimal submittedAmount = amount.HasValue ? Math.Round(amount.Value, 2) : outstandingBefore;
-            if (submittedAmount <= 0m)
-            {
-                return (true, false, "Payment amount must be greater than zero.", null);
-            }
-            if (submittedAmount > outstandingBefore + 0.01m)
-            {
-                return (true, false, $"Payment amount cannot exceed the outstanding balance of {outstandingBefore:0.##}.", null);
-            }
-
-            bool isPartial = submittedAmount < sale.TotalAmount;
-            sale.PaymentStatus = "Pending Verification";
-            sale.UpdatedAt = DateTime.UtcNow;
-
-            var now = DateTime.UtcNow;
-            bool isMiddlemanOrder = sale.VendorId == 0 && sale.MiddlemanId.HasValue && sale.MiddlemanId.Value > 0;
-            string paymentSellerType = isMiddlemanOrder ? "Middleman" : "Vendor";
-            long paymentSellerId = isMiddlemanOrder ? sale.MiddlemanId!.Value : sale.VendorId;
-
-            var payment = await _context.CustomerPayments
-                .FirstOrDefaultAsync(
-                    p => p.SellerType == paymentSellerType && p.OrderCode == sale.OrderCode,
-                    cancellationToken);
-
-            if (payment == null)
-            {
-                payment = new Domain.Entities.CustomerPayment
+                await using var r = await cmd.ExecuteReaderAsync(cancellationToken);
+                if (!await r.ReadAsync(cancellationToken))
                 {
-                    SellerType = paymentSellerType,
-                    SellerId = paymentSellerId,
-                    OrderCode = sale.OrderCode,
-                    SaleId = sale.Id,
-                    CustomerUserId = customerUserId,
-                    PaymentMethod = resolvedMethod,
-                    PaymentMode = isPartial ? "Partial" : "Full",
-                    PaymentStatus = "Pending Verification",
-                    Amount = sale.TotalAmount,
-                    LegacyConfirmedBaseline = sale.AmountReceived,
-                    LatestTransactionReference = transactionReference,
-                    LatestTransactionDate = transactionDate,
-                    CreatedAt = now,
-                    UpdatedAt = now
+                    return (500, "Failed to record payment reference.", null);
+                }
+
+                string orderCode = ReadString(r, "order_code") ?? string.Empty;
+                string sellerType = ReadString(r, "seller_type") ?? "Vendor";
+                long sellerId = r.GetInt64(r.GetOrdinal("seller_id"));
+                long sellerUserId = r.GetInt64(r.GetOrdinal("seller_user_id"));
+                string sellerName = ReadString(r, "seller_name") ?? $"{sellerType} #{sellerId}";
+                long attemptId = r.GetInt64(r.GetOrdinal("attempt_id"));
+                int attemptNumber = r.GetInt32(r.GetOrdinal("attempt_number"));
+                string resolvedMethod = ReadString(r, "payment_method") ?? "BankTransfer";
+                string paymentMode = ReadString(r, "payment_mode") ?? "Full";
+                string paymentStatus = ReadString(r, "payment_status") ?? "Pending Verification";
+                string trRef = ReadString(r, "transaction_reference") ?? transactionReference.Trim();
+                DateTime trDate = ReadNullableDateTime(r, "transaction_date") ?? transactionDate;
+                decimal submittedAmount = r.GetDecimal(r.GetOrdinal("submitted_amount"));
+                decimal orderTotal = r.GetDecimal(r.GetOrdinal("order_total"));
+                decimal verifiedPaid = r.GetDecimal(r.GetOrdinal("verified_paid_amount"));
+                decimal pendingAmount = r.GetDecimal(r.GetOrdinal("pending_verification_amount"));
+                decimal remainingBalance = r.GetDecimal(r.GetOrdinal("remaining_balance"));
+                decimal availableToPay = r.GetDecimal(r.GetOrdinal("available_to_pay"));
+                bool canMakePayment = Convert.ToInt32(r.GetValue(r.GetOrdinal("can_make_payment"))) == 1;
+                bool isReplay = Convert.ToInt32(r.GetValue(r.GetOrdinal("is_idempotent_replay"))) == 1;
+
+                submitResult = new CustomerPaymentSubmitResultDto
+                {
+                    SellerUserId = sellerUserId,
+                    SellerName = sellerName,
+                    Response = new SubmitOrderPaymentReferenceResponseDto
+                    {
+                        OrderId = orderCode,
+                        PaymentMethod = resolvedMethod,
+                        PaymentStatus = paymentStatus,
+                        TransactionReference = trRef,
+                        TransactionDate = trDate,
+                        AmountPaid = verifiedPaid,
+                        RemainingBalance = remainingBalance,
+                        SellerType = sellerType,
+                        SellerId = sellerId,
+                        AttemptId = attemptId,
+                        AttemptNumber = attemptNumber,
+                        PaymentMode = paymentMode,
+                        SubmittedAmount = submittedAmount,
+                        OrderTotal = orderTotal,
+                        VerifiedPaidAmount = verifiedPaid,
+                        PendingVerificationAmount = pendingAmount,
+                        AvailableToPay = availableToPay,
+                        CanMakePayment = canMakePayment,
+                        IsIdempotentReplay = isReplay
+                    }
                 };
-                _context.CustomerPayments.Add(payment);
-                await _context.SaveChangesAsync(cancellationToken);
             }
-            else
+            catch (MySqlConnector.MySqlException ex) when (ex.Number == 1644)
             {
-                payment.PaymentMethod = resolvedMethod;
-                if (isPartial) payment.PaymentMode = "Partial";
-                payment.PaymentStatus = "Pending Verification";
-                payment.LatestTransactionReference = transactionReference;
-                payment.LatestTransactionDate = transactionDate;
-                payment.RejectionReason = null;
-                payment.UpdatedAt = now;
+                var (status, msg) = ParseSpError(ex.Message);
+                return (status, msg, null);
+            }
+            catch (MySqlConnector.MySqlException ex) when (ex.Number == 1062)
+            {
+                return (409, "A conflicting payment submission was detected. Please refresh and try again.", null);
             }
 
-            int lastAttempt = await _context.CustomerPaymentAttempts
-                .Where(a => a.CustomerPaymentId == payment.Id)
-                .MaxAsync(a => (int?)a.AttemptNumber, cancellationToken) ?? 0;
-
-            _context.CustomerPaymentAttempts.Add(new Domain.Entities.CustomerPaymentAttempt
+            if (submitResult != null && submitResult.Response.IsIdempotentReplay != true)
             {
-                CustomerPaymentId = payment.Id,
-                SellerType = paymentSellerType,
-                SellerId = paymentSellerId,
-                AttemptNumber = lastAttempt + 1,
-                PaymentMethod = resolvedMethod,
-                Amount = submittedAmount,
-                TransactionReference = transactionReference,
-                TransactionDate = transactionDate,
-                AttemptStatus = "Pending Verification",
-                AttemptSource = "OrderDetail",
-                SubmittedAt = now
-            });
+                await TryNotifySellerPaymentSubmittedAsync(submitResult, cancellationToken);
+            }
 
-            await _context.SaveChangesAsync(cancellationToken);
+            return (200, null, submitResult);
+        }
 
-            if (string.Equals(paymentSellerType, "Vendor", StringComparison.OrdinalIgnoreCase) && paymentSellerId > 0)
+        private async Task TryNotifySellerPaymentSubmittedAsync(
+            CustomerPaymentSubmitResultDto submitResult,
+            CancellationToken cancellationToken)
+        {
+            var r = submitResult.Response;
+            var now = DateTime.UtcNow;
+            string orderCode = r.OrderId;
+            string utr = r.TransactionReference;
+            decimal amt = r.SubmittedAmount ?? 0m;
+            string sellerType = r.SellerType ?? "Vendor";
+            long sellerId = r.SellerId ?? 0L;
+
+            try
             {
-                try
+                if (string.Equals(sellerType, "Vendor", StringComparison.OrdinalIgnoreCase) && sellerId > 0)
                 {
                     await _context.Database.ExecuteSqlInterpolatedAsync($@"
                         INSERT INTO `vp_notifications` (`vendor_id`, `title`, `description`, `category`, `priority`, `reference_code`, `module_link`, `is_read`, `created_at`)
-                        VALUES ({paymentSellerId}, {$"Payment Reference Submitted - {sale.OrderCode}"},
-                                {$"Customer submitted UTR {transactionReference} for Rs. {submittedAmount:0.00} on order {sale.OrderCode}. Pending your verification."},
-                                'Payments', 'High', {sale.OrderCode}, '/vendor/orders', 0, {now});", cancellationToken);
+                        VALUES ({sellerId}, {$"Payment Reference Submitted - {orderCode}"},
+                                {$"Customer submitted UTR {utr} for Rs. {amt:0.00} on order {orderCode} (Attempt #{r.AttemptNumber}). Pending your verification."},
+                                'Payments', 'High', {orderCode}, '/vendor/orders', 0, {now});", cancellationToken);
                 }
-                catch
+                else if (string.Equals(sellerType, "Middleman", StringComparison.OrdinalIgnoreCase) && sellerId > 0)
                 {
-                    // Non-blocking notification
+                    await _context.Database.ExecuteSqlInterpolatedAsync($@"
+                        INSERT INTO `MiddlemanNotifications` (`UserId`, `Title`, `Description`, `Category`, `Priority`, `ActorName`, `ReferenceNumber`, `ModuleUrl`, `IsRead`, `CreatedAt`)
+                        VALUES ({sellerId}, {$"Payment Reference Submitted - {orderCode}"},
+                                {$"Customer submitted UTR {utr} for Rs. {amt:0.00} on order {orderCode} (Attempt #{r.AttemptNumber}). Pending your verification."},
+                                'Payments', 'High', 'Customer', {orderCode}, '/middleman/sales-history', 0, {now});", cancellationToken);
+                }
+                else if (string.Equals(sellerType, "Farmer", StringComparison.OrdinalIgnoreCase) && sellerId > 0)
+                {
+                    string notifCode = $"FN-PAY-{now:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
+                    await _context.Database.ExecuteSqlInterpolatedAsync($@"
+                        INSERT INTO `farmer_notifications` (`notification_code`, `farmer_id`, `title`, `detail`, `category`, `type`, `target_page`, `target_id`, `is_read`, `is_active`, `created_at`, `updated_at`)
+                        VALUES ({notifCode}, {sellerId}, {$"Payment Reference Submitted - {orderCode}"},
+                                {$"Customer submitted UTR {utr} for Rs. {amt:0.00} on order {orderCode} (Attempt #{r.AttemptNumber}). Pending your verification."},
+                                'payments', 'Payment', 'orders', {orderCode}, 0, 1, {now}, {now});", cancellationToken);
                 }
             }
-
-            return (true, true, null, new SubmitOrderPaymentReferenceResponseDto
+            catch
             {
-                OrderId = sale.OrderCode,
-                PaymentMethod = resolvedMethod,
-                PaymentStatus = sale.PaymentStatus,
-                TransactionReference = transactionReference,
-                TransactionDate = transactionDate,
-                AmountPaid = sale.AmountReceived,
-                RemainingBalance = Math.Max(0m, sale.TotalAmount - sale.AmountReceived)
-            });
+                // Non-blocking notification
+            }
+        }
+
+        private static (int StatusCode, string Message) ParseSpError(string? rawMessage)
+        {
+            string raw = rawMessage ?? "Payment operation failed.";
+            if (raw.StartsWith("404|", StringComparison.Ordinal)) return (404, raw[4..]);
+            if (raw.StartsWith("409|", StringComparison.Ordinal)) return (409, raw[4..]);
+            if (raw.StartsWith("400|", StringComparison.Ordinal)) return (400, raw[4..]);
+            return (400, raw);
+        }
+
+        private static string? ReadString(System.Data.Common.DbDataReader r, string col)
+        {
+            int ord = r.GetOrdinal(col);
+            return r.IsDBNull(ord) ? null : r.GetString(ord);
+        }
+
+        private static DateTime? ReadNullableDateTime(System.Data.Common.DbDataReader r, string col)
+        {
+            int ord = r.GetOrdinal(col);
+            return r.IsDBNull(ord) ? null : r.GetDateTime(ord);
+        }
+
+        private static long? ReadNullableInt64(System.Data.Common.DbDataReader r, string col)
+        {
+            int ord = r.GetOrdinal(col);
+            return r.IsDBNull(ord) ? null : r.GetInt64(ord);
         }
     }
 }

@@ -12,6 +12,7 @@ namespace AgriPurchaseBilling.Application.Interfaces
         Task<List<VendorBankAccount>> GetAllPrimaryBanksAsync(CancellationToken cancellationToken = default);
         Task<VendorBankAccount?> GetPrimaryBankAsync(long vendorProfileId, CancellationToken cancellationToken = default);
         Task<bool> UpsertBankAsync(long vendorProfileId, UpdateVendorBankDetailsRequest request, CancellationToken cancellationToken = default);
+        Task<bool> UpsertUpiAsync(long vendorProfileId, string? upiId, CancellationToken cancellationToken = default);
         Task<bool> IsMobileInUseAsync(long userId, string mobile, CancellationToken cancellationToken = default);
         Task<bool> HasRecentMobileChangeOtpAsync(long userId, DateTime sinceUtc, CancellationToken cancellationToken = default);
         Task<bool> UpdateMobileWithHistoryAsync(long userId, string mobile, CancellationToken cancellationToken = default);

@@ -244,6 +244,48 @@ namespace AgriPurchaseBilling.Api.Controllers
         }
 
         // ------------------------------------------------------------------
+        // UPI ID & direct QR configuration (strictly JWT-scoped)
+        // ------------------------------------------------------------------
+
+        /// <summary>Retrieves the logged-in vendor's saved UPI ID and generated UPI QR payload/image.</summary>
+        [HttpGet("upi")]
+        [ProducesResponseType(typeof(ApiResponse<VendorUpiDetailsDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        public async Task<IActionResult> GetUpiDetails(CancellationToken cancellationToken)
+        {
+            if (CurrentUserId is not long userId) return Unauthorized();
+
+            var details = await _profileService.GetUpiDetailsAsync(userId, cancellationToken);
+            return details == null
+                ? NotFound(ApiResponse<VendorUpiDetailsDto>.Fail("Vendor profile not found."))
+                : Ok(ApiResponse<VendorUpiDetailsDto>.Ok(details, "UPI details retrieved successfully."));
+        }
+
+        /// <summary>Saves, updates, or clears the logged-in vendor's optional UPI ID without modifying bank details.</summary>
+        [HttpPut("upi")]
+        [ProducesResponseType(typeof(ApiResponse<VendorUpiDetailsDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<VendorUpiDetailsDto>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        public async Task<IActionResult> UpdateUpiDetails(
+            [FromBody] UpdateVendorUpiRequest request,
+            CancellationToken cancellationToken)
+        {
+            if (CurrentUserId is not long userId) return Unauthorized();
+
+            try
+            {
+                var details = await _profileService.UpdateUpiDetailsAsync(userId, request, cancellationToken);
+                return details == null
+                    ? NotFound(ApiResponse<VendorUpiDetailsDto>.Fail("Vendor profile not found."))
+                    : Ok(ApiResponse<VendorUpiDetailsDto>.Ok(details, "UPI details updated successfully."));
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(ApiResponse<VendorUpiDetailsDto>.Fail(ex.Message));
+            }
+        }
+
+        // ------------------------------------------------------------------
         // Mobile number change (OTP-verified)
         // ------------------------------------------------------------------
 

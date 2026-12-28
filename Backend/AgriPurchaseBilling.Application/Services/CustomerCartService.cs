@@ -383,7 +383,7 @@ namespace AgriPurchaseBilling.Application.Services
                 var ordersToInsert = new List<VpSale>();
                 var confirmationsToInsert = new List<VpOtpConfirmation>();
                 var notificationsToInsert = new List<CustomerNotification>();
-                var checkoutPaymentsToInsert = new List<(VpSale Order, string PaymentMethod, string TransactionReference)>();
+                var checkoutPaymentsToInsert = new List<(VpSale Order, string PaymentMethod, string TransactionReference, string PaymentMode, decimal PaymentAmount)>();
                 var orderSummaryDtos = new List<CustomerOrderSummaryDto>();
                 var checkoutOtpDtos = new List<CustomerCheckoutOtpDto>();
 
@@ -491,7 +491,12 @@ namespace AgriPurchaseBilling.Application.Services
                     ordersToInsert.Add(sale);
                     if (hasCheckoutUtr)
                     {
-                        checkoutPaymentsToInsert.Add((sale, resolvedPaymentMethod, submittedUtr!));
+                        decimal attemptAmt = string.Equals(vendorPayment?.PaymentMode, "Partial", StringComparison.OrdinalIgnoreCase) &&
+                                             vendorPayment?.PaymentAmount > 0m
+                            ? Math.Min(totalAmount, Math.Round(vendorPayment.PaymentAmount.Value, 2, MidpointRounding.AwayFromZero))
+                            : totalAmount;
+                        string payMode = attemptAmt < totalAmount ? "Partial" : "Full";
+                        checkoutPaymentsToInsert.Add((sale, resolvedPaymentMethod, submittedUtr!, payMode, attemptAmt));
                     }
 
                     string productSummary = string.Join(", ", saleItems.Select(s => s.ProductName));

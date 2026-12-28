@@ -615,14 +615,18 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                         throw new VendorPortalException(404, "Order not found.");
                     }
 
+                    var verifiedPaid = r.GetDecimal(r.GetOrdinal("verified_paid_amount"));
+                    var pendingAmt = r.GetDecimal(r.GetOrdinal("pending_verification_amount"));
+                    var orderTotal = r.GetDecimal(r.GetOrdinal("order_total"));
                     var summary = new OrderPaymentsSummaryDto
                     {
                         OrderId = r.GetInt64(r.GetOrdinal("order_id")),
                         OrderCode = r.GetString(r.GetOrdinal("order_code")),
-                        OrderTotal = r.GetDecimal(r.GetOrdinal("order_total")),
-                        VerifiedPaidAmount = r.GetDecimal(r.GetOrdinal("verified_paid_amount")),
-                        PendingVerificationAmount = r.GetDecimal(r.GetOrdinal("pending_verification_amount")),
+                        OrderTotal = orderTotal,
+                        VerifiedPaidAmount = verifiedPaid,
+                        PendingVerificationAmount = pendingAmt,
                         RemainingBalance = r.GetDecimal(r.GetOrdinal("remaining_balance")),
+                        AvailableToPay = TryGetDecimal(r, "available_to_pay", Math.Max(0m, orderTotal - verifiedPaid - pendingAmt)),
                         PaymentMode = r.IsDBNull(r.GetOrdinal("payment_mode")) ? "Full" : r.GetString(r.GetOrdinal("payment_mode")),
                         PaymentStatus = r.IsDBNull(r.GetOrdinal("payment_status")) ? string.Empty : r.GetString(r.GetOrdinal("payment_status"))
                     };
@@ -697,9 +701,45 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             AttemptStatus = r.GetString(r.GetOrdinal("attempt_status")),
             PaymentStatus = r.GetString(r.GetOrdinal("payment_status")),
             VerifiedPaidAmount = r.GetDecimal(r.GetOrdinal("verified_paid_amount")),
+            PendingVerificationAmount = TryGetDecimal(r, "pending_verification_amount", 0m),
             RemainingBalance = r.GetDecimal(r.GetOrdinal("remaining_balance")),
-            AlreadyVerified = Convert.ToInt32(r.GetValue(r.GetOrdinal("already_verified"))) == 1
+            AvailableToPay = TryGetDecimal(r, "available_to_pay", 0m),
+            AlreadyVerified = Convert.ToInt32(r.GetValue(r.GetOrdinal("already_verified"))) == 1,
+            CustomerUserId = TryGetNullableInt64(r, "customer_user_id"),
+            OrderCode = TryGetString(r, "order_code"),
+            TransactionReference = TryGetString(r, "transaction_reference"),
+            EffectiveAmount = TryGetDecimal(r, "effective_amount", 0m)
         };
+
+        private static bool HasColumn(System.Data.Common.DbDataReader r, string name)
+        {
+            for (int i = 0; i < r.FieldCount; i++)
+            {
+                if (string.Equals(r.GetName(i), name, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        private static decimal TryGetDecimal(System.Data.Common.DbDataReader r, string name, decimal fallback)
+        {
+            if (!HasColumn(r, name)) return fallback;
+            int ord = r.GetOrdinal(name);
+            return r.IsDBNull(ord) ? fallback : r.GetDecimal(ord);
+        }
+
+        private static long? TryGetNullableInt64(System.Data.Common.DbDataReader r, string name)
+        {
+            if (!HasColumn(r, name)) return null;
+            int ord = r.GetOrdinal(name);
+            return r.IsDBNull(ord) ? null : r.GetInt64(ord);
+        }
+
+        private static string? TryGetString(System.Data.Common.DbDataReader r, string name)
+        {
+            if (!HasColumn(r, name)) return null;
+            int ord = r.GetOrdinal(name);
+            return r.IsDBNull(ord) ? null : r.GetString(ord);
+        }
     }
 
     // =============================================================

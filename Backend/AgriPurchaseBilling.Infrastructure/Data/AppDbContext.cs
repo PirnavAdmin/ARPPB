@@ -330,6 +330,7 @@ namespace AgriPurchaseBilling.Infrastructure.Data
                 entity.Property(e => e.AccountNumber).HasMaxLength(34);
                 entity.Property(e => e.IfscCode).HasMaxLength(11);
                 entity.Property(e => e.BranchName).HasMaxLength(100);
+                entity.Property(e => e.UpiId).HasColumnName("UpiId").HasMaxLength(255);
 
                 entity.Property(e => e.CreatedAt)
                     .HasDefaultValueSql("CURRENT_TIMESTAMP(6)");
@@ -423,6 +424,7 @@ namespace AgriPurchaseBilling.Infrastructure.Data
                 entity.Property(e => e.BranchName).HasColumnName("branch_name").IsRequired().HasMaxLength(150);
                 entity.Property(e => e.AccountNumber).HasColumnName("account_number").IsRequired().HasMaxLength(20);
                 entity.Property(e => e.IfscCode).HasColumnName("ifsc_code").IsRequired().HasMaxLength(11);
+                entity.Property(e => e.UpiId).HasColumnName("upi_id").HasMaxLength(255);
                 entity.Property(e => e.IsPrimary).HasColumnName("is_primary").HasDefaultValue(true);
                 entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP(6)");
                 entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6)");

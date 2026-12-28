@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AgriPurchaseBilling.Application.DTOs;
@@ -8,16 +7,24 @@ using AgriPurchaseBilling.Application.Interfaces;
 using AgriPurchaseBilling.Domain.Entities;
 using AgriPurchaseBilling.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using MySqlConnector;
 
 namespace AgriPurchaseBilling.Infrastructure.Services
 {
+    /// <summary>
+    /// Farmer payment summary, verification, and rejection backed by transactional
+    /// MariaDB stored procedures (sp_farmer_order_payments_get / _verify / _reject).
+    /// Supports both confirmed farmer_my_sales and pre-OTP FS- farmer_sell_products.
+    /// </summary>
     public sealed class FarmerPaymentService : IFarmerPaymentService
     {
         private readonly AppDbContext _db;
+        private readonly ICustomerNotificationRepository _customerNotifications;
 
-        public FarmerPaymentService(AppDbContext db)
+        public FarmerPaymentService(AppDbContext db, ICustomerNotificationRepository customerNotifications)
         {
             _db = db;
+            _customerNotifications = customerNotifications;
         }
 
         public async Task<ApiResponse<FarmerOrderPaymentDetailsDto>> GetOrderPaymentsAsync(
@@ -25,30 +32,26 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             string orderIdOrCode,
             CancellationToken ct = default)
         {
-            var farmer = await _db.Farmers.AsNoTracking()
-                .FirstOrDefaultAsync(f => f.UserId == userId, ct);
-            if (farmer == null)
-                return ApiResponse<FarmerOrderPaymentDetailsDto>.Fail("Farmer profile not found.");
+            var connStr = _db.Database.GetConnectionString();
+            if (string.IsNullOrWhiteSpace(connStr))
+            {
+                return ApiResponse<FarmerOrderPaymentDetailsDto>.Fail("500|Database connection string is not configured.");
+            }
 
-            var sale = await FindFarmerSaleAsync(farmer.Id, orderIdOrCode, asNoTracking: true, ct);
-            if (sale == null)
-                return ApiResponse<FarmerOrderPaymentDetailsDto>.Fail("Order not found.");
+            try
+            {
+                await using var conn = new MySqlConnection(connStr);
+                await conn.OpenAsync(ct);
 
-            var payment = await _db.CustomerPayments.AsNoTracking()
-                .FirstOrDefaultAsync(p =>
-                    p.SellerType == "Farmer" &&
-                    p.SellerId == farmer.Id &&
-                    (p.SaleId == sale.Id || p.OrderCode == sale.SaleCode), ct);
-
-            var attempts = payment == null
-                ? new List<CustomerPaymentAttempt>()
-                : await _db.CustomerPaymentAttempts.AsNoTracking()
-                    .Where(a => a.CustomerPaymentId == payment.Id)
-                    .OrderByDescending(a => a.SubmittedAt)
-                    .ToListAsync(ct);
-
-            var dto = BuildPaymentDetailsDto(sale, payment, attempts);
-            return ApiResponse<FarmerOrderPaymentDetailsDto>.Ok(dto);
+                var dto = await LoadPaymentsAsync(conn, userId, orderIdOrCode, ct);
+                return dto == null
+                    ? ApiResponse<FarmerOrderPaymentDetailsDto>.Fail("404|Order not found.")
+                    : ApiResponse<FarmerOrderPaymentDetailsDto>.Ok(dto);
+            }
+            catch (MySqlException ex) when (ex.Number == 1644)
+            {
+                return ApiResponse<FarmerOrderPaymentDetailsDto>.Fail(ex.Message);
+            }
         }
 
         public async Task<ApiResponse<FarmerOrderPaymentDetailsDto>> VerifyOrRejectPaymentAttemptAsync(
@@ -58,162 +61,167 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             FarmerVerifyPaymentRequestDto? request,
             CancellationToken ct = default)
         {
-            var farmer = await _db.Farmers.AsNoTracking()
-                .FirstOrDefaultAsync(f => f.UserId == userId, ct);
-            if (farmer == null)
-                return ApiResponse<FarmerOrderPaymentDetailsDto>.Fail("Farmer profile not found.");
-
-            bool isReject = string.Equals(request?.Action?.Trim(), "Reject", StringComparison.OrdinalIgnoreCase);
-            var now = DateTime.UtcNow;
-
-            var strategy = _db.Database.CreateExecutionStrategy();
-            return await strategy.ExecuteAsync(async () =>
+            var connStr = _db.Database.GetConnectionString();
+            if (string.IsNullOrWhiteSpace(connStr))
             {
-                await using var tx = await _db.Database.BeginTransactionAsync(ct);
-
-                var sale = await FindFarmerSaleAsync(farmer.Id, orderIdOrCode, asNoTracking: false, ct);
-                if (sale == null)
-                    return ApiResponse<FarmerOrderPaymentDetailsDto>.Fail("Order not found.");
-
-                var payment = (await _db.CustomerPayments
-                    .FromSqlRaw(
-                        "SELECT * FROM customer_payments WHERE seller_type = 'Farmer' AND seller_id = {0} AND (sale_id = {1} OR order_code = {2}) LIMIT 1 FOR UPDATE",
-                        farmer.Id, sale.Id, sale.SaleCode)
-                    .ToListAsync(ct))
-                    .FirstOrDefault();
-
-                if (payment == null)
-                    return ApiResponse<FarmerOrderPaymentDetailsDto>.Fail("Payment record not found.");
-
-                var attempt = await _db.CustomerPaymentAttempts
-                    .FirstOrDefaultAsync(a => a.Id == attemptId && a.CustomerPaymentId == payment.Id, ct);
-                if (attempt == null)
-                    return ApiResponse<FarmerOrderPaymentDetailsDto>.Fail("Payment attempt not found.");
-
-                if (!isReject && attempt.AttemptStatus == "Verified")
-                {
-                    await tx.CommitAsync(ct);
-                    var existingAttempts = await _db.CustomerPaymentAttempts.AsNoTracking()
-                        .Where(a => a.CustomerPaymentId == payment.Id)
-                        .OrderByDescending(a => a.SubmittedAt)
-                        .ToListAsync(ct);
-                    return ApiResponse<FarmerOrderPaymentDetailsDto>.Ok(
-                        BuildPaymentDetailsDto(sale, payment, existingAttempts),
-                        "Payment already verified.");
-                }
-
-                if (attempt.AttemptStatus != "Pending Verification")
-                {
-                    return ApiResponse<FarmerOrderPaymentDetailsDto>.Fail(
-                        $"Cannot {(isReject ? "reject" : "verify")} attempt in status '{attempt.AttemptStatus}'.");
-                }
-
-                if (isReject)
-                {
-                    attempt.AttemptStatus = "Rejected";
-                    attempt.RejectionReason = string.IsNullOrWhiteSpace(request?.Reason)
-                        ? "Payment could not be verified."
-                        : request.Reason.Trim();
-                    attempt.ReviewedAt = now;
-                }
-                else
-                {
-                    attempt.AttemptStatus = "Verified";
-                    attempt.ReviewedAt = now;
-                }
-
-                await _db.SaveChangesAsync(ct);
-
-                var allAttempts = await _db.CustomerPaymentAttempts.AsNoTracking()
-                    .Where(a => a.CustomerPaymentId == payment.Id)
-                    .OrderByDescending(a => a.SubmittedAt)
-                    .ToListAsync(ct);
-
-                decimal confirmedPaid = payment.LegacyConfirmedBaseline + allAttempts
-                    .Where(a => a.AttemptStatus == "Verified" && (!payment.BaselineCutoffAttemptId.HasValue || a.Id > payment.BaselineCutoffAttemptId.Value))
-                    .Sum(a => a.Amount);
-                bool hasPending = allAttempts.Any(a => a.AttemptStatus == "Pending Verification");
-                bool hasRejected = allAttempts.Any(a => a.AttemptStatus == "Rejected");
-
-                string newStatus = confirmedPaid >= sale.TotalRevenue
-                    ? "Paid"
-                    : (confirmedPaid > 0m
-                        ? "Partial"
-                        : (hasPending ? "Pending Verification" : (hasRejected ? "Rejected" : "Unpaid")));
-
-                payment.PaymentStatus = newStatus;
-                if (!isReject)
-                {
-                    payment.VerifiedAt = now;
-                }
-                payment.UpdatedAt = now;
-
-                sale.PaymentStatus = newStatus;
-                sale.UpdatedAt = now;
-
-                await _db.SaveChangesAsync(ct);
-                await tx.CommitAsync(ct);
-
-                return ApiResponse<FarmerOrderPaymentDetailsDto>.Ok(
-                    BuildPaymentDetailsDto(sale, payment, allAttempts),
-                    isReject ? "Payment rejected." : "Payment verified.");
-            });
-        }
-
-        private async Task<FarmerMySale?> FindFarmerSaleAsync(
-            long farmerId,
-            string orderIdOrCode,
-            bool asNoTracking,
-            CancellationToken ct)
-        {
-            var query = asNoTracking ? _db.FarmerMySales.AsNoTracking() : _db.FarmerMySales.AsQueryable();
-            if (long.TryParse(orderIdOrCode, out var numericId))
-            {
-                return await query.FirstOrDefaultAsync(s => s.FarmerId == farmerId && s.Id == numericId, ct);
+                return ApiResponse<FarmerOrderPaymentDetailsDto>.Fail("500|Database connection string is not configured.");
             }
 
-            return await query.FirstOrDefaultAsync(s => s.FarmerId == farmerId && s.SaleCode == orderIdOrCode, ct);
+            bool isReject = string.Equals(request?.Action?.Trim(), "Reject", StringComparison.OrdinalIgnoreCase);
+            string cleanReason = string.IsNullOrWhiteSpace(request?.Reason)
+                ? "Payment could not be verified."
+                : request!.Reason!.Trim();
+            if (cleanReason.Length > 500)
+            {
+                cleanReason = cleanReason[..500];
+            }
+
+            bool alreadyVerified = false;
+            long? customerUserId = null;
+            string? orderCode = null;
+            string? trRef = null;
+            decimal effectiveAmount = 0m;
+
+            try
+            {
+                await using var conn = new MySqlConnection(connStr);
+                await conn.OpenAsync(ct);
+
+                string spName = isReject
+                    ? "CALL sp_farmer_order_payment_attempt_reject(@p_user, @p_order_id, @p_attempt_id, @p_reason);"
+                    : "CALL sp_farmer_order_payment_attempt_verify(@p_user, @p_order_id, @p_attempt_id);";
+
+                await using (var cmd = new MySqlCommand(spName, conn))
+                {
+                    cmd.Parameters.AddWithValue("@p_user", userId);
+                    cmd.Parameters.AddWithValue("@p_order_id", (orderIdOrCode ?? string.Empty).Trim());
+                    cmd.Parameters.AddWithValue("@p_attempt_id", attemptId);
+                    if (isReject)
+                    {
+                        cmd.Parameters.AddWithValue("@p_reason", cleanReason);
+                    }
+
+                    await using var r = await cmd.ExecuteReaderAsync(ct);
+                    if (!await r.ReadAsync(ct))
+                    {
+                        return ApiResponse<FarmerOrderPaymentDetailsDto>.Fail("500|Failed to update payment attempt.");
+                    }
+
+                    alreadyVerified = Convert.ToInt32(r.GetValue(r.GetOrdinal("already_verified"))) != 0;
+                    int cuOrd = r.GetOrdinal("customer_user_id");
+                    customerUserId = r.IsDBNull(cuOrd) ? null : r.GetInt64(cuOrd);
+                    int ocOrd = r.GetOrdinal("order_code");
+                    orderCode = r.IsDBNull(ocOrd) ? null : r.GetString(ocOrd);
+                    int refOrd = r.GetOrdinal("transaction_reference");
+                    trRef = r.IsDBNull(refOrd) ? null : r.GetString(refOrd);
+                    effectiveAmount = r.GetDecimal(r.GetOrdinal("effective_amount"));
+                }
+
+                var updated = await LoadPaymentsAsync(conn, userId, orderIdOrCode ?? string.Empty, ct);
+
+                if (!alreadyVerified && customerUserId.HasValue && customerUserId.Value > 0 && !string.IsNullOrWhiteSpace(orderCode))
+                {
+                    await TryNotifyCustomerAsync(customerUserId.Value, orderCode!, !isReject, trRef, effectiveAmount, isReject ? cleanReason : null, ct);
+                }
+
+                string msg = alreadyVerified
+                    ? "Payment already verified."
+                    : (isReject ? "Payment rejected." : "Payment verified.");
+
+                return updated == null
+                    ? ApiResponse<FarmerOrderPaymentDetailsDto>.Fail("404|Order not found.")
+                    : ApiResponse<FarmerOrderPaymentDetailsDto>.Ok(updated, msg);
+            }
+            catch (MySqlException ex) when (ex.Number == 1644)
+            {
+                return ApiResponse<FarmerOrderPaymentDetailsDto>.Fail(ex.Message);
+            }
         }
 
-        private static FarmerOrderPaymentDetailsDto BuildPaymentDetailsDto(
-            FarmerMySale sale,
-            CustomerPayment? payment,
-            List<CustomerPaymentAttempt> attempts)
+        private static async Task<FarmerOrderPaymentDetailsDto?> LoadPaymentsAsync(
+            MySqlConnection conn,
+            long userId,
+            string orderIdOrCode,
+            CancellationToken ct)
         {
-            decimal confirmedPaid = payment == null
-                ? 0m
-                : payment.LegacyConfirmedBaseline + attempts
-                    .Where(a => a.AttemptStatus == "Verified" && (!payment.BaselineCutoffAttemptId.HasValue || a.Id > payment.BaselineCutoffAttemptId.Value))
-                    .Sum(a => a.Amount);
-            decimal pendingAmount = attempts
-                .Where(a => a.AttemptStatus == "Pending Verification")
-                .Sum(a => a.Amount);
-            decimal remaining = Math.Max(0m, sale.TotalRevenue - confirmedPaid);
+            await using var cmd = new MySqlCommand("CALL sp_farmer_order_payments_get(@p_user, @p_order_id);", conn);
+            cmd.Parameters.AddWithValue("@p_user", userId);
+            cmd.Parameters.AddWithValue("@p_order_id", (orderIdOrCode ?? string.Empty).Trim());
 
-            return new FarmerOrderPaymentDetailsDto
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            if (!await r.ReadAsync(ct))
             {
-                OrderId = sale.Id,
-                OrderCode = sale.SaleCode,
-                OrderTotal = sale.TotalRevenue,
-                VerifiedPaidAmount = confirmedPaid,
-                PendingVerificationAmount = pendingAmount,
-                RemainingBalance = remaining,
-                PaymentMode = payment?.PaymentMode ?? "Full",
-                PaymentStatus = payment?.PaymentStatus ?? sale.PaymentStatus,
-                Attempts = attempts.Select(a => new FarmerPaymentAttemptDto
-                {
-                    AttemptId = a.Id,
-                    AttemptNumber = a.AttemptNumber,
-                    PaymentMethod = a.PaymentMethod,
-                    Amount = a.Amount,
-                    UtrNumber = a.TransactionReference,
-                    TransactionDate = a.TransactionDate,
-                    VerificationStatus = a.AttemptStatus,
-                    RejectionReason = a.RejectionReason,
-                    SubmittedAt = a.SubmittedAt,
-                    VerifiedAt = a.ReviewedAt
-                }).ToList()
+                return null;
+            }
+
+            var dto = new FarmerOrderPaymentDetailsDto
+            {
+                OrderId = r.GetInt64(r.GetOrdinal("order_id")),
+                OrderCode = r.IsDBNull(r.GetOrdinal("order_code")) ? string.Empty : r.GetString(r.GetOrdinal("order_code")),
+                OrderTotal = r.GetDecimal(r.GetOrdinal("order_total")),
+                VerifiedPaidAmount = r.GetDecimal(r.GetOrdinal("verified_paid_amount")),
+                PendingVerificationAmount = r.GetDecimal(r.GetOrdinal("pending_verification_amount")),
+                RemainingBalance = r.GetDecimal(r.GetOrdinal("remaining_balance")),
+                AvailableToPay = r.GetDecimal(r.GetOrdinal("available_to_pay")),
+                CanMakePayment = Convert.ToInt32(r.GetValue(r.GetOrdinal("can_make_payment"))) == 1,
+                PaymentMode = r.IsDBNull(r.GetOrdinal("payment_mode")) ? "Full" : r.GetString(r.GetOrdinal("payment_mode")),
+                PaymentStatus = r.IsDBNull(r.GetOrdinal("payment_status")) ? "Unpaid" : r.GetString(r.GetOrdinal("payment_status"))
             };
+
+            if (await r.NextResultAsync(ct))
+            {
+                while (await r.ReadAsync(ct))
+                {
+                    dto.Attempts.Add(new FarmerPaymentAttemptDto
+                    {
+                        AttemptId = r.GetInt64(r.GetOrdinal("attempt_id")),
+                        AttemptNumber = r.GetInt32(r.GetOrdinal("attempt_number")),
+                        PaymentMethod = r.IsDBNull(r.GetOrdinal("payment_method")) ? string.Empty : r.GetString(r.GetOrdinal("payment_method")),
+                        Amount = r.GetDecimal(r.GetOrdinal("amount")),
+                        UtrNumber = r.IsDBNull(r.GetOrdinal("utr_number")) ? null : r.GetString(r.GetOrdinal("utr_number")),
+                        TransactionDate = r.IsDBNull(r.GetOrdinal("transaction_date")) ? null : r.GetDateTime(r.GetOrdinal("transaction_date")),
+                        VerificationStatus = r.IsDBNull(r.GetOrdinal("verification_status")) ? string.Empty : r.GetString(r.GetOrdinal("verification_status")),
+                        RejectionReason = r.IsDBNull(r.GetOrdinal("rejection_reason")) ? null : r.GetString(r.GetOrdinal("rejection_reason")),
+                        SubmittedAt = r.GetDateTime(r.GetOrdinal("submitted_at")),
+                        VerifiedAt = r.IsDBNull(r.GetOrdinal("verified_at")) ? null : r.GetDateTime(r.GetOrdinal("verified_at"))
+                    });
+                }
+            }
+
+            return dto;
+        }
+
+        private async Task TryNotifyCustomerAsync(
+            long customerUserId,
+            string orderCode,
+            bool verified,
+            string? utr,
+            decimal amount,
+            string? reason,
+            CancellationToken ct)
+        {
+            try
+            {
+                string utrSuffix = string.IsNullOrWhiteSpace(utr) ? string.Empty : $" (UTR: {utr.Trim()})";
+                await _customerNotifications.AddAsync(new CustomerNotification
+                {
+                    CustomerUserId = customerUserId,
+                    Title = verified ? $"Payment Verified - {orderCode}" : $"Payment Rejected - {orderCode}",
+                    Message = verified
+                        ? $"Your payment of Rs. {amount:N2}{utrSuffix} for order {orderCode} has been verified by the farmer."
+                        : $"Your payment{utrSuffix} for order {orderCode} was rejected by the farmer. Reason: {reason}",
+                    Type = "Payment",
+                    Priority = verified ? "Medium" : "High",
+                    OrderCode = orderCode,
+                    TransactionCode = orderCode,
+                    IsRead = false,
+                    CreatedAt = DateTime.UtcNow
+                }, ct);
+            }
+            catch
+            {
+                // Non-blocking notification
+            }
         }
     }
 }

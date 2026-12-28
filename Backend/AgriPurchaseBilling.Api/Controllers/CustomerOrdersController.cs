@@ -172,6 +172,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     .ToList();
 
                 await AttachDisplayOrderIdsAsync(customerUserId, result.Data.Items, cancellationToken);
+                await EnrichOrderListPaymentsAsync(customerUserId, result.Data.Items, cancellationToken);
             }
             return result.Success ? Ok(result) : BadRequest(result);
         }
@@ -235,13 +236,14 @@ namespace AgriPurchaseBilling.Api.Controllers
                     Unit = s.Unit,
                     UnitPrice = s.PricePerUnit,
                     TotalAmount = s.TotalAmount,
+                    OrderTotal = s.TotalAmount,
                     OrderStatus = row.MySale != null ? row.MySale.Status : s.Status,
                     OtpStatus = s.OtpStatus ?? "Pending",
                     PaymentStatus = row.MySale != null ? row.MySale.PaymentStatus : "Pending",
                     SellerName = row.SellerName,
                     DeliveryAddress = s.PickupLocation
                 };
-                var farmerPdfBytes_unused = farmerDto;
+                await EnrichOrderDetailPaymentAsync(customerUserId, farmerDto, cancellationToken);
                 return Ok(ApiResponse<CustomerOrderDetailDto>.Ok(farmerDto, "Order details retrieved."));
             }
 
@@ -262,6 +264,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                 }
 
                 var mmDto = await BuildMiddlemanLegacyOrderDetailAsync(s, cancellationToken);
+                await EnrichOrderDetailPaymentAsync(customerUserId, mmDto, cancellationToken);
                 return Ok(ApiResponse<CustomerOrderDetailDto>.Ok(mmDto, "Order details retrieved."));
             }
 
@@ -279,6 +282,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             if (result.Data != null)
             {
                 result.Data.DisplayOrderId = await ResolveDisplayOrderIdAsync(customerUserId, result.Data.Id, result.Data.OrderId, cancellationToken);
+                await EnrichOrderDetailPaymentAsync(customerUserId, result.Data, cancellationToken);
             }
 
             return Ok(result);
@@ -443,13 +447,14 @@ namespace AgriPurchaseBilling.Api.Controllers
                     Unit = s.Unit,
                     UnitPrice = s.PricePerUnit,
                     TotalAmount = s.TotalAmount,
+                    OrderTotal = s.TotalAmount,
                     OrderStatus = row.MySale != null ? row.MySale.Status : s.Status,
                     OtpStatus = s.OtpStatus ?? "Pending",
                     PaymentStatus = row.MySale != null ? row.MySale.PaymentStatus : "Pending",
                     SellerName = row.SellerName,
                     DeliveryAddress = s.PickupLocation
                 };
-                var farmerPdfBytes_unused = farmerDto;
+                await EnrichOrderDetailPaymentAsync(customerUserId, farmerDto, cancellationToken);
                 return Ok(ApiResponse<CustomerOrderDetailDto>.Ok(farmerDto, "Order details retrieved."));
             }
 
@@ -470,6 +475,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                 }
 
                 var mmDto = await BuildMiddlemanLegacyOrderDetailAsync(s, cancellationToken);
+                await EnrichOrderDetailPaymentAsync(customerUserId, mmDto, cancellationToken);
                 return Ok(ApiResponse<CustomerOrderDetailDto>.Ok(mmDto, "Order details retrieved."));
             }
 
@@ -554,7 +560,8 @@ namespace AgriPurchaseBilling.Api.Controllers
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         public async Task<IActionResult> GetOrderPaymentDetails(
             [FromRoute] string id,
-            CancellationToken cancellationToken)
+            [FromQuery] decimal? amount = null,
+            CancellationToken cancellationToken = default)
         {
             if (!TryGetAuthenticatedCustomerUserId(out long customerUserId))
             {
@@ -566,18 +573,147 @@ namespace AgriPurchaseBilling.Api.Controllers
                 return BadRequest(ApiResponse<CustomerOrderPaymentDetailsDto>.Fail("Order identifier is required."));
             }
 
-            var result = await _orderService.GetOrderPaymentDetailsAsync(customerUserId, id, cancellationToken);
-            if (!result.Success)
-            {
-                if (result.Message.Contains("not found", StringComparison.OrdinalIgnoreCase))
-                {
-                    return NotFound(result);
-                }
+            var (statusCode, response) = await _orderService.GetOrderPaymentDetailsAsync(customerUserId, id, amount, cancellationToken);
+            return StatusCode(statusCode, response);
+        }
 
-                return BadRequest(result);
+        /// <summary>
+        /// Retrieves the authoritative payment summary and full attempt history for an order owned
+        /// by the authenticated Customer across Vendor, Farmer (FS-), Middleman (ORD-MM-), and legacy MM-.
+        /// </summary>
+        [HttpGet("{id}/payments")]
+        [ProducesResponseType(typeof(ApiResponse<CustomerOrderPaymentsSummaryDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<CustomerOrderPaymentsSummaryDto>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ApiResponse<CustomerOrderPaymentsSummaryDto>), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ApiResponse<CustomerOrderPaymentsSummaryDto>), StatusCodes.Status409Conflict)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        public async Task<IActionResult> GetOrderPayments(
+            [FromRoute] string id,
+            CancellationToken cancellationToken)
+        {
+            if (!TryGetAuthenticatedCustomerUserId(out long customerUserId))
+            {
+                return Unauthorized(ApiResponse<CustomerOrderPaymentsSummaryDto>.Fail("Invalid or missing customer authentication claim."));
             }
 
-            return Ok(result);
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                return BadRequest(ApiResponse<CustomerOrderPaymentsSummaryDto>.Fail("Order identifier is required."));
+            }
+
+            var (statusCode, response) = await _orderService.GetOrderPaymentsAsync(customerUserId, id, cancellationToken);
+            return StatusCode(statusCode, response);
+        }
+
+        private async Task EnrichOrderListPaymentsAsync(
+            long customerUserId,
+            IReadOnlyList<CustomerOrderListDto> items,
+            CancellationToken cancellationToken)
+        {
+            if (items == null || items.Count == 0) return;
+
+            var codes = items
+                .Select(i => i.OrderId)
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var batch = await _orderService.GetPaymentSummariesBatchAsync(customerUserId, codes, cancellationToken);
+            var map = batch
+                .GroupBy(b => b.OrderCode.Trim(), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+            foreach (var item in items)
+            {
+                bool isCancelled = string.Equals(item.OrderStatus, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+                                   string.Equals(item.OrderStatus, "Canceled", StringComparison.OrdinalIgnoreCase) ||
+                                   string.Equals(item.OrderStatus, "Rejected", StringComparison.OrdinalIgnoreCase);
+
+                map.TryGetValue(item.OrderId?.Trim() ?? string.Empty, out var pay);
+                decimal verified = pay != null ? pay.VerifiedPaidAmount : item.AmountPaid;
+                if (verified <= 0m && item.AmountPaid > 0m) verified = item.AmountPaid;
+                decimal pending = pay?.PendingVerificationAmount ?? 0m;
+                string? method = !string.IsNullOrWhiteSpace(pay?.PaymentMethod) ? pay!.PaymentMethod : item.PaymentMethod;
+                string? fallbackStatus = !string.IsNullOrWhiteSpace(pay?.PaymentStatus) ? pay!.PaymentStatus : item.PaymentStatus;
+
+                var snap = AgriPurchaseBilling.Application.Helpers.PaymentCalculationHelper.ComputeBalances(
+                    item.TotalAmount,
+                    verified,
+                    pending,
+                    method,
+                    isCancelled,
+                    hasRejectedAttempt: string.Equals(fallbackStatus, "Rejected", StringComparison.OrdinalIgnoreCase),
+                    fallbackStatus: fallbackStatus);
+
+                item.OrderTotal = snap.OrderTotal;
+                item.AmountPaid = snap.VerifiedPaidAmount;
+                item.VerifiedPaidAmount = snap.VerifiedPaidAmount;
+                item.PendingVerificationAmount = snap.PendingVerificationAmount;
+                item.RemainingBalance = snap.RemainingBalance;
+                item.AvailableToPay = snap.AvailableToPay;
+                item.CanMakePayment = snap.CanMakePayment;
+                item.PaymentMethod = method;
+                if (!string.IsNullOrWhiteSpace(pay?.PaymentStatus))
+                {
+                    item.PaymentStatus = pay!.PaymentStatus;
+                }
+                else if (isCancelled)
+                {
+                    item.PaymentStatus = "Cancelled";
+                }
+                else if (string.IsNullOrWhiteSpace(item.PaymentStatus))
+                {
+                    item.PaymentStatus = "Unpaid";
+                }
+            }
+        }
+
+        private async Task EnrichOrderDetailPaymentAsync(
+            long customerUserId,
+            CustomerOrderDetailDto dto,
+            CancellationToken cancellationToken)
+        {
+            if (dto == null || string.IsNullOrWhiteSpace(dto.OrderId)) return;
+
+            var (statusCode, response) = await _orderService.GetOrderPaymentsAsync(customerUserId, dto.OrderId, cancellationToken);
+            if (statusCode == 200 && response.Success && response.Data != null)
+            {
+                var p = response.Data;
+                dto.OrderTotal = p.OrderTotal;
+                dto.AmountPaid = p.VerifiedPaidAmount;
+                dto.VerifiedPaidAmount = p.VerifiedPaidAmount;
+                dto.PendingVerificationAmount = p.PendingVerificationAmount;
+                dto.RemainingBalance = p.RemainingBalance;
+                dto.AvailableToPay = p.AvailableToPay;
+                dto.CanMakePayment = p.CanMakePayment;
+                dto.PaymentMethod = p.PaymentMethod ?? dto.PaymentMethod;
+                if (string.Equals(p.PaymentStatus, "Partially Paid", StringComparison.OrdinalIgnoreCase))
+                {
+                    dto.PaymentStatus = "Partial";
+                }
+                else if (!string.IsNullOrWhiteSpace(p.PaymentStatus))
+                {
+                    dto.PaymentStatus = p.PaymentStatus;
+                }
+                return;
+            }
+
+            // Fallback when SP is not yet deployed in the environment
+            bool isCancelled = string.Equals(dto.OrderStatus, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+                               string.Equals(dto.OrderStatus, "Canceled", StringComparison.OrdinalIgnoreCase) ||
+                               string.Equals(dto.OrderStatus, "Rejected", StringComparison.OrdinalIgnoreCase);
+            var snap = AgriPurchaseBilling.Application.Helpers.PaymentCalculationHelper.ComputeBalances(
+                dto.TotalAmount,
+                dto.AmountPaid,
+                0m,
+                dto.PaymentMethod,
+                isCancelled,
+                fallbackStatus: dto.PaymentStatus);
+            dto.OrderTotal = snap.OrderTotal;
+            dto.VerifiedPaidAmount = snap.VerifiedPaidAmount;
+            dto.RemainingBalance = snap.RemainingBalance;
+            dto.AvailableToPay = snap.AvailableToPay;
+            dto.CanMakePayment = snap.CanMakePayment;
         }
 
         [HttpGet("{id}/tracking")]
@@ -798,17 +934,8 @@ namespace AgriPurchaseBilling.Api.Controllers
                 return Unauthorized(ApiResponse<SubmitOrderPaymentReferenceResponseDto>.Fail("Invalid or missing customer authentication claim."));
             }
 
-            var response = await _orderService.SubmitPaymentReferenceAsync(customerUserId, id, request, cancellationToken);
-            if (!response.Success)
-            {
-                if (string.Equals(response.Message, "Order not found.", StringComparison.OrdinalIgnoreCase))
-                {
-                    return NotFound(response);
-                }
-                return BadRequest(response);
-            }
-
-            return Ok(response);
+            var (statusCode, response) = await _orderService.SubmitPaymentReferenceAsync(customerUserId, id, request, cancellationToken);
+            return StatusCode(statusCode, response);
         }
 
         [HttpGet("{id}/live-tracking")]

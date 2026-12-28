@@ -248,7 +248,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             List<CustomerNotification> notifications,
             Dictionary<long, decimal> stockDeltas,
             CancellationToken cancellationToken = default,
-            List<(VpSale Order, string PaymentMethod, string TransactionReference)>? checkoutPayments = null)
+            List<(VpSale Order, string PaymentMethod, string TransactionReference, string PaymentMode, decimal PaymentAmount)>? checkoutPayments = null)
         {
             bool isRelational = _context.Database.IsRelational();
             if (isRelational && _context.Database.CurrentTransaction == null)
@@ -299,7 +299,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             List<VpOtpConfirmation> confirmations,
             List<CustomerNotification> notifications,
             Dictionary<long, decimal> stockDeltas,
-            List<(VpSale Order, string PaymentMethod, string TransactionReference)>? checkoutPayments,
+            List<(VpSale Order, string PaymentMethod, string TransactionReference, string PaymentMode, decimal PaymentAmount)>? checkoutPayments,
             CancellationToken cancellationToken)
         {
             // 1. Atomically decrement product stock in vendor_finished_products (prevents concurrent overselling / negative inventory)
@@ -397,8 +397,13 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             if (checkoutPayments != null && checkoutPayments.Count > 0)
             {
                 var now = DateTime.UtcNow;
-                foreach (var (order, method, reference) in checkoutPayments)
+                foreach (var (order, method, reference, mode, payAmt) in checkoutPayments)
                 {
+                    decimal safeAmt = payAmt > 0m ? Math.Min(order.TotalAmount, Math.Round(payAmt, 2, MidpointRounding.AwayFromZero)) : order.TotalAmount;
+                    string safeMode = string.Equals(mode, "Partial", StringComparison.OrdinalIgnoreCase) || safeAmt < order.TotalAmount
+                        ? "Partial"
+                        : "Full";
+
                     var payment = new CustomerPayment
                     {
                         SellerType = "Vendor",
@@ -407,7 +412,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                         SaleId = order.Id,
                         CustomerUserId = customerUserId,
                         PaymentMethod = method,
-                        PaymentMode = "Full",
+                        PaymentMode = safeMode,
                         PaymentStatus = "Pending Verification",
                         Amount = order.TotalAmount,
                         LegacyConfirmedBaseline = 0m,
@@ -426,7 +431,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                         SellerId = order.VendorId,
                         AttemptNumber = 1,
                         PaymentMethod = method,
-                        Amount = order.TotalAmount,
+                        Amount = safeAmt,
                         TransactionReference = reference,
                         TransactionDate = now,
                         AttemptStatus = "Pending Verification",

@@ -616,6 +616,15 @@ namespace AgriPurchaseBilling.Api.Controllers
                 decimal verifiedPaidAmount = reader.GetDecimal("verified_paid_amount");
                 decimal pendingVerificationAmount = reader.GetDecimal("pending_verification_amount");
                 decimal remainingBalance = reader.GetDecimal("remaining_balance");
+                decimal availableToPay = Math.Max(0m, orderTotal - verifiedPaidAmount - pendingVerificationAmount);
+                for (int i = 0; i < reader.FieldCount; i++)
+                {
+                    if (string.Equals(reader.GetName(i), "available_to_pay", StringComparison.OrdinalIgnoreCase) && !reader.IsDBNull(i))
+                    {
+                        availableToPay = reader.GetDecimal(i);
+                        break;
+                    }
+                }
                 string paymentMode = reader.IsDBNull(reader.GetOrdinal("payment_mode")) ? "Full" : reader.GetString("payment_mode");
                 string paymentStatus = reader.IsDBNull(reader.GetOrdinal("payment_status")) ? "Unpaid" : reader.GetString("payment_status");
 
@@ -648,6 +657,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     verifiedPaidAmount,
                     pendingVerificationAmount,
                     remainingBalance,
+                    availableToPay,
                     paymentMode,
                     paymentStatus,
                     attempts
@@ -692,7 +702,9 @@ namespace AgriPurchaseBilling.Api.Controllers
                 string attemptStatus;
                 string paymentStatus;
                 decimal verifiedPaidAmount;
+                decimal pendingVerificationAmount = 0m;
                 decimal remainingBalance;
+                decimal availableToPay = 0m;
                 bool alreadyVerified;
                 long? customerUserId;
                 string? orderCode;
@@ -718,6 +730,14 @@ namespace AgriPurchaseBilling.Api.Controllers
                     paymentStatus = reader.GetString("payment_status");
                     verifiedPaidAmount = reader.GetDecimal("verified_paid_amount");
                     remainingBalance = reader.GetDecimal("remaining_balance");
+                    for (int i = 0; i < reader.FieldCount; i++)
+                    {
+                        var col = reader.GetName(i);
+                        if (string.Equals(col, "pending_verification_amount", StringComparison.OrdinalIgnoreCase) && !reader.IsDBNull(i))
+                            pendingVerificationAmount = reader.GetDecimal(i);
+                        else if (string.Equals(col, "available_to_pay", StringComparison.OrdinalIgnoreCase) && !reader.IsDBNull(i))
+                            availableToPay = reader.GetDecimal(i);
+                    }
                     alreadyVerified = reader.GetInt32("already_verified") != 0;
                     customerUserId = reader.IsDBNull(reader.GetOrdinal("customer_user_id")) ? (long?)null : reader.GetInt64("customer_user_id");
                     orderCode = reader.IsDBNull(reader.GetOrdinal("order_code")) ? null : reader.GetString("order_code");
@@ -743,7 +763,9 @@ namespace AgriPurchaseBilling.Api.Controllers
                     attemptStatus,
                     paymentStatus,
                     verifiedPaidAmount,
+                    pendingVerificationAmount,
                     remainingBalance,
+                    availableToPay,
                     alreadyVerified
                 }, alreadyVerified ? "Payment already verified." : "Payment verified successfully."));
             }
@@ -793,7 +815,9 @@ namespace AgriPurchaseBilling.Api.Controllers
                 string attemptStatus;
                 string paymentStatus;
                 decimal verifiedPaidAmount;
+                decimal pendingVerificationAmount = 0m;
                 decimal remainingBalance;
+                decimal availableToPay = 0m;
                 long? customerUserId;
                 string? orderCode;
                 string? trRef;
@@ -819,6 +843,14 @@ namespace AgriPurchaseBilling.Api.Controllers
                     paymentStatus = reader.GetString("payment_status");
                     verifiedPaidAmount = reader.GetDecimal("verified_paid_amount");
                     remainingBalance = reader.GetDecimal("remaining_balance");
+                    for (int i = 0; i < reader.FieldCount; i++)
+                    {
+                        var col = reader.GetName(i);
+                        if (string.Equals(col, "pending_verification_amount", StringComparison.OrdinalIgnoreCase) && !reader.IsDBNull(i))
+                            pendingVerificationAmount = reader.GetDecimal(i);
+                        else if (string.Equals(col, "available_to_pay", StringComparison.OrdinalIgnoreCase) && !reader.IsDBNull(i))
+                            availableToPay = reader.GetDecimal(i);
+                    }
                     customerUserId = reader.IsDBNull(reader.GetOrdinal("customer_user_id")) ? (long?)null : reader.GetInt64("customer_user_id");
                     orderCode = reader.IsDBNull(reader.GetOrdinal("order_code")) ? null : reader.GetString("order_code");
                     trRef = reader.IsDBNull(reader.GetOrdinal("transaction_reference")) ? null : reader.GetString("transaction_reference");
@@ -843,7 +875,9 @@ namespace AgriPurchaseBilling.Api.Controllers
                     attemptStatus,
                     paymentStatus,
                     verifiedPaidAmount,
+                    pendingVerificationAmount,
                     remainingBalance,
+                    availableToPay,
                     alreadyVerified = false
                 }, "Payment attempt rejected."));
             }

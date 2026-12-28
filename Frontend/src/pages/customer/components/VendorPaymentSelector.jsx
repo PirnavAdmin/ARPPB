@@ -17,6 +17,8 @@ import {
   PAYMENT_METHOD_LABELS,
   hasVendorUpiDetails,
   hasVendorBankDetails,
+  isHttpOrDataImageUrl,
+  isUpiUri,
 } from '../../../services/customer/customerPaymentService';
 
 const PAYMENT_OPTIONS = [
@@ -391,12 +393,26 @@ export function VendorPaymentSelector({
                         <p className="text-[11px] text-[#64748B]">
                           Pay <strong>{formatCurrency(group.subtotal)}</strong> using your UPI app and enter the 12-digit UTR below.
                         </p>
+                        {!isHttpOrDataImageUrl(vendorOption.upiQrImageBase64) &&
+                          isUpiUri(vendorOption.upiQrData) && (
+                            <a
+                              href={vendorOption.upiQrData}
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0F766E] hover:underline"
+                            >
+                              Open UPI App
+                            </a>
+                          )}
                       </div>
 
-                      {vendorOption.upiQrData && (
+                      {(isHttpOrDataImageUrl(vendorOption.upiQrImageBase64) ||
+                        isHttpOrDataImageUrl(vendorOption.upiQrData)) && (
                         <div className="w-24 h-24 rounded-lg border border-[#E2E8F0] bg-white p-1 shrink-0">
                           <img
-                            src={vendorOption.upiQrData}
+                            src={
+                              isHttpOrDataImageUrl(vendorOption.upiQrImageBase64)
+                                ? vendorOption.upiQrImageBase64
+                                : vendorOption.upiQrData
+                            }
                             alt={`${group.sellerName} UPI QR`}
                             loading="lazy"
                             decoding="async"

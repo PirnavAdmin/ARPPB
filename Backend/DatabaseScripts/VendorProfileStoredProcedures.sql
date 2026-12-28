@@ -300,6 +300,7 @@ BEGIN
         `branch_name` AS BranchName,
         `account_number` AS AccountNumber,
         `ifsc_code` AS IfscCode,
+        `upi_id` AS UpiId,
         `is_primary` AS IsPrimary,
         `created_at` AS CreatedAt,
         `updated_at` AS UpdatedAt
@@ -321,6 +322,7 @@ BEGIN
         `branch_name` AS BranchName,
         `account_number` AS AccountNumber,
         `ifsc_code` AS IfscCode,
+        `upi_id` AS UpiId,
         `is_primary` AS IsPrimary,
         `created_at` AS CreatedAt,
         `updated_at` AS UpdatedAt
@@ -337,10 +339,14 @@ CREATE PROCEDURE `sp_VendorProfile_UpsertBank`(
     IN p_bank_name VARCHAR(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
     IN p_branch_name VARCHAR(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
     IN p_account_number VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-    IN p_ifsc_code VARCHAR(11) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+    IN p_ifsc_code VARCHAR(11) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_upi_id VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
 )
 BEGIN
     DECLARE v_bank_id BIGINT DEFAULT NULL;
+    DECLARE v_clean_upi VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+
+    SET v_clean_upi = NULLIF(TRIM(COALESCE(p_upi_id, '')), '');
 
     SELECT `id` INTO v_bank_id
     FROM `vendor_bank_accounts`
@@ -351,10 +357,10 @@ BEGIN
     IF v_bank_id IS NULL THEN
         INSERT INTO `vendor_bank_accounts` (
             `vendor_profile_id`, `account_holder_name`, `bank_name`, `branch_name`,
-            `account_number`, `ifsc_code`, `is_primary`, `created_at`, `updated_at`
+            `account_number`, `ifsc_code`, `upi_id`, `is_primary`, `created_at`, `updated_at`
         ) VALUES (
             p_vendor_profile_id, p_account_holder_name, p_bank_name, p_branch_name,
-            p_account_number, p_ifsc_code, 1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
+            p_account_number, p_ifsc_code, v_clean_upi, 1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
         );
     ELSE
         UPDATE `vendor_bank_accounts`
@@ -363,6 +369,43 @@ BEGIN
             `branch_name` = p_branch_name,
             `account_number` = p_account_number,
             `ifsc_code` = p_ifsc_code,
+            `upi_id` = v_clean_upi,
+            `updated_at` = UTC_TIMESTAMP(6)
+        WHERE `id` = v_bank_id;
+    END IF;
+
+    SELECT 1 AS Success;
+END$$
+
+-- 7b. sp_VendorProfile_UpsertUpi
+DROP PROCEDURE IF EXISTS `sp_VendorProfile_UpsertUpi`$$
+CREATE PROCEDURE `sp_VendorProfile_UpsertUpi`(
+    IN p_vendor_profile_id BIGINT,
+    IN p_upi_id VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+)
+BEGIN
+    DECLARE v_bank_id BIGINT DEFAULT NULL;
+    DECLARE v_clean_upi VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+
+    SET v_clean_upi = NULLIF(TRIM(COALESCE(p_upi_id, '')), '');
+
+    SELECT `id` INTO v_bank_id
+    FROM `vendor_bank_accounts`
+    WHERE `vendor_profile_id` = p_vendor_profile_id AND `is_primary` = 1
+    ORDER BY `id`
+    LIMIT 1;
+
+    IF v_bank_id IS NULL THEN
+        INSERT INTO `vendor_bank_accounts` (
+            `vendor_profile_id`, `account_holder_name`, `bank_name`, `branch_name`,
+            `account_number`, `ifsc_code`, `upi_id`, `is_primary`, `created_at`, `updated_at`
+        ) VALUES (
+            p_vendor_profile_id, '', '', '',
+            '', '', v_clean_upi, 1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
+        );
+    ELSE
+        UPDATE `vendor_bank_accounts`
+        SET `upi_id` = v_clean_upi,
             `updated_at` = UTC_TIMESTAMP(6)
         WHERE `id` = v_bank_id;
     END IF;

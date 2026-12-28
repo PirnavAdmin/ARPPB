@@ -973,6 +973,7 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
         public decimal VerifiedPaidAmount { get; set; }
         public decimal PendingVerificationAmount { get; set; }
         public decimal RemainingBalance { get; set; }
+        public decimal AvailableToPay { get; set; }
         public string PaymentMode { get; set; } = "Full";
         public string PaymentStatus { get; set; } = string.Empty;
         public List<OrderPaymentAttemptDto> Attempts { get; set; } = new();
@@ -989,8 +990,18 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
         public string AttemptStatus { get; set; } = string.Empty;
         public string PaymentStatus { get; set; } = string.Empty;
         public decimal VerifiedPaidAmount { get; set; }
+        public decimal PendingVerificationAmount { get; set; }
         public decimal RemainingBalance { get; set; }
+        public decimal AvailableToPay { get; set; }
         [System.Text.Json.Serialization.JsonIgnore]
         public bool AlreadyVerified { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public long? CustomerUserId { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? OrderCode { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? TransactionReference { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public decimal EffectiveAmount { get; set; }
     }
 }

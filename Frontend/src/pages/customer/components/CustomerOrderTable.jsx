@@ -16,6 +16,7 @@ export function CustomerOrderTable({
   enablePagination = true,
   onRowClick = null,
   tableClassName = '',
+  footer = null,
 }) {
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
 
@@ -165,7 +166,7 @@ export function CustomerOrderTable({
         </table>
       </div>
 
-      {enablePagination && (
+      {enablePagination ? (
         <CustomerPagination
           currentPage={currentPage}
           totalPages={totalPages}
@@ -177,6 +178,8 @@ export function CustomerOrderTable({
           onPageSizeChange={setPageSize}
           pageSizeOptions={[5, 10, 20, 50]}
         />
+      ) : (
+        footer
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -18,6 +18,13 @@ import CustomerModal from './CustomerModal';
 import OrderFulfillmentPipeline from './OrderFulfillmentPipeline';
 import CustomerStatusBadge from './CustomerStatusBadge';
 import LiveVehicleTrackingSection from './LiveVehicleTrackingSection';
+import CustomerPaymentSummarySection from './CustomerPaymentSummarySection';
+import PayRemainingAmountModal from './PayRemainingAmountModal';
+import { useCustomer } from '../context/useCustomer';
+import {
+  buildOrderPaymentLookupKey,
+  fetchCustomerOrderPayments,
+} from '../../../services/customer/customerPaymentService';
 import { formatCurrency } from '../../../utils/formatCurrency';
 import { formatDate } from '../../../utils/formatDate';
 import { API_BASE_URL, getStoredAuthToken } from '../../../API/Config';
@@ -39,10 +46,116 @@ export function CustomerOrderDetailsModal({
   onViewInvoice,
   onDownloadInvoice,
   isDownloadingInvoice = false,
+  onPaymentUpdated,
 }) {
   const navigate = useNavigate();
+  const { submitOrderPaymentReference, loadOrders } = useCustomer();
   const [tracking, setTracking] = useState(null);
   const [trackingLoading, setTrackingLoading] = useState(false);
+
+  const [paymentSummary, setPaymentSummary] = useState(null);
+  const [paymentLoading, setPaymentLoading] = useState(false);
+  const [paymentError, setPaymentError] = useState(null);
+  const [isPayModalOpen, setIsPayModalOpen] = useState(false);
+
+  const paymentInFlightRef = useRef(false);
+  const paymentReqSeqRef = useRef(0);
+  const prevPaymentSnapshotRef = useRef('');
+  const onPaymentUpdatedRef = useRef(onPaymentUpdated);
+  const loadOrdersRef = useRef(loadOrders);
+  useEffect(() => {
+    onPaymentUpdatedRef.current = onPaymentUpdated;
+  }, [onPaymentUpdated]);
+  useEffect(() => {
+    loadOrdersRef.current = loadOrders;
+  }, [loadOrders]);
+
+  const paymentLookupKey = order ? buildOrderPaymentLookupKey(order) : '';
+
+  const loadPaymentSummary = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!paymentLookupKey) return null;
+      if (silent && paymentInFlightRef.current) return null;
+
+      const reqSeq = ++paymentReqSeqRef.current;
+      paymentInFlightRef.current = true;
+      if (!silent) {
+        setPaymentLoading(true);
+        setPaymentError(null);
+      }
+
+      try {
+        const data = await fetchCustomerOrderPayments(paymentLookupKey);
+        if (paymentReqSeqRef.current !== reqSeq) return null;
+
+        const nextSnap = `${data.paymentStatus}|${data.verifiedPaidAmount}|${data.pendingVerificationAmount}|${data.remainingBalance}|${(data.attempts || []).length}`;
+        const prevSnap = prevPaymentSnapshotRef.current;
+        prevPaymentSnapshotRef.current = nextSnap;
+        setPaymentSummary(data);
+        setPaymentError(null);
+
+        if (silent && prevSnap && prevSnap !== nextSnap) {
+          onPaymentUpdatedRef.current?.(data);
+          loadOrdersRef.current?.({ force: true });
+        }
+        return data;
+      } catch (err) {
+        if (paymentReqSeqRef.current !== reqSeq) return null;
+        setPaymentError(err);
+        return null;
+      } finally {
+        if (paymentReqSeqRef.current === reqSeq) {
+          paymentInFlightRef.current = false;
+          if (!silent) setPaymentLoading(false);
+        }
+      }
+    },
+    [paymentLookupKey]
+  );
+
+  // Fetch authoritative payment summary & history when modal opens for an order
+  useEffect(() => {
+    if (!isOpen || !paymentLookupKey) {
+      paymentReqSeqRef.current += 1;
+      paymentInFlightRef.current = false;
+      prevPaymentSnapshotRef.current = '';
+      setPaymentSummary(null);
+      setPaymentError(null);
+      setPaymentLoading(false);
+      setIsPayModalOpen(false);
+      return;
+    }
+
+    prevPaymentSnapshotRef.current = '';
+    setPaymentSummary(null);
+    setPaymentError(null);
+    setIsPayModalOpen(false);
+    loadPaymentSummary({ silent: false });
+  }, [isOpen, paymentLookupKey, loadPaymentSummary]);
+
+  const hasPendingPaymentVerification = Boolean(
+    isOpen &&
+      order &&
+      !['Cancelled', 'Rejected'].includes(order.orderStatus) &&
+      paymentSummary &&
+      (Number(paymentSummary.pendingVerificationAmount) > 0 ||
+        String(paymentSummary.paymentStatus || '').toLowerCase() === 'pending verification' ||
+        (Array.isArray(paymentSummary.attempts) &&
+          paymentSummary.attempts.some((a) =>
+            String(a?.verificationStatus || '').toLowerCase().includes('pending verification')
+          )))
+  );
+
+  // Controlled polling while Order Details modal is open and payment awaits seller verification
+  useEffect(() => {
+    if (!hasPendingPaymentVerification) return undefined;
+    const timer = window.setInterval(() => {
+      loadPaymentSummary({ silent: true });
+    }, 15000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [hasPendingPaymentVerification, loadPaymentSummary]);
 
   useEffect(() => {
     if (!isOpen || !order) {
@@ -273,6 +386,17 @@ export function CustomerOrderDetailsModal({
           </div>
         </div>
 
+        {/* Dynamic Payment Summary, Pay Remaining Button & Payment History */}
+        <CustomerPaymentSummarySection
+          order={order}
+          summary={paymentSummary}
+          loading={paymentLoading}
+          error={paymentError}
+          isPolling={hasPendingPaymentVerification}
+          onRefresh={() => loadPaymentSummary({ silent: false })}
+          onPayRemaining={() => setIsPayModalOpen(true)}
+        />
+
         {/* Multi-Seller Order Items Breakdown (when available) */}
         {Array.isArray(order.items) && order.items.length > 0 && (
           <div className="rounded-xl border border-[#E2E8F0] overflow-hidden text-xs">
@@ -426,6 +550,19 @@ export function CustomerOrderDetailsModal({
         {/* Live Vehicle Tracking */}
         <LiveVehicleTrackingSection order={order} isOpen={isOpen} />
       </div>
+
+      <PayRemainingAmountModal
+        isOpen={isPayModalOpen}
+        order={order}
+        summary={paymentSummary}
+        onClose={() => setIsPayModalOpen(false)}
+        onSubmitPayment={submitOrderPaymentReference}
+        onRefreshSummary={() => loadPaymentSummary({ silent: false })}
+        onSubmitted={async () => {
+          const fresh = await loadPaymentSummary({ silent: false });
+          await onPaymentUpdated?.(fresh);
+        }}
+      />
     </CustomerModal>
   );
 }

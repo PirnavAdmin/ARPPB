@@ -412,6 +412,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
                 cartItemId: `farmer-${item.productId}`,
                 cartKey,
                 sellerType: 'Farmer',
+                sellerId: item.sellerId,
                 sellerProductId: item.productId,
                 productId: item.productId,
                 quantity: item.quantity,
@@ -1198,8 +1199,10 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
   }, [token, loadCart, loadDashboard]);
 
   // Place order from My Cart (Real backend checkout only — never fabricate orders or OTPs)
+  // In-flight deduplication only (no 45s return-null TTL cache, which wiped Farmer payment options on modal reopen/StrictMode).
+  const paymentOptionsInFlightRef = useRef({});
   const loadCartPaymentOptions = useCallback(
-    (vendorIds = [], farmerIds = [], middlemanIds = [], options = {}) => {
+    (vendorIds = [], farmerIds = [], middlemanIds = []) => {
       const sortedVendorKey = Array.from(
         new Set((vendorIds || []).map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0))
       )
@@ -1219,30 +1222,58 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       if (!token || (!sortedVendorKey && !sortedFarmerKey && !sortedMiddlemanKey)) {
         return Promise.resolve({ available: false, vendors: {}, farmers: {}, middlemen: {}, errorMessage: '' });
       }
-      return runDeduped(
-        `cart-payment-options:${sortedKey}`,
-        () => fetchCustomerCartPaymentOptions(vendorIds, farmerIds, middlemanIds),
-        options
-      );
+      if (paymentOptionsInFlightRef.current[sortedKey]) {
+        return paymentOptionsInFlightRef.current[sortedKey];
+      }
+      const promise = fetchCustomerCartPaymentOptions(vendorIds, farmerIds, middlemanIds).finally(() => {
+        if (paymentOptionsInFlightRef.current[sortedKey] === promise) {
+          delete paymentOptionsInFlightRef.current[sortedKey];
+        }
+      });
+      paymentOptionsInFlightRef.current[sortedKey] = promise;
+      return promise;
     },
-    [token, runDeduped]
+    [token]
   );
 
   const submitOrderPaymentReference = useCallback(
-    async (orderId, { paymentMethod, transactionReference, transactionDate } = {}) => {
+    async (
+      orderId,
+      { paymentMethod, amount, transactionReference, transactionDate, clientRequestId } = {}
+    ) => {
       if (!token) {
         const msg = 'Please sign in as a Customer to submit a payment reference.';
         toast.error(msg);
-        return { success: false, message: msg };
+        return { success: false, status: 401, message: msg, uncertain: false };
       }
-      const res = await submitCustomerOrderPaymentReferenceApi(orderId, {
-        paymentMethod,
-        transactionReference,
-        transactionDate,
-      });
-      await loadOrders({ force: true });
-      toast.success('Payment reference submitted for vendor verification.');
-      return { success: true, data: res };
+      try {
+        const res = await submitCustomerOrderPaymentReferenceApi(orderId, {
+          paymentMethod,
+          amount,
+          transactionReference,
+          transactionDate,
+          clientRequestId,
+        });
+        try {
+          await loadOrders({ force: true });
+        } catch {
+          // Do not misreport a successful payment submission if list refresh fails
+        }
+        const msg = 'Payment reference submitted successfully. Awaiting seller verification.';
+        toast.success(msg);
+        return { success: true, status: 200, data: res, message: msg, uncertain: false };
+      } catch (err) {
+        const msg = err?.message || 'Failed to submit payment reference.';
+        toast.error(msg);
+        return {
+          success: false,
+          status: err?.status ?? null,
+          message: msg,
+          uncertain: Boolean(err?.isUncertain),
+          isUnavailable: Boolean(err?.isUnavailable),
+          isNetworkError: Boolean(err?.isNetworkError),
+        };
+      }
     },
     [token, loadOrders]
   );

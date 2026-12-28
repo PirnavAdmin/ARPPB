@@ -61,6 +61,11 @@ namespace AgriPurchaseBilling.Application.DTOs
         public decimal TotalAmount { get; set; }
         public decimal AmountPaid { get; set; }
         public decimal RemainingBalance { get; set; }
+        public decimal OrderTotal { get; set; }
+        public decimal VerifiedPaidAmount { get; set; }
+        public decimal PendingVerificationAmount { get; set; }
+        public decimal AvailableToPay { get; set; }
+        public bool CanMakePayment { get; set; }
         public string PaymentStatus { get; set; } = string.Empty;
         public string? PaymentMethod { get; set; }
         public string? SellerName { get; set; }
@@ -88,6 +93,11 @@ namespace AgriPurchaseBilling.Application.DTOs
         public decimal TotalAmount { get; set; }
         public decimal AmountPaid { get; set; }
         public decimal RemainingBalance { get; set; }
+        public decimal OrderTotal { get; set; }
+        public decimal VerifiedPaidAmount { get; set; }
+        public decimal PendingVerificationAmount { get; set; }
+        public decimal AvailableToPay { get; set; }
+        public bool CanMakePayment { get; set; }
         public string PaymentStatus { get; set; } = string.Empty;
         public string? PaymentMethod { get; set; }
         public string? DeliveryAddress { get; set; }
@@ -110,8 +120,26 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string OrderId { get; set; } = string.Empty;
         public string? DisplayOrderId { get; set; }
         public long VendorId { get; set; }
+        public long SellerId { get; set; }
+        public string SellerType { get; set; } = "Vendor";
         public string SellerName { get; set; } = string.Empty;
+        public string? UpiId { get; set; }
+        public string? UpiQrData { get; set; }
+        public string? UpiQrImageBase64 { get; set; }
+        public decimal? QrAmount { get; set; }
+        public bool IsUpiAvailable { get; set; }
+        public bool IsBankTransferAvailable { get; set; }
         public decimal AmountPayable { get; set; }
+        public decimal OrderTotal { get; set; }
+        public decimal VerifiedPaidAmount { get; set; }
+        public decimal PendingVerificationAmount { get; set; }
+        public decimal RemainingBalance { get; set; }
+        public decimal AvailableToPay { get; set; }
+        public string? PaymentMethod { get; set; }
+        public string PaymentMode { get; set; } = "Full";
+        public string PaymentStatus { get; set; } = "Unpaid";
+        public bool CanMakePayment { get; set; }
+        public string? PaymentRestrictionReason { get; set; }
         public CustomerCartVendorBankDetailsDto? BankDetails { get; set; }
     }
 

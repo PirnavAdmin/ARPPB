@@ -28,6 +28,11 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string? AccountNumber { get; set; }
         public string? IfscCode { get; set; }
         public string? BranchName { get; set; }
+        public string? UpiId { get; set; }
+        public string? UpiQrData { get; set; }
+        public string? UpiQrImageBase64 { get; set; }
+        public bool IsUpiAvailable { get; set; }
+        public bool IsBankTransferAvailable { get; set; }
         public string Name => OwnerName;
         public string Role => "Middleman";
         public string UserType => "Middleman";
@@ -93,6 +98,13 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string? IfscCode { get; set; }
         [StringLength(100)] public string? BranchName { get; set; }
 
+        /// <summary>
+        /// Optional UPI ID (VPA). When null, the middleman's previously saved UPI ID is preserved.
+        /// Pass an empty string ("") to clear the saved UPI ID. Ignored when LocationOnly is true.
+        /// </summary>
+        [StringLength(255, ErrorMessage = "UPI ID cannot exceed 255 characters.")]
+        public string? UpiId { get; set; }
+
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
         {
             if (!LocationOnly)
@@ -146,4 +158,39 @@ public class VerifyMiddlemanMobileChangeOtpRequest
     [Required]
     [RegularExpression(@"^[0-9]{6}$", ErrorMessage = "OTP must contain exactly 6 digits.")]
     public string Otp { get; set; } = string.Empty;
+}
+
+public class MiddlemanUpiDetailsDto
+{
+    public long MiddlemanUserId { get; set; }
+    public string SellerName { get; set; } = string.Empty;
+    public string? UpiId { get; set; }
+    public string? UpiQrData { get; set; }
+    public string? UpiQrImageBase64 { get; set; }
+    public bool IsUpiAvailable { get; set; }
+    public DateTime? LastUpdatedAt { get; set; }
+}
+
+public class MiddlemanBankDetailsDto
+{
+    public long MiddlemanUserId { get; set; }
+    public string SellerName { get; set; } = string.Empty;
+    public string? AccountHolderName { get; set; }
+    public string? BankName { get; set; }
+    public string? BranchName { get; set; }
+    public string? AccountNumber { get; set; }
+    public bool IsMasked { get; set; } = true;
+    public string? IfscCode { get; set; }
+    public string? UpiId { get; set; }
+    public string? UpiQrData { get; set; }
+    public string? UpiQrImageBase64 { get; set; }
+    public bool IsUpiAvailable { get; set; }
+    public bool IsBankTransferAvailable { get; set; }
+    public DateTime? LastUpdatedAt { get; set; }
+}
+
+public class UpdateMiddlemanUpiRequest
+{
+    [StringLength(255, ErrorMessage = "UPI ID cannot exceed 255 characters.")]
+    public string? UpiId { get; set; }
 }

@@ -26,6 +26,7 @@ namespace AgriPurchaseBilling.Domain.Entities
         public string? AccountNumber { get; set; }
         public string? IfscCode { get; set; }
         public string? BranchName { get; set; }
+        public string? UpiId { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
         // Navigation property

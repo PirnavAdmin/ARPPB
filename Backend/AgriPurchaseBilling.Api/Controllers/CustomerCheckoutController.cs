@@ -129,79 +129,11 @@ namespace AgriPurchaseBilling.Api.Controllers
                         if (vendorResult.Data?.Orders != null)
                         {
                             mergedOrders.AddRange(vendorResult.Data.Orders);
-                            var utcNow = DateTime.UtcNow;
                             foreach (var ord in vendorResult.Data.Orders)
                             {
-                                var vpSel = checkoutRequest.VendorPayments?.FirstOrDefault(vp => vp.VendorId == ord.VendorId);
-                                string pMethod = !string.IsNullOrWhiteSpace(vpSel?.PaymentMethod)
-                                    ? vpSel!.PaymentMethod!.Trim()
-                                    : "COD";
-                                string pMode = string.Equals(vpSel?.PaymentMode, "Partial", StringComparison.OrdinalIgnoreCase) &&
-                                               !string.Equals(pMethod, "COD", StringComparison.OrdinalIgnoreCase)
-                                    ? "Partial"
-                                    : "Full";
-                                string? txRef = !string.IsNullOrWhiteSpace(vpSel?.TransactionReference)
-                                    ? vpSel!.TransactionReference!.Trim()
-                                    : null;
-
-                                bool isOnline = string.Equals(pMethod, "UPI", StringComparison.OrdinalIgnoreCase) ||
-                                                string.Equals(pMethod, "BankTransfer", StringComparison.OrdinalIgnoreCase);
-
-                                if (isOnline && !string.IsNullOrWhiteSpace(txRef))
-                                {
-                                    bool alreadyRecorded = await _dbContext.CustomerPayments
-                                        .AsNoTracking()
-                                        .AnyAsync(p => p.SellerType == "Vendor" && p.OrderCode == ord.OrderId, cancellationToken);
-                                    if (!alreadyRecorded)
-                                    {
-                                        decimal attemptAmt = pMode == "Partial" && vpSel?.PaymentAmount > 0m
-                                            ? Math.Min(ord.TotalAmount, vpSel.PaymentAmount.Value)
-                                            : ord.TotalAmount;
-
-                                        var payment = new CustomerPayment
-                                        {
-                                            SellerType = "Vendor",
-                                            SellerId = ord.VendorId,
-                                            OrderCode = ord.OrderId,
-                                            SaleId = ord.Id,
-                                            CustomerUserId = customerUserId,
-                                            PaymentMethod = pMethod,
-                                            PaymentMode = pMode,
-                                            PaymentStatus = "Pending Verification",
-                                            Amount = ord.TotalAmount,
-                                            LegacyConfirmedBaseline = 0m,
-                                            LatestTransactionReference = txRef,
-                                            LatestTransactionDate = utcNow,
-                                            CreatedAt = utcNow,
-                                            UpdatedAt = utcNow
-                                        };
-                                        _dbContext.CustomerPayments.Add(payment);
-                                        await _dbContext.SaveChangesAsync(cancellationToken);
-
-                                        _dbContext.CustomerPaymentAttempts.Add(new CustomerPaymentAttempt
-                                        {
-                                            CustomerPaymentId = payment.Id,
-                                            SellerType = "Vendor",
-                                            SellerId = (int)ord.VendorId,
-                                            AttemptNumber = 1,
-                                            PaymentMethod = pMethod,
-                                            Amount = attemptAmt,
-                                            AttemptStatus = "Pending Verification",
-                                            AttemptSource = "Checkout",
-                                            TransactionReference = txRef,
-                                            TransactionDate = utcNow,
-                                            SubmittedAt = utcNow
-                                        });
-
-                                        var saleRow = await _dbContext.VpSales.FirstOrDefaultAsync(s => s.Id == ord.Id, cancellationToken);
-                                        if (saleRow != null)
-                                        {
-                                            saleRow.PaymentStatus = "Pending Verification";
-                                            saleRow.UpdatedAt = utcNow;
-                                        }
-                                        await _dbContext.SaveChangesAsync(cancellationToken);
-                                    }
-                                }
+                                // CustomerPayment & Attempt #1 are already persisted atomically inside
+                                // CustomerCartRepository.ExecuteCheckoutTransactionAsync to avoid
+                                // duplicate key collisions on UQ_customer_payments_seller_order.
                                 await CustomerDisplayOrderCodeHelper.AllocateInTransactionAsync(
                                     _dbContext.Database.GetDbConnection(),
                                     tx.GetDbTransaction(),
@@ -242,6 +174,92 @@ namespace AgriPurchaseBilling.Api.Controllers
                                             "Farmer",
                                             farmerOrderId,
                                             cancellationToken);
+
+                                        if (sellerTypesCount == 1 && checkoutRequest.VendorPayments?.Count > 0)
+                                        {
+                                            string fOrderCode = el.TryGetProperty("orderId", out var ocProp) ? (ocProp.GetString() ?? string.Empty) : string.Empty;
+                                            string fSellerName = el.TryGetProperty("sellerName", out var snProp) ? (snProp.GetString() ?? string.Empty) : string.Empty;
+                                            decimal fTotal = el.TryGetProperty("totalAmount", out var taProp) && taProp.TryGetDecimal(out var decTotal) ? decTotal : 0m;
+
+                                            var fpSel = checkoutRequest.VendorPayments.FirstOrDefault(vp =>
+                                                vp != null && !string.IsNullOrWhiteSpace(vp.SellerName) &&
+                                                string.Equals(vp.SellerName.Trim(), fSellerName.Trim(), StringComparison.OrdinalIgnoreCase))
+                                                ?? (ordersEl.GetArrayLength() == 1 && checkoutRequest.VendorPayments.Count == 1
+                                                    ? checkoutRequest.VendorPayments[0]
+                                                    : null);
+
+                                            string fMethod = AgriPurchaseBilling.Application.Helpers.PaymentCalculationHelper.NormalizePaymentMethod(fpSel?.PaymentMethod) ?? "COD";
+                                            string fRef = fpSel?.TransactionReference?.Trim() ?? string.Empty;
+                                            if ((fMethod == "UPI" || fMethod == "BankTransfer") && !string.IsNullOrWhiteSpace(fRef) && !string.IsNullOrWhiteSpace(fOrderCode))
+                                            {
+                                                var (validRef, refErr) = AgriPurchaseBilling.Application.Helpers.PaymentCalculationHelper.ValidateTransactionReference(fRef, fMethod);
+                                                if (!validRef)
+                                                {
+                                                    await tx.RollbackAsync(cancellationToken);
+                                                    return BadRequest(ApiResponse<object>.Fail(refErr ?? "Invalid transaction reference."));
+                                                }
+
+                                                var linkRow = await _dbContext.CustomerFarmerOrderLinks
+                                                    .AsNoTracking()
+                                                    .FirstOrDefaultAsync(l => l.CustomerUserId == customerUserId && l.FarmerSellProductId == farmerOrderId, cancellationToken);
+                                                var fspRow = await _dbContext.FarmerSellProducts
+                                                    .AsNoTracking()
+                                                    .FirstOrDefaultAsync(s => s.Id == farmerOrderId, cancellationToken);
+
+                                                if (linkRow != null && fspRow != null)
+                                                {
+                                                    decimal resolvedTotal = fTotal > 0m ? fTotal : fspRow.TotalAmount;
+                                                    decimal attemptAmt = string.Equals(fpSel?.PaymentMode, "Partial", StringComparison.OrdinalIgnoreCase) &&
+                                                                         fpSel?.PaymentAmount > 0m
+                                                        ? Math.Min(resolvedTotal, Math.Round(fpSel.PaymentAmount.Value, 2, MidpointRounding.AwayFromZero))
+                                                        : resolvedTotal;
+                                                    string fMode = attemptAmt < resolvedTotal ? "Partial" : "Full";
+                                                    var utcNow = DateTime.UtcNow;
+
+                                                    var fPayment = new CustomerPayment
+                                                    {
+                                                        CustomerFarmerOrderLinkId = linkRow.Id,
+                                                        SellerType = "Farmer",
+                                                        SellerId = fspRow.FarmerId,
+                                                        OrderCode = fOrderCode,
+                                                        SaleId = linkRow.FarmerMySaleId,
+                                                        CustomerUserId = customerUserId,
+                                                        PaymentMethod = fMethod,
+                                                        PaymentMode = fMode,
+                                                        PaymentStatus = "Pending Verification",
+                                                        Amount = resolvedTotal,
+                                                        LegacyConfirmedBaseline = 0m,
+                                                        LatestTransactionReference = fRef,
+                                                        LatestTransactionDate = utcNow,
+                                                        CreatedAt = utcNow,
+                                                        UpdatedAt = utcNow
+                                                    };
+                                                    _dbContext.CustomerPayments.Add(fPayment);
+                                                    await _dbContext.SaveChangesAsync(cancellationToken);
+
+                                                    _dbContext.CustomerPaymentAttempts.Add(new CustomerPaymentAttempt
+                                                    {
+                                                        CustomerPaymentId = fPayment.Id,
+                                                        SellerType = "Farmer",
+                                                        SellerId = fspRow.FarmerId,
+                                                        AttemptNumber = 1,
+                                                        PaymentMethod = fMethod,
+                                                        Amount = attemptAmt,
+                                                        TransactionReference = fRef,
+                                                        TransactionDate = utcNow,
+                                                        AttemptStatus = "Pending Verification",
+                                                        AttemptSource = "Checkout",
+                                                        ClientRequestId = string.IsNullOrWhiteSpace(checkoutRequest.IdempotencyKey)
+                                                            ? null
+                                                            : (checkoutRequest.IdempotencyKey.Trim().Length > 64
+                                                                ? checkoutRequest.IdempotencyKey.Trim()[..64]
+                                                                : checkoutRequest.IdempotencyKey.Trim()),
+                                                        SubmittedAt = utcNow
+                                                    });
+                                                    await _dbContext.SaveChangesAsync(cancellationToken);
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -561,6 +579,17 @@ namespace AgriPurchaseBilling.Api.Controllers
 
                 if (resolvedPaymentMethod == "UPI" || resolvedPaymentMethod == "BankTransfer")
                 {
+                    decimal mmAttemptAmt = string.Equals(matchedPayment?.PaymentMode, "Partial", StringComparison.OrdinalIgnoreCase) &&
+                                           matchedPayment?.PaymentAmount > 0m
+                        ? Math.Min(sale.TotalAmount, Math.Round(matchedPayment.PaymentAmount.Value, 2, MidpointRounding.AwayFromZero))
+                        : sale.TotalAmount;
+                    string mmPayMode = mmAttemptAmt < sale.TotalAmount ? "Partial" : "Full";
+                    string? mmClientReqId = string.IsNullOrWhiteSpace(request.IdempotencyKey)
+                        ? null
+                        : (request.IdempotencyKey.Trim().Length > 64
+                            ? request.IdempotencyKey.Trim()[..64]
+                            : request.IdempotencyKey.Trim());
+
                     var payment = new CustomerPayment
                     {
                         SellerType = "Middleman",
@@ -569,8 +598,10 @@ namespace AgriPurchaseBilling.Api.Controllers
                         SaleId = sale.Id,
                         CustomerUserId = customerUserId,
                         PaymentMethod = resolvedPaymentMethod,
+                        PaymentMode = mmPayMode,
                         PaymentStatus = "Pending Verification",
                         Amount = sale.TotalAmount,
+                        LegacyConfirmedBaseline = 0m,
                         LatestTransactionReference = resolvedTxRef,
                         LatestTransactionDate = utcNow,
                         CreatedAt = utcNow,
@@ -582,11 +613,16 @@ namespace AgriPurchaseBilling.Api.Controllers
                     _dbContext.CustomerPaymentAttempts.Add(new CustomerPaymentAttempt
                     {
                         CustomerPaymentId = payment.Id,
+                        SellerType = "Middleman",
+                        SellerId = mmUserId,
                         AttemptNumber = 1,
                         PaymentMethod = resolvedPaymentMethod,
+                        Amount = mmAttemptAmt,
                         TransactionReference = resolvedTxRef,
                         TransactionDate = utcNow,
                         AttemptStatus = "Pending Verification",
+                        AttemptSource = "Checkout",
+                        ClientRequestId = mmClientReqId,
                         SubmittedAt = utcNow
                     });
                     await _dbContext.SaveChangesAsync(cancellationToken);

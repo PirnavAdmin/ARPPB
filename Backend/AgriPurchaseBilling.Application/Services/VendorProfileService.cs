@@ -1,5 +1,6 @@
 using System.Net.Mail;
 using AgriPurchaseBilling.Application.DTOs;
+using AgriPurchaseBilling.Application.Helpers;
 using AgriPurchaseBilling.Application.Interfaces;
 using AgriPurchaseBilling.Domain.Entities;
 
@@ -273,7 +274,7 @@ namespace AgriPurchaseBilling.Application.Services
             }
 
             var bank = await _repository.GetPrimaryBankAsync(profile.Id, cancellationToken);
-            return bank == null ? new VendorBankDetailsDto() : MapBank(bank, reveal);
+            return bank == null ? new VendorBankDetailsDto() : MapBank(bank, reveal, profile.BusinessName);
         }
 
         public async Task<VendorBankDetailsDto?> UpdateBankDetailsAsync(
@@ -292,6 +293,22 @@ namespace AgriPurchaseBilling.Application.Services
                 return null;
             }
 
+            if (request.UpiId != null)
+            {
+                var (isValidUpi, normalizedUpi, upiError) = PaymentCalculationHelper.NormalizeAndValidateUpiId(request.UpiId);
+                if (!isValidUpi)
+                {
+                    throw new ArgumentException(upiError ?? "Invalid UPI ID format (e.g. username@upi).");
+                }
+                request.UpiId = normalizedUpi;
+            }
+            else
+            {
+                // Preserve previously saved UPI ID when legacy clients omit the optional upiId field.
+                var existingBank = await _repository.GetPrimaryBankAsync(profile.Id, cancellationToken);
+                request.UpiId = existingBank?.UpiId;
+            }
+
             await KeepAccountNumberWhenMaskedAsync(profile.Id, request, cancellationToken);
             await _repository.UpsertBankAsync(profile.Id, request, cancellationToken);
             var bank = await _repository.GetPrimaryBankAsync(profile.Id, cancellationToken);
@@ -303,16 +320,68 @@ namespace AgriPurchaseBilling.Application.Services
             // Security trail: the vendor sees "Bank details updated" on the Notifications screen.
             if (profile.VendorId is long vendorId)
             {
+                var masked = MapBank(bank, reveal: false, profile.BusinessName);
                 await _extras.NotifyAsync(
                     vendorId,
                     "Settlement Bank Details Updated",
-                    $"Primary settlement account changed to {bank.BankName} ({MapBank(bank, reveal: false).AccountNumber}).",
+                    $"Primary settlement account changed to {bank.BankName} ({masked.AccountNumber}).",
                     "High",
                     profile.VendorCode,
                     cancellationToken);
             }
 
-            return MapBank(bank, reveal: false);
+            return MapBank(bank, reveal: false, profile.BusinessName);
+        }
+
+        public async Task<VendorUpiDetailsDto?> GetUpiDetailsAsync(
+            long userId,
+            CancellationToken cancellationToken = default)
+        {
+            var profile = await _repository.GetOrCreateProfileByUserIdAsync(userId, cancellationToken);
+            if (profile == null)
+            {
+                return null;
+            }
+
+            var bank = await _repository.GetPrimaryBankAsync(profile.Id, cancellationToken);
+            return MapUpi(bank, profile.BusinessName);
+        }
+
+        public async Task<VendorUpiDetailsDto?> UpdateUpiDetailsAsync(
+            long userId,
+            UpdateVendorUpiRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            var (isValidUpi, normalizedUpi, upiError) = PaymentCalculationHelper.NormalizeAndValidateUpiId(request?.UpiId);
+            if (!isValidUpi)
+            {
+                throw new ArgumentException(upiError ?? "Invalid UPI ID format (e.g. username@upi).");
+            }
+
+            var profile = await _repository.GetOrCreateProfileByUserIdAsync(userId, cancellationToken);
+            if (profile == null)
+            {
+                return null;
+            }
+
+            await _repository.UpsertUpiAsync(profile.Id, normalizedUpi, cancellationToken);
+            var bank = await _repository.GetPrimaryBankAsync(profile.Id, cancellationToken);
+
+            if (profile.VendorId is long vendorId)
+            {
+                string desc = string.IsNullOrWhiteSpace(normalizedUpi)
+                    ? "Your Vendor UPI ID payment configuration was cleared."
+                    : $"Your Vendor UPI ID was updated to {normalizedUpi}.";
+                await _extras.NotifyAsync(
+                    vendorId,
+                    "UPI Payment Settings Updated",
+                    desc,
+                    "High",
+                    profile.VendorCode,
+                    cancellationToken);
+            }
+
+            return MapUpi(bank, profile.BusinessName);
         }
 
         /// <summary>
@@ -328,7 +397,7 @@ namespace AgriPurchaseBilling.Application.Services
 
             var current = await _repository.GetPrimaryBankAsync(vendorProfileId, cancellationToken);
             if (current == null ||
-                !string.Equals(MapBank(current, reveal: false).AccountNumber, submitted, StringComparison.OrdinalIgnoreCase))
+                !string.Equals(MapBank(current, reveal: false, string.Empty).AccountNumber, submitted, StringComparison.OrdinalIgnoreCase))
             {
                 throw new ArgumentException("Enter the full account number (9 to 18 digits).");
             }
@@ -382,7 +451,7 @@ namespace AgriPurchaseBilling.Application.Services
                 },
                 Business = MapBusiness(profile),
                 // Always present: blank values replace anything the screen still holds from an earlier login.
-                BankDetails = bank == null ? new VendorBankDetailsDto() : MapBank(bank, reveal: false)
+                BankDetails = bank == null ? new VendorBankDetailsDto() : MapBank(bank, reveal: false, profile.BusinessName)
             };
         }
 
@@ -406,13 +475,35 @@ namespace AgriPurchaseBilling.Application.Services
             LastUpdatedAt = profile.ComplianceUpdatedAt
         };
 
-        private static VendorBankDetailsDto MapBank(VendorBankAccount account, bool reveal)
+        private static VendorUpiDetailsDto MapUpi(VendorBankAccount? account, string sellerName)
         {
-            string accountNumber = account.AccountNumber;
+            string? upiId = string.IsNullOrWhiteSpace(account?.UpiId) ? null : account!.UpiId!.Trim();
+            string? upiQrData = PaymentCalculationHelper.BuildUpiQrData(upiId, sellerName);
+            string? upiQrImage = PaymentCalculationHelper.GenerateUpiQrImageBase64(upiQrData);
+            return new VendorUpiDetailsDto
+            {
+                SellerName = sellerName ?? string.Empty,
+                UpiId = upiId,
+                UpiQrData = upiQrData,
+                UpiQrImageBase64 = upiQrImage,
+                IsUpiAvailable = upiId != null,
+                LastUpdatedAt = account?.UpdatedAt
+            };
+        }
+
+        private static VendorBankDetailsDto MapBank(VendorBankAccount account, bool reveal, string sellerName)
+        {
+            string rawAccountNumber = account.AccountNumber ?? string.Empty;
+            bool hasBank = !string.IsNullOrWhiteSpace(rawAccountNumber) && !string.IsNullOrWhiteSpace(account.IfscCode);
+            string accountNumber = rawAccountNumber;
             if (!reveal && accountNumber.Length > 4)
             {
                 accountNumber = new string('X', accountNumber.Length - 4) + accountNumber[^4..];
             }
+
+            string? upiId = string.IsNullOrWhiteSpace(account.UpiId) ? null : account.UpiId.Trim();
+            string? upiQrData = PaymentCalculationHelper.BuildUpiQrData(upiId, sellerName);
+            string? upiQrImage = PaymentCalculationHelper.GenerateUpiQrImageBase64(upiQrData);
 
             return new VendorBankDetailsDto
             {
@@ -420,8 +511,13 @@ namespace AgriPurchaseBilling.Application.Services
                 BankName = account.BankName,
                 BranchName = account.BranchName,
                 AccountNumber = accountNumber,
-                IsMasked = !reveal,
+                IsMasked = !reveal && hasBank,
                 IfscCode = account.IfscCode,
+                UpiId = upiId,
+                UpiQrData = upiQrData,
+                UpiQrImageBase64 = upiQrImage,
+                IsUpiAvailable = upiId != null,
+                IsBankTransferAvailable = hasBank,
                 LastUpdatedAt = account.UpdatedAt
             };
         }

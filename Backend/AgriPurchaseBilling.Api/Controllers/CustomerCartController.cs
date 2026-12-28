@@ -1,9 +1,11 @@
 using AgriPurchaseBilling.Application.DTOs;
+using AgriPurchaseBilling.Application.Helpers;
 using AgriPurchaseBilling.Application.Interfaces;
 using AgriPurchaseBilling.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using MySqlConnector;
 using System.Security.Claims;
 
 namespace AgriPurchaseBilling.Api.Controllers
@@ -73,149 +75,181 @@ namespace AgriPurchaseBilling.Api.Controllers
                     "No seller IDs provided."));
             }
 
-            var profiles = await _dbContext.VendorProfiles
-                .AsNoTracking()
-                .Where(vp => (vp.VendorId.HasValue && parsedIds.Contains(vp.VendorId.Value)) || parsedIds.Contains(vp.Id))
-                .Select(vp => new { vp.Id, vp.VendorId, vp.BusinessName })
-                .ToListAsync(cancellationToken);
-
-            var profileIds = profiles.Select(p => p.Id).Distinct().ToList();
-
-            var bankAccounts = profileIds.Count == 0
-                ? new List<AgriPurchaseBilling.Domain.Entities.VendorBankAccount>()
-                : await _dbContext.VendorBankAccounts
-                    .AsNoTracking()
-                    .Where(b => profileIds.Contains(b.VendorProfileId))
-                    .OrderByDescending(b => b.IsPrimary)
-                    .ThenByDescending(b => b.UpdatedAt)
-                    .ToListAsync(cancellationToken);
-
-            var bankByProfileId = bankAccounts
-                .GroupBy(b => b.VendorProfileId)
-                .ToDictionary(g => g.Key, g => g.First());
-
             var vendors = new List<object>();
-            foreach (var vid in parsedIds)
-            {
-                var profile = profiles.FirstOrDefault(p => p.VendorId == vid) ?? profiles.FirstOrDefault(p => p.Id == vid);
-                if (profile == null) continue;
+            var farmers = new List<object>();
+            var middlemen = new List<object>();
 
-                bankByProfileId.TryGetValue(profile.Id, out var bank);
-                string rawAcc = bank?.AccountNumber?.Trim() ?? string.Empty;
-                string maskedAcc = rawAcc.Length > 4
-                    ? new string('*', rawAcc.Length - 4) + rawAcc[^4..]
-                    : rawAcc;
+            string? connStr = _dbContext.Database.GetConnectionString();
+            if (string.IsNullOrWhiteSpace(connStr))
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError,
+                    ApiResponse<object>.Fail("Database connection string is not configured."));
+            }
+
+            await using var conn = new MySqlConnection(connStr);
+            await conn.OpenAsync(cancellationToken);
+
+            await using var cmd = new MySqlCommand(
+                "CALL sp_customer_cart_seller_payment_options_get(@p_vendor_ids, @p_farmer_ids, @p_middleman_ids);",
+                conn);
+            cmd.Parameters.AddWithValue("@p_vendor_ids", parsedIds.Count > 0 ? string.Join(",", parsedIds) : string.Empty);
+            cmd.Parameters.AddWithValue("@p_farmer_ids", parsedFarmerIds.Count > 0 ? string.Join(",", parsedFarmerIds) : string.Empty);
+            cmd.Parameters.AddWithValue("@p_middleman_ids", parsedMiddlemanIds.Count > 0 ? string.Join(",", parsedMiddlemanIds) : string.Empty);
+
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+
+            // Result Set 1: Vendors (deduplicate preferring vendor_id match over profile id match)
+            var seenVendorIds = new HashSet<long>();
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                long vid = reader.GetInt64(reader.GetOrdinal("requested_id"));
+                if (!seenVendorIds.Add(vid)) continue;
+                string sellerName = ReadNullableStr(reader, "seller_name") ?? string.Empty;
+                string? upiId = ReadNullableStr(reader, "upi_id");
+                string? accHolder = ReadNullableStr(reader, "account_holder_name");
+                string? bankName = ReadNullableStr(reader, "bank_name");
+                string? branchName = ReadNullableStr(reader, "branch_name");
+                string rawAcc = ReadNullableStr(reader, "account_number") ?? string.Empty;
+                string ifsc = ReadNullableStr(reader, "ifsc_code") ?? string.Empty;
+                bool isPrimary = !reader.IsDBNull(reader.GetOrdinal("is_primary")) &&
+                                 Convert.ToInt32(reader.GetValue(reader.GetOrdinal("is_primary"))) == 1;
+
+                bool hasBank = !string.IsNullOrWhiteSpace(rawAcc) && !string.IsNullOrWhiteSpace(ifsc);
+                string maskedAcc = rawAcc.Length > 4 ? new string('*', rawAcc.Length - 4) + rawAcc[^4..] : rawAcc;
+                string? upiQrData = PaymentCalculationHelper.BuildUpiQrData(upiId, sellerName);
+                string? upiQrImage = PaymentCalculationHelper.GenerateUpiQrImageBase64(upiQrData);
 
                 vendors.Add(new
                 {
                     vendorId = vid,
-                    sellerName = profile.BusinessName ?? string.Empty,
-                    upiId = (string?)null,
-                    upiQrData = (string?)null,
-                    bankDetails = bank == null
+                    sellerId = vid,
+                    sellerType = "Vendor",
+                    sellerName,
+                    upiId,
+                    upiQrData,
+                    upiQrImageBase64 = upiQrImage,
+                    bankName = hasBank ? bankName : null,
+                    accountHolderName = hasBank ? (!string.IsNullOrWhiteSpace(accHolder) ? accHolder : sellerName) : null,
+                    accountNumber = hasBank ? maskedAcc : null,
+                    ifscCode = hasBank ? ifsc : null,
+                    branchName = hasBank ? branchName : null,
+                    isUpiAvailable = upiId != null,
+                    isBankTransferAvailable = hasBank,
+                    bankDetails = !hasBank
                         ? null
                         : new
                         {
-                            accountHolderName = bank.AccountHolderName,
-                            bankName = bank.BankName,
-                            branchName = bank.BranchName,
+                            accountHolderName = !string.IsNullOrWhiteSpace(accHolder) ? accHolder : sellerName,
+                            bankName = bankName ?? string.Empty,
+                            branchName = branchName ?? string.Empty,
                             accountNumber = maskedAcc,
                             maskedAccountNumber = maskedAcc,
-                            ifscCode = bank.IfscCode,
-                            isPrimary = bank.IsPrimary
+                            ifscCode = ifsc,
+                            isPrimary
                         }
                 });
             }
 
-            var farmers = new List<object>();
-            if (parsedFarmerIds.Count > 0)
+            // Result Set 2: Farmers
+            if (await reader.NextResultAsync(cancellationToken))
             {
-                var farmerRows = await _dbContext.Farmers
-                    .AsNoTracking()
-                    .Include(f => f.User)
-                    .Include(f => f.BankAccount)
-                    .Where(f => parsedFarmerIds.Contains(f.Id))
-                    .ToListAsync(cancellationToken);
-
-                foreach (var fid in parsedFarmerIds)
+                while (await reader.ReadAsync(cancellationToken))
                 {
-                    var f = farmerRows.FirstOrDefault(x => x.Id == fid);
-                    if (f == null) continue;
+                    long fid = reader.GetInt64(reader.GetOrdinal("seller_id"));
+                    string sellerName = ReadNullableStr(reader, "seller_name") ?? string.Empty;
+                    string? upiId = ReadNullableStr(reader, "upi_id");
+                    string? accHolder = ReadNullableStr(reader, "account_holder_name");
+                    string? bankName = ReadNullableStr(reader, "bank_name");
+                    string? branchName = ReadNullableStr(reader, "branch_name");
+                    string rawAcc = ReadNullableStr(reader, "account_number") ?? string.Empty;
+                    string ifsc = ReadNullableStr(reader, "ifsc_code") ?? string.Empty;
 
-                    var bank = f.BankAccount;
-                    string sellerName = !string.IsNullOrWhiteSpace(f.FarmName)
-                        ? f.FarmName.Trim()
-                        : (f.User?.FullName?.Trim() ?? string.Empty);
-                    string? upiId = string.IsNullOrWhiteSpace(bank?.UpiId) ? null : bank.UpiId.Trim();
-                    string? upiQrData = upiId != null
-                        ? $"upi://pay?pa={Uri.EscapeDataString(upiId)}&pn={Uri.EscapeDataString(sellerName)}&cu=INR"
-                        : null;
-                    string rawAcc = bank?.AccountNumber?.Trim() ?? string.Empty;
-                    string maskedAcc = rawAcc.Length > 4
-                        ? new string('*', rawAcc.Length - 4) + rawAcc[^4..]
-                        : rawAcc;
+                    bool hasBank = !string.IsNullOrWhiteSpace(rawAcc) && !string.IsNullOrWhiteSpace(ifsc);
+                    string maskedAcc = rawAcc.Length > 4 ? new string('*', rawAcc.Length - 4) + rawAcc[^4..] : rawAcc;
+                    string? upiQrData = PaymentCalculationHelper.BuildUpiQrData(upiId, sellerName);
+                    string? upiQrImage = PaymentCalculationHelper.GenerateUpiQrImageBase64(upiQrData);
 
                     farmers.Add(new
                     {
-                        farmerId = f.Id,
+                        farmerId = fid,
+                        sellerId = fid,
+                        sellerType = "Farmer",
                         sellerName,
                         upiId,
                         upiQrData,
-                        bankDetails = (bank == null || string.IsNullOrWhiteSpace(rawAcc))
+                        upiQrImageBase64 = upiQrImage,
+                        bankName = hasBank ? bankName : null,
+                        accountHolderName = hasBank ? (!string.IsNullOrWhiteSpace(accHolder) ? accHolder : sellerName) : null,
+                        accountNumber = hasBank ? rawAcc : null,
+                        ifscCode = hasBank ? ifsc : null,
+                        branchName = hasBank ? branchName : null,
+                        isUpiAvailable = upiId != null,
+                        isBankTransferAvailable = hasBank,
+                        bankDetails = !hasBank
                             ? null
                             : new
                             {
-                                accountHolderName = bank.AccountHolderName,
-                                bankName = bank.BankName,
-                                branchName = bank.BranchName,
+                                accountHolderName = !string.IsNullOrWhiteSpace(accHolder) ? accHolder : sellerName,
+                                bankName = bankName ?? string.Empty,
+                                branchName = branchName ?? string.Empty,
                                 accountNumber = rawAcc,
                                 fullAccountNumber = rawAcc,
                                 maskedAccountNumber = maskedAcc,
-                                ifscCode = bank.IfscCode,
+                                ifscCode = ifsc,
                                 isPrimary = true
                             }
                     });
                 }
             }
 
-            var middlemen = new List<object>();
-            if (parsedMiddlemanIds.Count > 0)
+            // Result Set 3: Middlemen (deduplicate preferring UserId match over profile Id match)
+            if (await reader.NextResultAsync(cancellationToken))
             {
-                var mmProfiles = await _dbContext.MiddlemanProfiles
-                    .AsNoTracking()
-                    .Where(mp => parsedMiddlemanIds.Contains(mp.UserId) || parsedMiddlemanIds.Contains(mp.Id))
-                    .ToListAsync(cancellationToken);
-
-                foreach (var mid in parsedMiddlemanIds)
+                var seenMiddlemanIds = new HashSet<long>();
+                while (await reader.ReadAsync(cancellationToken))
                 {
-                    var mp = mmProfiles.FirstOrDefault(x => x.UserId == mid) ?? mmProfiles.FirstOrDefault(x => x.Id == mid);
-                    if (mp == null) continue;
+                    long mid = reader.GetInt64(reader.GetOrdinal("requested_id"));
+                    if (!seenMiddlemanIds.Add(mid)) continue;
+                    string sellerName = ReadNullableStr(reader, "seller_name") ?? $"Middleman #{mid}";
+                    string? upiId = ReadNullableStr(reader, "upi_id");
+                    string? accHolder = ReadNullableStr(reader, "account_holder_name");
+                    string? bankName = ReadNullableStr(reader, "bank_name");
+                    string? branchName = ReadNullableStr(reader, "branch_name");
+                    string rawAcc = ReadNullableStr(reader, "account_number") ?? string.Empty;
+                    string ifsc = ReadNullableStr(reader, "ifsc_code") ?? string.Empty;
 
-                    string sellerName = !string.IsNullOrWhiteSpace(mp.RegisteredBusinessName)
-                        ? mp.RegisteredBusinessName.Trim()
-                        : (mp.OwnerName?.Trim() ?? $"Middleman #{mid}");
-                    string rawAcc = mp.AccountNumber?.Trim() ?? string.Empty;
-                    string maskedAcc = rawAcc.Length > 4
-                        ? new string('*', rawAcc.Length - 4) + rawAcc[^4..]
-                        : rawAcc;
+                    bool hasBank = !string.IsNullOrWhiteSpace(rawAcc) && !string.IsNullOrWhiteSpace(ifsc);
+                    string maskedAcc = rawAcc.Length > 4 ? new string('*', rawAcc.Length - 4) + rawAcc[^4..] : rawAcc;
+                    string? upiQrData = PaymentCalculationHelper.BuildUpiQrData(upiId, sellerName);
+                    string? upiQrImage = PaymentCalculationHelper.GenerateUpiQrImageBase64(upiQrData);
 
                     middlemen.Add(new
                     {
                         middlemanId = mid,
+                        sellerId = mid,
+                        sellerType = "Middleman",
                         sellerName,
-                        upiId = (string?)null,
-                        upiQrData = (string?)null,
-                        bankDetails = string.IsNullOrWhiteSpace(rawAcc)
+                        upiId,
+                        upiQrData,
+                        upiQrImageBase64 = upiQrImage,
+                        bankName = hasBank ? bankName : null,
+                        accountHolderName = hasBank ? (!string.IsNullOrWhiteSpace(accHolder) ? accHolder : sellerName) : null,
+                        accountNumber = hasBank ? rawAcc : null,
+                        ifscCode = hasBank ? ifsc : null,
+                        branchName = hasBank ? branchName : null,
+                        isUpiAvailable = upiId != null,
+                        isBankTransferAvailable = hasBank,
+                        bankDetails = !hasBank
                             ? null
                             : new
                             {
-                                accountHolderName = !string.IsNullOrWhiteSpace(mp.AccountHolderName) ? mp.AccountHolderName : sellerName,
-                                bankName = mp.BankName ?? string.Empty,
-                                branchName = mp.BranchName ?? string.Empty,
+                                accountHolderName = !string.IsNullOrWhiteSpace(accHolder) ? accHolder : sellerName,
+                                bankName = bankName ?? string.Empty,
+                                branchName = branchName ?? string.Empty,
                                 accountNumber = rawAcc,
                                 fullAccountNumber = rawAcc,
                                 maskedAccountNumber = maskedAcc,
-                                ifscCode = mp.IfscCode ?? string.Empty,
+                                ifscCode = ifsc,
                                 isPrimary = true
                             }
                     });
@@ -223,6 +257,14 @@ namespace AgriPurchaseBilling.Api.Controllers
             }
 
             return Ok(ApiResponse<object>.Ok(new { vendors, farmers, middlemen }, "Seller payment options retrieved."));
+        }
+
+        private static string? ReadNullableStr(System.Data.Common.DbDataReader reader, string columnName)
+        {
+            int idx = reader.GetOrdinal(columnName);
+            if (reader.IsDBNull(idx)) return null;
+            string val = reader.GetString(idx).Trim();
+            return string.IsNullOrEmpty(val) ? null : val;
         }
 
         /// <summary>

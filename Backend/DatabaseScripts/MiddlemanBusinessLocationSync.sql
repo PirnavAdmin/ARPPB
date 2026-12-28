@@ -474,6 +474,7 @@ BEGIN
         mp.`AccountNumber` AS `AccountNumber`,
         mp.`IfscCode` AS `IfscCode`,
         mp.`BranchName` AS `BranchName`,
+        mp.`UpiId` AS `UpiId`,
         CASE WHEN u.`IsActive` = 1 THEN 'Active' ELSE 'Inactive' END AS `Status`,
         u.`CreatedAt` AS `CreatedAt`,
         u.`UpdatedAt` AS `UpdatedAt`
