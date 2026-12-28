@@ -146,6 +146,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 Items = filtered.Skip((page - 1) * pageSize).Take(pageSize).ToList()
             };
 
+            await PopulateUtrNumbersAsync(farmer.Id, paged.Items, ct);
+
             return ApiResponse<FarmerOrderPagedResultDto>.Ok(paged, "Farmer orders retrieved successfully.");
         }
 
@@ -163,6 +165,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             {
                 return ApiResponse<FarmerOrderDto>.Fail("Order not found.");
             }
+
+            await PopulateUtrNumbersAsync(farmer.Id, new List<FarmerOrderDto> { match }, ct);
 
             return ApiResponse<FarmerOrderDto>.Ok(match, "Order details retrieved successfully.");
         }
@@ -463,7 +467,10 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             if (!string.IsNullOrWhiteSpace(query.PaymentStatus) && !query.PaymentStatus.Equals("All", StringComparison.OrdinalIgnoreCase))
             {
                 string pay = query.PaymentStatus.Trim();
-                orders = orders.Where(o => o.PaymentStatus.Equals(pay, StringComparison.OrdinalIgnoreCase)).ToList();
+                bool isPartialFilter = pay.Equals("Partial", StringComparison.OrdinalIgnoreCase) || pay.Equals("Partially Paid", StringComparison.OrdinalIgnoreCase);
+                orders = orders.Where(o => isPartialFilter
+                    ? (o.PaymentStatus.Equals("Partial", StringComparison.OrdinalIgnoreCase) || o.PaymentStatus.Equals("Partially Paid", StringComparison.OrdinalIgnoreCase))
+                    : o.PaymentStatus.Equals(pay, StringComparison.OrdinalIgnoreCase)).ToList();
             }
 
             if (query.CustomerUserId.HasValue && query.CustomerUserId.Value > 0)
@@ -495,6 +502,83 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             }
 
             return orders;
+        }
+
+        private async Task PopulateUtrNumbersAsync(long farmerId, List<FarmerOrderDto> items, CancellationToken ct)
+        {
+            if (items.Count == 0) return;
+
+            var codes = items
+                .SelectMany(i => new[] { i.SalesId, i.OrderId })
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (codes.Count == 0) return;
+
+            var payments = await _context.CustomerPayments.AsNoTracking()
+                .Where(p => p.SellerType == "Farmer" && p.SellerId == farmerId && p.OrderCode != null && codes.Contains(p.OrderCode))
+                .Select(p => new { p.Id, p.OrderCode, p.PaymentMode, p.PaymentStatus, p.LegacyConfirmedBaseline, p.BaselineCutoffAttemptId })
+                .ToListAsync(ct);
+
+            if (payments.Count == 0)
+            {
+                foreach (var item in items)
+                {
+                    item.VerifiedPaidAmount = item.AmountReceived;
+                    item.RemainingBalance = Math.Max(0m, item.TotalAmount - item.VerifiedPaidAmount);
+                }
+                return;
+            }
+
+            var paymentIds = payments.Select(p => p.Id).ToList();
+            var attempts = await _context.CustomerPaymentAttempts.AsNoTracking()
+                .Where(a => paymentIds.Contains(a.CustomerPaymentId))
+                .OrderByDescending(a => a.SubmittedAt)
+                .ToListAsync(ct);
+
+            var paymentByOrderCode = payments
+                .Where(p => !string.IsNullOrWhiteSpace(p.OrderCode))
+                .GroupBy(p => p.OrderCode!, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+            var attemptsByPaymentId = attempts
+                .GroupBy(a => a.CustomerPaymentId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            foreach (var item in items)
+            {
+                var pay = (!string.IsNullOrWhiteSpace(item.SalesId) && paymentByOrderCode.TryGetValue(item.SalesId, out var p1))
+                    ? p1
+                    : ((!string.IsNullOrWhiteSpace(item.OrderId) && paymentByOrderCode.TryGetValue(item.OrderId, out var p2)) ? p2 : null);
+
+                if (pay == null)
+                {
+                    item.VerifiedPaidAmount = item.AmountReceived;
+                    item.RemainingBalance = Math.Max(0m, item.TotalAmount - item.VerifiedPaidAmount);
+                    continue;
+                }
+
+                var payAttempts = attemptsByPaymentId.TryGetValue(pay.Id, out var list) ? list : new List<AgriPurchaseBilling.Domain.Entities.CustomerPaymentAttempt>();
+                var latestWithUtr = payAttempts.FirstOrDefault(a => !string.IsNullOrWhiteSpace(a.TransactionReference));
+
+                decimal verifiedPaid = pay.LegacyConfirmedBaseline + payAttempts
+                    .Where(a => a.AttemptStatus == "Verified" && (!pay.BaselineCutoffAttemptId.HasValue || a.Id > pay.BaselineCutoffAttemptId.Value))
+                    .Sum(a => a.Amount);
+                decimal pendingAmount = payAttempts
+                    .Where(a => a.AttemptStatus == "Pending Verification")
+                    .Sum(a => a.Amount);
+
+                item.UtrNumber = latestWithUtr?.TransactionReference;
+                item.PaymentMethod = payAttempts.FirstOrDefault()?.PaymentMethod;
+                item.PaymentMode = pay.PaymentMode ?? "Full";
+                item.PaymentStatus = !string.IsNullOrWhiteSpace(pay.PaymentStatus)
+                    ? (pay.PaymentStatus.Equals("Partial", StringComparison.OrdinalIgnoreCase) ? "Partially Paid" : pay.PaymentStatus)
+                    : item.PaymentStatus;
+                item.VerifiedPaidAmount = verifiedPaid;
+                item.PendingVerificationAmount = pendingAmount;
+                item.RemainingBalance = Math.Max(0m, item.TotalAmount - verifiedPaid);
+                item.AmountReceived = Math.Min(item.TotalAmount, verifiedPaid);
+            }
         }
 
         private async Task<List<FarmerOrderDto>> LoadFarmerOrdersAsync(long farmerId, string? orderType, CancellationToken ct)

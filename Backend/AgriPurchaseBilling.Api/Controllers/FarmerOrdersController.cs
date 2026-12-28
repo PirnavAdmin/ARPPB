@@ -488,6 +488,25 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
             return BadRequest(res);
         }
 
+        [HttpPost("{id}/payments/{attemptId:long}/reject")]
+        [ProducesResponseType(typeof(ApiResponse<FarmerOrderPaymentDetailsDto>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> RejectPaymentAttempt(
+            string id,
+            long attemptId,
+            [FromBody] FarmerVerifyPaymentRequestDto? request = null,
+            CancellationToken ct = default)
+        {
+            long userId = ResolveUserId(null);
+            if (userId <= 0) return Unauthorized(ApiResponse<FarmerOrderPaymentDetailsDto>.Fail("Unable to determine authenticated farmer."));
+            var rejectReq = new FarmerVerifyPaymentRequestDto
+            {
+                Action = "Reject",
+                Reason = request?.Reason
+            };
+            var res = await _paymentService.VerifyOrRejectPaymentAttemptAsync(userId, id, attemptId, rejectReq, ct);
+            return res.Success ? Ok(res) : BadRequest(res);
+        }
+
         public sealed class FmUpsertDispatchRequest
         {
             public string TransporterName { get; set; } = string.Empty;
