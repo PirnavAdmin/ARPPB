@@ -20,9 +20,11 @@ import {
   Mail,
   CheckCircle2,
   ArrowRight,
+  Printer,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useMiddleman } from '../../../context/middleman';
+import { printDocumentSummary } from '../../../utils/exportUtils';
 import { MiddlemanPageHeader } from '../components/layout/MiddlemanPageHeader';
 import { PurchaseHistoryTable } from '../components/history/PurchaseHistoryTable';
 import { VendorSalesTable } from '../components/history/VendorSalesTable';
@@ -1430,7 +1432,45 @@ export const SalesHistoryPage = () => {
                     <FarmerTransportTrackingSection purchase={selectedPurchase} />
                   )}
 
-                  <div className="flex justify-end pt-2 border-t border-[#E2E8F0]">
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0]">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        printDocumentSummary({
+                          title: `Procurement Receipt – ${selectedPurchase.purchaseId || selectedPurchase.id}`,
+                          subtitle: `Farmer Supplier: ${selectedPurchase.farmerName || 'Farmer'} | Purchase Date: ${selectedPurchase.purchaseDate || '—'}`,
+                          portalLabel: 'Middleman Portal • ARPPB',
+                          docType: 'PROCUREMENT RECEIPT',
+                          date: selectedPurchase.purchaseDate || undefined,
+                          metadata: [
+                            { label: 'Purchase ID', value: selectedPurchase.purchaseId || selectedPurchase.id },
+                            { label: 'Farmer Supplier', value: selectedPurchase.farmerName || 'Farmer' },
+                            { label: 'Purchase Date', value: selectedPurchase.purchaseDate || '—' },
+                            { label: 'Status', value: selectedPurchase.status || '—' },
+                            { label: 'Farmer Mobile', value: selectedPurchase.farmerMobile || '—' },
+                            { label: 'Payment Status', value: selectedPurchase.paymentStatus || '—' },
+                            { label: 'Subtotal', value: formatINR(Number(selectedPurchase.quantity || 0) * Number(selectedPurchase.rate || 0)) },
+                            { label: 'Additional Charges', value: formatINR(selectedPurchase.additionalCharges ?? ((Number(selectedPurchase.transportation) || 0) + (Number(selectedPurchase.loading) || 0) + (Number(selectedPurchase.otherCharges) || 0))) },
+                            { label: 'Paid Settled', value: formatINR(paid) },
+                            { label: 'Due Balance', value: formatINR(due) },
+                            { label: 'Total Amount', value: formatINR(total) },
+                          ],
+                          items: [
+                            {
+                              Crop: selectedPurchase.cropName || '—',
+                              Variety: selectedPurchase.variety || 'Standard',
+                              Quantity: `${selectedPurchase.quantity ?? 0} ${selectedPurchase.unit || 'Quintal'}`,
+                              'Rate / Unit': formatINR(selectedPurchase.rate || 0),
+                              'Total Amount': formatINR(total),
+                            },
+                          ],
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold border border-[#C9D8B4] bg-[#FBFAF1] text-[#094C3D] hover:bg-[#E3EBD6] cursor-pointer"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>Print Receipt</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => setSelectedPurchase(null)}
@@ -1855,6 +1895,44 @@ export const SalesHistoryPage = () => {
                           </button>
                         </>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          printDocumentSummary({
+                            title: `${liveSelectedSale.isCustomer ? 'Customer' : 'Vendor'} Sale Invoice – ${liveSelectedSale.orderCode || liveSelectedSale.saleId || liveSelectedSale.id}`,
+                            subtitle: `Transaction Ref: ${liveSelectedSale.saleId || liveSelectedSale.transactionId || '—'} | Buyer: ${liveSelectedSale.buyerName || liveSelectedSale.businessName || liveSelectedSale.customerName || '—'}`,
+                            portalLabel: 'Middleman Portal • ARPPB',
+                            docType: 'COMMERCIAL INVOICE',
+                            date: String(liveSelectedSale.orderDate || liveSelectedSale.saleDate || liveSelectedSale.createdAt || '').slice(0, 10) || undefined,
+                            metadata: [
+                              { label: 'Order / Sale ID', value: liveSelectedSale.orderCode || liveSelectedSale.saleId || liveSelectedSale.id },
+                              { label: 'Transaction Ref', value: liveSelectedSale.saleId || liveSelectedSale.transactionId || '—' },
+                              { label: 'Order Date', value: String(liveSelectedSale.orderDate || liveSelectedSale.saleDate || liveSelectedSale.createdAt || '—').slice(0, 10) },
+                              { label: 'Order Status', value: liveSelectedSale.orderStatus || liveSelectedSale.status || '—' },
+                              { label: liveSelectedSale.isCustomer ? 'Customer Name' : 'Vendor / Business', value: liveSelectedSale.buyerName || liveSelectedSale.businessName || liveSelectedSale.customerName || '—' },
+                              { label: 'Buyer Mobile', value: liveSelectedSale.buyerMobile || liveSelectedSale.mobile || '—' },
+                              { label: 'Delivery Address', value: liveSelectedSale.deliveryAddress || liveSelectedSale.deliveryLocation || '—' },
+                              { label: 'Payment Status', value: liveSelectedSale.paymentStatus || '—' },
+                              { label: 'UTR Number', value: liveSelectedSale.utrNumber || 'N/A' },
+                              { label: 'Total Amount', value: formatINR(liveSelectedSale.totalAmount || 0) },
+                            ],
+                            items: [
+                              {
+                                Product: liveSelectedSale.cropName || liveSelectedSale.productName || '—',
+                                Variety: liveSelectedSale.variety || liveSelectedSale.cropVariety || 'Standard',
+                                Quantity: `${liveSelectedSale.quantity ?? 0} ${liveSelectedSale.unit || 'Quintal'}`,
+                                'Rate / Unit': formatINR(liveSelectedSale.ratePerUnit || liveSelectedSale.pricePerUnit || liveSelectedSale.rate || 0),
+                                'Total Amount': formatINR(liveSelectedSale.totalAmount || 0),
+                              },
+                            ],
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-[#C9D8B4] bg-[#FBFAF1] text-[#094C3D] hover:bg-[#E3EBD6] cursor-pointer"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Print Invoice</span>
+                      </button>
 
                       <button
                         type="button"
