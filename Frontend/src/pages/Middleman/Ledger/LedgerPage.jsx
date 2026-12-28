@@ -183,7 +183,7 @@ export const LedgerPage = () => {
         subLedgerTabs={MIDDLEMAN_SUB_LEDGER_TABS}
         ledgerCategories={['Farmer Purchase', 'Vendor Sale', 'Customer Sale']}
         partyCategories={['Farmer', 'Vendor', 'Customer']}
-        statusOptions={['Paid', 'Partially Paid', 'Unpaid', 'Pending', 'Overdue']}
+        statusOptions={['Paid', 'Settled', 'Partially Paid', 'Partial', 'Unpaid', 'Pending', 'Overdue', 'Cancelled']}
         showProcessingExpenses={false}
         canSettleRow={(row) => (Number(row.outstandingAmount) || 0) > 0 && row.status !== 'Paid' && row.status !== 'Cancelled'}
         onQuickSettleRow={handleQuickSettle}

@@ -234,3 +234,154 @@ DELIMITER ;
 
 -- Dashboard procedures are defined in
 -- MiddlemanTransactionDrivenDashboardProcedures.sql.
+
+-- ----------------------------------------------------------------------------
+-- 2. LEDGER CRUD & CHRONOLOGICAL READ STORED PROCEDURES
+-- ----------------------------------------------------------------------------
+
+DROP PROCEDURE IF EXISTS `sp_MiddlemanGetLedgerEntriesChronological`;
+DELIMITER $$
+CREATE PROCEDURE `sp_MiddlemanGetLedgerEntriesChronological`(
+    IN p_middleman_id BIGINT
+)
+BEGIN
+    SELECT
+        `id` AS Id,
+        `middleman_id` AS MiddlemanId,
+        `ledger_code` AS LedgerCode,
+        `date` AS Date,
+        `transaction_id` AS TransactionId,
+        `category` AS Category,
+        `description` AS Description,
+        `party_id` AS PartyId,
+        `party_name` AS PartyName,
+        `party_category` AS PartyCategory,
+        `debit` AS Debit,
+        `credit` AS Credit,
+        `processing_expenses` AS ProcessingExpenses,
+        `settled_amount` AS SettledAmount,
+        `outstanding_amount` AS OutstandingAmount,
+        `expected_payment_date` AS ExpectedPaymentDate,
+        `status` AS Status,
+        `created_at` AS CreatedAt,
+        `updated_at` AS UpdatedAt
+    FROM `middleman_ledger`
+    WHERE `middleman_id` = p_middleman_id
+    ORDER BY `date` ASC, `id` ASC;
+END$$
+DELIMITER ;
+
+DROP PROCEDURE IF EXISTS `sp_MiddlemanGetLedgerEntryById`;
+DELIMITER $$
+CREATE PROCEDURE `sp_MiddlemanGetLedgerEntryById`(
+    IN p_id BIGINT,
+    IN p_middleman_id BIGINT
+)
+BEGIN
+    SELECT
+        `id` AS Id,
+        `middleman_id` AS MiddlemanId,
+        `ledger_code` AS LedgerCode,
+        `date` AS Date,
+        `transaction_id` AS TransactionId,
+        `category` AS Category,
+        `description` AS Description,
+        `party_id` AS PartyId,
+        `party_name` AS PartyName,
+        `party_category` AS PartyCategory,
+        `debit` AS Debit,
+        `credit` AS Credit,
+        `processing_expenses` AS ProcessingExpenses,
+        `settled_amount` AS SettledAmount,
+        `outstanding_amount` AS OutstandingAmount,
+        `expected_payment_date` AS ExpectedPaymentDate,
+        `status` AS Status,
+        `created_at` AS CreatedAt,
+        `updated_at` AS UpdatedAt
+    FROM `middleman_ledger`
+    WHERE `id` = p_id AND `middleman_id` = p_middleman_id
+    LIMIT 1;
+END$$
+DELIMITER ;
+
+DROP PROCEDURE IF EXISTS `sp_MiddlemanCreateLedgerEntry`;
+DELIMITER $$
+CREATE PROCEDURE `sp_MiddlemanCreateLedgerEntry`(
+    IN p_middleman_id BIGINT,
+    IN p_ledger_code VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_date DATE,
+    IN p_transaction_id VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_category VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_description VARCHAR(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_party_id VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_party_name VARCHAR(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_party_category VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_debit DECIMAL(14,2),
+    IN p_credit DECIMAL(14,2),
+    IN p_processing_expenses DECIMAL(14,2),
+    IN p_settled_amount DECIMAL(14,2),
+    IN p_outstanding_amount DECIMAL(14,2),
+    IN p_expected_payment_date DATE,
+    IN p_status VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+)
+BEGIN
+    DECLARE v_new_id BIGINT;
+
+    INSERT INTO `middleman_ledger` (
+        `middleman_id`, `ledger_code`, `date`, `transaction_id`, `category`,
+        `description`, `party_id`, `party_name`, `party_category`,
+        `debit`, `credit`, `processing_expenses`, `settled_amount`,
+        `outstanding_amount`, `expected_payment_date`, `status`,
+        `created_at`, `updated_at`
+    ) VALUES (
+        p_middleman_id, p_ledger_code, p_date, p_transaction_id, p_category,
+        p_description, p_party_id, p_party_name, p_party_category,
+        COALESCE(p_debit, 0.00), COALESCE(p_credit, 0.00),
+        COALESCE(p_processing_expenses, 0.00), COALESCE(p_settled_amount, 0.00),
+        COALESCE(p_outstanding_amount, 0.00), p_expected_payment_date,
+        COALESCE(NULLIF(TRIM(p_status), ''), 'Pending'),
+        UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
+    );
+
+    SET v_new_id = LAST_INSERT_ID();
+    CALL `sp_MiddlemanGetLedgerEntryById`(v_new_id, p_middleman_id);
+END$$
+DELIMITER ;
+
+DROP PROCEDURE IF EXISTS `sp_MiddlemanUpdateLedgerEntry`;
+DELIMITER $$
+CREATE PROCEDURE `sp_MiddlemanUpdateLedgerEntry`(
+    IN p_id BIGINT,
+    IN p_middleman_id BIGINT,
+    IN p_date DATE,
+    IN p_description VARCHAR(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_category VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_debit DECIMAL(14,2),
+    IN p_credit DECIMAL(14,2),
+    IN p_processing_expenses DECIMAL(14,2),
+    IN p_settled_amount DECIMAL(14,2),
+    IN p_outstanding_amount DECIMAL(14,2),
+    IN p_expected_payment_date DATE,
+    IN p_status VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+)
+BEGIN
+    UPDATE `middleman_ledger`
+    SET `date` = COALESCE(p_date, `date`),
+        `description` = COALESCE(NULLIF(TRIM(p_description), ''), `description`),
+        `category` = COALESCE(NULLIF(TRIM(p_category), ''), `category`),
+        `debit` = COALESCE(p_debit, `debit`),
+        `credit` = COALESCE(p_credit, `credit`),
+        `processing_expenses` = COALESCE(p_processing_expenses, `processing_expenses`),
+        `settled_amount` = COALESCE(p_settled_amount, `settled_amount`),
+        `outstanding_amount` = COALESCE(p_outstanding_amount, `outstanding_amount`),
+        `expected_payment_date` = COALESCE(p_expected_payment_date, `expected_payment_date`),
+        `status` = COALESCE(NULLIF(TRIM(p_status), ''), `status`),
+        `updated_at` = UTC_TIMESTAMP(6)
+    WHERE `id` = p_id AND `middleman_id` = p_middleman_id;
+
+    SELECT EXISTS(
+        SELECT 1 FROM `middleman_ledger`
+        WHERE `id` = p_id AND `middleman_id` = p_middleman_id
+    ) AS FoundRow;
+END$$
+DELIMITER ;

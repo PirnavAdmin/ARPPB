@@ -14,7 +14,7 @@ namespace AgriPurchaseBilling.Api.Controllers
     [Route("api/v1/middleman/inventory")]
     [Tags("Middleman - Inventory")]
     [Authorize(Roles = "Middleman,Admin")]
-    public class MiddlemanInventoryController : ControllerBase
+    public class MiddlemanInventoryController : MiddlemanApiControllerBase
     {
         private readonly IMiddlemanInventoryService _inventoryService;
 
@@ -23,14 +23,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             _inventoryService = inventoryService;
         }
 
-        private long GetUserId()
-        {
-            var value = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (long.TryParse(value, out var id)) return id;
-            if (Request.Headers.TryGetValue("X-User-Id", out var hVal) && long.TryParse(hVal.FirstOrDefault(), out var hId))
-                return hId;
-            return 57;
-        }
+        private long GetUserId() => ResolveMiddlemanUserId();
 
         /// <summary>
         /// Unified My Inventory endpoint: returns 4 KPI metrics, godown statistics, and active stock batches with batch tracing, or single batch by ID.

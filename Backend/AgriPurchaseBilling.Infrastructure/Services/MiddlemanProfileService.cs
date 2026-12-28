@@ -16,94 +16,77 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanProfileDto?> GetByUserIdAsync(long userId, CancellationToken ct)
         {
-            var profile = await _context.MiddlemanProfiles.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.UserId == userId, ct);
+            var profile = await ReadProfileFromSpAsync(
+                "sp_MiddlemanProfile_GetByUserId",
+                new[] { ("@p_user_id", (object?)userId) },
+                ct);
             return profile == null ? null : Map(profile);
         }
 
         public async Task<MiddlemanProfileDto?> GetByIdAsync(long profileId, CancellationToken ct)
         {
-            var profile = await _context.MiddlemanProfiles.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.Id == profileId, ct);
+            var profile = await ReadProfileFromSpAsync(
+                "sp_MiddlemanProfile_GetById",
+                new[] { ("@p_profile_id", (object?)profileId) },
+                ct);
             return profile == null ? null : Map(profile);
         }
 
         public async Task<MiddlemanProfileDto?> UpdateAsync(long profileId, long userId, UpdateMiddlemanProfileRequest request, CancellationToken ct)
         {
-            var profile = await _context.MiddlemanProfiles
-                .Include(x => x.User)
-                .FirstOrDefaultAsync(x => x.Id == profileId && x.UserId == userId, ct);
-            if (profile == null) return null;
-
-            var now = DateTime.UtcNow;
-
-            // Update Principal Place of Business fields
-            profile.PremisesAddress = Clean(request.PremisesAddress);
-            profile.VillageArea = Clean(request.VillageArea);
-            profile.Mandal = Clean(request.Mandal);
-            profile.District = Clean(request.District);
-            profile.State = Clean(request.State);
-            profile.PinCode = Clean(request.PinCode);
-            profile.Country = Clean(request.Country)
-                ?? (string.IsNullOrWhiteSpace(profile.Country) ? "India" : profile.Country);
-            if (request.Latitude.HasValue && request.Longitude.HasValue)
+            string? normalizedUpi = null;
+            bool updateUpi = !request.LocationOnly && request.UpiId != null;
+            if (updateUpi)
             {
-                profile.Latitude = Math.Round(request.Latitude.Value, 7, MidpointRounding.AwayFromZero);
-                profile.Longitude = Math.Round(request.Longitude.Value, 7, MidpointRounding.AwayFromZero);
-            }
-
-            if (!request.LocationOnly)
-            {
-                profile.BusinessLogoUrl = Clean(request.BusinessLogoUrl);
-                if (!string.IsNullOrWhiteSpace(request.RegisteredBusinessName))
-                    profile.RegisteredBusinessName = request.RegisteredBusinessName.Trim();
-                profile.RegistrationLicenseNo = Clean(request.RegistrationLicenseNo);
-                profile.Gstin = Clean(request.Gstin)?.ToUpperInvariant();
-                profile.AccountHolderName = Clean(request.AccountHolderName);
-                profile.BankName = Clean(request.BankName);
-                profile.AccountNumber = Clean(request.AccountNumber);
-                profile.IfscCode = Clean(request.IfscCode)?.ToUpperInvariant();
-                profile.BranchName = Clean(request.BranchName);
-
-                if (request.UpiId != null)
+                var (isValidUpi, validUpi, upiError) = PaymentCalculationHelper.NormalizeAndValidateUpiId(request.UpiId);
+                if (!isValidUpi)
                 {
-                    var (isValidUpi, normalizedUpi, upiError) = PaymentCalculationHelper.NormalizeAndValidateUpiId(request.UpiId);
-                    if (!isValidUpi)
-                    {
-                        throw new ArgumentException(upiError ?? "Invalid UPI ID format (e.g. username@upi).");
-                    }
-                    profile.UpiId = normalizedUpi;
+                    throw new ArgumentException(upiError ?? "Invalid UPI ID format (e.g. username@upi).");
                 }
-
-                if (!string.IsNullOrWhiteSpace(request.OwnerName))
-                    profile.OwnerName = request.OwnerName.Trim();
-                if (!string.IsNullOrWhiteSpace(request.Mobile))
-                    profile.Mobile = request.Mobile.Trim();
-                profile.Email = Clean(request.Email);
-
-                profile.User.FullName = profile.OwnerName;
-                profile.User.Mobile = profile.Mobile;
-                profile.User.Email = profile.Email;
-                profile.User.UpdatedAt = now;
+                normalizedUpi = validUpi;
             }
 
-            profile.UpdatedAt = now;
+            decimal? lat = request.Latitude.HasValue && request.Longitude.HasValue
+                ? Math.Round(request.Latitude.Value, 7, MidpointRounding.AwayFromZero)
+                : null;
+            decimal? lng = request.Latitude.HasValue && request.Longitude.HasValue
+                ? Math.Round(request.Longitude.Value, 7, MidpointRounding.AwayFromZero)
+                : null;
 
-            var middleman = await _context.Middleman
-                .FirstOrDefaultAsync(x => x.UserId == userId, ct);
-            if (middleman != null)
-                middleman.UpdatedAt = now;
+            var profile = await ReadProfileFromSpAsync(
+                "sp_MiddlemanProfile_Update",
+                new[]
+                {
+                    ("@p_profile_id", (object?)profileId),
+                    ("@p_user_id", userId),
+                    ("@p_location_only", request.LocationOnly ? 1 : 0),
+                    ("@p_registered_business_name", request.RegisteredBusinessName?.Trim()),
+                    ("@p_business_logo_url", Clean(request.BusinessLogoUrl)),
+                    ("@p_registration_license_no", Clean(request.RegistrationLicenseNo)),
+                    ("@p_gstin", Clean(request.Gstin)?.ToUpperInvariant()),
+                    ("@p_owner_name", request.OwnerName?.Trim()),
+                    ("@p_mobile", request.Mobile?.Trim()),
+                    ("@p_email", Clean(request.Email)),
+                    ("@p_premises_address", Clean(request.PremisesAddress)),
+                    ("@p_village_area", Clean(request.VillageArea)),
+                    ("@p_mandal", Clean(request.Mandal)),
+                    ("@p_district", Clean(request.District)),
+                    ("@p_state", Clean(request.State)),
+                    ("@p_pin_code", Clean(request.PinCode)),
+                    ("@p_country", Clean(request.Country)),
+                    ("@p_latitude", lat),
+                    ("@p_longitude", lng),
+                    ("@p_account_holder_name", Clean(request.AccountHolderName)),
+                    ("@p_bank_name", Clean(request.BankName)),
+                    ("@p_account_number", Clean(request.AccountNumber)),
+                    ("@p_ifsc_code", Clean(request.IfscCode)?.ToUpperInvariant()),
+                    ("@p_branch_name", Clean(request.BranchName)),
+                    ("@p_update_upi", updateUpi ? 1 : 0),
+                    ("@p_upi_id", normalizedUpi)
+                },
+                ct);
 
-            await _context.SaveChangesAsync(ct);
-
-            if (!request.LocationOnly)
-            {
-                await _context.Database.ExecuteSqlInterpolatedAsync(
-                    $"CALL sp_Middleman_UpdateBusinessLogo({profile.Id}, {userId}, {profile.BusinessLogoUrl ?? string.Empty})",
-                    ct);
-            }
-
-            return Map(profile);
+            return profile == null ? null : Map(profile);
         }
 
         public async Task<MiddlemanUpiDetailsDto?> GetUpiDetailsAsync(long userId, CancellationToken ct)
@@ -217,6 +200,68 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             };
         }
 
+        private async Task<MiddlemanProfile?> ReadProfileFromSpAsync(
+            string procedureName,
+            IEnumerable<(string Name, object? Value)> parameters,
+            CancellationToken ct)
+        {
+            string? connStr = _context.Database.GetConnectionString();
+            if (string.IsNullOrWhiteSpace(connStr))
+                throw new InvalidOperationException("Database connection string is not configured.");
+
+            await using var conn = new MySqlConnection(connStr);
+            await conn.OpenAsync(ct);
+
+            await using var cmd = new MySqlCommand(procedureName, conn)
+            {
+                CommandType = System.Data.CommandType.StoredProcedure
+            };
+            foreach (var (name, value) in parameters)
+            {
+                cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+            }
+
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            if (!await r.ReadAsync(ct)) return null;
+
+            return new MiddlemanProfile
+            {
+                Id = r.GetInt64(r.GetOrdinal("Id")),
+                UserId = r.GetInt64(r.GetOrdinal("UserId")),
+                MiddlemanPortalId = ReadOptString(r, "MiddlemanPortalId") ?? string.Empty,
+                BusinessLogoUrl = ReadOptString(r, "BusinessLogoUrl"),
+                RegisteredBusinessName = ReadOptString(r, "RegisteredBusinessName") ?? string.Empty,
+                RegistrationLicenseNo = ReadOptString(r, "RegistrationLicenseNo"),
+                Gstin = ReadOptString(r, "Gstin"),
+                OwnerName = ReadOptString(r, "OwnerName") ?? string.Empty,
+                Mobile = ReadOptString(r, "Mobile") ?? string.Empty,
+                Email = ReadOptString(r, "Email"),
+                PremisesAddress = ReadOptString(r, "PremisesAddress"),
+                VillageArea = ReadOptString(r, "VillageArea"),
+                Mandal = ReadOptString(r, "Mandal"),
+                District = ReadOptString(r, "District"),
+                State = ReadOptString(r, "State"),
+                PinCode = ReadOptString(r, "PinCode"),
+                Country = ReadOptString(r, "Country"),
+                Latitude = ReadOptDecimal(r, "Latitude"),
+                Longitude = ReadOptDecimal(r, "Longitude"),
+                AccountHolderName = ReadOptString(r, "AccountHolderName"),
+                BankName = ReadOptString(r, "BankName"),
+                AccountNumber = ReadOptString(r, "AccountNumber"),
+                IfscCode = ReadOptString(r, "IfscCode"),
+                BranchName = ReadOptString(r, "BranchName"),
+                UpiId = ReadOptString(r, "UpiId"),
+                CreatedAt = DateTime.SpecifyKind(r.GetDateTime(r.GetOrdinal("CreatedAt")), DateTimeKind.Utc),
+                UpdatedAt = DateTime.SpecifyKind(r.GetDateTime(r.GetOrdinal("UpdatedAt")), DateTimeKind.Utc)
+            };
+        }
+
+        private static decimal? ReadOptDecimal(System.Data.Common.DbDataReader r, string col)
+        {
+            int idx = r.GetOrdinal(col);
+            return r.IsDBNull(idx) ? null : r.GetDecimal(idx);
+        }
+
         private static string? ReadOptString(System.Data.Common.DbDataReader r, string col)
         {
             int idx = r.GetOrdinal(col);
@@ -244,8 +289,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 RegisteredBusinessName = p.RegisteredBusinessName ?? string.Empty,
                 RegistrationLicenseNo = p.RegistrationLicenseNo,
                 Gstin = p.Gstin,
-                OwnerName = p.OwnerName,
-                Mobile = p.Mobile,
+                OwnerName = p.OwnerName ?? string.Empty,
+                Mobile = p.Mobile ?? string.Empty,
                 Email = p.Email,
                 PremisesAddress = p.PremisesAddress,
                 VillageArea = p.VillageArea,

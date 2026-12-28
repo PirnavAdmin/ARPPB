@@ -13,7 +13,7 @@ namespace AgriPurchaseBilling.Api.Controllers
     [Route("api/v1/middleman/dashboard")]
     [Tags("Middleman - Dashboard")]
     [Authorize(Roles = "Middleman,Admin")]
-    public class MiddlemanDashboardController : ControllerBase
+    public class MiddlemanDashboardController : MiddlemanApiControllerBase
     {
         private readonly IMiddlemanDashboardService _dashboardService;
 
@@ -22,14 +22,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             _dashboardService = dashboardService;
         }
 
-        private long GetUserId()
-        {
-            var value = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (long.TryParse(value, out var id)) return id;
-            if (Request.Headers.TryGetValue("X-User-Id", out var hVal) && long.TryParse(hVal.FirstOrDefault(), out var hId))
-                return hId;
-            return 57;
-        }
+        private long GetUserId() => ResolveMiddlemanUserId();
 
         /// <summary>
         /// Get the unified Middleman Dashboard view model containing all fields and screens:

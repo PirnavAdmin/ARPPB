@@ -1,7 +1,7 @@
 using System;
-using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
+using AgriPurchaseBilling.Api.Controllers;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -15,19 +15,9 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
     [Authorize(Roles = "Middleman,Admin")]
     [Produces("application/json")]
     [Tags("Middleman - Notifications")]
-    public sealed class MiddlemanNotificationsController(IMiddlemanNotificationService service) : ControllerBase
+    public sealed class MiddlemanNotificationsController(IMiddlemanNotificationService service) : MiddlemanApiControllerBase
     {
-        private long CurrentUserId
-        {
-            get
-            {
-                var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-                if (long.TryParse(claim, out var id)) return id;
-                if (Request.Headers.TryGetValue("X-User-Id", out var hVal) && long.TryParse(hVal.FirstOrDefault(), out var hId))
-                    return hId;
-                return 57;
-            }
-        }
+        private long CurrentUserId => ResolveMiddlemanUserId();
 
         private static long ResolveNotifId(string id)
         {

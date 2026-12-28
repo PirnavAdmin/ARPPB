@@ -14,7 +14,7 @@ namespace AgriPurchaseBilling.Api.Controllers
     [Route("api/v1/middleman/customer-sales")]
     [Tags("Middleman - Customer Sales")]
     [Authorize(Roles = "Middleman,Admin")]
-    public class MiddlemanCustomerSaleController : ControllerBase
+    public class MiddlemanCustomerSaleController : MiddlemanApiControllerBase
     {
         private readonly IMiddlemanCustomerService _customerService;
 
@@ -23,14 +23,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             _customerService = customerService;
         }
 
-        private long GetUserId()
-        {
-            var value = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (long.TryParse(value, out var id)) return id;
-            if (Request.Headers.TryGetValue("X-User-Id", out var hVal) && long.TryParse(hVal.FirstOrDefault(), out var hId))
-                return hId;
-            return 57;
-        }
+        private long GetUserId() => ResolveMiddlemanUserId();
 
         /// <summary>
         /// Get sales transactions to customers with search, crop, partyFilter, status filtering, and pagination.

@@ -76,8 +76,17 @@ function mapLegacySaleToHistoryOrder(sale, isCustomer) {
   const decisionStatus =
     status === 'draft' || otpStatus === 'draft'
       ? 'Draft'
-      : ['completed', 'confirmed', 'accepted'].includes(status) ||
-        ['confirmed', 'verified'].includes(otpStatus)
+      : [
+          'completed',
+          'confirmed',
+          'accepted',
+          'processing',
+          'packed',
+          'shipped',
+          'dispatched',
+          'in transit',
+          'delivered',
+        ].includes(status) || ['confirmed', 'verified'].includes(otpStatus)
       ? 'Accepted'
       : ['cancelled', 'rejected'].includes(status) || otpStatus === 'rejected'
       ? 'Rejected'

@@ -36,21 +36,23 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 reader => RowMapper.ReadFirstAsync<MiddlemanDashboardMetricsDto>(reader),
                 System.Threading.CancellationToken.None);
 
-            var entries = await _context.MiddlemanLedgers
-                .AsNoTracking()
-                .Where(x => x.MiddlemanId == userId)
-                .OrderBy(x => x.Date)
-                .ThenBy(x => x.Id)
-                .ToListAsync();
+            var entries = await MiddlemanSpHelper.ExecuteSpReaderAsync(
+                _context,
+                "sp_MiddlemanGetLedgerEntriesChronological",
+                async reader =>
+                {
+                    var items = new List<MiddlemanLedger>();
+                    while (await reader.ReadAsync())
+                    {
+                        items.Add(ReadLedgerRow(reader));
+                    }
+                    return items;
+                },
+                ("p_middleman_id", userId));
 
             // Load payments history for this middleman only if ledger entries exist
             var payments = entries.Count > 0
-                ? await _context.MiddlemanPayments
-                    .AsNoTracking()
-                    .Where(x => x.MiddlemanId == userId)
-                    .OrderBy(x => x.PaymentDate)
-                    .ThenBy(x => x.Id)
-                    .ToListAsync()
+                ? await ReadPaymentHistoryFromSpAsync(userId, null, null)
                 : new List<MiddlemanPayment>();
 
             var paymentsByLedgerId = payments
@@ -205,22 +207,11 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanLedgerDto?> GetByIdAsync(long id, long userId)
         {
-            var item = await _context.MiddlemanLedgers
-                .AsNoTracking()
-                .FirstOrDefaultAsync(x => x.Id == id && x.MiddlemanId == userId);
-
+            var item = await ReadLedgerEntryFromSpAsync(id, userId);
             if (item == null) return null;
 
             var txnId = item.TransactionId?.Trim();
-            var payments = await _context.MiddlemanPayments
-                .AsNoTracking()
-                .Where(p =>
-                    p.MiddlemanId == userId &&
-                    (p.LedgerId == item.Id ||
-                     (!string.IsNullOrEmpty(txnId) && p.TransactionId == txnId)))
-                .OrderBy(p => p.PaymentDate)
-                .ThenBy(p => p.Id)
-                .ToListAsync();
+            var payments = await ReadPaymentHistoryFromSpAsync(userId, txnId, item.Id);
 
             var matchedPayments = payments.Any(p => p.LedgerId == item.Id)
                 ? payments.Where(p => p.LedgerId == item.Id).ToList()
@@ -242,30 +233,27 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var outstanding = request.OutstandingAmount ?? Math.Max(0, total - settled);
             var status = request.Status ?? (outstanding <= 0 && total > 0 ? "Paid" : (settled > 0 ? "Partially Paid" : "Pending"));
 
-            var entity = new MiddlemanLedger
-            {
-                MiddlemanId = userId,
-                LedgerCode = code,
-                Date = date,
-                TransactionId = request.TransactionId ?? $"TXN-{DateTime.UtcNow:yyyyMMdd}",
-                Category = request.Category ?? (request.PartyCategory == "Farmer" ? "Farmer Purchase" : "Sale"),
-                Description = request.Description,
-                PartyId = request.PartyId,
-                PartyName = request.PartyName,
-                PartyCategory = request.PartyCategory,
-                Debit = debit,
-                Credit = credit,
-                ProcessingExpenses = request.ProcessingExpenses ?? 0,
-                SettledAmount = settled,
-                OutstandingAmount = outstanding,
-                ExpectedPaymentDate = expDate,
-                Status = status,
-                CreatedAt = DateTime.UtcNow,
-                UpdatedAt = DateTime.UtcNow
-            };
-
-            _context.MiddlemanLedgers.Add(entity);
-            await _context.SaveChangesAsync();
+            var entity = await MiddlemanSpHelper.ExecuteSpReaderAsync(
+                _context,
+                "sp_MiddlemanCreateLedgerEntry",
+                async reader => await reader.ReadAsync() ? ReadLedgerRow(reader) : null,
+                ("p_middleman_id", userId),
+                ("p_ledger_code", code),
+                ("p_date", date.Date),
+                ("p_transaction_id", request.TransactionId ?? $"TXN-{DateTime.UtcNow:yyyyMMdd}"),
+                ("p_category", request.Category ?? (request.PartyCategory == "Farmer" ? "Farmer Purchase" : "Sale")),
+                ("p_description", request.Description),
+                ("p_party_id", request.PartyId),
+                ("p_party_name", request.PartyName),
+                ("p_party_category", request.PartyCategory),
+                ("p_debit", debit),
+                ("p_credit", credit),
+                ("p_processing_expenses", request.ProcessingExpenses ?? 0m),
+                ("p_settled_amount", settled),
+                ("p_outstanding_amount", outstanding),
+                ("p_expected_payment_date", expDate?.Date),
+                ("p_status", status))
+                ?? throw new InvalidOperationException("Failed to create ledger entry.");
 
             var isFarmer = string.Equals(entity.PartyCategory, "Farmer", StringComparison.OrdinalIgnoreCase);
             return new MiddlemanLedgerDto
@@ -293,34 +281,27 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanLedgerDto?> UpdateAsync(long id, UpdateLedgerEntryRequest request, long userId)
         {
-            var item = await _context.MiddlemanLedgers
-                .FirstOrDefaultAsync(x => x.Id == id && x.MiddlemanId == userId);
+            DateTime? date = !string.IsNullOrWhiteSpace(request.Date) && DateTime.TryParse(request.Date, out var dt) ? dt.Date : null;
+            DateTime? expDate = !string.IsNullOrWhiteSpace(request.ExpectedPaymentDate) && DateTime.TryParse(request.ExpectedPaymentDate, out var exp) ? exp.Date : null;
 
-            if (item == null) return null;
+            var found = await MiddlemanSpHelper.ExecuteSpReaderAsync(
+                _context,
+                "sp_MiddlemanUpdateLedgerEntry",
+                async reader => await reader.ReadAsync() && reader.GetInt64(0) > 0,
+                ("p_id", id),
+                ("p_middleman_id", userId),
+                ("p_date", date),
+                ("p_description", string.IsNullOrWhiteSpace(request.Description) ? null : request.Description),
+                ("p_category", string.IsNullOrWhiteSpace(request.Category) ? null : request.Category),
+                ("p_debit", request.Debit),
+                ("p_credit", request.Credit),
+                ("p_processing_expenses", request.ProcessingExpenses),
+                ("p_settled_amount", request.SettledAmount),
+                ("p_outstanding_amount", request.OutstandingAmount),
+                ("p_expected_payment_date", expDate),
+                ("p_status", string.IsNullOrWhiteSpace(request.Status) ? null : request.Status));
 
-            if (!string.IsNullOrWhiteSpace(request.Date) && DateTime.TryParse(request.Date, out var dt))
-                item.Date = dt;
-            if (!string.IsNullOrWhiteSpace(request.Description))
-                item.Description = request.Description;
-            if (!string.IsNullOrWhiteSpace(request.Category))
-                item.Category = request.Category;
-            if (request.Debit.HasValue)
-                item.Debit = request.Debit.Value;
-            if (request.Credit.HasValue)
-                item.Credit = request.Credit.Value;
-            if (request.ProcessingExpenses.HasValue)
-                item.ProcessingExpenses = request.ProcessingExpenses.Value;
-            if (request.SettledAmount.HasValue)
-                item.SettledAmount = request.SettledAmount.Value;
-            if (request.OutstandingAmount.HasValue)
-                item.OutstandingAmount = request.OutstandingAmount.Value;
-            if (!string.IsNullOrWhiteSpace(request.ExpectedPaymentDate) && DateTime.TryParse(request.ExpectedPaymentDate, out var exp))
-                item.ExpectedPaymentDate = exp;
-            if (!string.IsNullOrWhiteSpace(request.Status))
-                item.Status = request.Status;
-
-            item.UpdatedAt = DateTime.UtcNow;
-            await _context.SaveChangesAsync();
+            if (!found) return null;
 
             return await GetByIdAsync(id, userId);
         }
@@ -337,24 +318,14 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanLedgerDto?> SettleAsync(long id, SettleLedgerRequest? request, long userId)
         {
-            var item = await _context.MiddlemanLedgers
-                .FirstOrDefaultAsync(x => x.Id == id && x.MiddlemanId == userId);
-
+            var item = await ReadLedgerEntryFromSpAsync(id, userId);
             if (item == null) return null;
 
             var total = item.Debit > 0 ? item.Debit : item.Credit;
             var currentOutstanding = Math.Max(0, total - item.SettledAmount);
             if (currentOutstanding <= 0)
             {
-                var existingPayments = await _context.MiddlemanPayments
-                    .AsNoTracking()
-                    .Where(x =>
-                        x.MiddlemanId == item.MiddlemanId &&
-                        (x.LedgerId == id ||
-                         (!string.IsNullOrWhiteSpace(item.TransactionId) && x.TransactionId == item.TransactionId)))
-                    .OrderBy(x => x.PaymentDate)
-                    .ThenBy(x => x.Id)
-                    .ToListAsync();
+                var existingPayments = await ReadPaymentHistoryFromSpAsync(item.MiddlemanId, item.TransactionId, id);
                 var ledgerPayments = existingPayments.Any(x => x.LedgerId == id)
                     ? existingPayments.Where(x => x.LedgerId == id).ToList()
                     : existingPayments;
@@ -369,12 +340,18 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             var notes = request?.Notes?.Trim() ?? string.Empty;
             var refNo = request?.ReferenceNo ?? request?.ReferenceId ?? $"UTR-{item.TransactionId ?? item.LedgerCode}-{DateTime.UtcNow:yyyyMMddHHmmss}";
 
-            await _context.Database.ExecuteSqlRawAsync(
-                "CALL sp_MiddlemanSettleLedgerEntry({0}, {1}, {2}, {3}, {4}, {5})",
-                id, item.MiddlemanId > 0 ? item.MiddlemanId : userId, settleAmt, paymentMode, notes, refNo);
+            await MiddlemanSpHelper.ExecuteSpNonQueryAsync(
+                _context,
+                "sp_MiddlemanSettleLedgerEntry",
+                ("p_entry_id", id),
+                ("p_middleman_id", item.MiddlemanId > 0 ? item.MiddlemanId : userId),
+                ("p_settle_amount", settleAmt),
+                ("p_payment_mode", paymentMode),
+                ("p_notes", notes),
+                ("p_reference_no", refNo));
 
-            await _context.Entry(item).ReloadAsync();
-            if (_context.Entry(item).State == EntityState.Detached)
+            item = await ReadLedgerEntryFromSpAsync(id, item.MiddlemanId > 0 ? item.MiddlemanId : userId);
+            if (item == null)
             {
                 return null;
             }
@@ -439,15 +416,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 }
             }
 
-            var payments = await _context.MiddlemanPayments
-                .AsNoTracking()
-                .Where(x =>
-                    x.MiddlemanId == item.MiddlemanId &&
-                    (x.LedgerId == id ||
-                     (!string.IsNullOrWhiteSpace(item.TransactionId) && x.TransactionId == item.TransactionId)))
-                .OrderBy(x => x.PaymentDate)
-                .ThenBy(x => x.Id)
-                .ToListAsync();
+            var payments = await ReadPaymentHistoryFromSpAsync(item.MiddlemanId, item.TransactionId, id);
             if (payments.Any(x => x.LedgerId == id))
             {
                 payments = payments.Where(x => x.LedgerId == id).ToList();
@@ -458,19 +427,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<List<MiddlemanPaymentDto>> GetPaymentHistoryAsync(long middlemanId, string? transactionId, long? ledgerId)
         {
-            var query = _context.MiddlemanPayments.AsNoTracking()
-                .Where(x => x.MiddlemanId == middlemanId);
-
-            if (!string.IsNullOrWhiteSpace(transactionId))
-            {
-                query = query.Where(x => x.TransactionId == transactionId);
-            }
-            else if (ledgerId.HasValue && ledgerId.Value > 0)
-            {
-                query = query.Where(x => x.LedgerId == ledgerId.Value);
-            }
-
-            var list = await query.OrderBy(x => x.PaymentDate).ThenBy(x => x.Id).ToListAsync();
+            var list = await ReadPaymentHistoryFromSpAsync(middlemanId, transactionId, ledgerId);
             return list.Select(p => new MiddlemanPaymentDto
             {
                 Id = p.Id,
@@ -493,244 +450,99 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             }).ToList();
         }
 
-        private async Task EnsureSeedDataAsync(long userId)
+        private async Task<MiddlemanLedger?> ReadLedgerEntryFromSpAsync(long id, long middlemanId)
         {
-            var count = await _context.MiddlemanLedgers.CountAsync(x => x.MiddlemanId == userId);
-            if (count > 0)
-            {
-                // Ensure existing rows have settled_amount and outstanding_amount populated if they are 0
-                var zeroSettled = await _context.MiddlemanLedgers
-                    .Where(x => x.MiddlemanId == userId && x.SettledAmount == 0 && x.OutstandingAmount == 0)
-                    .ToListAsync();
+            return await MiddlemanSpHelper.ExecuteSpReaderAsync(
+                _context,
+                "sp_MiddlemanGetLedgerEntryById",
+                async reader => await reader.ReadAsync() ? ReadLedgerRow(reader) : null,
+                ("p_id", id),
+                ("p_middleman_id", middlemanId));
+        }
 
-                if (zeroSettled.Count > 0)
+        private async Task<List<MiddlemanPayment>> ReadPaymentHistoryFromSpAsync(long middlemanId, string? transactionId, long? ledgerId)
+        {
+            return await MiddlemanSpHelper.ExecuteSpReaderAsync(
+                _context,
+                "sp_MiddlemanGetPaymentHistory",
+                async reader =>
                 {
-                    foreach (var z in zeroSettled)
+                    var items = new List<MiddlemanPayment>();
+                    while (await reader.ReadAsync())
                     {
-                        var total = z.Debit > 0 ? z.Debit : z.Credit;
-                        if (string.Equals(z.Status, "Paid", StringComparison.OrdinalIgnoreCase))
-                        {
-                            z.SettledAmount = total;
-                            z.OutstandingAmount = 0;
-                        }
-                        else if (string.Equals(z.Status, "Partially Paid", StringComparison.OrdinalIgnoreCase))
-                        {
-                            // Map matching seed values
-                            if (z.LedgerCode == "LED-0001") { z.SettledAmount = 2179000; z.OutstandingAmount = 175000; }
-                            else if (z.LedgerCode == "LED-0002") { z.SettledAmount = 933000; z.OutstandingAmount = 450000; }
-                            else if (z.LedgerCode == "LED-0004") { z.SettledAmount = 321000; z.OutstandingAmount = 35000; }
-                            else if (z.LedgerCode == "LED-0005") { z.SettledAmount = 75000; z.OutstandingAmount = 320000; }
-                            else if (z.LedgerCode == "LED-0006") { z.SettledAmount = 335000; z.OutstandingAmount = 60000; }
-                            else if (z.LedgerCode == "LED-0007") { z.SettledAmount = 172500; z.OutstandingAmount = 110000; }
-                            else if (z.LedgerCode == "LED-0008") { z.SettledAmount = 438000; z.OutstandingAmount = 240000; }
-                            else if (z.LedgerCode == "LED-0010") { z.SettledAmount = 259500; z.OutstandingAmount = 280000; }
-                            else { z.SettledAmount = Math.Round(total * 0.75m, 2); z.OutstandingAmount = total - z.SettledAmount; }
-                        }
-                        else
-                        {
-                            if (z.LedgerCode == "LED-0008") { z.SettledAmount = 438000; z.OutstandingAmount = 240000; }
-                            else if (z.LedgerCode == "LED-0010") { z.SettledAmount = 259500; z.OutstandingAmount = 280000; }
-                            else { z.SettledAmount = 0; z.OutstandingAmount = total; }
-                        }
+                        items.Add(ReadPaymentRow(reader));
                     }
-                    await _context.SaveChangesAsync();
-                }
-                return;
+                    return items;
+                },
+                ("p_middleman_id", middlemanId),
+                ("p_transaction_id", string.IsNullOrWhiteSpace(transactionId) ? null : transactionId.Trim()),
+                ("p_ledger_id", ledgerId.HasValue && ledgerId.Value > 0 ? ledgerId.Value : null));
+        }
+
+        private static MiddlemanLedger ReadLedgerRow(System.Data.Common.DbDataReader r)
+        {
+            string? OptStr(string col)
+            {
+                var i = r.GetOrdinal(col);
+                return r.IsDBNull(i) ? null : r.GetString(i);
             }
 
-            var seeds = new List<MiddlemanLedger>
+            var expIdx = r.GetOrdinal("ExpectedPaymentDate");
+            return new MiddlemanLedger
             {
-                new()
-                {
-                    MiddlemanId = userId,
-                    LedgerCode = "LED-0001",
-                    Date = new DateTime(2026, 10, 12),
-                    TransactionId = "PUR-0001",
-                    Category = "Farmer Purchase",
-                    Description = "Purchase of 120 Qtl Teja Chilli from M. Chenna Reddy",
-                    PartyId = "FAR-0001",
-                    PartyName = "M. Chenna Reddy",
-                    PartyCategory = "Farmer",
-                    Debit = 0,
-                    Credit = 2354000,
-                    SettledAmount = 2179000,
-                    OutstandingAmount = 175000,
-                    ExpectedPaymentDate = new DateTime(2026, 10, 25),
-                    Status = "Partially Paid"
-                },
-                new()
-                {
-                    MiddlemanId = userId,
-                    LedgerCode = "LED-0002",
-                    Date = new DateTime(2026, 10, 16),
-                    TransactionId = "SAL-0001",
-                    Category = "Vendor Sale",
-                    Description = "Sale of 60 Qtl Teja Chilli to Annapurna Spices & Exports",
-                    PartyId = "VEN-0002",
-                    PartyName = "Annapurna Spices & Exports Corp",
-                    PartyCategory = "Vendor",
-                    Debit = 1383000,
-                    Credit = 0,
-                    SettledAmount = 933000,
-                    OutstandingAmount = 450000,
-                    ExpectedPaymentDate = new DateTime(2026, 10, 31),
-                    Status = "Partially Paid"
-                },
-                new()
-                {
-                    MiddlemanId = userId,
-                    LedgerCode = "LED-0003",
-                    Date = new DateTime(2026, 10, 18),
-                    TransactionId = "PUR-0002",
-                    Category = "Farmer Purchase",
-                    Description = "Purchase of 250 Qtl BPT 5204 Paddy from B. Srinivasulu",
-                    PartyId = "FAR-0002",
-                    PartyName = "B. Srinivasulu",
-                    PartyCategory = "Farmer",
-                    Debit = 0,
-                    Credit = 598500,
-                    SettledAmount = 598500,
-                    OutstandingAmount = 0,
-                    ExpectedPaymentDate = new DateTime(2026, 11, 2),
-                    Status = "Paid"
-                },
-                new()
-                {
-                    MiddlemanId = userId,
-                    LedgerCode = "LED-0004",
-                    Date = new DateTime(2026, 10, 20),
-                    TransactionId = "CUS-SAL-0001",
-                    Category = "Customer Sale",
-                    Description = "Sale of 15 Qtl Chilli to Raju Kirana & Agro Stores",
-                    PartyId = "CUS-0001",
-                    PartyName = "Raju Kirana & Agro Stores",
-                    PartyCategory = "Customer",
-                    Debit = 356000,
-                    Credit = 0,
-                    SettledAmount = 321000,
-                    OutstandingAmount = 35000,
-                    ExpectedPaymentDate = new DateTime(2026, 11, 3),
-                    Status = "Partially Paid"
-                },
-                new()
-                {
-                    MiddlemanId = userId,
-                    LedgerCode = "LED-0005",
-                    Date = new DateTime(2026, 10, 21),
-                    TransactionId = "SAL-0002",
-                    Category = "Vendor Sale",
-                    Description = "Sale of 140 Qtl BPT Paddy to Kaveri Modern Rice Millers",
-                    PartyId = "VEN-0001",
-                    PartyName = "Kaveri Modern Rice Millers Ltd",
-                    PartyCategory = "Vendor",
-                    Debit = 395000,
-                    Credit = 0,
-                    SettledAmount = 75000,
-                    OutstandingAmount = 320000,
-                    ExpectedPaymentDate = new DateTime(2026, 11, 4),
-                    Status = "Partially Paid"
-                },
-                new()
-                {
-                    MiddlemanId = userId,
-                    LedgerCode = "LED-0006",
-                    Date = new DateTime(2026, 10, 22),
-                    TransactionId = "PUR-0003",
-                    Category = "Farmer Purchase",
-                    Description = "Purchase of 180 Qtl Maize from G. Rama Krishna",
-                    PartyId = "FAR-0003",
-                    PartyName = "G. Rama Krishna",
-                    PartyCategory = "Farmer",
-                    Debit = 0,
-                    Credit = 395000,
-                    SettledAmount = 335000,
-                    OutstandingAmount = 60000,
-                    ExpectedPaymentDate = new DateTime(2026, 11, 5),
-                    Status = "Partially Paid"
-                },
-                new()
-                {
-                    MiddlemanId = userId,
-                    LedgerCode = "LED-0007",
-                    Date = new DateTime(2026, 10, 26),
-                    TransactionId = "SAL-0003",
-                    Category = "Vendor Sale",
-                    Description = "Sale of 110 Qtl Maize to Godavari Feeds",
-                    PartyId = "VEN-0003",
-                    PartyName = "Godavari Feeds & Agro Commodities",
-                    PartyCategory = "Vendor",
-                    Debit = 282500,
-                    Credit = 0,
-                    SettledAmount = 172500,
-                    OutstandingAmount = 110000,
-                    ExpectedPaymentDate = new DateTime(2026, 11, 10),
-                    Status = "Partially Paid"
-                },
-                new()
-                {
-                    MiddlemanId = userId,
-                    LedgerCode = "LED-0008",
-                    Date = new DateTime(2026, 10, 28),
-                    TransactionId = "PUR-0004",
-                    Category = "Farmer Purchase",
-                    Description = "Purchase of 90 Qtl Bunny Cotton from K. Tirupathi Rao",
-                    PartyId = "FAR-0004",
-                    PartyName = "K. Tirupathi Rao",
-                    PartyCategory = "Farmer",
-                    Debit = 0,
-                    Credit = 678000,
-                    SettledAmount = 438000,
-                    OutstandingAmount = 240000,
-                    ExpectedPaymentDate = new DateTime(2026, 11, 10),
-                    Status = "Pending"
-                },
-                new()
-                {
-                    MiddlemanId = userId,
-                    LedgerCode = "LED-0009",
-                    Date = new DateTime(2026, 10, 29),
-                    TransactionId = "CUS-SAL-0002",
-                    Category = "Customer Sale",
-                    Description = "Sale of 40 Qtl Groundnut to Balaji Grain & Oil Mart",
-                    PartyId = "CUS-0002",
-                    PartyName = "Balaji Grain & Oil Mart",
-                    PartyCategory = "Customer",
-                    Debit = 320500,
-                    Credit = 0,
-                    SettledAmount = 320500,
-                    OutstandingAmount = 0,
-                    ExpectedPaymentDate = new DateTime(2026, 11, 12),
-                    Status = "Paid"
-                },
-                new()
-                {
-                    MiddlemanId = userId,
-                    LedgerCode = "LED-0010",
-                    Date = new DateTime(2026, 11, 1),
-                    TransactionId = "SAL-0004",
-                    Category = "Vendor Sale",
-                    Description = "Sale of 60 Qtl Cotton to Deccan Cotton Ginning Mills",
-                    PartyId = "VEN-0004",
-                    PartyName = "Deccan Cotton Ginning & Pressing Mills",
-                    PartyCategory = "Vendor",
-                    Debit = 539500,
-                    Credit = 0,
-                    SettledAmount = 259500,
-                    OutstandingAmount = 280000,
-                    ExpectedPaymentDate = new DateTime(2026, 11, 15),
-                    Status = "Pending"
-                }
+                Id = r.GetInt64(r.GetOrdinal("Id")),
+                MiddlemanId = r.GetInt64(r.GetOrdinal("MiddlemanId")),
+                LedgerCode = OptStr("LedgerCode") ?? string.Empty,
+                Date = r.GetDateTime(r.GetOrdinal("Date")),
+                TransactionId = OptStr("TransactionId"),
+                Category = OptStr("Category") ?? string.Empty,
+                Description = OptStr("Description"),
+                PartyId = OptStr("PartyId"),
+                PartyName = OptStr("PartyName"),
+                PartyCategory = OptStr("PartyCategory") ?? string.Empty,
+                Debit = r.GetDecimal(r.GetOrdinal("Debit")),
+                Credit = r.GetDecimal(r.GetOrdinal("Credit")),
+                ProcessingExpenses = r.GetDecimal(r.GetOrdinal("ProcessingExpenses")),
+                SettledAmount = r.GetDecimal(r.GetOrdinal("SettledAmount")),
+                OutstandingAmount = r.GetDecimal(r.GetOrdinal("OutstandingAmount")),
+                ExpectedPaymentDate = r.IsDBNull(expIdx) ? null : r.GetDateTime(expIdx),
+                Status = OptStr("Status") ?? "Pending",
+                CreatedAt = r.GetDateTime(r.GetOrdinal("CreatedAt")),
+                UpdatedAt = r.GetDateTime(r.GetOrdinal("UpdatedAt"))
             };
+        }
 
-            try
+        private static MiddlemanPayment ReadPaymentRow(System.Data.Common.DbDataReader r)
+        {
+            string? OptStr(string col)
             {
-                _context.MiddlemanLedgers.AddRange(seeds);
-                await _context.SaveChangesAsync();
+                var i = r.GetOrdinal(col);
+                return r.IsDBNull(i) ? null : r.GetString(i);
             }
-            catch
+
+            var ledgerIdx = r.GetOrdinal("LedgerId");
+            return new MiddlemanPayment
             {
-                // Ignore seed collision
-            }
+                Id = r.GetInt64(r.GetOrdinal("Id")),
+                MiddlemanId = r.GetInt64(r.GetOrdinal("MiddlemanId")),
+                PaymentCode = OptStr("PaymentCode") ?? string.Empty,
+                LedgerId = r.IsDBNull(ledgerIdx) ? null : r.GetInt64(ledgerIdx),
+                TransactionId = OptStr("TransactionId") ?? string.Empty,
+                PartyCategory = OptStr("PartyCategory") ?? string.Empty,
+                PartyId = OptStr("PartyId"),
+                PartyName = OptStr("PartyName") ?? string.Empty,
+                PaymentDirection = OptStr("PaymentDirection") ?? "Paid",
+                OriginalAmount = r.GetDecimal(r.GetOrdinal("OriginalAmount")),
+                PaymentAmount = r.GetDecimal(r.GetOrdinal("PaymentAmount")),
+                TotalPaidAfter = r.GetDecimal(r.GetOrdinal("TotalPaidAfter")),
+                BalanceAfter = r.GetDecimal(r.GetOrdinal("BalanceAfter")),
+                PaymentMode = OptStr("PaymentMode") ?? "NEFT / RTGS",
+                ReferenceNo = OptStr("ReferenceNo"),
+                Status = OptStr("Status") ?? "Successful",
+                Notes = OptStr("Notes"),
+                PaymentDate = r.GetDateTime(r.GetOrdinal("PaymentDate")),
+                CreatedAt = r.GetDateTime(r.GetOrdinal("CreatedAt"))
+            };
         }
     }
 }

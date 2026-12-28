@@ -14,7 +14,7 @@ namespace AgriPurchaseBilling.Api.Controllers
     [Route("api/v1/middleman/ledger")]
     [Tags("Middleman - Ledger")]
     [Authorize(Roles = "Middleman,Admin")]
-    public class MiddlemanLedgerController : ControllerBase
+    public class MiddlemanLedgerController : MiddlemanApiControllerBase
     {
         private readonly IMiddlemanLedgerService _ledgerService;
 
@@ -23,14 +23,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             _ledgerService = ledgerService;
         }
 
-        private long GetUserId()
-        {
-            var value = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (long.TryParse(value, out var id)) return id;
-            if (Request.Headers.TryGetValue("X-User-Id", out var hVal) && long.TryParse(hVal.FirstOrDefault(), out var hId))
-                return hId;
-            return 57;
-        }
+        private long GetUserId() => ResolveMiddlemanUserId();
 
         private static long ResolveLedgerId(string id)
         {

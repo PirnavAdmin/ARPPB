@@ -18,7 +18,7 @@ namespace AgriPurchaseBilling.Api.Controllers
     [Route("api/v1/middleman/purchases")]
     [Tags("Middleman - Purchases")]
     [Authorize(Roles = "Middleman,Admin")]
-    public class MiddlemanPurchaseController : ControllerBase
+    public class MiddlemanPurchaseController : MiddlemanApiControllerBase
     {
         private readonly IMiddlemanPurchaseService _purchaseService;
 
@@ -27,14 +27,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             _purchaseService = purchaseService;
         }
 
-        private long GetUserId()
-        {
-            var value = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (long.TryParse(value, out var id)) return id;
-            if (Request.Headers.TryGetValue("X-User-Id", out var hVal) && long.TryParse(hVal.FirstOrDefault(), out var hId))
-                return hId;
-            return 57;
-        }
+        private long GetUserId() => ResolveMiddlemanUserId();
 
         /// <summary>
         /// Get procurement transactions list with status filtering, search, partyFilter, and pagination.

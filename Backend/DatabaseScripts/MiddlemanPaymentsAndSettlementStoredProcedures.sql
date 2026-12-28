@@ -267,7 +267,8 @@ BEGIN
     FROM `middleman_payments`
     WHERE (`middleman_id` = p_middleman_id OR p_middleman_id = 0)
       AND (
-          (p_transaction_id IS NOT NULL AND p_transaction_id != '' AND `transaction_id` = p_transaction_id COLLATE utf8mb4_unicode_ci)
+          (NULLIF(TRIM(COALESCE(p_transaction_id, '')), '') IS NULL AND (p_ledger_id IS NULL OR p_ledger_id <= 0))
+          OR (NULLIF(TRIM(COALESCE(p_transaction_id, '')), '') IS NOT NULL AND `transaction_id` = TRIM(p_transaction_id) COLLATE utf8mb4_unicode_ci)
           OR (p_ledger_id IS NOT NULL AND p_ledger_id > 0 AND `ledger_id` = p_ledger_id)
       )
     ORDER BY `payment_date` ASC, `id` ASC;

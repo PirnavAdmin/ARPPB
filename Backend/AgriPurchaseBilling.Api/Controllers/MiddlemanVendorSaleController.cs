@@ -14,7 +14,7 @@ namespace AgriPurchaseBilling.Api.Controllers
     [Route("api/v1/middleman/vendor-sales")]
     [Tags("Middleman - Vendor Sales")]
     [Authorize(Roles = "Middleman,Admin")]
-    public class MiddlemanVendorSaleController : ControllerBase
+    public class MiddlemanVendorSaleController : MiddlemanApiControllerBase
     {
         private readonly IMiddlemanVendorService _vendorService;
 
@@ -23,14 +23,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             _vendorService = vendorService;
         }
 
-        private long GetUserId()
-        {
-            var value = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (long.TryParse(value, out var id)) return id;
-            if (Request.Headers.TryGetValue("X-User-Id", out var hVal) && long.TryParse(hVal.FirstOrDefault(), out var hId))
-                return hId;
-            return 57;
-        }
+        private long GetUserId() => ResolveMiddlemanUserId();
 
         /// <summary>
         /// Get sales transactions to vendors with status filtering, search, partyFilter, and pagination.

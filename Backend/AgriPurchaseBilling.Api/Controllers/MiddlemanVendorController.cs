@@ -14,7 +14,7 @@ namespace AgriPurchaseBilling.Api.Controllers
     [Route("api/v1/middleman/vendors")]
     [Tags("Middleman - Vendors")]
     [Authorize(Roles = "Middleman,Admin")]
-    public class MiddlemanVendorController : ControllerBase
+    public class MiddlemanVendorController : MiddlemanApiControllerBase
     {
         private readonly IMiddlemanVendorService _vendorService;
 
@@ -23,14 +23,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             _vendorService = vendorService;
         }
 
-        private long GetUserId()
-        {
-            var value = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (long.TryParse(value, out var id)) return id;
-            if (Request.Headers.TryGetValue("X-User-Id", out var hVal) && long.TryParse(hVal.FirstOrDefault(), out var hId))
-                return hId;
-            return 57;
-        }
+        private long GetUserId() => ResolveMiddlemanUserId();
 
         /// <summary>
         /// Get list of registered commercial vendors and wholesale buyers with search, partyFilter, type, and district filters.

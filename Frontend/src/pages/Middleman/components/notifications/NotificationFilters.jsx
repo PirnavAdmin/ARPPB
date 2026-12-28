@@ -1,6 +1,6 @@
 import React from 'react';
 import { CheckCheck } from 'lucide-react';
-import { NOTIFICATION_CATEGORIES } from '../../../../data/mock/middleman/notificationData';
+import { NOTIFICATION_CATEGORIES } from '../../constants/middlemanConstants';
 
 export const NotificationFilters = ({
   statusFilter = 'ALL',

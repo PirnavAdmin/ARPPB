@@ -95,8 +95,8 @@ export async function fetchMiddlemanFarmersApi(params = {}) {
       : [];
     return list.map((item) => mapMiddlemanFarmerDto(item));
   } catch (err) {
-    console.warn('fetchMiddlemanFarmersApi fallback to local:', err?.message || err);
-    return null;
+    console.error('fetchMiddlemanFarmersApi error:', err);
+    throw err;
   }
 }
 
