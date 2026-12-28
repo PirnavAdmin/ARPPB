@@ -780,11 +780,13 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             MiddlemanVendorSale sale,
             string confCode,
             string otpCode,
-            DateTime expiryDate)
+            DateTime expiryDate,
+            MiddlemanProfile? mmProfile,
+            User? mmUser,
+            bool skipOtpDuplicateCheck = false)
         {
             if (portalVendorId <= 0) return;
 
-            var (mmProfile, mmUser, _) = await ResolveMiddlemanIdentityAsync(middlemanId);
             var mmFullName = mmProfile?.OwnerName ?? mmUser?.FullName ?? "Registered Middleman";
             var mmBusinessName = mmProfile?.RegisteredBusinessName ?? mmFullName;
             var mmMobile = !string.IsNullOrWhiteSpace(mmProfile?.Mobile) ? mmProfile.Mobile.Trim() : (mmUser?.Mobile?.Trim() ?? "0000000000");
@@ -887,28 +889,21 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 }
 
                 // 3. Insert into vendor_middleman_purchases if PurchaseCode does not already exist
-                long existingPurchase = 0;
-                await using (var chkP = conn.CreateCommand())
+                await using (var insP = conn.CreateCommand())
                 {
-                    chkP.Transaction = dbTx;
-                    chkP.CommandText = "SELECT COUNT(*) FROM vendor_middleman_purchases WHERE PurchaseCode = @pcode;";
-                    AddParam(chkP, "@pcode", sale.SaleId);
-                    existingPurchase = Convert.ToInt64(await chkP.ExecuteScalarAsync());
-                }
-
-                if (existingPurchase == 0)
-                {
-                    await using var insP = conn.CreateCommand();
                     insP.Transaction = dbTx;
                     insP.CommandText = @"
                         INSERT INTO vendor_middleman_purchases (
                             MiddlemanId, PurchaseCode, BillNumber, CropName, CropVariety,
                             Quantity, Unit, RatePerUnit, TotalAmount, DueAmount,
                             PaymentStatus, PurchaseDate, CreatedAt
-                        ) VALUES (
+                        )
+                        SELECT
                             @mid, @pcode, @bill, @crop, @var,
                             @qty, @unit, @rate, @total, @due,
                             'Pending', @pdate, @now
+                        WHERE NOT EXISTS (
+                            SELECT 1 FROM vendor_middleman_purchases WHERE PurchaseCode = @pcode
                         );";
                     AddParam(insP, "@mid", vendorMiddlemanRowId);
                     AddParam(insP, "@pcode", sale.SaleId);
@@ -948,7 +943,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             }
 
             // 5. Mirror into vp_otp_confirmations so it appears in Vendor Portal OTP Confirmations
-            bool otpExists = await _context.VpOtpConfirmations.AsNoTracking()
+            bool otpExists = !skipOtpDuplicateCheck && await _context.VpOtpConfirmations.AsNoTracking()
                 .AnyAsync(o => o.TransactionCode == sale.SaleId);
             if (!otpExists)
             {
@@ -1348,7 +1343,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             if (!isDraft)
             {
-                await FinalizeVendorSaleSideEffectsAsync(middlemanId, entity, vendor, portalVendorId);
+                await FinalizeVendorSaleSideEffectsAsync(
+                    middlemanId, entity, vendor, portalVendorId, portalVendor?.UserId ?? portalUser?.Id, isNewSale: true);
             }
             else
             {
@@ -1433,7 +1429,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             if (!isDraft)
             {
-                await FinalizeVendorSaleSideEffectsAsync(middlemanId, existing, vendor, portalVendorId);
+                await FinalizeVendorSaleSideEffectsAsync(
+                    middlemanId, existing, vendor, portalVendorId, portalVendor?.UserId ?? portalUser?.Id);
             }
 
             return MapSaleToDto(existing);
@@ -1450,7 +1447,12 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         }
 
         private async Task FinalizeVendorSaleSideEffectsAsync(
-            long middlemanId, MiddlemanVendorSale entity, MiddlemanVendor? vendor, long portalVendorId)
+            long middlemanId,
+            MiddlemanVendorSale entity,
+            MiddlemanVendor? vendor,
+            long portalVendorId,
+            long? portalVendorUserId = null,
+            bool isNewSale = false)
         {
             if (vendor != null)
             {
@@ -1520,28 +1522,38 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             _context.MiddlemanConfirmations.Add(conf);
             await _context.SaveChangesAsync();
 
+            var (mmProf, mmUsr, _) = await ResolveMiddlemanIdentityAsync(middlemanId);
+
             if (portalVendorId > 0)
             {
                 try
                 {
-                    await SyncVendorSaleToVendorPortalAsync(middlemanId, portalVendorId, entity, confCode, otpCode, expiryDate);
+                    await SyncVendorSaleToVendorPortalAsync(
+                        middlemanId,
+                        portalVendorId,
+                        entity,
+                        confCode,
+                        otpCode,
+                        expiryDate,
+                        mmProf,
+                        mmUsr,
+                        skipOtpDuplicateCheck: isNewSale);
                 }
                 catch { }
             }
 
             try
             {
-                var (mmProf, mmUsr, _) = await ResolveMiddlemanIdentityAsync(middlemanId);
                 var mmName = mmProf?.RegisteredBusinessName ?? mmProf?.OwnerName ?? mmUsr?.FullName ?? "Registered Middleman";
                 var mmCode = mmProf?.MiddlemanPortalId ?? $"MID-{middlemanId:D4}";
                 var mmMob = mmProf?.Mobile ?? mmUsr?.Mobile ?? string.Empty;
 
-                long? vendorUserId = portalVendorId > 0
+                long? vendorUserId = portalVendorUserId ?? (portalVendorId > 0
                     ? await _context.Vendors.AsNoTracking()
                         .Where(v => v.Id == portalVendorId)
                         .Select(v => (long?)v.UserId)
                         .FirstOrDefaultAsync()
-                    : null;
+                    : null);
 
                 await _context.Database.ExecuteSqlRawAsync(
                     "CALL sp_VM_UpsertCentralizedTransaction({0}, {1}, {2}, {3}, {4}, {5}, {6}, {7}, {8}, {9}, {10}, {11}, {12}, {13}, {14}, {15}, {16}, {17}, {18}, {19}, {20}, {21}, {22}, {23}, {24}, {25}, {26}, {27}, {28});",

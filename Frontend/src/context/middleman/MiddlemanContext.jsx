@@ -978,7 +978,7 @@ export const MiddlemanProvider = ({ children }) => {
     }
 
     if (!isDraft) {
-      await Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
+      void Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
 
       addNotification({
         title: 'Farmer Purchase OTP Sent',
@@ -1001,7 +1001,7 @@ export const MiddlemanProvider = ({ children }) => {
       );
     }
     if (!isDraft) {
-      await Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
+      void Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
     }
     return saved;
   }, [refreshConfirmations, refreshLedger]);
@@ -1043,7 +1043,7 @@ export const MiddlemanProvider = ({ children }) => {
     }
 
     if (!isDraft) {
-      await Promise.all([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
+      void Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
 
       addNotification({
         title: 'Vendor Sale OTP Sent',
@@ -1066,7 +1066,7 @@ export const MiddlemanProvider = ({ children }) => {
       );
     }
     if (!isDraft) {
-      await Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
+      void Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
     }
     return saved;
   }, [refreshConfirmations, refreshLedger]);
@@ -1108,7 +1108,7 @@ export const MiddlemanProvider = ({ children }) => {
         const resolvedSaleId = saleRecord.saleId || tempSaleId;
 
         if (!isDraft) {
-          await Promise.all([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
+          void Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
 
           addNotification({
             title: 'Customer Sale OTP Sent',
@@ -1131,7 +1131,7 @@ export const MiddlemanProvider = ({ children }) => {
           );
         }
         if (!isDraft) {
-          await Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
+          void Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
         }
         return saved;
       }, [refreshConfirmations, refreshLedger]);

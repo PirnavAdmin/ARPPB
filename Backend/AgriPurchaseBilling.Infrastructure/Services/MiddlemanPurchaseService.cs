@@ -648,31 +648,13 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             if (!request.IsDraft)
             {
-                await FinalizePurchaseSideEffectsAsync(middlemanId, purchase, portalFarmer, matchedFarmerCropId);
-                if (portalFarmer != null)
-                {
-                    try
-                    {
-                        _context.FarmerNotifications.Add(new FarmerNotification
-                        {
-                            NotificationCode = $"NTF-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
-                            FarmerId = portalFarmer.Id,
-                            Title = "New Middleman Order Received",
-                            Detail = $"Middleman order {purchase.PurchaseCode} for {purchase.CropName} ({purchase.Quantity} {purchase.Unit}) received.",
-                            Category = "orders",
-                            Type = "info",
-                            TargetPage = "orders",
-                            TargetId = purchase.PurchaseCode,
-                            IsRead = false,
-                            CreatedAt = DateTime.UtcNow
-                        });
-                        await _context.SaveChangesAsync();
-                    }
-                    catch
-                    {
-                        // Non-blocking notification
-                    }
-                }
+                await FinalizePurchaseSideEffectsAsync(
+                    middlemanId,
+                    purchase,
+                    portalFarmer,
+                    matchedFarmerCropId,
+                    isNewPurchase: true,
+                    addFarmerNotification: portalFarmer != null);
             }
             else
             {
@@ -835,7 +817,12 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         }
 
         private async Task FinalizePurchaseSideEffectsAsync(
-            long middlemanId, MiddlemanPurchase purchase, Farmer? portalFarmer, long matchedFarmerCropId)
+            long middlemanId,
+            MiddlemanPurchase purchase,
+            Farmer? portalFarmer,
+            long matchedFarmerCropId,
+            bool isNewPurchase = false,
+            bool addFarmerNotification = false)
         {
             if (!string.IsNullOrWhiteSpace(purchase.FarmerId))
             {
@@ -906,13 +893,15 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 UpdatedAt = DateTime.UtcNow,
             };
             _context.MiddlemanConfirmations.Add(conf);
-            await _context.SaveChangesAsync();
+
+            FarmerSellProduct? farmerSellOrder = null;
+            FarmerNotification? farmerNotification = null;
 
             if (portalFarmer != null)
             {
                 try
                 {
-                    bool alreadySynced = await _context.FarmerSellProducts
+                    bool alreadySynced = !isNewPurchase && await _context.FarmerSellProducts
                         .AsNoTracking()
                         .AnyAsync(s => s.SaleCode == purchase.PurchaseCode);
                     if (!alreadySynced)
@@ -932,7 +921,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                                 ?? 0;
                         }
 
-                        var farmerSellOrder = new FarmerSellProduct
+                        farmerSellOrder = new FarmerSellProduct
                         {
                             SaleCode = purchase.PurchaseCode,
                             FarmerId = portalFarmer.Id,
@@ -959,10 +948,38 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                             UpdatedAt = DateTime.UtcNow
                         };
                         _context.FarmerSellProducts.Add(farmerSellOrder);
-                        await _context.SaveChangesAsync();
+                    }
+
+                    if (addFarmerNotification)
+                    {
+                        farmerNotification = new FarmerNotification
+                        {
+                            NotificationCode = $"NTF-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
+                            FarmerId = portalFarmer.Id,
+                            Title = "New Middleman Order Received",
+                            Detail = $"Middleman order {purchase.PurchaseCode} for {purchase.CropName} ({purchase.Quantity} {purchase.Unit}) received.",
+                            Category = "orders",
+                            Type = "info",
+                            TargetPage = "orders",
+                            TargetId = purchase.PurchaseCode,
+                            IsRead = false,
+                            CreatedAt = DateTime.UtcNow
+                        };
+                        _context.FarmerNotifications.Add(farmerNotification);
                     }
                 }
                 catch { }
+            }
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch when (farmerSellOrder != null || farmerNotification != null)
+            {
+                if (farmerSellOrder != null) _context.Entry(farmerSellOrder).State = EntityState.Detached;
+                if (farmerNotification != null) _context.Entry(farmerNotification).State = EntityState.Detached;
+                await _context.SaveChangesAsync();
             }
         }
 
