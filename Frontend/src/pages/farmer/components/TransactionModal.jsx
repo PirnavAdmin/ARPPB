@@ -75,6 +75,8 @@ function TransactionModal({ transaction, onClose }) {
       const status = err?.response?.status;
       if (status === 405 || status === 501) {
         setPaymentApiUnavailable(true);
+      } else if (status === 404) {
+        setPaymentData(null);
       } else {
         setPaymentError(
           err?.response?.data?.message || err?.message || 'Failed to load payment details.'
