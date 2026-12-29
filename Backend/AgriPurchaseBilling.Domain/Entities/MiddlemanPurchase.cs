@@ -97,6 +97,9 @@ namespace AgriPurchaseBilling.Domain.Entities
         [Column("notes")]
         public string? Notes { get; set; }
 
+        [Column("logistics_allocations_json")]
+        public string? LogisticsAllocationsJson { get; set; }
+
         [Column("created_at")]
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

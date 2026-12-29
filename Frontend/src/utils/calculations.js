@@ -77,13 +77,18 @@ export function calculatePurchaseTotals(items = [], charges = {}) {
 
   const totalCharges = round2(transportation + loading + unloading + hamali + commission + other);
   const totalPurchaseAmount = round2(itemsSubtotal + totalCharges);
+  const averageLandedCostPerUnit = totalQuantity > 0 ? round2(totalPurchaseAmount / totalQuantity) : 0;
 
   return {
     lineItems,
     totalQuantity,
     itemsSubtotal,
+    farmerPayable: itemsSubtotal,
+    additionalExpenses: totalCharges,
     totalCharges,
+    totalProcurementCost: totalPurchaseAmount,
     totalPurchaseAmount,
+    averageLandedCostPerUnit,
     chargeBreakdown: {
       transportationCharges: transportation,
       loadingCharges: loading,

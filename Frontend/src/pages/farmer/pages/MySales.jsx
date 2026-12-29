@@ -78,7 +78,12 @@ function MySales({ initialCategory = 'All' }) {
           quantity: o.quantity ?? 0,
           unit: o.unit || 'qtl',
           rate: o.price ?? o.unitPrice ?? o.rate ?? 0,
-          totalAmount: o.totalAmount ?? 0,
+          subtotal: o.subtotal ?? o.farmerPayable ?? o.totalAmount ?? 0,
+          farmerPayable: o.farmerPayable ?? o.subtotal ?? o.totalAmount ?? 0,
+          totalAmount: o.farmerPayable ?? o.subtotal ?? o.totalAmount ?? 0,
+          amountReceived: o.amountReceived ?? o.verifiedPaidAmount ?? 0,
+          verifiedPaidAmount: o.verifiedPaidAmount ?? o.amountReceived ?? 0,
+          remainingBalance: o.remainingBalance ?? Math.max(0, Number(o.farmerPayable ?? o.totalAmount ?? 0) - Number(o.verifiedPaidAmount ?? o.amountReceived ?? 0)),
           transactionStatus: o.orderStatus || o.transactionStatus || 'New',
           orderStatus: o.orderStatus || o.transactionStatus || 'New',
           otpStatus: o.otpStatus || 'Pending',
@@ -323,12 +328,24 @@ function MySales({ initialCategory = 'All' }) {
     },
     {
       key: 'totalAmount',
-      label: 'Total Amount',
-      render: (val) => (
-        <strong style={{ color: 'var(--farmer-primary)', fontSize: '1rem' }}>
-          {formatCurrency(val)}
-        </strong>
-      ),
+      label: initialCategory === 'Middleman' || initialCategory === 'Vendor' ? 'Farmer Payable' : 'Total Amount',
+      render: (val, row) => {
+        const payable = Number(row.farmerPayable ?? val ?? 0);
+        const paid = Number(row.verifiedPaidAmount ?? row.amountReceived ?? 0);
+        const rem = Number(row.remainingBalance ?? Math.max(0, payable - paid));
+        return (
+          <div>
+            <strong style={{ color: 'var(--farmer-primary)', fontSize: '1rem' }}>
+              {formatCurrency(payable)}
+            </strong>
+            {(row.buyerCategory === 'Middleman' || row.buyerCategory === 'Vendor') && (
+              <div style={{ fontSize: '0.72rem', color: 'var(--farmer-secondary)', whiteSpace: 'nowrap' }}>
+                Paid: {formatCurrency(paid)} &bull; Rem: {formatCurrency(rem)}
+              </div>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: 'transactionStatus',

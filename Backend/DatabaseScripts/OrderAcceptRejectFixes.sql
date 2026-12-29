@@ -1526,6 +1526,13 @@ BEGIN
          WHERE LOWER(TRIM(`transaction_id`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci
            AND LOWER(COALESCE(`otp_status`, '')) NOT IN ('confirmed', 'verified', 'rejected', 'cancelled');
 
+        UPDATE `middleman_ledger`
+           SET `status` = 'Cancelled',
+               `outstanding_amount` = 0.00,
+               `updated_at` = v_now
+         WHERE LOWER(TRIM(`transaction_id`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_sale_code)) COLLATE utf8mb4_unicode_ci
+           AND LOWER(COALESCE(`status`, '')) NOT IN ('paid', 'settled', 'cancelled');
+
         UPDATE `vp_otp_confirmations`
            SET `otp_status` = 'Cancelled',
                `updated_at` = v_now

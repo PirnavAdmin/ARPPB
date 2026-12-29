@@ -2474,6 +2474,36 @@ export function mapVendorPurchaseDto(dto = {}, existing = {}) {
       ? `${dto.supplierCategory === 'Middleman' ? 'MID' : 'FARM'}-${String(dto.supplierId).padStart(4, '0')}`
       : existing.supplierId || '');
 
+  const quantity = Number(dto.quantity ?? existing.quantity ?? 0);
+  const rate = Number(dto.ratePerUnit ?? existing.rate ?? 0);
+  const itemsSubtotal = Number(dto.itemsSubtotal ?? (quantity * rate).toFixed(2));
+  const additionalCharges = Number(dto.additionalCharges ?? existing.totalCharges ?? 0);
+  let chargeAllocations = Array.isArray(existing.chargeAllocations) ? existing.chargeAllocations : [];
+  if (typeof dto.chargesJson === 'string' && dto.chargesJson.trim()) {
+    try {
+      const parsed = JSON.parse(dto.chargesJson);
+      if (Array.isArray(parsed)) chargeAllocations = parsed;
+    } catch {
+      // ignore malformed json
+    }
+  }
+  const reconstructedCharges = { ...(existing.charges || {}) };
+  chargeAllocations.forEach((c) => {
+    const t = String(c.expenseType || '').toLowerCase();
+    const amt = Number(c.amount || 0);
+    if (t.includes('transport')) reconstructedCharges.transportationCharges = amt;
+    else if (t.includes('unloading')) reconstructedCharges.unloadingCharges = amt;
+    else if (t.includes('load')) reconstructedCharges.loadingCharges = amt;
+    else if (t.includes('hamali')) reconstructedCharges.hamali = amt;
+    else if (t.includes('commission')) reconstructedCharges.commission = amt;
+    else if (amt > 0) reconstructedCharges.otherCharges = (Number(reconstructedCharges.otherCharges) || 0) + amt;
+  });
+  const totalAmount = Number(dto.totalAmount ?? existing.totalAmount ?? 0);
+  const totalProcurementCost = Number(
+    dto.totalProcurementCost ??
+      (dto.supplierCategory === 'Farmer' ? totalAmount + additionalCharges : totalAmount)
+  );
+
   return {
     ...existing,
     rawId,
@@ -2493,10 +2523,17 @@ export function mapVendorPurchaseDto(dto = {}, existing = {}) {
     state: dto.state || existing.state || '',
     crop: dto.cropName || existing.crop || 'Paddy',
     variety: dto.cropVariety || existing.variety || 'Standard',
-    quantity: Number(dto.quantity ?? existing.quantity ?? 0),
+    quantity,
     unit: dto.unit || existing.unit || 'Quintal',
-    rate: Number(dto.ratePerUnit ?? existing.rate ?? 0),
-    totalAmount: Number(dto.totalAmount ?? existing.totalAmount ?? 0),
+    rate,
+    itemsSubtotal,
+    farmerPayable: totalAmount,
+    additionalCharges,
+    totalCharges: additionalCharges,
+    totalProcurementCost,
+    chargeAllocations,
+    charges: reconstructedCharges,
+    totalAmount,
     dueAmount: Number(dto.dueAmount ?? existing.dueAmount ?? 0),
     paidAmount: Number(dto.paidAmount ?? existing.paidAmount ?? 0),
     paymentStatus: dto.paymentStatus || existing.paymentStatus || 'Pending',
@@ -2579,7 +2616,10 @@ export async function createVendorPurchaseApi(payload = {}) {
     if (quantity <= 0 || ratePerUnit <= 0) {
       throw new Error('Quantity and rate per unit must be greater than zero.');
     }
-    const totalAmount = Number(payload.totalAmount ?? (quantity * ratePerUnit).toFixed(2));
+    const productSubtotal = Number((quantity * ratePerUnit).toFixed(2));
+    const totalAmount = isMiddleman
+      ? Number(payload.totalAmount ?? productSubtotal)
+      : productSubtotal;
     const dueAmount =
       payload.dueAmount !== undefined && payload.dueAmount !== null
         ? Number(payload.dueAmount)
@@ -2598,6 +2638,9 @@ export async function createVendorPurchaseApi(payload = {}) {
       totalAmount,
       dueAmount,
       paymentStatus: payload.paymentStatus || (dueAmount <= 0 ? 'Paid' : dueAmount < totalAmount ? 'Partial' : 'Pending'),
+      farmerPaymentMode: payload.farmerPaymentMode || null,
+      additionalCharges: !isMiddleman ? Number(payload.additionalCharges || 0) : 0,
+      chargeAllocations: !isMiddleman && Array.isArray(payload.chargeAllocations) ? payload.chargeAllocations : null,
       purchaseDate: payload.purchaseDate
         ? new Date(payload.purchaseDate).toISOString()
         : new Date().toISOString(),

@@ -10,30 +10,23 @@
 export const calculatePurchaseTotals = ({
   quantity = 0,
   rate = 0,
-  transportation = 0,
-  loading = 0,
-  otherCharges = 0,
 }) => {
   const qty = Math.max(0, Number(quantity) || 0);
   const price = Math.max(0, Number(rate) || 0);
-  const trans = Math.max(0, Number(transportation) || 0);
-  const load = Math.max(0, Number(loading) || 0);
-  const other = Math.max(0, Number(otherCharges) || 0);
 
   const subtotal = Math.round(qty * price * 100) / 100;
-  const additionalCharges = Math.round((trans + load + other) * 100) / 100;
-  const totalAmount = Math.round((subtotal + additionalCharges) * 100) / 100;
-
-  // Average landed cost per unit including all direct purchase charges
-  const averageCostPerUnit = qty > 0 ? Math.round((totalAmount / qty) * 100) / 100 : price;
+  const averageCostPerUnit = price;
 
   return {
     subtotal,
-    transportation: trans,
-    loading: load,
-    otherCharges: other,
-    additionalCharges,
-    totalAmount,
+    farmerPayable: subtotal,
+    transportation: 0,
+    loading: 0,
+    otherCharges: 0,
+    logisticsTotal: 0,
+    additionalCharges: 0,
+    totalLandedCost: subtotal,
+    totalAmount: subtotal,
     averageCostPerUnit,
   };
 };

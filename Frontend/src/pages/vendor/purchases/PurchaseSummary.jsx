@@ -20,7 +20,7 @@ export function PurchaseSummary({
       <div className="flex items-center justify-between border-b border-brand-border pb-3">
         <div>
           <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded bg-brand-light text-brand-primary">
-            Section E
+            {supplierCategory === 'Farmer' ? 'Section D' : 'Section E'}
           </span>
           <h3 className="text-base font-bold text-brand-primary mt-1">Purchase Summary</h3>
         </div>
@@ -55,50 +55,70 @@ export function PurchaseSummary({
       </div>
 
       {/* Financial Breakdown */}
-      <div className="p-3.5 rounded-xl bg-brand-background border border-brand-border space-y-2 text-xs">
-        <div className="flex justify-between">
-          <span className="text-brand-muted">Total Item Amount (Subtotals):</span>
-          <strong className="text-brand-text">{formatCurrency(calc.itemsSubtotal)}</strong>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-brand-muted">+ Transportation Charges:</span>
-          <span>{formatCurrency(calc.chargeBreakdown.transportationCharges)}</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-brand-muted">+ Loading &amp; Unloading:</span>
-          <span>
-            {formatCurrency(
-              calc.chargeBreakdown.loadingCharges + calc.chargeBreakdown.unloadingCharges
-            )}
-          </span>
-        </div>
-        {supplierCategory === 'Farmer' && (
+      {supplierCategory === 'Farmer' ? (
+        <div className="p-3.5 rounded-xl bg-brand-background border border-brand-border space-y-2 text-xs">
           <div className="flex justify-between">
-            <span className="text-brand-muted">+ Hamali Charges:</span>
-            <span>{formatCurrency(calc.chargeBreakdown.hamali)}</span>
+            <span className="text-brand-muted">Product Subtotal:</span>
+            <strong className="text-brand-text">{formatCurrency(calc.itemsSubtotal)}</strong>
           </div>
-        )}
-        <div className="flex justify-between">
-          <span className="text-brand-muted">+ Commission &amp; Other Charges:</span>
-          <span>
-            {formatCurrency(
-              calc.chargeBreakdown.commission + calc.chargeBreakdown.otherCharges
-            )}
-          </span>
+          <div className="p-2.5 rounded-lg bg-emerald-50/80 border border-emerald-200/80 flex items-center justify-between">
+            <div>
+              <span className="font-bold text-emerald-900 block">Farmer Payable Amount:</span>
+              <span className="text-[10px] text-emerald-700">Purchased Quantity &times; Price per Unit</span>
+            </div>
+            <strong className="text-base text-emerald-700">
+              {formatCurrency(calc.farmerPayable ?? calc.itemsSubtotal)}
+            </strong>
+          </div>
+          {calc.totalQuantity > 0 && (
+            <div className="flex justify-between text-[11px] text-brand-muted pt-1 border-t border-brand-border">
+              <span>Effective Rate / {calc.lineItems[0]?.unit || 'Quintal'}:</span>
+              <strong className="text-brand-primary">
+                {formatCurrency(calc.itemsSubtotal / calc.totalQuantity)}
+              </strong>
+            </div>
+          )}
         </div>
+      ) : (
+        <div className="p-3.5 rounded-xl bg-brand-background border border-brand-border space-y-2 text-xs">
+          <div className="flex justify-between">
+            <span className="text-brand-muted">Total Item Amount (Subtotals):</span>
+            <strong className="text-brand-text">{formatCurrency(calc.itemsSubtotal)}</strong>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-brand-muted">+ Transportation Charges:</span>
+            <span>{formatCurrency(calc.chargeBreakdown.transportationCharges)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-brand-muted">+ Loading &amp; Unloading:</span>
+            <span>
+              {formatCurrency(
+                calc.chargeBreakdown.loadingCharges + calc.chargeBreakdown.unloadingCharges
+              )}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-brand-muted">+ Commission &amp; Other Charges:</span>
+            <span>
+              {formatCurrency(
+                calc.chargeBreakdown.commission + calc.chargeBreakdown.otherCharges
+              )}
+            </span>
+          </div>
 
-        <div className="pt-2 border-t border-brand-border flex justify-between text-brand-primary font-semibold">
-          <span>Total Additional Charges:</span>
-          <span>{formatCurrency(calc.totalCharges)}</span>
-        </div>
+          <div className="pt-2 border-t border-brand-border flex justify-between text-brand-primary font-semibold">
+            <span>Total Additional Charges:</span>
+            <span>{formatCurrency(calc.totalCharges)}</span>
+          </div>
 
-        <div className="pt-2.5 border-t border-brand-border flex items-center justify-between">
-          <span className="text-sm font-bold text-brand-text">Final Purchase Amount:</span>
-          <span className="text-lg font-bold text-brand-primary">
-            {formatCurrency(calc.totalPurchaseAmount)}
-          </span>
+          <div className="pt-2.5 border-t border-brand-border flex items-center justify-between">
+            <span className="text-sm font-bold text-brand-text">Final Purchase Amount:</span>
+            <span className="text-lg font-bold text-brand-primary">
+              {formatCurrency(calc.totalProcurementCost ?? calc.totalPurchaseAmount)}
+            </span>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Payment & Delivery Metadata */}
       <div className="space-y-2 text-xs pt-1">

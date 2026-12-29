@@ -1114,7 +1114,7 @@ export function VendorProvider({ children }) {
   const createPurchase = useCallback(
     async (payload, isDraft = false) => {
       const isFarmer = payload.supplierCategory === 'Farmer';
-      const calc = calculatePurchaseTotals(payload.items || [], payload.charges || {});
+      const calc = calculatePurchaseTotals(payload.items || [], isFarmer ? {} : payload.charges || {});
       const primaryItem = calc.lineItems[0] || {};
       const cropSummary =
         calc.lineItems.length > 1
@@ -1137,6 +1137,16 @@ export function VendorProvider({ children }) {
 
       const supplierRawId = payload.supplierRawId || matchedSupplier?.rawId || null;
 
+      const farmerSubtotal = calc.itemsSubtotal;
+      const farmerPaid = isFarmer && String(payload.farmerPaymentStatus || '').toLowerCase() === 'paid';
+      const requestTotalAmount = isFarmer ? farmerSubtotal : calc.totalPurchaseAmount;
+      const requestDueAmount = isFarmer ? (farmerPaid ? 0 : farmerSubtotal) : calc.totalPurchaseAmount;
+      const requestPaymentStatus = isDraft
+        ? 'Draft'
+        : isFarmer && farmerPaid
+        ? 'Paid'
+        : 'Pending';
+
       try {
         const created = await createVendorPurchaseApi({
           supplierCategory: isFarmer ? 'Farmer' : 'Middleman',
@@ -1150,9 +1160,12 @@ export function VendorProvider({ children }) {
           quantity: calc.totalQuantity || payload.quantity || 0,
           unit: primaryItem.unit || payload.unit || 'Quintal',
           ratePerUnit: primaryItem.pricePerUnit || payload.rate || 0,
-          totalAmount: calc.totalPurchaseAmount,
-          dueAmount: calc.totalPurchaseAmount,
-          paymentStatus: isDraft ? 'Draft' : 'Pending',
+          totalAmount: requestTotalAmount,
+          dueAmount: requestDueAmount,
+          paymentStatus: requestPaymentStatus,
+          farmerPaymentMode: isFarmer ? payload.farmerPaymentMode : null,
+          additionalCharges: 0,
+          chargeAllocations: null,
           purchaseDate: payload.purchaseDate || dayjs().format('YYYY-MM-DD'),
         });
 
@@ -1821,6 +1834,7 @@ export function VendorProvider({ children }) {
         }
         if (
           effectiveRef &&
+          (!partyCategory || String(l.partyCategory || '').toLowerCase() === String(partyCategory).toLowerCase()) &&
           (String(l.transactionId || '').toLowerCase() === effectiveRef.toLowerCase() ||
             String(l.id || '').toLowerCase() === effectiveRef.toLowerCase())
         ) {

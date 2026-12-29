@@ -43,6 +43,10 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
         public decimal Quantity { get; set; }
         public string Unit { get; set; } = "Quintal";
         public decimal RatePerUnit { get; set; }
+        public decimal ItemsSubtotal { get; set; }
+        public decimal AdditionalCharges { get; set; }
+        public decimal TotalProcurementCost { get; set; }
+        public string? ChargesJson { get; set; }
         public decimal TotalAmount { get; set; }
         public decimal DueAmount { get; set; }
         public decimal PaidAmount { get; set; }
@@ -67,6 +71,15 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
         public DateTime? ToDate { get; set; }
         public int Page { get; set; } = 1;
         public int PageSize { get; set; } = 200;
+    }
+
+    public sealed class VendorPurchaseChargeAllocationRequest
+    {
+        public string? ExpenseType { get; set; }
+        public string? RecipientName { get; set; }
+        public decimal Amount { get; set; }
+        public string? PaymentStatus { get; set; }
+        public string? PaymentMode { get; set; }
     }
 
     public sealed class CreateVendorPurchaseRequest
@@ -96,6 +109,9 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
         public decimal TotalAmount { get; set; }
         public decimal? DueAmount { get; set; }
         public string PaymentStatus { get; set; } = "Pending";
+        public string? FarmerPaymentMode { get; set; }
+        public decimal? AdditionalCharges { get; set; }
+        public List<VendorPurchaseChargeAllocationRequest>? ChargeAllocations { get; set; }
         public DateTime? PurchaseDate { get; set; }
     }
 
