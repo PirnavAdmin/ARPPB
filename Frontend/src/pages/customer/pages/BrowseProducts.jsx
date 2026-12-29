@@ -6,7 +6,6 @@ import { useDebounce } from '../../../hooks/useDebounce';
 import { usePagination } from '../../../hooks/usePagination';
 import CustomerPageHeader from '../components/CustomerPageHeader';
 import CustomerSearch from '../components/CustomerSearch';
-import CustomerFilters from '../components/CustomerFilters';
 import CustomerProductCard from '../components/CustomerProductCard';
 import CustomerProductDetailsModal from '../components/CustomerProductDetailsModal';
 import CustomerPagination from '../components/CustomerPagination';
@@ -33,7 +32,9 @@ export function BrowseProducts() {
   const debouncedSearch = useDebounce(searchQuery, 200);
 
   const [sellerTypeFilter, setSellerTypeFilter] = useState(navState.initialSellerType || 'All');
-  const [productCategory, setProductCategory] = useState(navState.initialCategory || 'All');
+  const [productCategory, setProductCategory] = useState(
+    navState.initialCategory || navState.selectedCategory || 'All'
+  );
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
   const [productLocation, setProductLocation] = useState(navState.initialLocation || 'All');
@@ -50,7 +51,8 @@ export function BrowseProducts() {
     const incoming = location.state;
     if (incoming) {
       if (incoming.initialSearch !== undefined) setSearchQuery(incoming.initialSearch);
-      if (incoming.initialCategory !== undefined) setProductCategory(incoming.initialCategory);
+      const nextCategory = incoming.initialCategory ?? incoming.selectedCategory;
+      if (nextCategory !== undefined) setProductCategory(nextCategory);
       if (incoming.initialLocation !== undefined) setProductLocation(incoming.initialLocation);
       if (incoming.initialSort !== undefined) setSortBy(incoming.initialSort);
     }
@@ -196,8 +198,6 @@ export function BrowseProducts() {
       ],
     },
   ];
-
-  const hasExtraFilter = Boolean(minPrice !== '' || maxPrice !== '' || searchQuery.trim() || sellerTypeFilter !== 'All');
 
   const activeFilterCount = useMemo(() => {
     let count = 0;

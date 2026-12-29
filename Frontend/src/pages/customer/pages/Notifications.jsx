@@ -25,7 +25,6 @@ import { formatDateTime } from '../../../utils/formatDate';
 import CustomerPageHeader from '../components/CustomerPageHeader';
 import CustomerStatCard from '../components/CustomerStatCard';
 import CustomerSearch from '../components/CustomerSearch';
-import CustomerFilters from '../components/CustomerFilters';
 import CustomerPagination from '../components/CustomerPagination';
 import CustomerEmptyState from '../components/CustomerEmptyState';
 import CustomerStatusBadge from '../components/CustomerStatusBadge';

@@ -21,12 +21,11 @@ import CompactOrderId from '../components/CompactOrderId';
 import CustomerPageHeader from '../components/CustomerPageHeader';
 import CustomerStatCard from '../components/CustomerStatCard';
 import CustomerSearch from '../components/CustomerSearch';
-import CustomerFilters from '../components/CustomerFilters';
 import CustomerOrderTable from '../components/CustomerOrderTable';
 import CustomerPagination from '../components/CustomerPagination';
 import CustomerStatusBadge from '../components/CustomerStatusBadge';
 import CustomerModal from '../components/CustomerModal';
-import CustomerInvoicePreviewModal, { exportInvoiceElementToPdf } from '../components/CustomerInvoicePreviewModal';
+import CustomerInvoicePreviewModal from '../components/CustomerInvoicePreviewModal';
 import {
   buildSafeInvoiceFilename,
   enrichOrderWithPaymentsForInvoice,
@@ -44,6 +43,9 @@ export function PurchaseHistory() {
   const [datePreset, setDatePreset] = useState('all');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [notificationRecord, setNotificationRecord] = useState(
+    () => new URLSearchParams(window.location.search).get('notificationRecord')
+  );
 
   const [selectedTxn, setSelectedTxn] = useState(null);
   const [downloadingPdfOrder, setDownloadingPdfOrder] = useState(null);
@@ -86,6 +88,7 @@ export function PurchaseHistory() {
         requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 120)));
       });
       const el = document.getElementById('arppb-invoice-offscreen-body');
+      const { exportInvoiceElementToPdf } = await import('../utils/customerInvoicePdf');
       await exportInvoiceElementToPdf(el, buildSafeInvoiceFilename(invoiceOrder.orderId || orderCode));
     } catch (err) {
       console.error('Failed to download invoice:', err);
@@ -98,6 +101,11 @@ export function PurchaseHistory() {
   const filteredHistory = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
     return purchaseHistory.filter((item) => {
+      if (
+        notificationRecord &&
+        ![item.id, item.orderId, item.saleId, item.transactionId, item.displayOrderId]
+          .some((value) => String(value || '').toLowerCase() === notificationRecord.toLowerCase())
+      ) return false;
       if (categoryFilter !== 'All' && item.category !== categoryFilter) return false;
       if (statusFilter !== 'All' && item.status !== statusFilter) return false;
 
@@ -128,7 +136,7 @@ export function PurchaseHistory() {
       }
       return true;
     });
-  }, [purchaseHistory, debouncedSearch, categoryFilter, statusFilter, datePreset, fromDate, toDate]);
+  }, [purchaseHistory, debouncedSearch, categoryFilter, statusFilter, datePreset, fromDate, toDate, notificationRecord]);
 
   const summary = useMemo(() => {
     const totalCount = purchaseHistory.length;
@@ -150,6 +158,7 @@ export function PurchaseHistory() {
     setDatePreset('all');
     setFromDate('');
     setToDate('');
+    setNotificationRecord(null);
     pagination.goToPage(1);
   };
 

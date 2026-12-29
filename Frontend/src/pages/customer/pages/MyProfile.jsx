@@ -1,5 +1,4 @@
 import { useState, useRef, useEffect, lazy, Suspense } from 'react';
-import PROFILE_TOKENS from '../../../styles/profileDesignTokens';
 
 import {
   UserCheck,
@@ -140,16 +139,20 @@ export function MyProfile() {
 
   useEffect(() => {
     const fieldIds = {
-      Name: 'fullName',
-      'Phone Number': 'mobileNumber',
-      Email: 'email',
-      Address: 'address',
-      District: 'district',
-      State: 'state',
-      'PIN Code': 'pinCode',
-      'Alternate Mobile Number': 'alternateMobileNumber',
+      name: 'fullName',
+      fullname: 'fullName',
+      phonenumber: 'mobileNumber',
+      mobile: 'mobileNumber',
+      mobilenumber: 'mobileNumber',
+      email: 'email',
+      address: 'address',
+      district: 'district',
+      state: 'state',
+      pincode: 'pinCode',
+      alternatemobilenumber: 'alternateMobileNumber',
     };
-    const fieldId = fieldIds[notificationField];
+    const normalizedField = String(notificationField || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const fieldId = fieldIds[normalizedField];
     if (!fieldId) return undefined;
 
     setFormData({
@@ -1651,7 +1654,6 @@ export function MyProfile() {
         newNumber={newMobileNumber}
         phoneNumber={newMobileNumber}
         initialDemoOtp={modalDemoOtp}
-        customerId={profile.customerId}
         onClose={() => setIsOTPModalOpen(false)}
         onSuccess={handleMobileUpdateSuccess}
       />

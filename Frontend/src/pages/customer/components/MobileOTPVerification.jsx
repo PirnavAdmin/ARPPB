@@ -28,7 +28,6 @@ import {
 export function MobileOTPVerification({
   isOpen,
   onClose,
-  customerId,
   newNumber,
   phoneNumber,
   initialDemoOtp = '',

@@ -18,7 +18,6 @@ import CustomerPageHeader from '../components/CustomerPageHeader';
 import CompactOrderId from '../components/CompactOrderId';
 import CustomerStatCard from '../components/CustomerStatCard';
 import CustomerSearch from '../components/CustomerSearch';
-import CustomerFilters from '../components/CustomerFilters';
 import CustomerOrderTable from '../components/CustomerOrderTable';
 import CustomerPagination from '../components/CustomerPagination';
 import CustomerModal from '../components/CustomerModal';
@@ -62,7 +61,9 @@ export function OTPConfirmations() {
   const [otpStatusFilter, setOtpStatusFilter] = useState('All');
   const [cardStatusFilter, setCardStatusFilter] = useState('All');
   const otpListRef = useRef(null);
-  const notificationRecord = new URLSearchParams(window.location.search).get('notificationRecord');
+  const [notificationRecord, setNotificationRecord] = useState(
+    () => new URLSearchParams(window.location.search).get('notificationRecord')
+  );
 
   // Verify / Reject Modal State
   const [verifyingId, setVerifyingId] = useState(null);
@@ -147,7 +148,7 @@ export function OTPConfirmations() {
   const filteredConfirmations = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
     return confirmations.filter((c) => {
-      if (notificationRecord && ![c.id, c.transactionId, c.orderId].some((value) => String(value || '').toLowerCase() === notificationRecord.toLowerCase())) return false;
+      if (notificationRecord && ![c.id, c.transactionId, c.orderId, c.displayOrderId].some((value) => String(value || '').toLowerCase() === notificationRecord.toLowerCase())) return false;
       if (activeTab === 'Pending' && !['Pending', 'Sent'].includes(c.otpStatus)) {
         return false;
       }
@@ -282,6 +283,7 @@ export function OTPConfirmations() {
     setCardStatusFilter('All');
     setSearchQuery('');
     setOtpStatusFilter('All');
+    setNotificationRecord(null);
     pagination.goToPage(1);
   };
 

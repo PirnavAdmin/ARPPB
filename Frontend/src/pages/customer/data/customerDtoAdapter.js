@@ -333,6 +333,7 @@ export function mapBackendConfirmationToUiConfirmation(dto = {}, customerId = ''
     confirmationCode: dto.confirmationCode || id,
     transactionId,
     orderId,
+    displayOrderId: dto.displayOrderId || dto.DisplayOrderId || null,
     otpScope,
     sellerName,
     sellerSummary,

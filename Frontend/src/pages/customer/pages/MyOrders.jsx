@@ -28,14 +28,13 @@ import CompactOrderId from '../components/CompactOrderId';
 import CustomerPagination from '../components/CustomerPagination';
 import CustomerStatusBadge from '../components/CustomerStatusBadge';
 import CustomerOrderDetailsModal from '../components/CustomerOrderDetailsModal';
-import CustomerInvoicePreviewModal, { exportInvoiceElementToPdf } from '../components/CustomerInvoicePreviewModal';
+import CustomerInvoicePreviewModal from '../components/CustomerInvoicePreviewModal';
 import {
   buildBulkInvoiceZipFilename,
   buildSafeInvoiceFilename,
   enrichOrderWithPaymentsForInvoice,
   enrichOrdersWithConcurrency,
 } from '../utils/customerInvoiceHelper';
-import { buildZipBlob, triggerBlobDownload } from '../utils/customerInvoicePdf';
 import { fetchCustomerOrderById } from '../../../services/customer/customerOrderService';
 import { mapBackendOrderToUiOrder } from '../data/customerDtoAdapter';
 import CentralizedTransactionsPanel from '../../../components/shared/transactions/CentralizedTransactionsPanel';
@@ -136,6 +135,7 @@ export function MyOrders() {
     setDownloadingInvoiceId(row.id);
     try {
       const freshOrder = await loadFreshOrderForInvoice(row);
+      const { exportInvoiceElementToPdf } = await import('../utils/customerInvoicePdf');
       if (invoicePreviewOrder?.id === row.id) {
         setInvoicePreviewOrder(freshOrder);
         await waitForOffscreenRender();
@@ -168,6 +168,7 @@ export function MyOrders() {
         3
       );
       const entries = [];
+      const { buildZipBlob, triggerBlobDownload, exportInvoiceElementToPdf } = await import('../utils/customerInvoicePdf');
       for (let i = 0; i < freshOrders.length; i += 1) {
         const freshOrder = freshOrders[i] || eligibleOrders[i];
         const orderCode = freshOrder?.orderId || eligibleOrders[i]?.orderId || eligibleOrders[i]?.id || 'ORDER';
@@ -259,7 +260,7 @@ export function MyOrders() {
   const filteredOrders = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
     return orders.filter((o) => {
-      if (notificationRecord && ![o.id, o.orderId, o.transactionId].some((value) => String(value || '').toLowerCase() === notificationRecord.toLowerCase())) return false;
+      if (notificationRecord && ![o.id, o.orderId, o.displayOrderId, o.transactionId].some((value) => String(value || '').toLowerCase() === notificationRecord.toLowerCase())) return false;
       if (activeTab !== 'All Orders' && o.orderStatus !== activeTab) {
         return false;
       }

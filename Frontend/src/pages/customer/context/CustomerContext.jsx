@@ -36,7 +36,6 @@ import {
   updateCustomerCartItemApi,
   removeCustomerCartItemApi,
   clearCustomerCartApi,
-  checkoutCustomerCartApi,
   checkoutUnifiedCustomerCart,
 } from '../../../services/customer/customerCartService';
 import {
@@ -72,7 +71,6 @@ import {
   mapBackendConfirmationToUiConfirmation,
   mapBackendNotificationToUiNotification,
   normalizeSellerType,
-  resolveProductArtwork,
 } from '../data/customerDtoAdapter';
 import { resolveProductImage } from '../data/productImageResolver';
 
@@ -123,6 +121,15 @@ function buildCompositeProductKey(sellerType, sellerProductId) {
   return `${normType}:${sellerProductId}`;
 }
 
+const ACTIVE_CUSTOMER_ORDER_STATUSES = new Set([
+  'New',
+  'Confirmed',
+  'Processing',
+  'Packed',
+  'Shipped',
+  'Delivered',
+]);
+
 function normalizeInitialProducts(list = []) {
   return list.map((p) => {
     const sellerType = normalizeSellerType(p.sellerType, p.sellerCategory);
@@ -155,11 +162,14 @@ export function CustomerProvider({ children }) {
 }
 
 function CustomerProviderState({ children, authKey, token, user, updateUserMobile }) {
-  const storageKey = (key) => (authKey ? `${key}_${encodeURIComponent(authKey)}` : key);
+  const storageKey = useCallback(
+    (key) => (authKey ? `${key}_${encodeURIComponent(authKey)}` : key),
+    [authKey]
+  );
 
   useEffect(() => {
     clearLegacyStoredDemoOtpCodes(storageKey(CUSTOMER_STORAGE_KEYS.CONFIRMATIONS));
-  }, [authKey]);
+  }, [storageKey]);
 
   const [profile, setProfile] = useState(() => {
     const authName = user?.fullName || user?.name || '';
@@ -233,30 +243,30 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
   // Persist Customer-isolated state to localStorage
   useEffect(() => {
     writeStoredJson(storageKey(CUSTOMER_STORAGE_KEYS.PROFILE), profile);
-  }, [profile, authKey]);
+  }, [profile, storageKey]);
 
   useEffect(() => {
     writeStoredJson(storageKey(CUSTOMER_STORAGE_KEYS.CART), cart);
-  }, [cart, authKey]);
+  }, [cart, storageKey]);
 
   useEffect(() => {
     writeStoredJson(storageKey(CUSTOMER_STORAGE_KEYS.ORDERS), orders);
-  }, [orders, authKey]);
+  }, [orders, storageKey]);
 
   useEffect(() => {
     writeStoredJson(storageKey(CUSTOMER_STORAGE_KEYS.PURCHASE_HISTORY), purchaseHistory);
-  }, [purchaseHistory, authKey]);
+  }, [purchaseHistory, storageKey]);
 
   useEffect(() => {
     writeStoredJson(
       storageKey(CUSTOMER_STORAGE_KEYS.CONFIRMATIONS),
       confirmations.map(stripOtpSecretsFromConfirmation)
     );
-  }, [confirmations, authKey]);
+  }, [confirmations, storageKey]);
 
   useEffect(() => {
     writeStoredJson(storageKey(CUSTOMER_STORAGE_KEYS.NOTIFICATIONS), notifications);
-  }, [notifications, authKey]);
+  }, [notifications, storageKey]);
 
   // Loaders from Backend API (with in-flight deduplication & short TTL cache)
   const location = useLocation();
@@ -269,10 +279,11 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
     const ttlMs = typeof options?.ttlMs === 'number' ? options.ttlMs : DOMAIN_CACHE_TTL_MS;
     const cache = domainCacheRef.current;
 
+    if (cache.inFlight[domainKey]) {
+      return cache.inFlight[domainKey];
+    }
+
     if (!force) {
-      if (cache.inFlight[domainKey]) {
-        return cache.inFlight[domainKey];
-      }
       const lastLoaded = cache.loadedAt[domainKey];
       if (lastLoaded && Date.now() - lastLoaded < ttlMs) {
         return null;
@@ -326,7 +337,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
         options
       );
     },
-    [token, user?.role, updateUserMobile, runDeduped]
+    [token, updateUserMobile, runDeduped]
   );
 
   const loadMarketplaceData = useCallback(
@@ -401,6 +412,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
             if (vendorResult.status === 'rejected') {
               throw vendorResult.reason;
             }
+            const farmerCartFailed = farmerResult.status === 'rejected';
             const rawItems = Array.isArray(res?.items) ? res.items : [];
             const farmerRawItems =
               farmerResult.status === 'fulfilled' && Array.isArray(farmerResult.value?.data?.items)
@@ -467,14 +479,23 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
                 },
               };
             });
-            let mergedResult = [...mappedCart, ...mappedFarmerCart];
             setCart((prev) => {
+              const existingFarmerItems = farmerCartFailed
+                ? prev.filter((item) => item.sellerType === 'Farmer')
+                : [];
               const existingMiddlemanItems = prev.filter((item) => item.sellerType === 'Middleman');
-              mergedResult = [...mappedCart, ...mappedFarmerCart, ...existingMiddlemanItems];
-              return mergedResult;
+              return [
+                ...mappedCart,
+                ...(farmerCartFailed ? existingFarmerItems : mappedFarmerCart),
+                ...existingMiddlemanItems,
+              ];
             });
             setCartLoaded(true);
-            return mergedResult;
+            if (farmerCartFailed) {
+              setCartError(farmerResult.reason?.message || 'Failed to load Farmer cart items.');
+              return false;
+            }
+            return true;
           } catch (e) {
             setCartError(e?.message || 'Failed to load shopping cart.');
             return false;
@@ -729,7 +750,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
     }
 
     // Default (/customer/dashboard): summary + marketplace + recent orders in parallel
-    Promise.all([loadDashboard(), loadMarketplaceData(), loadOrders()]);
+    Promise.all([loadMarketplaceData(), loadOrders()]);
   }, [
     pathname,
     token,
@@ -804,7 +825,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
         totalOrders: dashboardMetrics.totalOrders ?? orders.length,
         activeOrders:
           dashboardMetrics.activeOrders ??
-          orders.filter((o) => o.orderStatus !== 'Completed' && o.orderStatus !== 'Cancelled').length,
+          orders.filter((o) => ACTIVE_CUSTOMER_ORDER_STATUSES.has(o.orderStatus)).length,
         completedOrders:
           dashboardMetrics.completedOrders ??
           orders.filter((o) => o.orderStatus === 'Completed').length,
@@ -821,9 +842,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
     }
 
     const totalOrders = orders.length;
-    const activeOrders = orders.filter(
-      (o) => o.orderStatus !== 'Completed' && o.orderStatus !== 'Cancelled'
-    ).length;
+    const activeOrders = orders.filter((o) => ACTIVE_CUSTOMER_ORDER_STATUSES.has(o.orderStatus)).length;
     const completedOrders = orders.filter((o) => o.orderStatus === 'Completed').length;
     const totalPurchaseValue = purchaseHistory.reduce(
       (sum, row) => sum + (Number(row.totalAmount) || 0),
@@ -1002,7 +1021,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       toast.success(`Added ${qtyToAdd} ${product.unit} of ${product.name} to My Cart (Preview).`);
       return true;
     },
-    [products, token, loadCart, loadDashboard]
+    [products, cart, token, loadCart, loadDashboard]
   );
 
   const updateCartQuantity = useCallback(
@@ -1091,7 +1110,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
         )
       );
     },
-    [products, cart, token, loadCart]
+    [products, cart, token, loadCart, loadDashboard]
   );
 
   const removeFromCart = useCallback(
@@ -1196,7 +1215,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       return;
     }
     setCart([]);
-  }, [token, loadCart, loadDashboard]);
+  }, [cart, token, loadCart, loadDashboard]);
 
   // Place order from My Cart (Real backend checkout only — never fabricate orders or OTPs)
   // In-flight deduplication only (no 45s return-null TTL cache, which wiped Farmer payment options on modal reopen/StrictMode).
@@ -1440,7 +1459,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
         setCheckoutLoading(false);
       }
     },
-    [cartItems.length, profile, token, loadOrders, loadConfirmations, loadPurchases, loadNotifications, loadDashboard, loadCart]
+    [cartItems, profile, token, loadOrders, loadConfirmations, loadPurchases, loadNotifications, loadDashboard, loadCart]
   );
 
   // OTP Verification (receiving party enforced + backend integration)
@@ -1747,11 +1766,6 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
         customerId: profile.customerId,
       };
 
-      setProfile(mergedProfile);
-      if (updates?.mobileNumber) {
-        updateUserMobile(updates.mobileNumber);
-      }
-
       const isFullProfileSave =
         updates &&
         ('fullName' in updates ||
@@ -1763,15 +1777,23 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
       if (token && isFullProfileSave) {
         try {
           const savedDto = await updateCustomerProfileApi(mergedProfile);
-          if (savedDto && typeof savedDto === 'object') {
-            setProfile((prev) => mapCustomerDtoToProfile(savedDto, prev, user));
-            if (savedDto.mobileNumber) {
-              updateUserMobile(savedDto.mobileNumber);
-            }
+          const savedProfile = mapCustomerDtoToProfile(
+            savedDto && typeof savedDto === 'object' ? savedDto : {},
+            mergedProfile,
+            user
+          );
+          setProfile(savedProfile);
+          if (savedProfile.mobileNumber) {
+            updateUserMobile(savedProfile.mobileNumber);
           }
         } catch (err) {
           toast.error(err?.message || 'Failed to update customer profile.');
           throw err;
+        }
+      } else {
+        setProfile(mergedProfile);
+        if (updates?.mobileNumber) {
+          updateUserMobile(updates.mobileNumber);
         }
       }
 
@@ -1953,7 +1975,7 @@ function CustomerProviderState({ children, authKey, token, user, updateUserMobil
     setNotifications(INITIAL_NOTIFICATIONS);
     setDashboardMetrics(null);
     toast.success('Customer Portal demo data restored to defaults.');
-  }, [authKey, user]);
+  }, [authKey, storageKey, user]);
 
   const value = useMemo(
     () => ({

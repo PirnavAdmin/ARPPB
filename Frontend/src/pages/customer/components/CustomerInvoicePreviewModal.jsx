@@ -8,10 +8,6 @@ import {
   inferSellerType,
   resolveInvoiceDocumentTitle,
 } from '../utils/customerInvoiceHelper';
-import { exportInvoiceElementToPdf } from '../utils/customerInvoicePdf';
-
-export { exportInvoiceElementToPdf };
-
 const PAYMENT_BADGE_STYLES = {
   paid: 'bg-[#DCFCE7] text-[#15803D] border-[#16A34A]/30',
   partial: 'bg-[#FFEDD5] text-[#C2410C] border-[#EA580C]/30',
