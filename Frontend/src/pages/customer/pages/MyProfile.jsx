@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, lazy, Suspense } from 'react';
+import { useNavigate } from 'react-router-dom';
 import PROFILE_TOKENS from '../../../styles/profileDesignTokens';
 
 import {
@@ -18,6 +19,7 @@ import {
   AlertCircle,
   Loader2,
   RefreshCw,
+  Receipt,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCustomer } from '../context/useCustomer';
@@ -95,6 +97,7 @@ function validateAddressForm(addr) {
 }
 
 export function MyProfile() {
+  const navigate = useNavigate();
   const {
     profile,
     refreshProfile,
@@ -749,14 +752,24 @@ export function MyProfile() {
         badge="Active Customer"
         actions={
           !isEditing && (
-            <button
-              type="button"
-              onClick={handleStartEdit}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer shadow-xs"
-            >
-              <Pencil className="w-3.5 h-3.5" />
-              <span>Edit Profile</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleStartEdit}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer shadow-xs"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Edit Profile</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/customer/pos')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl border border-[#0F766E] bg-white text-[#0F766E] hover:bg-[#CCFBF1]/40 transition-colors cursor-pointer shadow-xs"
+              >
+                <Receipt className="w-3.5 h-3.5" />
+                <span>Billing / POS</span>
+              </button>
+            </div>
           )
         }
       />
