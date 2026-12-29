@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { User, Phone, MapPin, Send, Save } from 'lucide-react';
+import { User, Phone, MapPin, Send, Save, Loader2 } from 'lucide-react';
 import { SalesProductSelector } from './SalesProductSelector';
 import { SalesSummary } from './SalesSummary';
 import { FormField } from '../common/FormField';
@@ -63,6 +63,7 @@ export const CustomerSalesForm = ({
   }, [initialDraft]);
 
   const [errors, setErrors] = useState({});
+  const [submittingMode, setSubmittingMode] = useState(null);
 
   const selectedCustomer = useMemo(
     () => customers.find((c) => c.customerId === formData.customerId),
@@ -115,8 +116,9 @@ export const CustomerSalesForm = ({
     });
   }, [formData.quantity, formData.rate, formData.deliveryCharges]);
 
-  const handleSubmit = (e, isDraft = false) => {
+  const handleSubmit = async (e, isDraft = false) => {
     e?.preventDefault();
+    if (submittingMode) return;
 
     if (!isDraft) {
       const { isValid, errors: validationErrors } = validateSalesForm(formData, availableStock, true);
@@ -137,10 +139,15 @@ export const CustomerSalesForm = ({
       finalAmount: totals.finalAmount,
     };
 
-    if (isDraft) {
-      onSaveDraft(payload);
-    } else {
-      onSubmit(payload);
+    setSubmittingMode(isDraft ? 'draft' : 'submit');
+    try {
+      if (isDraft) {
+        await onSaveDraft(payload);
+      } else {
+        await onSubmit(payload);
+      }
+    } finally {
+      setSubmittingMode(null);
     }
   };
 
@@ -289,19 +296,29 @@ export const CustomerSalesForm = ({
       <div className="flex flex-col sm:flex-row items-center justify-end gap-3 pt-2">
         <button
           type="button"
+          disabled={Boolean(submittingMode)}
           onClick={(e) => handleSubmit(e, true)}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-[#E2E8F0] bg-white hover:bg-slate-50 text-[#1F2937] shadow-xs cursor-pointer"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-[#E2E8F0] bg-white hover:bg-slate-50 disabled:opacity-60 disabled:cursor-not-allowed text-[#1F2937] shadow-xs cursor-pointer transition-all"
         >
-          <Save className="w-4 h-4 text-[#64748B]" />
-          <span>{initialDraft ? 'Update Draft' : 'Save Draft'}</span>
+          {submittingMode === 'draft' ? (
+            <Loader2 className="w-4 h-4 animate-spin text-[#64748B]" />
+          ) : (
+            <Save className="w-4 h-4 text-[#64748B]" />
+          )}
+          <span>{submittingMode === 'draft' ? 'Saving Draft...' : (initialDraft ? 'Update Draft' : 'Save Draft')}</span>
         </button>
 
         <button
           type="submit"
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-[#0F766E] hover:bg-[#115E59] text-white shadow-md shadow-[#0F766E]/20 cursor-pointer"
+          disabled={Boolean(submittingMode)}
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-60 disabled:cursor-not-allowed text-white shadow-md shadow-[#0F766E]/20 cursor-pointer transition-all"
         >
-          <Send className="w-4 h-4 text-[#CCFBF1]" />
-          <span>{initialDraft ? 'Finalize & Request Customer OTP' : 'Submit Sale & Request Customer OTP'}</span>
+          {submittingMode === 'submit' ? (
+            <Loader2 className="w-4 h-4 animate-spin text-[#CCFBF1]" />
+          ) : (
+            <Send className="w-4 h-4 text-[#CCFBF1]" />
+          )}
+          <span>{submittingMode === 'submit' ? 'Submitting Sale...' : (initialDraft ? 'Finalize & Request Customer OTP' : 'Submit Sale & Request Customer OTP')}</span>
         </button>
       </div>
     </form>

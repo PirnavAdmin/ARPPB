@@ -1753,4 +1753,116 @@ BEGIN
     COMMIT;
 END$$
 
+-- ----------------------------------------------------------------------------
+-- 11. Cross-Portal Transaction History Tab Badge Counts (Farmer / Vendor / Customer)
+-- ----------------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS `sp_MiddlemanGetTransactionHistoryCounts`$$
+CREATE PROCEDURE `sp_MiddlemanGetTransactionHistoryCounts`(
+    IN p_middleman_id BIGINT
+)
+BEGIN
+    DECLARE v_mm_mob_user VARCHAR(20) COLLATE utf8mb4_unicode_ci DEFAULT '';
+    DECLARE v_mm_mob_prof VARCHAR(20) COLLATE utf8mb4_unicode_ci DEFAULT '';
+    DECLARE v_mm_code_prof VARCHAR(50) COLLATE utf8mb4_unicode_ci DEFAULT '';
+    DECLARE v_mm_code_tbl VARCHAR(50) COLLATE utf8mb4_unicode_ci DEFAULT '';
+    DECLARE v_mm_row_id BIGINT DEFAULT 0;
+
+    DECLARE v_farmer_cnt INT DEFAULT 0;
+    DECLARE v_vendor_cnt INT DEFAULT 0;
+    DECLARE v_customer_cnt INT DEFAULT 0;
+
+    SELECT RIGHT(REGEXP_REPLACE(COALESCE(`Mobile`, ''), '[^0-9]', ''), 10)
+      INTO v_mm_mob_user FROM `Users` WHERE `Id` = p_middleman_id LIMIT 1;
+
+    SELECT RIGHT(REGEXP_REPLACE(COALESCE(`Mobile`, ''), '[^0-9]', ''), 10), COALESCE(`MiddlemanPortalId`, '')
+      INTO v_mm_mob_prof, v_mm_code_prof FROM `MiddlemanProfiles` WHERE `UserId` = p_middleman_id OR `Id` = p_middleman_id LIMIT 1;
+
+    SELECT `Id`, COALESCE(`MiddlemanPortalId`, '')
+      INTO v_mm_row_id, v_mm_code_tbl FROM `Middleman` WHERE `UserId` = p_middleman_id LIMIT 1;
+
+    -- Farmer tab: middleman_purchases + deduplicated cross-portal farmer_my_sales & farmer_sell_products
+    SELECT
+        (SELECT COUNT(*) FROM `middleman_purchases` WHERE `middleman_id` = p_middleman_id)
+        +
+        (SELECT COUNT(*)
+           FROM `farmer_my_sales` fms
+          WHERE fms.`is_active` = 1
+            AND LOWER(COALESCE(fms.`buyer_category`, '')) = 'middleman'
+            AND RIGHT(REGEXP_REPLACE(COALESCE(fms.`buyer_mobile`, ''), '[^0-9]', ''), 10) <> ''
+            AND RIGHT(REGEXP_REPLACE(COALESCE(fms.`buyer_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci IN (v_mm_mob_user, v_mm_mob_prof)
+            AND NOT EXISTS (
+                SELECT 1 FROM `middleman_purchases` mp2
+                 WHERE mp2.`middleman_id` = p_middleman_id
+                   AND LOWER(TRIM(mp2.`purchase_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(fms.`sale_code`)) COLLATE utf8mb4_unicode_ci
+            ))
+        +
+        (SELECT COUNT(*)
+           FROM `farmer_sell_products` fsp
+          WHERE fsp.`is_active` = 1
+            AND LOWER(COALESCE(fsp.`buyer_category`, '')) = 'middleman'
+            AND RIGHT(REGEXP_REPLACE(COALESCE(fsp.`buyer_mobile`, ''), '[^0-9]', ''), 10) <> ''
+            AND RIGHT(REGEXP_REPLACE(COALESCE(fsp.`buyer_mobile`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci IN (v_mm_mob_user, v_mm_mob_prof)
+            AND NOT EXISTS (
+                SELECT 1 FROM `middleman_purchases` mp3
+                 WHERE mp3.`middleman_id` = p_middleman_id
+                   AND LOWER(TRIM(mp3.`purchase_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(fsp.`sale_code`)) COLLATE utf8mb4_unicode_ci
+            )
+            AND NOT EXISTS (
+                SELECT 1 FROM `farmer_my_sales` fms2
+                 WHERE fms2.`is_active` = 1
+                   AND LOWER(COALESCE(fms2.`buyer_category`, '')) = 'middleman'
+                   AND LOWER(TRIM(fms2.`sale_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(fsp.`sale_code`)) COLLATE utf8mb4_unicode_ci
+            ))
+      INTO v_farmer_cnt;
+
+    -- Vendor tab: middleman_vendor_sales + deduplicated cross-portal vendor_middleman_purchases
+    SELECT
+        (SELECT COUNT(*) FROM `middleman_vendor_sales` WHERE `middleman_id` = p_middleman_id)
+        +
+        (SELECT COUNT(DISTINCT vp.`PurchaseCode`)
+           FROM `vendor_middleman_purchases` vp
+           INNER JOIN `vendor_middlemen` vm ON vm.`Id` = vp.`MiddlemanId`
+          WHERE COALESCE(vp.`PaymentStatus`, '') <> 'Draft'
+            AND (
+                EXISTS (
+                    SELECT 1 FROM `vendor_middleman_links` vml
+                     WHERE vml.`VendorMiddlemanId` = vm.`Id`
+                       AND (vml.`MiddlemanId` = p_middleman_id OR (v_mm_row_id > 0 AND vml.`MiddlemanId` = v_mm_row_id))
+                )
+                OR (v_mm_mob_user <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(vm.`MobileNumber`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mm_mob_user)
+                OR (v_mm_mob_prof <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(vm.`MobileNumber`, ''), '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci = v_mm_mob_prof)
+                OR (v_mm_code_prof <> '' AND LOWER(TRIM(COALESCE(vm.`MiddlemanCode`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_mm_code_prof)) COLLATE utf8mb4_unicode_ci)
+                OR (v_mm_code_tbl <> '' AND LOWER(TRIM(COALESCE(vm.`MiddlemanCode`, ''))) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v_mm_code_tbl)) COLLATE utf8mb4_unicode_ci)
+            )
+            AND NOT EXISTS (
+                SELECT 1 FROM `middleman_vendor_sales` mvs2
+                 WHERE mvs2.`middleman_id` = p_middleman_id
+                   AND LOWER(TRIM(mvs2.`sale_id`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(vp.`PurchaseCode`)) COLLATE utf8mb4_unicode_ci
+            ))
+      INTO v_vendor_cnt;
+
+    -- Customer tab: middleman_sales (Customer) + deduplicated cross-portal vp_sales (vendor_id = 0)
+    SELECT
+        (SELECT COUNT(*) FROM `middleman_sales` WHERE `middleman_id` = p_middleman_id AND LOWER(COALESCE(`buyer_type`, '')) = 'customer')
+        +
+        (SELECT COUNT(*)
+           FROM `vp_sales` v
+          WHERE v.`middleman_id` = p_middleman_id
+            AND v.`vendor_id` = 0
+            AND LOWER(COALESCE(v.`order_status`, '')) <> 'draft'
+            AND NOT EXISTS (
+                SELECT 1 FROM `middleman_sales` ms2
+                 WHERE ms2.`middleman_id` = p_middleman_id
+                   AND LOWER(COALESCE(ms2.`buyer_type`, '')) = 'customer'
+                   AND (
+                       LOWER(TRIM(ms2.`sale_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v.`sale_code`)) COLLATE utf8mb4_unicode_ci
+                       OR (NULLIF(TRIM(v.`order_code`), '') IS NOT NULL
+                           AND LOWER(TRIM(ms2.`sale_code`)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(v.`order_code`)) COLLATE utf8mb4_unicode_ci)
+                   )
+            ))
+      INTO v_customer_cnt;
+
+    SELECT v_farmer_cnt AS FarmerCount, v_vendor_cnt AS VendorCount, v_customer_cnt AS CustomerCount;
+END$$
+
 DELIMITER ;

@@ -113,8 +113,8 @@ export async function fetchMiddlemanVendorsApi(params = {}) {
         : [];
     return list.map((item) => mapMiddlemanVendorDto(item));
   } catch (err) {
-    console.warn('fetchMiddlemanVendorsApi fallback to local:', err?.message || err);
-    return null;
+    console.error('fetchMiddlemanVendorsApi error:', err);
+    throw err;
   }
 }
 
@@ -190,8 +190,8 @@ export async function fetchMiddlemanVendorSalesApi(params = {}) {
             : [];
         return list.map((item) => mapMiddlemanVendorSaleRecordDto(item));
       } catch (err) {
-        console.warn('fetchMiddlemanVendorSalesApi fallback to local:', err?.message || err);
-        return null;
+        console.error('fetchMiddlemanVendorSalesApi error:', err);
+        throw err;
       }
     }
 

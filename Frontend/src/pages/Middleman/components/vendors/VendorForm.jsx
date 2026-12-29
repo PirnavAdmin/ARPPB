@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Building2, User, Phone, Mail, FileText, MapPin } from 'lucide-react';
 import { FormField } from '../common/FormField';
-import { VENDOR_BUSINESS_TYPES } from '../../../../data/mock/middleman/vendorData';
+import { VENDOR_BUSINESS_TYPES } from '../../constants/middlemanConstants';
 import { validateVendorForm } from '../../../../utils/middleman/validation';
 
 export const VendorForm = ({

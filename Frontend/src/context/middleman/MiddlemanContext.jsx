@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
+import { toast } from 'sonner';
 import { MiddlemanContext } from './context';
 import { INITIAL_PROFILE } from '../../data/mock/middleman/profileData';
 import { generateId } from '../../utils/middleman/transactionHelpers';
@@ -419,7 +420,11 @@ export const MiddlemanProvider = ({ children }) => {
           loadedRef.current[key] = true;
           lastFetchedAtRef.current[key] = Date.now();
           return result;
-        } catch {
+        } catch (err) {
+          console.error(`[MiddlemanContext] Failed to load '${key}':`, err?.message || err);
+          if (force) {
+            toast.error(err?.response?.data?.message || err?.message || `Failed to refresh ${key}.`);
+          }
           return null;
         } finally {
           setResourceLoading(key, false);
@@ -973,7 +978,7 @@ export const MiddlemanProvider = ({ children }) => {
     }
 
     if (!isDraft) {
-      await Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
+      void Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
 
       addNotification({
         title: 'Farmer Purchase OTP Sent',
@@ -996,7 +1001,7 @@ export const MiddlemanProvider = ({ children }) => {
       );
     }
     if (!isDraft) {
-      await Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
+      void Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
     }
     return saved;
   }, [refreshConfirmations, refreshLedger]);
@@ -1038,7 +1043,7 @@ export const MiddlemanProvider = ({ children }) => {
     }
 
     if (!isDraft) {
-      await Promise.all([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
+      void Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
 
       addNotification({
         title: 'Vendor Sale OTP Sent',
@@ -1061,7 +1066,7 @@ export const MiddlemanProvider = ({ children }) => {
       );
     }
     if (!isDraft) {
-      await Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
+      void Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
     }
     return saved;
   }, [refreshConfirmations, refreshLedger]);
@@ -1103,7 +1108,7 @@ export const MiddlemanProvider = ({ children }) => {
         const resolvedSaleId = saleRecord.saleId || tempSaleId;
 
         if (!isDraft) {
-          await Promise.all([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
+          void Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
 
           addNotification({
             title: 'Customer Sale OTP Sent',
@@ -1126,7 +1131,7 @@ export const MiddlemanProvider = ({ children }) => {
           );
         }
         if (!isDraft) {
-          await Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
+          void Promise.allSettled([refreshLedger({ force: true }), refreshConfirmations({ force: true })]);
         }
         return saved;
       }, [refreshConfirmations, refreshLedger]);

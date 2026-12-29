@@ -1080,7 +1080,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             if (!request.IsDraft)
             {
-                await FinalizeCustomerSaleSideEffectsAsync(middlemanId, sale, offlineCust, portalUser, portalProfile);
+                await FinalizeCustomerSaleSideEffectsAsync(middlemanId, sale, offlineCust, portalUser, portalProfile, isNewSale: true);
             }
             else
             {
@@ -1187,7 +1187,8 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             MiddlemanSale sale,
             MiddlemanCustomer? offlineCust,
             User? portalUser,
-            CustomerProfileEntity? portalProfile)
+            CustomerProfileEntity? portalProfile,
+            bool isNewSale = false)
         {
             if (offlineCust != null)
             {
@@ -1256,7 +1257,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             {
                 try
                 {
-                    bool vpExists = await _context.VpSales.AsNoTracking()
+                    bool vpExists = !isNewSale && await _context.VpSales.AsNoTracking()
                         .AnyAsync(v => v.SaleCode == sale.SaleCode);
                     if (!vpExists)
                     {

@@ -13,7 +13,7 @@ import { SearchInput } from '../components/common/SearchInput';
 import { FilterDropdown } from '../components/common/FilterDropdown';
 import { Pagination } from '../components/common/Pagination';
 import { SectionCard } from '../components/common/SectionCard';
-import { VENDOR_BUSINESS_TYPES } from '../../../data/mock/middleman/vendorData';
+import { VENDOR_BUSINESS_TYPES } from '../constants/middlemanConstants';
 import {
   fetchMiddlemanVendorByIdApi,
   fetchMiddlemanVendorHistoryApi,

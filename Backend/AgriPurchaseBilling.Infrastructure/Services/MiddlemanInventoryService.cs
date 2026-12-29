@@ -25,11 +25,26 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         public async Task<MiddlemanInventorySummaryDto> GetSummaryAsync(long middlemanId)
         {
             await SyncConfirmedPurchasesToInventoryAsync(middlemanId);
-            var batches = await _context.MiddlemanInventories
-                .AsNoTracking()
-                .Where(x => x.MiddlemanId == middlemanId)
-                .OrderByDescending(x => x.Id)
-                .ToListAsync();
+
+            var batches = await MiddlemanSpHelper.ExecuteSpReaderAsync(
+                _context,
+                "sp_MiddlemanGetInventoryBatches",
+                async reader =>
+                {
+                    var items = new List<MiddlemanInventory>();
+                    while (await reader.ReadAsync())
+                    {
+                        items.Add(ReadInventoryRow(reader));
+                    }
+                    return items;
+                },
+                ("p_middleman_id", middlemanId),
+                ("p_search", null),
+                ("p_crop", "ALL"),
+                ("p_quality", "ALL"),
+                ("p_status", "ALL"),
+                ("p_offset", 0),
+                ("p_limit", 10000));
 
             var totalPurchased = batches.Sum(x => x.PurchasedQuantity);
             var totalSold = batches.Sum(x => x.SoldQuantity);
@@ -53,19 +68,13 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         public async Task<MiddlemanInventoryBatchDto?> GetBatchByIdAsync(long middlemanId, string idOrCode)
         {
             await SyncConfirmedPurchasesToInventoryAsync(middlemanId);
-            var queryable = _context.MiddlemanInventories
-                .AsNoTracking()
-                .Where(x => x.MiddlemanId == middlemanId);
 
-            MiddlemanInventory? batch = null;
-            if (long.TryParse(idOrCode, out var numericId))
-            {
-                batch = await queryable.FirstOrDefaultAsync(x => x.Id == numericId || x.StockCode == idOrCode);
-            }
-            else
-            {
-                batch = await queryable.FirstOrDefaultAsync(x => x.StockCode == idOrCode);
-            }
+            var batch = await MiddlemanSpHelper.ExecuteSpReaderAsync(
+                _context,
+                "sp_MiddlemanGetInventoryBatchById",
+                async reader => await reader.ReadAsync() ? ReadInventoryRow(reader) : null,
+                ("p_middleman_id", middlemanId),
+                ("p_batch_id", idOrCode?.Trim() ?? string.Empty));
 
             return batch != null ? MapToDto(batch) : null;
         }
@@ -139,79 +148,43 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
         public async Task<MiddlemanInventoryBatchDto> CreateBatchAsync(long middlemanId, CreateInventoryBatchRequest request)
         {
-            var count = await _context.MiddlemanInventories.CountAsync();
-            var stockCode = $"STK-{(count + 1):D4}";
-            var purchaseId = !string.IsNullOrWhiteSpace(request.PurchaseId) ? request.PurchaseId : $"PUR-{(count + 1):D4}";
-            var batchNumber = $"BATCH-{request.CropName.Substring(0, Math.Min(3, request.CropName.Length)).ToUpper()}-{(count + 1):D3}";
+            var entity = await MiddlemanSpHelper.ExecuteSpReaderAsync(
+                _context,
+                "sp_MiddlemanCreateInventoryBatch",
+                async reader => await reader.ReadAsync() ? ReadInventoryRow(reader) : null,
+                ("p_middleman_id", middlemanId),
+                ("p_crop_name", request.CropName),
+                ("p_crop_variety", request.Variety),
+                ("p_supplier_id", request.FarmerId),
+                ("p_supplier_name", request.FarmerName),
+                ("p_purchase_id", request.PurchaseId),
+                ("p_purchase_date", request.PurchaseDate ?? DateTime.UtcNow),
+                ("p_purchased_quantity", request.PurchasedQuantity),
+                ("p_purchase_rate", request.PurchaseRate),
+                ("p_allocated_charges", request.AllocatedCharges),
+                ("p_unit", request.Unit),
+                ("p_quality_grade", request.Quality),
+                ("p_storage_location", request.GodownLocation),
+                ("p_minimum_threshold", request.MinimumThreshold > 0 ? request.MinimumThreshold : 10m));
 
-            var totalCost = (request.PurchasedQuantity * request.PurchaseRate) + request.AllocatedCharges;
-            var avgCost = request.PurchasedQuantity > 0 ? Math.Round(totalCost / request.PurchasedQuantity, 2) : request.PurchaseRate;
-
-            var entity = new MiddlemanInventory
-            {
-                MiddlemanId = middlemanId,
-                StockCode = stockCode,
-                CropName = request.CropName,
-                CropVariety = request.Variety ?? "Standard",
-                SupplierId = request.FarmerId ?? $"FAR-{(count + 1):D4}",
-                SupplierName = request.FarmerName ?? "Verified Farmer",
-                SupplierCategory = "Farmer",
-                PurchaseId = purchaseId,
-                BatchNumber = batchNumber,
-                PurchaseDate = request.PurchaseDate ?? DateTime.UtcNow,
-                PurchasedQuantity = request.PurchasedQuantity,
-                ProcessedQuantity = 0,
-                SoldQuantity = 0,
-                AvailableQuantity = request.PurchasedQuantity,
-                MinimumThreshold = request.MinimumThreshold > 0 ? request.MinimumThreshold : 10,
-                Unit = request.Unit ?? "Quintal",
-                PurchaseRate = request.PurchaseRate,
-                AllocatedCharges = request.AllocatedCharges,
-                AverageCost = avgCost,
-                TotalPurchaseCost = totalCost,
-                QualityGrade = request.Quality ?? "Grade A",
-                StorageLocation = request.GodownLocation ?? "Main AMC Warehouse",
-                Status = "In Stock",
-                CreatedAt = DateTime.UtcNow,
-                UpdatedAt = DateTime.UtcNow
-            };
-
-            _context.MiddlemanInventories.Add(entity);
-            await _context.SaveChangesAsync();
-
-            return MapToDto(entity);
+            return MapToDto(entity ?? throw new InvalidOperationException("Failed to create inventory batch."));
         }
 
         public async Task<MiddlemanInventoryBatchDto?> UpdateBatchAsync(long middlemanId, long id, UpdateInventoryBatchRequest request)
         {
-            var entity = await _context.MiddlemanInventories
-                .FirstOrDefaultAsync(x => x.Id == id && x.MiddlemanId == middlemanId);
+            var entity = await MiddlemanSpHelper.ExecuteSpReaderAsync(
+                _context,
+                "sp_MiddlemanUpdateInventoryBatch",
+                async reader => await reader.ReadAsync() ? ReadInventoryRow(reader) : null,
+                ("p_middleman_id", middlemanId),
+                ("p_id", id),
+                ("p_available_quantity", request.AvailableQuantity),
+                ("p_sold_quantity", request.SoldQuantity),
+                ("p_storage_location", string.IsNullOrWhiteSpace(request.GodownLocation) ? null : request.GodownLocation.Trim()),
+                ("p_minimum_threshold", request.MinimumThreshold),
+                ("p_status", string.IsNullOrWhiteSpace(request.Status) ? null : request.Status.Trim()));
 
-            if (entity == null) return null;
-
-            if (request.AvailableQuantity.HasValue) entity.AvailableQuantity = request.AvailableQuantity.Value;
-            if (request.SoldQuantity.HasValue) entity.SoldQuantity = request.SoldQuantity.Value;
-            if (!string.IsNullOrWhiteSpace(request.GodownLocation)) entity.StorageLocation = request.GodownLocation;
-            if (request.MinimumThreshold.HasValue) entity.MinimumThreshold = request.MinimumThreshold.Value;
-
-            if (!string.IsNullOrWhiteSpace(request.Status))
-            {
-                entity.Status = request.Status;
-            }
-            else
-            {
-                if (entity.AvailableQuantity <= 0)
-                    entity.Status = "Exhausted";
-                else if (entity.AvailableQuantity <= entity.MinimumThreshold)
-                    entity.Status = "Low Stock";
-                else
-                    entity.Status = "In Stock";
-            }
-
-            entity.UpdatedAt = DateTime.UtcNow;
-            await _context.SaveChangesAsync();
-
-            return MapToDto(entity);
+            return entity == null ? null : MapToDto(entity);
         }
 
         public async Task<bool> DeleteBatchAsync(long middlemanId, string idOrCode)
@@ -222,6 +195,45 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 ("p_middleman_id", middlemanId),
                 ("p_batch_id", idOrCode?.Trim() ?? string.Empty));
             return true;
+        }
+
+        private static MiddlemanInventory ReadInventoryRow(System.Data.Common.DbDataReader r)
+        {
+            string? OptStr(string col)
+            {
+                var i = r.GetOrdinal(col);
+                return r.IsDBNull(i) ? null : r.GetString(i);
+            }
+
+            return new MiddlemanInventory
+            {
+                Id = r.GetInt64(r.GetOrdinal("Id")),
+                MiddlemanId = r.GetInt64(r.GetOrdinal("MiddlemanId")),
+                StockCode = OptStr("StockCode") ?? string.Empty,
+                CropName = OptStr("CropName") ?? string.Empty,
+                CropVariety = OptStr("CropVariety"),
+                SupplierId = OptStr("SupplierId"),
+                SupplierName = OptStr("SupplierName"),
+                SupplierCategory = OptStr("SupplierCategory") ?? "Farmer",
+                PurchaseId = OptStr("PurchaseId"),
+                BatchNumber = OptStr("BatchNumber") ?? string.Empty,
+                PurchaseDate = r.GetDateTime(r.GetOrdinal("PurchaseDate")),
+                PurchasedQuantity = r.GetDecimal(r.GetOrdinal("PurchasedQuantity")),
+                ProcessedQuantity = r.GetDecimal(r.GetOrdinal("ProcessedQuantity")),
+                SoldQuantity = r.GetDecimal(r.GetOrdinal("SoldQuantity")),
+                AvailableQuantity = r.GetDecimal(r.GetOrdinal("AvailableQuantity")),
+                MinimumThreshold = r.GetDecimal(r.GetOrdinal("MinimumThreshold")),
+                Unit = OptStr("Unit") ?? "Quintal",
+                PurchaseRate = r.GetDecimal(r.GetOrdinal("PurchaseRate")),
+                AllocatedCharges = r.GetDecimal(r.GetOrdinal("AllocatedCharges")),
+                AverageCost = r.GetDecimal(r.GetOrdinal("AverageCost")),
+                TotalPurchaseCost = r.GetDecimal(r.GetOrdinal("TotalPurchaseCost")),
+                QualityGrade = OptStr("QualityGrade"),
+                StorageLocation = OptStr("StorageLocation"),
+                Status = OptStr("Status") ?? "In Stock",
+                CreatedAt = r.GetDateTime(r.GetOrdinal("CreatedAt")),
+                UpdatedAt = r.GetDateTime(r.GetOrdinal("UpdatedAt"))
+            };
         }
 
         private static MiddlemanInventoryBatchDto MapToDto(MiddlemanInventory x)
@@ -255,187 +267,6 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 CreatedAt = x.CreatedAt,
                 UpdatedAt = x.UpdatedAt
             };
-        }
-
-        private async Task EnsureSeedDataAsync(long middlemanId)
-        {
-            var exists = await _context.MiddlemanInventories.AnyAsync(x => x.MiddlemanId == middlemanId);
-            if (exists) return;
-
-            var defaultBatches = new List<MiddlemanInventory>
-            {
-                new()
-                {
-                    MiddlemanId = middlemanId,
-                    StockCode = "STK-0001",
-                    CropName = "Chilli",
-                    CropVariety = "Teja (S17)",
-                    SupplierId = "FAR-0001",
-                    SupplierName = "M. Chenna Reddy",
-                    SupplierCategory = "Farmer",
-                    PurchaseId = "PUR-0001",
-                    BatchNumber = "BATCH-CHL-001",
-                    PurchaseDate = new DateTime(2026, 10, 12, 0, 0, 0, DateTimeKind.Utc),
-                    PurchasedQuantity = 120m,
-                    ProcessedQuantity = 0m,
-                    SoldQuantity = 75m,
-                    AvailableQuantity = 45m,
-                    MinimumThreshold = 20m,
-                    Unit = "Quintal",
-                    PurchaseRate = 19500m,
-                    AllocatedCharges = 14000m,
-                    AverageCost = 19616.67m,
-                    TotalPurchaseCost = 2354000m,
-                    QualityGrade = "Grade A",
-                    StorageLocation = "Shed B-2, Guntur AMC Warehouse",
-                    Status = "In Stock",
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                },
-                new()
-                {
-                    MiddlemanId = middlemanId,
-                    StockCode = "STK-0002",
-                    CropName = "Paddy",
-                    CropVariety = "BPT 5204 (Samba Mahsuri)",
-                    SupplierId = "FAR-0002",
-                    SupplierName = "B. Srinivasulu",
-                    SupplierCategory = "Farmer",
-                    PurchaseId = "PUR-0002",
-                    BatchNumber = "BATCH-PAD-002",
-                    PurchaseDate = new DateTime(2026, 10, 18, 0, 0, 0, DateTimeKind.Utc),
-                    PurchasedQuantity = 250m,
-                    ProcessedQuantity = 0m,
-                    SoldQuantity = 160m,
-                    AvailableQuantity = 90m,
-                    MinimumThreshold = 30m,
-                    Unit = "Quintal",
-                    PurchaseRate = 2350m,
-                    AllocatedCharges = 11000m,
-                    AverageCost = 2394.00m,
-                    TotalPurchaseCost = 598500m,
-                    QualityGrade = "Grade A",
-                    StorageLocation = "Shed A-1, Bapatla Central Godown",
-                    Status = "In Stock",
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                },
-                new()
-                {
-                    MiddlemanId = middlemanId,
-                    StockCode = "STK-0003",
-                    CropName = "Maize",
-                    CropVariety = "Kaveri 50",
-                    SupplierId = "FAR-0003",
-                    SupplierName = "G. Rama Krishna",
-                    SupplierCategory = "Farmer",
-                    PurchaseId = "PUR-0003",
-                    BatchNumber = "BATCH-MAZ-003",
-                    PurchaseDate = new DateTime(2026, 10, 22, 0, 0, 0, DateTimeKind.Utc),
-                    PurchasedQuantity = 180m,
-                    ProcessedQuantity = 0m,
-                    SoldQuantity = 130m,
-                    AvailableQuantity = 50m,
-                    MinimumThreshold = 25m,
-                    Unit = "Quintal",
-                    PurchaseRate = 2150m,
-                    AllocatedCharges = 8000m,
-                    AverageCost = 2194.44m,
-                    TotalPurchaseCost = 395000m,
-                    QualityGrade = "Standard",
-                    StorageLocation = "Shed C-4, Guntur AMC Warehouse",
-                    Status = "In Stock",
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                },
-                new()
-                {
-                    MiddlemanId = middlemanId,
-                    StockCode = "STK-0004",
-                    CropName = "Cotton",
-                    CropVariety = "Bunny Bt",
-                    SupplierId = "FAR-0004",
-                    SupplierName = "K. Tirupathi Rao",
-                    SupplierCategory = "Farmer",
-                    PurchaseId = "PUR-0004",
-                    BatchNumber = "BATCH-COT-004",
-                    PurchaseDate = new DateTime(2026, 10, 28, 0, 0, 0, DateTimeKind.Utc),
-                    PurchasedQuantity = 90m,
-                    ProcessedQuantity = 0m,
-                    SoldQuantity = 60m,
-                    AvailableQuantity = 30m,
-                    MinimumThreshold = 15m,
-                    Unit = "Quintal",
-                    PurchaseRate = 7400m,
-                    AllocatedCharges = 12000m,
-                    AverageCost = 7533.33m,
-                    TotalPurchaseCost = 678000m,
-                    QualityGrade = "Grade A",
-                    StorageLocation = "Ginning Yard Platform 3",
-                    Status = "In Stock",
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                },
-                new()
-                {
-                    MiddlemanId = middlemanId,
-                    StockCode = "STK-0005",
-                    CropName = "Wheat",
-                    CropVariety = "Sharbati",
-                    SupplierId = "FAR-0005",
-                    SupplierName = "V. Satyanarayana",
-                    SupplierCategory = "Farmer",
-                    PurchaseId = "PUR-0006",
-                    BatchNumber = "BATCH-WHT-005",
-                    PurchaseDate = new DateTime(2026, 10, 15, 0, 0, 0, DateTimeKind.Utc),
-                    PurchasedQuantity = 70m,
-                    ProcessedQuantity = 0m,
-                    SoldQuantity = 55m,
-                    AvailableQuantity = 15m,
-                    MinimumThreshold = 20m,
-                    Unit = "Quintal",
-                    PurchaseRate = 2650m,
-                    AllocatedCharges = 7000m,
-                    AverageCost = 2750.00m,
-                    TotalPurchaseCost = 192500m,
-                    QualityGrade = "Grade A",
-                    StorageLocation = "Shed A-3, Kovvur Godown",
-                    Status = "Low Stock",
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                },
-                new()
-                {
-                    MiddlemanId = middlemanId,
-                    StockCode = "STK-0006",
-                    CropName = "Groundnut",
-                    CropVariety = "Kadiri 6",
-                    SupplierId = "FAR-0003",
-                    SupplierName = "G. Rama Krishna",
-                    SupplierCategory = "Farmer",
-                    PurchaseId = "PUR-0007",
-                    BatchNumber = "BATCH-GNT-006",
-                    PurchaseDate = new DateTime(2026, 10, 25, 0, 0, 0, DateTimeKind.Utc),
-                    PurchasedQuantity = 60m,
-                    ProcessedQuantity = 0m,
-                    SoldQuantity = 40m,
-                    AvailableQuantity = 20m,
-                    MinimumThreshold = 25m,
-                    Unit = "Quintal",
-                    PurchaseRate = 6800m,
-                    AllocatedCharges = 9000m,
-                    AverageCost = 6950.00m,
-                    TotalPurchaseCost = 417000m,
-                    QualityGrade = "Grade A",
-                    StorageLocation = "Shed D-1, Tenali Godown",
-                    Status = "Low Stock",
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                }
-            };
-
-            await _context.MiddlemanInventories.AddRangeAsync(defaultBatches);
-            await _context.SaveChangesAsync();
         }
     }
 }

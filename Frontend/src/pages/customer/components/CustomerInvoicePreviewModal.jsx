@@ -198,8 +198,13 @@ export function CustomerInvoicePreviewModal({
           <div
             data-pdf-block="header"
             data-pdf-bg="#094C3D"
-            className="text-white px-6 py-4 rounded-t-xl flex items-center justify-between gap-4"
-            style={{ backgroundColor: '#094C3D', color: '#FFFFFF' }}
+            className="bg-[#094C3D] text-white px-6 py-4 rounded-t-xl flex items-center justify-between gap-4"
+            style={{
+              backgroundColor: '#094C3D',
+              color: '#FFFFFF',
+              WebkitPrintColorAdjust: 'exact',
+              printColorAdjust: 'exact',
+            }}
           >
             <div className="flex items-center gap-3 min-w-0">
               <div

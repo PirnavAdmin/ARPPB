@@ -1,6 +1,6 @@
 import React from 'react';
 import { useMiddleman } from '../../../context/middleman';
-import { NOTIFICATION_CATEGORIES as MIDDLEMAN_NOTIFICATION_CATEGORIES } from '../../../data/mock/middleman/notificationData';
+import { NOTIFICATION_CATEGORIES as MIDDLEMAN_NOTIFICATION_CATEGORIES } from '../constants/middlemanConstants';
 import SharedNotifications from '../../../components/shared/notifications/Notifications';
 import { MiddlemanPageHeader } from '../components/layout/MiddlemanPageHeader';
 import { CardGridSkeleton, SectionSkeleton } from '../components/common/LoadingState';

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
+using AgriPurchaseBilling.Api.Controllers;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -17,7 +18,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
     [Authorize(Roles = "Middleman,Admin")]
     [Produces("application/json")]
     [Tags("Middleman - Profile")]
-    public class MiddlemanProfileController : ControllerBase
+    public class MiddlemanProfileController : MiddlemanApiControllerBase
     {
         private readonly IMiddlemanProfileService _service;
         private readonly IOtpService _otpService;
@@ -34,17 +35,7 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
                 ?? throw new InvalidOperationException("DefaultConnection is not configured.");
         }
 
-        private long CurrentUserId
-        {
-            get
-            {
-                var value = User.FindFirstValue(ClaimTypes.NameIdentifier);
-                if (long.TryParse(value, out var id)) return id;
-                if (Request.Headers.TryGetValue("X-User-Id", out var hVal) && long.TryParse(hVal.FirstOrDefault(), out var hId))
-                    return hId;
-                return 57;
-            }
-        }
+        private long CurrentUserId => ResolveMiddlemanUserId();
 
         private static long ResolveProfileId(string id)
         {
@@ -66,12 +57,6 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         {
             var userId = CurrentUserId;
             var result = await _service.GetByUserIdAsync(userId, ct);
-
-            if (result == null)
-            {
-                // Fallback to primary seed profile for middleman
-                result = await _service.GetByUserIdAsync(57, ct);
-            }
 
             if (result == null) 
                 return NotFound(ApiResponse<MiddlemanProfileDto>.Fail(

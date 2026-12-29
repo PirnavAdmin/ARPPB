@@ -101,6 +101,12 @@ namespace AgriPurchaseBilling.Application.DTOs
         public DateTime? ExpectedDeliveryDate { get; set; }
         public string OtpStatus { get; set; } = "Pending";
         public string PaymentStatus { get; set; } = "Pending";
+        public string? UtrNumber { get; set; }
+        public string? PaymentMethod { get; set; }
+        public string? PaymentMode { get; set; }
+        public decimal VerifiedPaidAmount { get; set; }
+        public decimal PendingVerificationAmount { get; set; }
+        public decimal RemainingBalance { get; set; }
         public string OrderStatus { get; set; } = "New";
         public string? PickupLocation { get; set; }
         public string? BuyerBusinessLocation { get; set; }

@@ -17,7 +17,7 @@ namespace AgriPurchaseBilling.Api.Controllers
     [Route("api/v1/middleman/transaction-history")]
     [Tags("Middleman - Transaction History")]
     [Authorize(Roles = "Middleman,Admin")]
-    public class MiddlemanTransactionHistoryController : ControllerBase
+    public class MiddlemanTransactionHistoryController : MiddlemanApiControllerBase
     {
         private readonly IMiddlemanPurchaseService _purchaseService;
         private readonly IMiddlemanVendorService _vendorService;
@@ -36,14 +36,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             _db = db;
         }
 
-        private long GetUserId()
-        {
-            var value = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (long.TryParse(value, out var id)) return id;
-            if (Request.Headers.TryGetValue("X-User-Id", out var hVal) && long.TryParse(hVal.FirstOrDefault(), out var hId))
-                return hId;
-            return 57;
-        }
+        private long GetUserId() => ResolveMiddlemanUserId();
 
         /// <summary>
         /// Unified transaction and sales order history endpoint across tabs: 'farmer', 'vendor', or 'customer', with badge counts, or single record by ID.
@@ -76,17 +69,16 @@ namespace AgriPurchaseBilling.Api.Controllers
             var activeTab = (tab ?? "farmer").Trim().ToLower();
             var effectiveSearch = !string.IsNullOrWhiteSpace(search) ? search : partyFilter;
 
-            // Fetch tab badge counts in a single pooled SQL round-trip concurrently with the active tab's full query
+            // Fetch cross-portal deduplicated tab badge counts via stored procedure concurrently with the active tab query
             var countsTask = _db.QueryAsync(
-                @"SELECT COUNT(*) FROM middleman_purchases WHERE middleman_id = @mid;
-                  SELECT COUNT(*) FROM middleman_vendor_sales WHERE middleman_id = @mid;
-                  SELECT COUNT(*) FROM middleman_sales WHERE middleman_id = @mid AND buyer_type = 'Customer';",
-                new (string, object?)[] { ("mid", userId) },
+                "CALL sp_MiddlemanGetTransactionHistoryCounts(@p_middleman_id);",
+                new (string, object?)[] { ("p_middleman_id", userId) },
                 async reader =>
                 {
-                    int pCnt = await reader.ReadAsync() && !reader.IsDBNull(0) ? Convert.ToInt32(reader.GetValue(0)) : 0;
-                    int vCnt = await reader.NextResultAsync() && await reader.ReadAsync() && !reader.IsDBNull(0) ? Convert.ToInt32(reader.GetValue(0)) : 0;
-                    int cCnt = await reader.NextResultAsync() && await reader.ReadAsync() && !reader.IsDBNull(0) ? Convert.ToInt32(reader.GetValue(0)) : 0;
+                    if (!await reader.ReadAsync()) return (0, 0, 0);
+                    int pCnt = !reader.IsDBNull(0) ? Convert.ToInt32(reader.GetValue(0)) : 0;
+                    int vCnt = !reader.IsDBNull(1) ? Convert.ToInt32(reader.GetValue(1)) : 0;
+                    int cCnt = !reader.IsDBNull(2) ? Convert.ToInt32(reader.GetValue(2)) : 0;
                     return (pCnt, vCnt, cCnt);
                 },
                 HttpContext.RequestAborted);

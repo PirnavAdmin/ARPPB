@@ -107,8 +107,8 @@ export async function fetchMiddlemanPurchasesApi(params = {}) {
       : [];
     return list.map((item) => mapMiddlemanPurchaseDto(item));
   } catch (err) {
-    console.warn('fetchMiddlemanPurchasesApi fallback to local:', err?.message || err);
-    return null;
+    console.error('fetchMiddlemanPurchasesApi error:', err);
+    throw err;
   }
 }
 

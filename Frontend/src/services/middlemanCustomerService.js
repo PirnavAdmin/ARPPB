@@ -112,8 +112,8 @@ export async function fetchMiddlemanCustomersApi(params = {}) {
     }
     return [];
   } catch (err) {
-    console.warn('fetchMiddlemanCustomersApi fallback to local:', err?.message || err);
-    return null;
+    console.error('fetchMiddlemanCustomersApi error:', err);
+    throw err;
   }
 }
 
@@ -182,8 +182,8 @@ export async function fetchMiddlemanCustomerSalesApi(params = {}) {
     }
     return [];
   } catch (err) {
-    console.warn('fetchMiddlemanCustomerSalesApi fallback:', err?.message || err);
-    return null;
+    console.error('fetchMiddlemanCustomerSalesApi error:', err);
+    throw err;
   }
 }
 

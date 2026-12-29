@@ -346,6 +346,71 @@ export async function rejectMiddlemanCustomerPaymentAttemptApi(orderId, attemptI
   }
 }
 
+export async function fetchMiddlemanVendorOrderPaymentsApi(orderId) {
+  if (!orderId && orderId !== 0) throw new Error('Order ID is required.');
+  try {
+    const res = await api.get(
+      Endpoints.MiddlemanTransactionHistory.incomingVendorPayments({
+        orderId: encodeURIComponent(String(orderId)),
+      })
+    );
+    if (res?.data?.success === false) {
+      throw new Error(res.data.message || 'Unable to load vendor payment details.');
+    }
+    return res?.data?.data ?? res?.data ?? null;
+  } catch (err) {
+    throw new Error(extractErrorMessage(err, 'Unable to load vendor payment details.'));
+  }
+}
+
+export async function verifyMiddlemanVendorPaymentAttemptApi(orderId, attemptId) {
+  if (!orderId && orderId !== 0) throw new Error('Order ID is required.');
+  if (!attemptId && attemptId !== 0) throw new Error('Payment attempt ID is required.');
+  try {
+    const res = await api.post(
+      Endpoints.MiddlemanTransactionHistory.verifyIncomingVendorPayment({
+        orderId: encodeURIComponent(String(orderId)),
+        attemptId: encodeURIComponent(String(attemptId)),
+      }),
+      {}
+    );
+    if (res?.data?.success === false) {
+      throw new Error(res.data.message || 'Failed to verify vendor payment attempt.');
+    }
+    return {
+      data: res?.data?.data ?? res?.data ?? null,
+      message: res?.data?.message || 'Payment verified successfully.',
+    };
+  } catch (err) {
+    throw new Error(extractErrorMessage(err, 'Failed to verify vendor payment attempt.'));
+  }
+}
+
+export async function rejectMiddlemanVendorPaymentAttemptApi(orderId, attemptId, reason) {
+  if (!orderId && orderId !== 0) throw new Error('Order ID is required.');
+  if (!attemptId && attemptId !== 0) throw new Error('Payment attempt ID is required.');
+  const cleanReason = String(reason ?? '').trim();
+  if (!cleanReason) throw new Error('Rejection reason is required.');
+  try {
+    const res = await api.post(
+      Endpoints.MiddlemanTransactionHistory.rejectIncomingVendorPayment({
+        orderId: encodeURIComponent(String(orderId)),
+        attemptId: encodeURIComponent(String(attemptId)),
+      }),
+      { reason: cleanReason }
+    );
+    if (res?.data?.success === false) {
+      throw new Error(res.data.message || 'Failed to reject vendor payment attempt.');
+    }
+    return {
+      data: res?.data?.data ?? res?.data ?? null,
+      message: res?.data?.message || 'Payment attempt rejected.',
+    };
+  } catch (err) {
+    throw new Error(extractErrorMessage(err, 'Failed to reject vendor payment attempt.'));
+  }
+}
+
 function normalizeSource(source) {
   const clean = String(source || '').trim().toLowerCase();
   if (clean === 'customer' || clean === 'vendor') {

@@ -14,7 +14,7 @@ namespace AgriPurchaseBilling.Api.Controllers
     [Route("api/v1/middleman/farmers")]
     [Tags("Middleman - Farmers")]
     [Authorize(Roles = "Middleman,Admin")]
-    public class MiddlemanFarmerController : ControllerBase
+    public class MiddlemanFarmerController : MiddlemanApiControllerBase
     {
         private readonly IMiddlemanFarmerService _farmerService;
 
@@ -23,14 +23,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             _farmerService = farmerService;
         }
 
-        private long GetUserId()
-        {
-            var value = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (long.TryParse(value, out var id)) return id;
-            if (Request.Headers.TryGetValue("X-User-Id", out var hVal) && long.TryParse(hVal.FirstOrDefault(), out var hId))
-                return hId;
-            return 57;
-        }
+        private long GetUserId() => ResolveMiddlemanUserId();
 
         /// <summary>
         /// Get list of registered farmers with search, partyFilter, crop, district, and status filtering.

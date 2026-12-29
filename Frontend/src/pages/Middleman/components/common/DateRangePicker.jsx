@@ -1,6 +1,6 @@
 import React from 'react';
 import { Calendar, ChevronDown } from 'lucide-react';
-import { DATE_FILTER_OPTIONS } from '../../../../data/mock/middleman/dashboardData';
+import { DATE_FILTER_OPTIONS } from '../../constants/middlemanConstants';
 
 export const DateRangePicker = ({
   value = 'This Month',
