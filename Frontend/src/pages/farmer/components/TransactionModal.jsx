@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Check, Printer, X, ArrowRight } from 'lucide-react';
+import { Printer, X, ArrowRight } from 'lucide-react';
 import { useFarmer } from '../context/FarmerContext';
 import { formatCurrency, formatDate } from '../utils/farmerHelpers';
 import {
@@ -12,10 +12,10 @@ import {
 } from '../../../services/farmerOrdersService';
 import StatusBadge from './StatusBadge';
 import MiddlemanOrderTransportTrackingSection from './MiddlemanOrderTransportTrackingSection';
+import OrderFulfillmentPipeline from '../../customer/components/OrderFulfillmentPipeline';
 
 const ORDER_STAGES = [
   'New',
-  'Accepted',
   'Confirmed',
   'Processing',
   'Packed',
@@ -25,9 +25,9 @@ const ORDER_STAGES = [
 ];
 
 const NEXT_STAGE_MAP = {
-  new: { next: 'Accepted', label: 'Accept Order' },
-  pending: { next: 'Accepted', label: 'Accept Order' },
-  'pending confirmation': { next: 'Accepted', label: 'Accept Order' },
+  new: { next: 'Confirmed', label: 'Mark as Confirmed' },
+  pending: { next: 'Confirmed', label: 'Mark as Confirmed' },
+  'pending confirmation': { next: 'Confirmed', label: 'Mark as Confirmed' },
   accepted: { next: 'Processing', label: 'Mark as Processing' },
   confirmed: { next: 'Processing', label: 'Mark as Processing' },
   processing: { next: 'Packed', label: 'Mark as Packed' },
@@ -39,6 +39,7 @@ const NEXT_STAGE_MAP = {
 function getStageIndex(status) {
   const norm = String(status || '').trim().toLowerCase();
   if (norm === 'pending' || norm === 'pending confirmation') return 0;
+  if (norm === 'accepted') return 1;
   const idx = ORDER_STAGES.findIndex((s) => s.toLowerCase() === norm);
   return idx >= 0 ? idx : 0;
 }
@@ -224,55 +225,16 @@ function TransactionModal({ transaction, onClose }) {
 
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          {/* 1. Order Progress */}
-          {!isCancelledOrRejected && (
-            <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F766E] mb-4">
-                Order Progress
-              </h4>
-              <div className="overflow-x-auto pb-1">
-                <div className="flex items-center justify-between min-w-[600px]">
-                  {ORDER_STAGES.map((stage, idx) => {
-                    const isCompleted = idx < currentStageIdx;
-                    const isCurrent = idx === currentStageIdx;
-                    const isLineCompleted = idx < currentStageIdx;
-
-                    return (
-                      <div key={stage} className="flex items-center flex-1 last:flex-none">
-                        <div className="flex flex-col items-center">
-                          <div
-                            className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors ${
-                              isCompleted
-                                ? 'bg-[#0F766E] border-[#0F766E] text-white'
-                                : isCurrent
-                                ? 'bg-[#CCFBF1] border-[#0F766E] text-[#0F766E]'
-                                : 'bg-white border-slate-300 text-slate-400'
-                            }`}
-                          >
-                            {isCompleted ? <Check className="w-3.5 h-3.5" /> : idx + 1}
-                          </div>
-                          <span
-                            className={`mt-1.5 text-[11px] font-semibold whitespace-nowrap ${
-                              isCompleted || isCurrent ? 'text-[#0F766E]' : 'text-slate-400'
-                            }`}
-                          >
-                            {stage}
-                          </span>
-                        </div>
-                        {idx < ORDER_STAGES.length - 1 && (
-                          <div
-                            className={`flex-1 h-0.5 mx-2 -mt-5 ${
-                              isLineCompleted ? 'bg-[#0F766E]' : 'bg-slate-200'
-                            }`}
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
+          {/* 1. Order Fulfilment Pipeline (Shared Animated 7-Stage Pipeline) */}
+          <OrderFulfillmentPipeline
+            steps={ORDER_STAGES}
+            currentIdx={isCancelledOrRejected ? -1 : currentStageIdx}
+            orderStatus={isCancelledOrRejected ? (normalizedStatus === 'rejected' ? 'Rejected' : 'Cancelled') : ORDER_STAGES[currentStageIdx]}
+            timeline={Array.isArray(transaction.timeline) ? transaction.timeline : []}
+            isCancelled={isCancelledOrRejected}
+            terminalLabel={normalizedStatus === 'rejected' ? 'Order Rejected' : 'Cancelled — Stock Restored'}
+            cancellationReason={transaction.cancelReason || transaction.rejectionReason || ''}
+          />
 
           {/* 2. Dispatch & Transport Details + Live Vehicle Tracking */}
           {['middleman', 'vendor', 'customer'].includes(String(transaction.buyerCategory || '').toLowerCase()) && (
@@ -299,14 +261,12 @@ function TransactionModal({ transaction, onClose }) {
                   <span className="text-slate-500">Mobile Number</span>
                   <strong className="text-slate-900 font-mono text-right">{transaction.buyerMobile || '—'}</strong>
                 </div>
-                {(transaction.deliveryAddress || transaction.pickupLocation) && (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-slate-500 shrink-0">Address</span>
-                    <strong className="text-slate-900 text-right">
-                      {transaction.deliveryAddress || transaction.pickupLocation}
-                    </strong>
-                  </div>
-                )}
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500 shrink-0">Delivery Address</span>
+                  <strong className="text-slate-900 text-right">
+                    {transaction.deliveryAddress || transaction.pickupLocation || 'N/A'}
+                  </strong>
+                </div>
               </div>
             </div>
 
@@ -348,6 +308,12 @@ function TransactionModal({ transaction, onClose }) {
                   <span className="text-slate-500">Order Date</span>
                   <strong className="text-slate-900 text-right">{formatDate(transaction.date || transaction.orderDate)}</strong>
                 </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">UTR Number</span>
+                  <strong className="text-slate-900 font-mono text-right">
+                    {transaction.utrNumber || transaction.utr || transaction.paymentReference || transaction.referenceNumber || transaction.transactionReference || 'N/A'}
+                  </strong>
+                </div>
                 {transaction.expectedPaymentDate && (
                   <div className="flex justify-between gap-2">
                     <span className="text-slate-500">Expected Date</span>
@@ -357,54 +323,79 @@ function TransactionModal({ transaction, onClose }) {
               </div>
             </div>
 
-            {/* Card 3: Financial Summary */}
-            <div className="bg-slate-50/70 rounded-xl border border-slate-200 p-4 space-y-2.5">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F766E]">
-                Financial Summary
-              </h4>
-              <div className="space-y-1.5 text-xs">
-                <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Subtotal</span>
-                  <strong className="text-slate-900 text-right">
-                    {formatCurrency(transaction.subtotal ?? transaction.totalAmount)}
-                  </strong>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Total Order Value</span>
-                  <strong className="text-[#0F766E] font-bold text-right">
-                    {formatCurrency(transaction.totalAmount)}
-                  </strong>
-                </div>
-                {transaction.amountReceived != null && (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-slate-500">Amount Received</span>
-                    <strong className="text-slate-900 text-right">
-                      {formatCurrency(transaction.amountReceived)}
-                    </strong>
+            {/* Card 3: Pricing, Tax & Status */}
+            {(() => {
+              const totalVal = Number(transaction.totalAmount || 0);
+              const receivedVal = transaction.amountReceived != null
+                ? Number(transaction.amountReceived)
+                : (String(transaction.paymentStatus || '').toLowerCase() === 'paid' ? totalVal : 0);
+              const dueVal = transaction.dueAmount ?? transaction.outstandingBalance ?? Math.max(0, totalVal - receivedVal);
+              const taxAndDelivery = Number(transaction.tax || 0) + Number(transaction.deliveryCharges || 0) + Number(transaction.otherCharges || 0);
+
+              return (
+                <div className="bg-slate-50/70 rounded-xl border border-slate-200 p-4 space-y-2.5">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F766E]">
+                    Pricing, Tax & Status
+                  </h4>
+                  <div className="space-y-1.5 text-xs">
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500">Unit Price</span>
+                      <strong className="text-slate-900 text-right">
+                        {formatCurrency(unitPrice)}
+                      </strong>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500">Subtotal</span>
+                      <strong className="text-slate-900 text-right">
+                        {formatCurrency(transaction.subtotal ?? transaction.totalAmount)}
+                      </strong>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500">Discount</span>
+                      <strong className="text-slate-900 text-right">
+                        -{formatCurrency(transaction.discount || 0)}
+                      </strong>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500">Tax & Delivery</span>
+                      <strong className="text-slate-900 text-right">
+                        {formatCurrency(taxAndDelivery)}
+                      </strong>
+                    </div>
+                    <div className="flex justify-between gap-2 pt-1 border-t border-slate-200">
+                      <span className="text-slate-700 font-semibold">Total Order Value</span>
+                      <strong className="text-[#0F766E] font-bold text-right">
+                        {formatCurrency(totalVal)}
+                      </strong>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500">Amount Received</span>
+                      <strong className="text-emerald-700 font-semibold text-right">
+                        {formatCurrency(receivedVal)}
+                      </strong>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500">Outstanding Balance</span>
+                      <strong className="text-slate-900 font-semibold text-right">
+                        {formatCurrency(dueVal)}
+                      </strong>
+                    </div>
+                    <div className="flex justify-between items-center gap-2 pt-1">
+                      <span className="text-slate-500">OTP Status</span>
+                      <StatusBadge status={transaction.otpStatus} />
+                    </div>
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="text-slate-500">Payment Status</span>
+                      <StatusBadge status={transaction.paymentStatus} />
+                    </div>
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="text-slate-500">Order Status</span>
+                      <StatusBadge status={localStatus} />
+                    </div>
                   </div>
-                )}
-                {transaction.amountReceived != null && (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-slate-500">Outstanding</span>
-                    <strong className="text-slate-900 text-right">
-                      {formatCurrency(Math.max(0, Number(transaction.totalAmount || 0) - Number(transaction.amountReceived || 0)))}
-                    </strong>
-                  </div>
-                )}
-                <div className="flex justify-between items-center gap-2 pt-1">
-                  <span className="text-slate-500">OTP Status</span>
-                  <StatusBadge status={transaction.otpStatus} />
                 </div>
-                <div className="flex justify-between items-center gap-2">
-                  <span className="text-slate-500">Payment Status</span>
-                  <StatusBadge status={transaction.paymentStatus} />
-                </div>
-                <div className="flex justify-between items-center gap-2">
-                  <span className="text-slate-500">Order Status</span>
-                  <StatusBadge status={localStatus} />
-                </div>
-              </div>
-            </div>
+              );
+            })()}
           </div>
 
           {/* 4. Ordered Items Table */}
