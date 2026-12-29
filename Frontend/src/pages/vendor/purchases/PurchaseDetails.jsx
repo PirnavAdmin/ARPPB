@@ -35,9 +35,21 @@ export function PurchaseDetails({ purchase, onClose }) {
     (c) => c.id === purchase.otpId || c.transactionId === purchase.id
   );
 
+  const isFarmerPurchase = purchase.supplierCategory === 'Farmer';
+  const productSubtotal = Number(
+    purchase.itemsSubtotal ?? Number(purchase.quantity || 0) * Number(purchase.rate || 0)
+  );
+  const additionalExpenses = Number(purchase.additionalCharges ?? purchase.totalCharges ?? 0);
+  const farmerPayable = isFarmerPurchase
+    ? Number(purchase.farmerPayable ?? purchase.totalAmount ?? productSubtotal)
+    : Number(purchase.totalAmount || 0);
+  const totalProcurementCost = isFarmerPurchase
+    ? Number(purchase.totalProcurementCost ?? farmerPayable + additionalExpenses)
+    : Number(purchase.totalAmount || 0);
+
   const balanceDue = Math.max(
     0,
-    Number(purchase.totalAmount || 0) - Number(purchase.paidAmount || 0)
+    farmerPayable - Number(purchase.paidAmount || 0)
   );
 
   const handlePrint = () => {
@@ -59,9 +71,9 @@ export function PurchaseDetails({ purchase, onClose }) {
           rows: [
             ['Crop & Variety', `${purchase.crop} (${purchase.variety || 'Standard'})`],
             ['Quantity & Rate', `${purchase.quantity} ${purchase.unit} @ ${formatCurrency(purchase.rate)}/${purchase.unit}`],
-            ['Items Subtotal', formatCurrency(purchase.itemsSubtotal)],
-            ['Additional Charges', formatCurrency(purchase.totalCharges)],
-            ['Total Purchase Amount', formatCurrency(purchase.totalAmount)],
+            ['Product Subtotal (Farmer Payable)', formatCurrency(isFarmerPurchase ? farmerPayable : (purchase.itemsSubtotal ?? productSubtotal))],
+            ['Additional Expenses', formatCurrency(additionalExpenses)],
+            ['Total Procurement Cost', formatCurrency(totalProcurementCost)],
           ],
         },
         {
@@ -334,39 +346,59 @@ export function PurchaseDetails({ purchase, onClose }) {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="p-4 rounded-xl bg-brand-background border border-brand-border space-y-1.5">
           <h4 className="font-bold text-brand-primary uppercase tracking-wider mb-2">
-            Charges &amp; Final Amount Breakdown
+            {isFarmerPurchase ? 'Farmer Product & Payable Breakdown' : 'Charges & Final Amount Breakdown'}
           </h4>
-          <div className="flex justify-between">
-            <span className="text-brand-muted">Items Subtotal:</span>
-            <strong>{formatCurrency(purchase.itemsSubtotal)}</strong>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-brand-muted">Transportation Charges:</span>
-            <span>{formatCurrency(purchase.charges?.transportationCharges)}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-brand-muted">Loading &amp; Unloading:</span>
-            <span>
-              {formatCurrency(
-                Number(purchase.charges?.loadingCharges || 0) +
-                  Number(purchase.charges?.unloadingCharges || 0)
+          {isFarmerPurchase ? (
+            <>
+              <div className="flex justify-between">
+                <span className="text-brand-muted">Product Subtotal:</span>
+                <strong>{formatCurrency(productSubtotal)}</strong>
+              </div>
+              {additionalExpenses > 0 && (
+                <div className="flex justify-between text-amber-700 font-semibold">
+                  <span>Historical Additional Expenses:</span>
+                  <span>{formatCurrency(additionalExpenses)}</span>
+                </div>
               )}
-            </span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-brand-muted">Hamali &amp; Commission:</span>
-            <span>
-              {formatCurrency(
-                Number(purchase.charges?.hamali || 0) +
-                  Number(purchase.charges?.commission || 0) +
-                  Number(purchase.charges?.otherCharges || 0)
-              )}
-            </span>
-          </div>
-          <div className="pt-2 border-t border-brand-border flex justify-between text-sm font-bold text-brand-primary">
-            <span>Total Purchase Amount:</span>
-            <span>{formatCurrency(purchase.totalAmount)}</span>
-          </div>
+              <div className="pt-2 border-t border-brand-border flex justify-between text-sm font-bold text-brand-primary">
+                <span>Farmer Payable Amount:</span>
+                <span>{formatCurrency(farmerPayable)}</span>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex justify-between">
+                <span className="text-brand-muted">Items Subtotal:</span>
+                <strong>{formatCurrency(productSubtotal)}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-brand-muted">Transportation Charges:</span>
+                <span>{formatCurrency(purchase.charges?.transportationCharges)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-brand-muted">Loading &amp; Unloading:</span>
+                <span>
+                  {formatCurrency(
+                    Number(purchase.charges?.loadingCharges || 0) +
+                      Number(purchase.charges?.unloadingCharges || 0)
+                  )}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-brand-muted">Commission &amp; Other:</span>
+                <span>
+                  {formatCurrency(
+                    Number(purchase.charges?.commission || 0) +
+                      Number(purchase.charges?.otherCharges || 0)
+                  )}
+                </span>
+              </div>
+              <div className="pt-2 border-t border-brand-border flex justify-between text-sm font-bold text-brand-primary">
+                <span>Total Purchase Amount:</span>
+                <span>{formatCurrency(totalProcurementCost)}</span>
+              </div>
+            </>
+          )}
         </div>
 
         <div className="p-4 rounded-xl bg-brand-surface border border-brand-border flex flex-col justify-between">

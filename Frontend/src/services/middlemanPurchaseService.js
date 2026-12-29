@@ -28,21 +28,49 @@ export function mapMiddlemanPurchaseDto(dto = {}, existing = {}) {
   );
   const loading = Number(dto.loading ?? dto.loadingCharges ?? existing.loading ?? 0);
   const otherCharges = Number(dto.otherCharges ?? existing.otherCharges ?? 0);
-  const totalAmount = Number(
-    dto.totalAmount ?? subtotal + transportation + loading + otherCharges
+  const additionalCharges = Number(
+    dto.additionalCharges ?? dto.totalLogisticsExpenses ?? transportation + loading + otherCharges
   );
-  const paidAmount = Number(dto.paidAmount ?? existing.paidAmount ?? 0);
+  const farmerPayableAmount = Number(dto.farmerPayableAmount ?? subtotal);
+  const totalAmount = Number(
+    dto.totalAmount ?? dto.totalLandedCost ?? subtotal + additionalCharges
+  );
+  const paidAmount = Number(dto.paidAmount ?? dto.farmerPayment?.paidAmount ?? existing.paidAmount ?? 0);
   const outstandingAmount =
     dto.outstandingAmount !== undefined && dto.outstandingAmount !== null
       ? Number(dto.outstandingAmount)
-      : Math.max(0, totalAmount - paidAmount);
+      : Math.max(0, farmerPayableAmount - paidAmount);
   const paymentStatus =
     dto.paymentStatus ||
-    (outstandingAmount <= 0.001 && totalAmount > 0
+    dto.farmerPayment?.paymentStatus ||
+    (outstandingAmount <= 0.001 && farmerPayableAmount > 0
       ? 'Paid'
       : paidAmount > 0
       ? 'Partially Paid'
       : 'Unpaid');
+  const logisticsPayments = Array.isArray(dto.logisticsPayments)
+    ? dto.logisticsPayments
+    : Array.isArray(existing.logisticsPayments)
+    ? existing.logisticsPayments
+    : [];
+  const logisticsPaidAmount = Number(
+    dto.logisticsPaidAmount ??
+      logisticsPayments.reduce((s, x) => s + (Number(x.paidAmount) || 0), 0)
+  );
+  const logisticsOutstandingAmount = Number(
+    dto.logisticsOutstandingAmount ??
+      logisticsPayments.reduce((s, x) => s + (Number(x.outstandingAmount) || 0), 0)
+  );
+  const logisticsPaymentStatus =
+    dto.logisticsPaymentStatus ||
+    (additionalCharges <= 0
+      ? 'No Expenses'
+      : logisticsOutstandingAmount <= 0.001
+      ? 'Paid'
+      : logisticsPaidAmount > 0
+      ? 'Partially Paid'
+      : 'Unpaid');
+  const farmerPayment = dto.farmerPayment || existing.farmerPayment || null;
   const paymentHistory = Array.isArray(dto.paymentHistory)
     ? dto.paymentHistory
     : existing.paymentHistory || [];
@@ -65,13 +93,22 @@ export function mapMiddlemanPurchaseDto(dto = {}, existing = {}) {
     unit: dto.unit || existing.unit || 'Quintal',
     rate,
     subtotal,
+    farmerPayableAmount,
     transportation,
     loading,
     otherCharges,
+    additionalCharges,
+    totalLogisticsExpenses: additionalCharges,
     totalAmount,
+    totalLandedCost: totalAmount,
     paidAmount,
     outstandingAmount,
     paymentStatus,
+    farmerPayment,
+    logisticsPayments,
+    logisticsPaidAmount,
+    logisticsOutstandingAmount,
+    logisticsPaymentStatus,
     paymentHistory,
     averageCostPerUnit:
       quantity > 0 ? Number((totalAmount / quantity).toFixed(2)) : rate,
@@ -154,6 +191,9 @@ export async function deleteMiddlemanPurchaseApi(id) {
 }
 
 function buildPurchaseRequestBody(purchaseData = {}) {
+  const quantity = Number(purchaseData.quantity) || 0;
+  const rate = Number(purchaseData.rate) || 0;
+  const subtotal = Number((quantity * rate).toFixed(2));
   return {
     farmerId: purchaseData.farmerId,
     farmerName: purchaseData.farmerName,
@@ -163,21 +203,29 @@ function buildPurchaseRequestBody(purchaseData = {}) {
     variety: purchaseData.variety || 'Standard',
     quality: purchaseData.quality || 'Grade A',
     qualityGrade: purchaseData.quality || 'Grade A',
-    quantity: Number(purchaseData.quantity) || 0,
+    quantity,
     unit: purchaseData.unit || 'Quintal',
-    rate: Number(purchaseData.rate) || 0,
-    pricePerQuintal: Number(purchaseData.rate) || 0,
-    transportation: Number(purchaseData.transportation) || 0,
-    transportationCharges: Number(purchaseData.transportation) || 0,
-    loading: Number(purchaseData.loading) || 0,
-    loadingCharges: Number(purchaseData.loading) || 0,
-    otherCharges: Number(purchaseData.otherCharges) || 0,
-    totalAmount: Number(purchaseData.totalAmount) || 0,
+    rate,
+    pricePerQuintal: rate,
+    transportation: 0,
+    transportationCharges: 0,
+    loading: 0,
+    loadingCharges: 0,
+    otherCharges: 0,
+    totalAmount: subtotal,
     purchaseDate: purchaseData.purchaseDate || new Date().toISOString().slice(0, 10),
     expectedPaymentDate: purchaseData.expectedPaymentDate || null,
     pickupLocation: purchaseData.pickupLocation || null,
     deliveryDate: purchaseData.deliveryDate || null,
     notes: purchaseData.notes || null,
+    farmerPayment: purchaseData.farmerPayment
+      ? {
+          paymentStatus: purchaseData.farmerPayment.paymentStatus || 'Pending',
+          paymentDate: purchaseData.farmerPayment.paymentDate || null,
+          paymentMode: purchaseData.farmerPayment.paymentMode || 'Bank Transfer (NEFT/RTGS)',
+        }
+      : null,
+    logisticsAllocations: null,
     isDraft: Boolean(purchaseData.isDraft),
   };
 }

@@ -119,7 +119,11 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 ? $"BILL-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}"
                 : request.BillNumber.Trim();
 
-            var total = request.TotalAmount > 0 ? request.TotalAmount : Math.Round(request.Quantity * request.RatePerUnit, 2);
+            var productSubtotal = Math.Round(request.Quantity * request.RatePerUnit, 2);
+
+            var total = isMiddleman
+                ? (request.TotalAmount > 0 ? request.TotalAmount : productSubtotal)
+                : productSubtotal;
             decimal due;
             if (request.DueAmount.HasValue)
             {
@@ -134,24 +138,33 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 due = total;
             }
 
+            var spArgs = new List<(string, object?)>
+            {
+                ("p_vendor_id", vendorId),
+                (idParam, request.SupplierId),
+                ("p_purchase_code", purchaseCode),
+                ("p_bill_number", billNumber),
+                ("p_crop_name", request.CropName.Trim()),
+                ("p_crop_variety", string.IsNullOrWhiteSpace(request.CropVariety) ? "Standard" : request.CropVariety.Trim()),
+                ("p_quantity", request.Quantity),
+                ("p_unit", string.IsNullOrWhiteSpace(request.Unit) ? "Quintal" : request.Unit.Trim()),
+                ("p_rate_per_unit", request.RatePerUnit),
+                ("p_total_amount", total),
+                ("p_due_amount", due),
+                ("p_payment_status", string.IsNullOrWhiteSpace(request.PaymentStatus) ? "Pending" : request.PaymentStatus.Trim()),
+                ("p_purchase_date", request.PurchaseDate ?? DateTime.UtcNow)
+            };
+
+            if (!isMiddleman)
+            {
+                spArgs.Add(("p_additional_charges", 0m));
+                spArgs.Add(("p_charges_json", null));
+                spArgs.Add(("p_payment_mode", string.IsNullOrWhiteSpace(request.FarmerPaymentMode) ? "Bank Transfer" : request.FarmerPaymentMode.Trim()));
+            }
+
             return await _db.ProcAsync(
                 proc,
-                new (string, object?)[]
-                {
-                    ("p_vendor_id", vendorId),
-                    (idParam, request.SupplierId),
-                    ("p_purchase_code", purchaseCode),
-                    ("p_bill_number", billNumber),
-                    ("p_crop_name", request.CropName.Trim()),
-                    ("p_crop_variety", string.IsNullOrWhiteSpace(request.CropVariety) ? "Standard" : request.CropVariety.Trim()),
-                    ("p_quantity", request.Quantity),
-                    ("p_unit", string.IsNullOrWhiteSpace(request.Unit) ? "Quintal" : request.Unit.Trim()),
-                    ("p_rate_per_unit", request.RatePerUnit),
-                    ("p_total_amount", total),
-                    ("p_due_amount", due),
-                    ("p_payment_status", string.IsNullOrWhiteSpace(request.PaymentStatus) ? "Pending" : request.PaymentStatus.Trim()),
-                    ("p_purchase_date", request.PurchaseDate ?? DateTime.UtcNow)
-                },
+                spArgs.ToArray(),
                 async r =>
                 {
                     var items = await RowMapper.ReadListAsync<VendorPurchaseItemDto>(r);

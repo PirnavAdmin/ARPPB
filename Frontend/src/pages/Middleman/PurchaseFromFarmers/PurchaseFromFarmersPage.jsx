@@ -99,9 +99,11 @@ export const PurchaseFromFarmersPage = () => {
                   {submittedTxn.quantity} {submittedTxn.unit} {submittedTxn.cropName}
                 </span>
               </div>
-              <div className="flex justify-between text-[#64748B]">
-                <span>Total Amount:</span>
-                <span className="font-bold text-[#0F766E]">{formatINR(submittedTxn.totalAmount)}</span>
+              <div className="flex justify-between text-[#64748B] pt-1 border-t border-slate-200">
+                <span>Farmer Payable (Product Subtotal):</span>
+                <span className="font-bold text-[#0F766E]">
+                  {formatINR(submittedTxn.farmerPayableAmount ?? submittedTxn.subtotal ?? submittedTxn.totalAmount)}
+                </span>
               </div>
               <div className="flex justify-between text-[#64748B]">
                 <span>OTP Status:</span>

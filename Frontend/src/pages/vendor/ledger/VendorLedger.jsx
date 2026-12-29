@@ -26,7 +26,7 @@ const SUB_LEDGER_TABS = [
   },
   {
     id: 'Payables',
-    label: 'Supplier Payables Sub-Ledger (Farmers & Middlemen)',
+    label: 'Payables Sub-Ledger (Farmers, Middlemen & Service Providers)',
   },
   {
     id: 'Receivables',
@@ -120,7 +120,9 @@ export default function VendorLedger() {
 
       if (
         entry.partyCategory === 'Farmer' ||
-        entry.partyCategory === 'Middleman'
+        entry.partyCategory === 'Middleman' ||
+        entry.partyCategory === 'Transporter' ||
+        entry.partyCategory === 'Service Provider'
       ) {
         nextPartyBal = prevPartyBal + cr - dr;
         payableSubLedgerRunning += cr - dr;
@@ -469,12 +471,16 @@ export default function VendorLedger() {
     const cat = String(row.category || '').toLowerCase();
     const pCat = String(row.partyCategory || '').toLowerCase();
 
-    // Settleable entries: purchases and sales (not receipt/payment settlement records)
+    // Settleable entries: purchases, service expenses, and sales (not receipt/payment settlement records)
     const isSettleableCategory =
       cat.includes('purchase') ||
+      cat.includes('service expense') ||
+      cat.includes('logistics') ||
       cat.includes('sale') ||
       pCat === 'farmer' ||
       pCat === 'middleman' ||
+      pCat === 'transporter' ||
+      pCat === 'service provider' ||
       pCat === 'customer' ||
       cat === 'purchase' ||
       cat === 'sale';
@@ -488,14 +494,14 @@ export default function VendorLedger() {
     <SharedMyLedger
       portal="vendor"
       title="My Financial Ledger & Account Statements"
-      subtitle="Double-entry financial accounting across Supplier Payables, Customer Receivables, Processing Expenses, and Settlements"
+      subtitle="Double-entry financial accounting across Supplier & Service-Provider Payables, Customer Receivables, Processing Expenses, and Settlements"
       entries={enrichedLedger}
       summaryCards={summaryCards}
       subLedgerTabs={SUB_LEDGER_TABS}
       activeSubLedger={activeSubLedger}
       onSubLedgerChange={setActiveSubLedger}
-      ledgerCategories={LEDGER_CATEGORIES}
-      partyCategories={['Farmer', 'Middleman', 'Customer', 'Processing Plant']}
+      ledgerCategories={[...LEDGER_CATEGORIES, 'Service Expense']}
+      partyCategories={['Farmer', 'Middleman', 'Transporter', 'Service Provider', 'Customer', 'Processing Plant']}
       statusOptions={['Paid', 'Partially Paid', 'Unpaid']}
       showProcessingExpenses={true}
       canSettleRow={canSettleVendorRow}

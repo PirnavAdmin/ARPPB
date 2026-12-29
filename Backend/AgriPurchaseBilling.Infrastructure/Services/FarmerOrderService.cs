@@ -520,21 +520,104 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 .Select(p => new { p.Id, p.OrderCode, p.PaymentMode, p.PaymentStatus, p.LegacyConfirmedBaseline, p.BaselineCutoffAttemptId })
                 .ToListAsync(ct);
 
-            if (payments.Count == 0)
-            {
-                foreach (var item in items)
-                {
-                    item.VerifiedPaidAmount = item.AmountReceived;
-                    item.RemainingBalance = Math.Max(0m, item.TotalAmount - item.VerifiedPaidAmount);
-                }
-                return;
-            }
-
             var paymentIds = payments.Select(p => p.Id).ToList();
-            var attempts = await _context.CustomerPaymentAttempts.AsNoTracking()
-                .Where(a => paymentIds.Contains(a.CustomerPaymentId))
-                .OrderByDescending(a => a.SubmittedAt)
-                .ToListAsync(ct);
+            var attempts = paymentIds.Count > 0
+                ? await _context.CustomerPaymentAttempts.AsNoTracking()
+                    .Where(a => paymentIds.Contains(a.CustomerPaymentId))
+                    .OrderByDescending(a => a.SubmittedAt)
+                    .ToListAsync(ct)
+                : new List<AgriPurchaseBilling.Domain.Entities.CustomerPaymentAttempt>();
+
+            var middlemanCodes = items
+                .Where(i => i.OrderCategory.Equals("Middleman", StringComparison.OrdinalIgnoreCase))
+                .SelectMany(i => new[] { i.SalesId, i.OrderId })
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var middlemanLedgerByCode = middlemanCodes.Count > 0
+                ? (await _context.MiddlemanLedgers.AsNoTracking()
+                    .Where(l => l.TransactionId != null &&
+                                middlemanCodes.Contains(l.TransactionId) &&
+                                l.PartyCategory == "Farmer" &&
+                                l.Status != "Cancelled" &&
+                                l.Status != "Rejected")
+                    .ToListAsync(ct))
+                    .GroupBy(l => l.TransactionId!, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, MiddlemanLedger>(StringComparer.OrdinalIgnoreCase);
+
+            var middlemanPmtByCode = middlemanCodes.Count > 0
+                ? (await _context.MiddlemanPayments.AsNoTracking()
+                    .Where(p => middlemanCodes.Contains(p.TransactionId) &&
+                                p.PartyCategory == "Farmer" &&
+                                p.Status == "Successful")
+                    .OrderByDescending(p => p.PaymentDate)
+                    .ToListAsync(ct))
+                    .GroupBy(p => p.TransactionId, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, MiddlemanPayment>(StringComparer.OrdinalIgnoreCase);
+
+            var vendorCodes = items
+                .Where(i => i.OrderCategory.Equals("Vendor", StringComparison.OrdinalIgnoreCase))
+                .SelectMany(i => new[] { i.SalesId, i.OrderId })
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var vendorPayByCode = new Dictionary<string, (decimal Paid, decimal Due, string Status, string? Mode, string? Ref)>(StringComparer.OrdinalIgnoreCase);
+            if (vendorCodes.Count > 0)
+            {
+                try
+                {
+                    var conn = _context.Database.GetDbConnection();
+                    bool opened = conn.State != System.Data.ConnectionState.Open;
+                    if (opened) await conn.OpenAsync(ct);
+                    try
+                    {
+                        await using var cmd = conn.CreateCommand();
+                        var pNames = new List<string>();
+                        for (int i = 0; i < vendorCodes.Count; i++)
+                        {
+                            var pn = $"@vc{i}";
+                            pNames.Add(pn);
+                            var prm = cmd.CreateParameter();
+                            prm.ParameterName = pn;
+                            prm.Value = vendorCodes[i];
+                            cmd.Parameters.Add(prm);
+                        }
+                        var inClause = string.Join(",", pNames);
+                        cmd.CommandText = $@"
+                            SELECT p.PurchaseCode, p.TotalAmount, p.DueAmount, p.PaymentStatus,
+                                   (SELECT l.payment_mode FROM vp_ledger_entries l
+                                     WHERE l.transaction_code = p.PurchaseCode AND l.party_category = 'Farmer'
+                                       AND l.ledger_category = 'Payment' AND l.status <> 'Cancelled'
+                                     ORDER BY l.id DESC LIMIT 1) AS pay_mode,
+                                   (SELECT l.reference_no FROM vp_ledger_entries l
+                                     WHERE l.transaction_code = p.PurchaseCode AND l.party_category = 'Farmer'
+                                       AND l.ledger_category = 'Payment' AND l.status <> 'Cancelled'
+                                     ORDER BY l.id DESC LIMIT 1) AS pay_ref
+                            FROM vendor_farmer_purchases p
+                            WHERE p.PurchaseCode IN ({inClause});";
+                        await using var r = await cmd.ExecuteReaderAsync(ct);
+                        while (await r.ReadAsync(ct))
+                        {
+                            var pCode = r.GetString(0);
+                            var tot = r.GetDecimal(1);
+                            var due = r.GetDecimal(2);
+                            var st = r.GetString(3);
+                            var mode = r.IsDBNull(4) ? null : r.GetString(4);
+                            var refNo = r.IsDBNull(5) ? null : r.GetString(5);
+                            vendorPayByCode[pCode] = (Math.Max(0m, tot - due), Math.Max(0m, due), st, mode, refNo);
+                        }
+                    }
+                    finally
+                    {
+                        if (opened) await conn.CloseAsync();
+                    }
+                }
+                catch { }
+            }
 
             var paymentByOrderCode = payments
                 .Where(p => !string.IsNullOrWhiteSpace(p.OrderCode))
@@ -553,8 +636,54 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
                 if (pay == null)
                 {
+                    if (item.OrderCategory.Equals("Middleman", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var mmKey = (!string.IsNullOrWhiteSpace(item.SalesId) && middlemanLedgerByCode.ContainsKey(item.SalesId))
+                            ? item.SalesId
+                            : item.OrderId;
+                        if (!string.IsNullOrWhiteSpace(mmKey) && middlemanLedgerByCode.TryGetValue(mmKey, out var mmLdg))
+                        {
+                            var paidAmt = Math.Min(item.TotalAmount, mmLdg.SettledAmount);
+                            item.VerifiedPaidAmount = paidAmt;
+                            item.AmountReceived = paidAmt;
+                            item.RemainingBalance = IsCancelledOrRejected(item.OrderStatus) ? 0m : Math.Max(0m, item.TotalAmount - paidAmt);
+                            item.PaymentStatus = paidAmt >= item.TotalAmount && item.TotalAmount > 0m
+                                ? "Paid"
+                                : paidAmt > 0m
+                                    ? "Partially Paid"
+                                    : "Pending";
+                            if (middlemanPmtByCode.TryGetValue(mmKey, out var mmPmt))
+                            {
+                                item.PaymentMode = mmPmt.PaymentMode;
+                                item.UtrNumber = mmPmt.ReferenceNo;
+                            }
+                            continue;
+                        }
+                    }
+                    else if (item.OrderCategory.Equals("Vendor", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var vpKey = (!string.IsNullOrWhiteSpace(item.SalesId) && vendorPayByCode.ContainsKey(item.SalesId))
+                            ? item.SalesId
+                            : item.OrderId;
+                        if (!string.IsNullOrWhiteSpace(vpKey) && vendorPayByCode.TryGetValue(vpKey, out var vpPay))
+                        {
+                            var paidAmt = Math.Min(item.TotalAmount, vpPay.Paid);
+                            item.VerifiedPaidAmount = paidAmt;
+                            item.AmountReceived = paidAmt;
+                            item.RemainingBalance = IsCancelledOrRejected(item.OrderStatus) ? 0m : Math.Max(0m, item.TotalAmount - paidAmt);
+                            item.PaymentStatus = paidAmt >= item.TotalAmount && item.TotalAmount > 0m
+                                ? "Paid"
+                                : paidAmt > 0m
+                                    ? "Partially Paid"
+                                    : (vpPay.Status.Equals("Partial", StringComparison.OrdinalIgnoreCase) ? "Partially Paid" : "Pending");
+                            item.PaymentMode = vpPay.Mode;
+                            item.UtrNumber = vpPay.Ref;
+                            continue;
+                        }
+                    }
+
                     item.VerifiedPaidAmount = item.AmountReceived;
-                    item.RemainingBalance = Math.Max(0m, item.TotalAmount - item.VerifiedPaidAmount);
+                    item.RemainingBalance = IsCancelledOrRejected(item.OrderStatus) ? 0m : Math.Max(0m, item.TotalAmount - item.VerifiedPaidAmount);
                     continue;
                 }
 
@@ -750,7 +879,12 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 : (string.Equals(otpStatus, "Not Required", StringComparison.OrdinalIgnoreCase)
                     ? "Order Accepted (Direct Accept)"
                     : "Order Confirmed");
-            decimal amountReceived = s.PaymentStatus.Equals("Paid", StringComparison.OrdinalIgnoreCase) ? s.TotalRevenue : 0m;
+            decimal productSubtotal = Math.Round(s.QuantityDispatched * s.SellingRate, 2);
+            if (productSubtotal <= 0m) productSubtotal = s.TotalRevenue;
+            bool isTradePartner = s.BuyerCategory.Equals("Middleman", StringComparison.OrdinalIgnoreCase) ||
+                                  s.BuyerCategory.Equals("Vendor", StringComparison.OrdinalIgnoreCase);
+            decimal farmerPayable = isTradePartner ? productSubtotal : s.TotalRevenue;
+            decimal amountReceived = s.PaymentStatus.Equals("Paid", StringComparison.OrdinalIgnoreCase) ? farmerPayable : 0m;
 
             return new FarmerOrderDto
             {
@@ -770,12 +904,13 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 Quantity = s.QuantityDispatched,
                 Unit = s.Unit,
                 UnitPrice = s.SellingRate,
-                Subtotal = s.TotalRevenue,
-                Discount = 0m,
-                Tax = 0m,
-                DeliveryCharges = 0m,
-                OtherCharges = 0m,
-                TotalAmount = s.TotalRevenue,
+                Subtotal = farmerPayable,
+                FarmerPayable = farmerPayable,
+                Discount = isTradePartner ? null : 0m,
+                Tax = isTradePartner ? null : 0m,
+                DeliveryCharges = isTradePartner ? null : 0m,
+                OtherCharges = isTradePartner ? null : 0m,
+                TotalAmount = farmerPayable,
                 AmountReceived = amountReceived,
                 OrderDate = s.CreatedAt,
                 ExpectedDeliveryDate = s.ExpectedPaymentDate,
@@ -796,7 +931,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         Quantity = s.QuantityDispatched,
                         Unit = s.Unit,
                         UnitPrice = s.SellingRate,
-                        LineTotal = s.TotalRevenue
+                        LineTotal = farmerPayable
                     }
                 },
                 Timeline = new List<FarmerOrderTimelineEventDto>
@@ -810,6 +945,11 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         private static FarmerOrderDto MapSellProductToOrder(FarmerSellProduct p, CustomerFarmerOrderLink? link)
         {
             string orderStatus = NormalizeStatus(p.Status);
+            decimal productSubtotal = Math.Round(p.SellingQuantity * p.PricePerUnit, 2);
+            if (productSubtotal <= 0m) productSubtotal = p.TotalAmount;
+            bool isTradePartner = p.BuyerCategory.Equals("Middleman", StringComparison.OrdinalIgnoreCase) ||
+                                  p.BuyerCategory.Equals("Vendor", StringComparison.OrdinalIgnoreCase);
+            decimal farmerPayable = isTradePartner ? productSubtotal : p.TotalAmount;
 
             return new FarmerOrderDto
             {
@@ -829,12 +969,13 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 Quantity = p.SellingQuantity,
                 Unit = p.Unit,
                 UnitPrice = p.PricePerUnit,
-                Subtotal = p.TotalAmount,
-                Discount = 0m,
-                Tax = 0m,
-                DeliveryCharges = 0m,
-                OtherCharges = 0m,
-                TotalAmount = p.TotalAmount,
+                Subtotal = farmerPayable,
+                FarmerPayable = farmerPayable,
+                Discount = isTradePartner ? null : 0m,
+                Tax = isTradePartner ? null : 0m,
+                DeliveryCharges = isTradePartner ? null : 0m,
+                OtherCharges = isTradePartner ? null : 0m,
+                TotalAmount = farmerPayable,
                 AmountReceived = 0m,
                 OrderDate = p.CreatedAt,
                 ExpectedDeliveryDate = p.ExpectedPickupDate,
@@ -855,7 +996,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                         Quantity = p.SellingQuantity,
                         Unit = p.Unit,
                         UnitPrice = p.PricePerUnit,
-                        LineTotal = p.TotalAmount
+                        LineTotal = farmerPayable
                     }
                 },
                 Timeline = new List<FarmerOrderTimelineEventDto>

@@ -78,6 +78,11 @@ namespace AgriPurchaseBilling.Api.Controllers
                 return BadRequest(new { success = false, message = "Invalid purchase creation request." });
             }
 
+            if (request.TransportationCharges < 0 || request.LoadingCharges < 0 || request.OtherCharges < 0)
+            {
+                return BadRequest(new { success = false, message = "Logistics charges cannot be negative." });
+            }
+
             if (!request.IsDraft)
             {
                 if (string.IsNullOrWhiteSpace(request.FarmerId))
@@ -95,6 +100,14 @@ namespace AgriPurchaseBilling.Api.Controllers
                 if (request.PricePerQuintal <= 0)
                 {
                     return BadRequest(new { success = false, message = "Price per Quintal must be greater than zero." });
+                }
+                if (request.LogisticsAllocations != null && request.LogisticsAllocations.Any(a =>
+                    a.Amount > 0 &&
+                    (string.Equals(a.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(a.PaymentStatus, "Partially Paid", StringComparison.OrdinalIgnoreCase)) &&
+                    string.IsNullOrWhiteSpace(a.RecipientName)))
+                {
+                    return BadRequest(new { success = false, message = "Transporter / Service Provider Name is required before marking a logistics expense as paid." });
                 }
             }
 
@@ -132,6 +145,11 @@ namespace AgriPurchaseBilling.Api.Controllers
                 return BadRequest(new { success = false, message = "Invalid purchase update request." });
             }
 
+            if (request.TransportationCharges < 0 || request.LoadingCharges < 0 || request.OtherCharges < 0)
+            {
+                return BadRequest(new { success = false, message = "Logistics charges cannot be negative." });
+            }
+
             if (!request.IsDraft)
             {
                 if (string.IsNullOrWhiteSpace(request.FarmerId))
@@ -142,6 +160,14 @@ namespace AgriPurchaseBilling.Api.Controllers
                     return BadRequest(new { success = false, message = "Purchased quantity must be greater than zero." });
                 if (request.PricePerQuintal <= 0)
                     return BadRequest(new { success = false, message = "Price per Quintal must be greater than zero." });
+                if (request.LogisticsAllocations != null && request.LogisticsAllocations.Any(a =>
+                    a.Amount > 0 &&
+                    (string.Equals(a.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(a.PaymentStatus, "Partially Paid", StringComparison.OrdinalIgnoreCase)) &&
+                    string.IsNullOrWhiteSpace(a.RecipientName)))
+                {
+                    return BadRequest(new { success = false, message = "Transporter / Service Provider Name is required before marking a logistics expense as paid." });
+                }
             }
 
             var userId = GetUserId();

@@ -246,15 +246,17 @@ function TransactionModal({ transaction, onClose }) {
             {/* Card 1: Buyer Information */}
             <div className="bg-slate-50/70 rounded-xl border border-slate-200 p-4 space-y-2.5">
               <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F766E]">
-                Buyer Information
+                {['middleman', 'vendor'].includes(String(transaction.buyerCategory || '').trim().toLowerCase())
+                  ? `${transaction.buyerCategory} Details`
+                  : 'Buyer Information'}
               </h4>
               <div className="space-y-1.5 text-xs">
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Buyer Name</span>
+                  <span className="text-slate-500">Name</span>
                   <strong className="text-slate-900 text-right">{transaction.buyerName || '—'}</strong>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Buyer Category</span>
+                  <span className="text-slate-500">Category</span>
                   <strong className="text-slate-900 text-right">{transaction.buyerCategory || '—'}</strong>
                 </div>
                 <div className="flex justify-between gap-2">
@@ -262,7 +264,7 @@ function TransactionModal({ transaction, onClose }) {
                   <strong className="text-slate-900 font-mono text-right">{transaction.buyerMobile || '—'}</strong>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500 shrink-0">Delivery Address</span>
+                  <span className="text-slate-500 shrink-0">Location</span>
                   <strong className="text-slate-900 text-right">
                     {transaction.deliveryAddress || transaction.pickupLocation || 'N/A'}
                   </strong>
@@ -273,27 +275,25 @@ function TransactionModal({ transaction, onClose }) {
             {/* Card 2: Crop & Order Information */}
             <div className="bg-slate-50/70 rounded-xl border border-slate-200 p-4 space-y-2.5">
               <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F766E]">
-                Crop & Order Information
+                Product Details &amp; Transaction
               </h4>
               <div className="space-y-1.5 text-xs">
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Crop Name</span>
+                  <span className="text-slate-500">Purchase Transaction ID</span>
+                  <strong className="text-[#0F766E] font-mono text-right">{transaction.transactionId || transaction.id}</strong>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Product / Crop</span>
                   <strong className="text-slate-900 text-right">{transaction.cropName || '—'}</strong>
                 </div>
                 {transaction.variety && (
                   <div className="flex justify-between gap-2">
-                    <span className="text-slate-500">Crop Variety</span>
+                    <span className="text-slate-500">Variety</span>
                     <strong className="text-slate-900 text-right">{transaction.variety}</strong>
                   </div>
                 )}
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Crop Reference</span>
-                  <strong className="text-slate-900 font-mono text-right">
-                    {transaction.cropId || transaction.batchCode || transaction.id}
-                  </strong>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Quantity</span>
+                  <span className="text-slate-500">Purchased Quantity</span>
                   <strong className="text-slate-900 text-right">
                     {transaction.quantity} {transaction.unit || ''}
                   </strong>
@@ -305,77 +305,103 @@ function TransactionModal({ transaction, onClose }) {
                   </div>
                 )}
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Order Date</span>
+                  <span className="text-slate-500">Purchase Date</span>
                   <strong className="text-slate-900 text-right">{formatDate(transaction.date || transaction.orderDate)}</strong>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">UTR Number</span>
-                  <strong className="text-slate-900 font-mono text-right">
-                    {transaction.utrNumber || transaction.utr || transaction.paymentReference || transaction.referenceNumber || transaction.transactionReference || 'N/A'}
-                  </strong>
                 </div>
                 {transaction.expectedPaymentDate && (
                   <div className="flex justify-between gap-2">
-                    <span className="text-slate-500">Expected Date</span>
+                    <span className="text-slate-500">Expected Payment Date</span>
                     <strong className="text-slate-900 text-right">{formatDate(transaction.expectedPaymentDate)}</strong>
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Card 3: Pricing, Tax & Status */}
+            {/* Card 3: Pricing, Payable & Status */}
             {(() => {
-              const totalVal = Number(transaction.totalAmount || 0);
-              const receivedVal = transaction.amountReceived != null
-                ? Number(transaction.amountReceived)
-                : (String(transaction.paymentStatus || '').toLowerCase() === 'paid' ? totalVal : 0);
-              const dueVal = transaction.dueAmount ?? transaction.outstandingBalance ?? Math.max(0, totalVal - receivedVal);
-              const taxAndDelivery = Number(transaction.tax || 0) + Number(transaction.deliveryCharges || 0) + Number(transaction.otherCharges || 0);
+              const isTradePartnerOrder = ['middleman', 'vendor'].includes(
+                String(transaction.buyerCategory || '').trim().toLowerCase()
+              );
+              const subtotalVal = Number(
+                transaction.subtotal ??
+                  (Number(transaction.quantity || 0) * Number(unitPrice || 0) || transaction.totalAmount || 0)
+              );
+              const totalVal = isTradePartnerOrder
+                ? Number(transaction.farmerPayable ?? subtotalVal)
+                : Number(transaction.totalAmount || 0);
+              const receivedVal =
+                transaction.verifiedPaidAmount != null
+                  ? Number(transaction.verifiedPaidAmount)
+                  : transaction.amountReceived != null
+                  ? Number(transaction.amountReceived)
+                  : String(transaction.paymentStatus || '').toLowerCase() === 'paid'
+                  ? totalVal
+                  : 0;
+              const dueVal = isCancelledOrRejected
+                ? 0
+                : transaction.dueAmount ??
+                  transaction.remainingBalance ??
+                  transaction.outstandingBalance ??
+                  Math.max(0, totalVal - receivedVal);
+              const taxAndDelivery =
+                Number(transaction.tax || 0) +
+                Number(transaction.deliveryCharges || 0) +
+                Number(transaction.otherCharges || 0);
 
               return (
                 <div className="bg-slate-50/70 rounded-xl border border-slate-200 p-4 space-y-2.5">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F766E]">
-                    Pricing, Tax & Status
+                    {isTradePartnerOrder ? 'Payable & Payment Summary' : 'Pricing, Tax & Status'}
                   </h4>
                   <div className="space-y-1.5 text-xs">
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Unit Price</span>
+                      <span className="text-slate-500">Purchase Rate</span>
                       <strong className="text-slate-900 text-right">
-                        {formatCurrency(unitPrice)}
+                        {formatCurrency(unitPrice)} / {transaction.unit || 'Unit'}
                       </strong>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Subtotal</span>
+                      <span className="text-slate-500">Product Subtotal</span>
                       <strong className="text-slate-900 text-right">
-                        {formatCurrency(transaction.subtotal ?? transaction.totalAmount)}
+                        {formatCurrency(subtotalVal)}
                       </strong>
                     </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Discount</span>
-                      <strong className="text-slate-900 text-right">
-                        -{formatCurrency(transaction.discount || 0)}
-                      </strong>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Tax & Delivery</span>
-                      <strong className="text-slate-900 text-right">
-                        {formatCurrency(taxAndDelivery)}
-                      </strong>
-                    </div>
+                    {!isTradePartnerOrder && (
+                      <>
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-500">Discount</span>
+                          <strong className="text-slate-900 text-right">
+                            -{formatCurrency(transaction.discount || 0)}
+                          </strong>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-500">Tax &amp; Delivery</span>
+                          <strong className="text-slate-900 text-right">
+                            {formatCurrency(taxAndDelivery)}
+                          </strong>
+                        </div>
+                      </>
+                    )}
                     <div className="flex justify-between gap-2 pt-1 border-t border-slate-200">
-                      <span className="text-slate-700 font-semibold">Total Order Value</span>
+                      <span className="text-slate-700 font-semibold">
+                        {isTradePartnerOrder ? 'Farmer Payable' : 'Total Order Value'}
+                      </span>
                       <strong className="text-[#0F766E] font-bold text-right">
                         {formatCurrency(totalVal)}
                       </strong>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Amount Received</span>
+                      <span className="text-slate-500">
+                        {isTradePartnerOrder ? 'Amount Paid' : 'Amount Received'}
+                      </span>
                       <strong className="text-emerald-700 font-semibold text-right">
                         {formatCurrency(receivedVal)}
                       </strong>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Outstanding Balance</span>
+                      <span className="text-slate-500">
+                        {isTradePartnerOrder ? 'Remaining Payable' : 'Outstanding Balance'}
+                      </span>
                       <strong className="text-slate-900 font-semibold text-right">
                         {formatCurrency(dueVal)}
                       </strong>

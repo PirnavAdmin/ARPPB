@@ -57,6 +57,7 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
                 "farmer purchase" => ("Purchase", partyCategory ?? "Farmer"),
                 "middleman purchase" => ("Purchase", partyCategory ?? "Middleman"),
                 "purchase" => ("Purchase", partyCategory),
+                "service expense" or "transport charges" or "logistics expense" => ("Service Expense", partyCategory),
                 "processing expense" or "processing" => ("Processing Expense", partyCategory),
                 _ => (key, partyCategory)
             };
@@ -112,11 +113,13 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
                 DateRanges = Options(("All Time", ""), ("Today", "Today"), ("Yesterday", "Yesterday"),
                     ("Last 7 Days", "Last 7 Days"), ("This Month", "This Month"), ("Last Month", "Last Month")),
                 LedgerCategories = Options(("All Ledger Categories", ""), ("Farmer Purchase", "Farmer Purchase"),
-                    ("Middleman Purchase", "Middleman Purchase"), ("Processing Expense", "Processing Expense"),
+                    ("Middleman Purchase", "Middleman Purchase"), ("Service Expense", "Service Expense"),
+                    ("Processing Expense", "Processing Expense"),
                     ("Customer Sale", "Customer Sale"), ("Supplier Payment", "Supplier Payment"),
                     ("Customer Payment", "Customer Payment"), ("Transport Charges", "Transport Charges"),
                     ("Other Adjustments", "Other Adjustments")),
                 PartyCategories = Options(("All Party Categories", ""), ("Farmer", "Farmer"), ("Middleman", "Middleman"),
+                    ("Transporter", "Transporter"), ("Service Provider", "Service Provider"),
                     ("Customer", "Customer"), ("Processing Plant", "Processing Plant")),
                 Parties = parties,
                 EntryTypes = Options(("Both Debit & Credit", ""), ("Debit Entries Only (Dr)", "Debit"), ("Credit Entries Only (Cr)", "Credit")),
@@ -150,7 +153,7 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
 
             var pending = e.LedgerCategory switch
             {
-                "Purchase" => e.Credit - e.SettledAmount,
+                "Purchase" or "Service Expense" or "Logistics Expense" => e.Credit - e.SettledAmount,
                 "Sale" => e.Debit - e.SettledAmount,
                 _ => 0m
             };
@@ -159,7 +162,7 @@ namespace AgriPurchaseBilling.Application.DTOs.VendorPortal
             var firstName = (e.PartyName ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
             var suffix = e.PartyCategory switch
             {
-                "Farmer" or "Middleman" => "Payable Due",
+                "Farmer" or "Middleman" or "Transporter" or "Service Provider" => "Payable Due",
                 "Customer" => "Receivable Due",
                 _ => "Cum. Expense"
             };
