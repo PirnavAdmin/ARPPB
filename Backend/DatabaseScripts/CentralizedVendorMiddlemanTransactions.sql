@@ -1096,26 +1096,40 @@ proc_sync: BEGIN
         LEAVE proc_sync;
     END IF;
 
-    -- 1. Resolve authoritative total and current paid from vendor_middleman_purchases or vm_centralized_transactions
-    SELECT `TotalAmount`, GREATEST(0, `TotalAmount` - `DueAmount`), `MiddlemanId`
-      INTO v_total, v_cur_paid, v_vm_id
+    -- 1. Resolve pre-sync total and paid_amount from vm_centralized_transactions first
+    --    (sp_vp_ledger_pay_core already decrements vendor_middleman_purchases.DueAmount before calling this proc)
+    SELECT `total_amount`, `paid_amount`
+      INTO v_total, v_cur_paid
+      FROM `vm_centralized_transactions`
+     WHERE LOWER(TRIM(`transaction_id`)) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_txn) COLLATE utf8mb4_unicode_ci
+     LIMIT 1;
+
+    SELECT `MiddlemanId`
+      INTO v_vm_id
       FROM `vendor_middleman_purchases`
      WHERE LOWER(TRIM(`PurchaseCode`)) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_txn) COLLATE utf8mb4_unicode_ci
      LIMIT 1;
 
     IF v_total IS NULL OR v_total <= 0 THEN
-        SELECT `total_amount`, `paid_amount`
+        SELECT `TotalAmount`, GREATEST(0, `TotalAmount` - `DueAmount`)
           INTO v_total, v_cur_paid
-          FROM `vm_centralized_transactions`
-         WHERE LOWER(TRIM(`transaction_id`)) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_txn) COLLATE utf8mb4_unicode_ci
+          FROM `vendor_middleman_purchases`
+         WHERE LOWER(TRIM(`PurchaseCode`)) COLLATE utf8mb4_unicode_ci = LOWER(v_clean_txn) COLLATE utf8mb4_unicode_ci
          LIMIT 1;
+
+        IF v_total IS NULL OR v_total <= 0 THEN
+            LEAVE proc_sync;
+        END IF;
+
+        IF LOWER(COALESCE(p_source_portal, '')) = 'vendor' THEN
+            SET v_new_paid = LEAST(v_total, COALESCE(v_cur_paid, 0));
+        ELSE
+            SET v_new_paid = LEAST(v_total, COALESCE(v_cur_paid, 0) + p_payment_delta);
+        END IF;
+    ELSE
+        SET v_new_paid = LEAST(v_total, COALESCE(v_cur_paid, 0) + p_payment_delta);
     END IF;
 
-    IF v_total IS NULL OR v_total <= 0 THEN
-        LEAVE proc_sync;
-    END IF;
-
-    SET v_new_paid = LEAST(v_total, COALESCE(v_cur_paid, 0) + p_payment_delta);
     SET v_new_due = GREATEST(0.00, v_total - v_new_paid);
 
     IF v_new_due <= 0.001 THEN
