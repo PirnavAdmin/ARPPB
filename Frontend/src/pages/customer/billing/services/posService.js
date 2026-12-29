@@ -20,17 +20,33 @@ import {
 } from '../../data/customerDtoAdapter';
 
 export async function loadPosMarketplaceCatalog() {
-  const [catsRes, prodsRes] = await Promise.all([
-    fetchMarketplaceCategories(),
-    fetchMarketplaceProducts({ page: 1, pageSize: 200 }),
-  ]);
+  const catsPromise = fetchMarketplaceCategories();
+
+  const allRawItems = [];
+  let page = 1;
+  let totalCount = Infinity;
+  const maxPages = 20;
+
+  while (page <= maxPages && allRawItems.length < totalCount) {
+    const res = await fetchMarketplaceProducts({ page, pageSize: 50 });
+    const items = Array.isArray(res?.items) ? res.items : [];
+    const reportedTotal = Number(res?.totalCount);
+    if (Number.isFinite(reportedTotal) && reportedTotal >= 0) {
+      totalCount = reportedTotal;
+    }
+    if (items.length === 0) break;
+    allRawItems.push(...items);
+    if (items.length < 50) break;
+    page += 1;
+  }
+
+  const catsRes = await catsPromise;
 
   const categories = Array.isArray(catsRes)
     ? catsRes.map(mapBackendCategoryToUiCategory).filter(Boolean)
     : [];
 
-  const rawItems = Array.isArray(prodsRes?.items) ? prodsRes.items : [];
-  const products = rawItems.map(mapBackendProductToUiProduct).filter(Boolean);
+  const products = allRawItems.map(mapBackendProductToUiProduct).filter(Boolean);
 
   return { categories, products };
 }
