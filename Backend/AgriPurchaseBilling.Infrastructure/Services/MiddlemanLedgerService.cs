@@ -90,14 +90,14 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             dtos.Reverse();
 
             // Calculate exact financial metrics matching the Ledger stat cards
-            var totalPurchases = entries.Where(x => string.Equals(x.PartyCategory, "Farmer", StringComparison.OrdinalIgnoreCase)).Sum(x => x.Credit);
-            var totalSales = entries.Where(x => !string.Equals(x.PartyCategory, "Farmer", StringComparison.OrdinalIgnoreCase)).Sum(x => x.Debit);
+            var totalPurchases = entries.Where(x => IsPayableCategory(x.PartyCategory)).Sum(x => x.Credit);
+            var totalSales = entries.Where(x => IsReceivableCategory(x.PartyCategory)).Sum(x => x.Debit);
             var dashboardMetrics = await dashboardMetricsTask;
             var cogs = dashboardMetrics?.TotalCogs ?? 0m;
-            var payables = dtos.Where(x => x.PartyCategory == "Farmer").Sum(x => x.OutstandingAmount);
-            var receivables = dtos.Where(x => x.PartyCategory != "Farmer").Sum(x => x.OutstandingAmount);
-            var received = dtos.Where(x => x.PartyCategory != "Farmer").Sum(x => x.SettledAmount);
-            var paid = dtos.Where(x => x.PartyCategory == "Farmer").Sum(x => x.SettledAmount);
+            var payables = dtos.Where(x => IsPayableCategory(x.PartyCategory)).Sum(x => x.OutstandingAmount);
+            var receivables = dtos.Where(x => IsReceivableCategory(x.PartyCategory)).Sum(x => x.OutstandingAmount);
+            var received = dtos.Where(x => IsReceivableCategory(x.PartyCategory)).Sum(x => x.SettledAmount);
+            var paid = dtos.Where(x => IsPayableCategory(x.PartyCategory)).Sum(x => x.SettledAmount);
             var netPos = receivables - payables;
             var grossProfit = totalSales - cogs;
 
@@ -124,12 +124,24 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             };
         }
 
+        private static bool IsPayableCategory(string? partyCategory) =>
+            string.Equals(partyCategory, "Farmer", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(partyCategory, "Logistics", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(partyCategory, "Transporter", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(partyCategory, "Service Provider", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsReceivableCategory(string? partyCategory) =>
+            string.Equals(partyCategory, "Vendor", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(partyCategory, "Customer", StringComparison.OrdinalIgnoreCase);
+
         private static MiddlemanLedgerDto MapLedgerEntry(
             MiddlemanLedger item,
             IReadOnlyList<MiddlemanPayment> itemPayments,
             decimal runningBalance)
         {
             var isFarmer = string.Equals(item.PartyCategory, "Farmer", StringComparison.OrdinalIgnoreCase);
+            var isPayable = IsPayableCategory(item.PartyCategory);
+            var isLogistics = isPayable && !isFarmer;
             var total = item.Debit > 0 ? item.Debit : item.Credit;
             var settled = item.SettledAmount;
             var successfulPayments = itemPayments
@@ -141,16 +153,20 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 settled = paidFromHistory;
             }
 
-            var outstanding = Math.Max(0, total - settled);
-            var status = outstanding <= 0 && total > 0
-                ? "Paid"
-                : settled > 0
-                    ? "Partially Paid"
-                    : "Unpaid";
+            var isCancelled = string.Equals(item.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+                              string.Equals(item.Status, "Rejected", StringComparison.OrdinalIgnoreCase);
+            var outstanding = isCancelled ? 0m : Math.Max(0, total - settled);
+            var status = isCancelled
+                ? item.Status
+                : outstanding <= 0 && total > 0
+                    ? "Paid"
+                    : settled > 0
+                        ? "Partially Paid"
+                        : "Unpaid";
             var latestPayment = successfulPayments.LastOrDefault();
             var balanceLabel = status == "Paid"
-                ? (isFarmer ? "Paid" : "Received")
-                : (isFarmer ? "Payable Due" : "Receivable Due");
+                ? (isPayable ? "Paid" : "Received")
+                : (isCancelled ? "Cancelled" : (isPayable ? "Payable Due" : "Receivable Due"));
 
             return new MiddlemanLedgerDto
             {
@@ -158,12 +174,12 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 LedgerId = string.IsNullOrEmpty(item.LedgerCode) ? $"LED-{item.Id:D4}" : item.LedgerCode,
                 Date = item.Date.ToString("yyyy-MM-dd"),
                 TransactionId = item.TransactionId,
-                Category = !string.IsNullOrWhiteSpace(item.Category) ? item.Category : (isFarmer ? "Farmer Purchase" : "Sale"),
+                Category = !string.IsNullOrWhiteSpace(item.Category) ? item.Category : (isFarmer ? "Farmer Purchase" : (isLogistics ? "Logistics Expense" : "Sale")),
                 Description = item.Description,
                 PartyId = item.PartyId,
                 PartyName = item.PartyName,
                 PartyCategory = item.PartyCategory,
-                SubLedgerGroup = isFarmer ? "Payables" : "Receivables",
+                SubLedgerGroup = isPayable ? "Payables" : "Receivables",
                 BalanceLabel = balanceLabel,
                 Debit = item.Debit,
                 Credit = item.Credit,
@@ -320,6 +336,22 @@ namespace AgriPurchaseBilling.Infrastructure.Services
         {
             var item = await ReadLedgerEntryFromSpAsync(id, userId);
             if (item == null) return null;
+
+            if (string.Equals(item.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(item.Status, "Rejected", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Cancelled or rejected ledger entries cannot be settled.");
+            }
+
+            var isLogistics = IsPayableCategory(item.PartyCategory) &&
+                              !string.Equals(item.PartyCategory, "Farmer", StringComparison.OrdinalIgnoreCase);
+            if (isLogistics &&
+                (string.IsNullOrWhiteSpace(item.PartyName) ||
+                 string.Equals(item.PartyName.Trim(), "Unassigned", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(item.PartyName.Trim(), "Unspecified", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException("Transporter / Service Provider recipient must be identified before marking a logistics expense as paid.");
+            }
 
             var total = item.Debit > 0 ? item.Debit : item.Credit;
             var currentOutstanding = Math.Max(0, total - item.SettledAmount);

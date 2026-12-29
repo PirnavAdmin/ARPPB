@@ -25,7 +25,7 @@ const MIDDLEMAN_SUB_LEDGER_TABS = [
   },
   {
     id: 'Payables',
-    label: 'Farmer Payables Sub-Ledger (Producers)',
+    label: 'Farmer & Logistics Payables (Producers & Transporters)',
   },
   {
     id: 'Receivables',
@@ -66,9 +66,15 @@ export const LedgerPage = () => {
             ? 'Vendor Sale'
             : 'Customer Sale'),
       subLedgerGroup:
-        item.subLedgerGroup || (item.partyCategory === 'Farmer' ? 'Payables' : 'Receivables'),
+        item.subLedgerGroup ||
+        (['Farmer', 'Logistics', 'Transporter', 'Service Provider'].includes(item.partyCategory)
+          ? 'Payables'
+          : 'Receivables'),
       balanceLabel:
-        item.balanceLabel || (item.partyCategory === 'Farmer' ? 'Payable Due' : 'Receivable Due'),
+        item.balanceLabel ||
+        (['Farmer', 'Logistics', 'Transporter', 'Service Provider'].includes(item.partyCategory)
+          ? 'Payable Due'
+          : 'Receivable Due'),
     }));
   }, [ledger]);
 
@@ -181,8 +187,16 @@ export const LedgerPage = () => {
         entries={balancedLedger}
         summaryCards={summaryCards}
         subLedgerTabs={MIDDLEMAN_SUB_LEDGER_TABS}
-        ledgerCategories={['Farmer Purchase', 'Vendor Sale', 'Customer Sale']}
-        partyCategories={['Farmer', 'Vendor', 'Customer']}
+        ledgerCategories={[
+          'Farmer Purchase',
+          'Transportation Charges',
+          'Loading / Weighing Charges',
+          'Other Miscellaneous Charges',
+          'Logistics Expense',
+          'Vendor Sale',
+          'Customer Sale',
+        ]}
+        partyCategories={['Farmer', 'Logistics', 'Vendor', 'Customer']}
         statusOptions={['Paid', 'Settled', 'Partially Paid', 'Partial', 'Unpaid', 'Pending', 'Overdue', 'Cancelled']}
         showProcessingExpenses={false}
         canSettleRow={(row) => (Number(row.outstandingAmount) || 0) > 0 && row.status !== 'Paid' && row.status !== 'Cancelled'}

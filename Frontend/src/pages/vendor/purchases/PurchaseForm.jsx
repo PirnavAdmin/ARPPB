@@ -225,7 +225,7 @@ export function PurchaseForm({
     );
   }, [isFarmer, liveMiddlemanProducts]);
 
-  // Additional Charges State
+  // Additional Charges State (Middleman purchases only; excluded from Farmer purchases)
   const [charges, setCharges] = useState({
     transportationCharges: 0,
     loadingCharges: 0,
@@ -234,6 +234,10 @@ export function PurchaseForm({
     commission: 0,
     otherCharges: 0,
   });
+
+  // Farmer Payment Status & Mode (Vendor -> Farmer product payment only)
+  const [farmerPaymentStatus, setFarmerPaymentStatus] = useState('Pending');
+  const [farmerPaymentMode, setFarmerPaymentMode] = useState('Bank Transfer');
 
   // Transaction Details State
   const [purchaseDate, setPurchaseDate] = useState(getTodayISO());
@@ -246,7 +250,10 @@ export function PurchaseForm({
   const [submittedResult, setSubmittedResult] = useState(null);
   const [enteredOtp, setEnteredOtp] = useState('');
 
-  const calc = useMemo(() => calculatePurchaseTotals(items, charges), [items, charges]);
+  const calc = useMemo(
+    () => calculatePurchaseTotals(items, isFarmer ? {} : charges),
+    [items, isFarmer, charges]
+  );
 
   // Supplier contextual history
   const supplierPastPurchases = useMemo(() => {
@@ -321,6 +328,8 @@ export function PurchaseForm({
       commission: 0,
       otherCharges: 0,
     });
+    setFarmerPaymentStatus('Pending');
+    setFarmerPaymentMode('Bank Transfer');
     setPurchaseDate(getTodayISO());
     setExpectedPaymentDate(addDaysISO(getTodayISO(), 14));
     setExpectedDeliveryDate(addDaysISO(getTodayISO(), 1));
@@ -385,7 +394,10 @@ export function PurchaseForm({
       state: selectedSupplier.state || 'Andhra Pradesh',
       address: selectedSupplier.address || '',
       items: calc.lineItems,
-      charges,
+      charges: isFarmer ? {} : charges,
+      farmerPaymentStatus: isFarmer ? farmerPaymentStatus : 'Pending',
+      farmerPaymentMode: isFarmer ? farmerPaymentMode : null,
+      chargeAllocations: [],
       purchaseDate,
       expectedPaymentDate,
       deliveryLocation,
@@ -910,7 +922,8 @@ export function PurchaseForm({
           </div>
         </section>
 
-        {/* SECTION C – ADDITIONAL CHARGES */}
+        {/* SECTION C – ADDITIONAL CHARGES (Middleman purchases only; excluded from Farmer purchases) */}
+        {!isFarmer && (
         <section className="bg-brand-surface rounded-2xl border border-brand-border p-5 shadow-2xs space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border pb-3">
             <div className="flex items-center gap-2.5">
@@ -961,20 +974,6 @@ export function PurchaseForm({
               />
             </VendorFormField>
 
-            {isFarmer && (
-              <VendorFormField label="Hamali Charges (₹)" id="chg-hamali">
-                <input
-                  id="chg-hamali"
-                  type="number"
-                  min="0"
-                  step="10"
-                  value={charges.hamali}
-                  onChange={(e) => handleChargeChange('hamali', e.target.value)}
-                  className={INPUT_CLASSES}
-                />
-              </VendorFormField>
-            )}
-
             <VendorFormField label="Commission (₹)" id="chg-comm">
               <input
                 id="chg-comm"
@@ -1000,26 +999,65 @@ export function PurchaseForm({
             </VendorFormField>
           </div>
         </section>
+        )}
 
-        {/* SECTION D – TRANSACTION DETAILS */}
+        {/* TRANSACTION DETAILS */}
         <section className="bg-brand-surface rounded-2xl border border-brand-border p-5 shadow-2xs space-y-4">
           <div className="flex items-center gap-2.5 border-b border-brand-border pb-3">
             <span className="px-2.5 py-0.5 rounded-md bg-brand-light text-brand-primary text-xs font-bold">
-              Section D
+              {isFarmer ? 'Section C' : 'Section D'}
             </span>
             <h2 className="text-base font-bold text-brand-primary">Transaction Details</h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <VendorFormField label="Total Purchase Amount" id="txn-total">
-              <input
-                id="txn-total"
-                readOnly
-                disabled
-                value={formatCurrency(calc.totalPurchaseAmount)}
-                className={`${INPUT_CLASSES} font-bold text-brand-primary bg-brand-light/40`}
-              />
-            </VendorFormField>
+            {isFarmer ? (
+              <>
+                <VendorFormField label="Farmer Payable (Product Subtotal)" id="txn-farmer-pay">
+                  <input
+                    id="txn-farmer-pay"
+                    readOnly
+                    disabled
+                    value={formatCurrency(calc.farmerPayable)}
+                    className={`${INPUT_CLASSES} font-bold text-emerald-700 bg-emerald-50/70`}
+                  />
+                </VendorFormField>
+                <VendorFormField label="Farmer Payment Status" id="txn-farmer-st">
+                  <select
+                    id="txn-farmer-st"
+                    value={farmerPaymentStatus}
+                    onChange={(e) => setFarmerPaymentStatus(e.target.value)}
+                    className={INPUT_CLASSES}
+                  >
+                    <option value="Pending">Pending (Payable Due)</option>
+                    <option value="Paid">Paid</option>
+                  </select>
+                </VendorFormField>
+                <VendorFormField label="Farmer Payment Mode" id="txn-farmer-md">
+                  <select
+                    id="txn-farmer-md"
+                    value={farmerPaymentMode}
+                    onChange={(e) => setFarmerPaymentMode(e.target.value)}
+                    className={INPUT_CLASSES}
+                  >
+                    <option value="Bank Transfer">Bank Transfer (NEFT/RTGS)</option>
+                    <option value="UPI">UPI</option>
+                    <option value="Cash">Cash</option>
+                    <option value="Cheque">Cheque</option>
+                  </select>
+                </VendorFormField>
+              </>
+            ) : (
+              <VendorFormField label="Total Purchase Amount" id="txn-total">
+                <input
+                  id="txn-total"
+                  readOnly
+                  disabled
+                  value={formatCurrency(calc.totalPurchaseAmount)}
+                  className={`${INPUT_CLASSES} font-bold text-brand-primary bg-brand-light/40`}
+                />
+              </VendorFormField>
+            )}
 
             <VendorFormField label="Purchase Date" id="txn-date" required>
               <input

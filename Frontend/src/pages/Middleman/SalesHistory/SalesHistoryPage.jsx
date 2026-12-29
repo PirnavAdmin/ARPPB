@@ -147,6 +147,7 @@ export const SalesHistoryPage = () => {
     deleteCustomerSale,
     refreshInventory,
     refreshLedger,
+    settleLedgerEntry,
   } = useMiddleman();
   const [vendorSubView, setVendorSubView] = useState('orders'); // 'orders' | 'centralized'
   const [centralRefreshKey, setCentralRefreshKey] = useState(0);
@@ -180,6 +181,14 @@ export const SalesHistoryPage = () => {
   const pageSize = 8;
 
   const [selectedPurchase, setSelectedPurchase] = useState(null);
+  const [settlingTarget, setSettlingTarget] = useState(null);
+  const [settleForm, setSettleForm] = useState({
+    amount: '',
+    paymentMode: 'NEFT / RTGS',
+    referenceNo: '',
+    notes: '',
+  });
+  const [isSettlingPayment, setIsSettlingPayment] = useState(false);
   const [selectedSale, setSelectedSale] = useState(null);
   const [isLoadingSaleDetail, setIsLoadingSaleDetail] = useState(false);
   const [saleDetailError, setSaleDetailError] = useState('');
@@ -1243,24 +1252,97 @@ export const SalesHistoryPage = () => {
                 pStatus === 'cancelled' ||
                 pOtpStatus === 'rejected' ||
                 pOtpStatus === 'cancelled';
-              const total = Number(selectedPurchase.totalAmount) || 0;
+
+              const farmerPayable = Number(
+                selectedPurchase.farmerPayableAmount ??
+                  selectedPurchase.subtotal ??
+                  Number(selectedPurchase.quantity) * Number(selectedPurchase.rate)
+              ) || 0;
+              const logisticsTotal = Number(
+                selectedPurchase.totalLogisticsExpenses ??
+                  selectedPurchase.additionalCharges ??
+                  (Number(selectedPurchase.transportation) || 0) +
+                    (Number(selectedPurchase.loading) || 0) +
+                    (Number(selectedPurchase.otherCharges) || 0)
+              ) || 0;
+              const total = Number(selectedPurchase.totalLandedCost ?? selectedPurchase.totalAmount) || (farmerPayable + logisticsTotal);
               const paid = Number(selectedPurchase.paidAmount) || 0;
               const due = isPurchaseCancelledOrRejected
                 ? 0
                 : selectedPurchase.outstandingAmount !== undefined &&
                   selectedPurchase.outstandingAmount !== null
                   ? Number(selectedPurchase.outstandingAmount)
-                  : Math.max(0, total - paid);
+                  : Math.max(0, farmerPayable - paid);
               const payStatus = isPurchaseCancelledOrRejected
                 ? 'Cancelled'
-                : selectedPurchase.paymentStatus || calculatePaymentStatus(total, paid, due);
+                : selectedPurchase.farmerPayment?.paymentStatus ||
+                  selectedPurchase.paymentStatus ||
+                  calculatePaymentStatus(farmerPayable, paid, due);
+              const logisticsItems = Array.isArray(selectedPurchase.logisticsPayments)
+                ? selectedPurchase.logisticsPayments
+                : [];
+              const logisticsPaid = Number(selectedPurchase.logisticsPaidAmount) || 0;
+              const logisticsDue = isPurchaseCancelledOrRejected
+                ? 0
+                : Number(selectedPurchase.logisticsOutstandingAmount) || 0;
+              const logisticsStatus =
+                logisticsTotal <= 0
+                  ? 'No Expenses'
+                  : isPurchaseCancelledOrRejected
+                    ? 'Cancelled'
+                    : selectedPurchase.logisticsPaymentStatus || 'Unpaid';
+              const farmerPaymentInfo = selectedPurchase.farmerPayment;
               const history = selectedPurchase.paymentHistory || [];
+
+              const openSettleDialog = ({ ledgerId, label, partyName, maxAmount, defaultMode }) => {
+                setSettlingTarget({ ledgerId, label, partyName, maxAmount });
+                setSettleForm({
+                  amount: String(maxAmount),
+                  paymentMode: defaultMode || 'NEFT / RTGS',
+                  referenceNo: '',
+                  notes: `${label} – ${partyName}`,
+                });
+              };
+
+              const handleSubmitQuickSettle = async (e) => {
+                e.preventDefault();
+                if (!settlingTarget?.ledgerId || isSettlingPayment) return;
+                const amt = Number(settleForm.amount);
+                if (!amt || amt <= 0) {
+                  toast.error('Payment amount must be greater than zero.');
+                  return;
+                }
+                if (amt > settlingTarget.maxAmount + 0.01) {
+                  toast.error(`Amount cannot exceed due balance (${formatINR(settlingTarget.maxAmount)}).`);
+                  return;
+                }
+                setIsSettlingPayment(true);
+                try {
+                  await settleLedgerEntry(settlingTarget.ledgerId, amt, {
+                    id: settlingTarget.ledgerId,
+                    paymentMode: settleForm.paymentMode,
+                    referenceNo: settleForm.referenceNo || undefined,
+                    notes: settleForm.notes || settlingTarget.label,
+                  });
+                  const refreshed = await fetchMiddlemanPurchaseByIdApi(selectedPurchase.purchaseId || selectedPurchase.id);
+                  if (refreshed) {
+                    setSelectedPurchase(refreshed);
+                  }
+                  await refreshPurchases?.({ force: true });
+                  setSettlingTarget(null);
+                  toast.success(`${settlingTarget.label} recorded successfully.`);
+                } catch (err) {
+                  toast.error(err?.response?.data?.message || err?.message || 'Unable to record payment.');
+                } finally {
+                  setIsSettlingPayment(false);
+                }
+              };
 
               return (
                 <>
                   <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="text-base sm:text-lg font-bold text-[#1F2937]">
                           Purchase Record &bull;{' '}
                           <span className="font-mono text-[#0F766E]">
@@ -1273,8 +1355,17 @@ export const SalesHistoryPage = () => {
                             payStatus
                           )}`}
                         >
-                          {payStatus}
+                          Farmer: {payStatus}
                         </span>
+                        {logisticsTotal > 0 && (
+                          <span
+                            className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] ${getPaymentStatusBadgeClasses(
+                              logisticsStatus
+                            )}`}
+                          >
+                            Logistics: {logisticsStatus}
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-[#64748B]">
                         Procured on {formatDate(selectedPurchase.purchaseDate)}
@@ -1283,46 +1374,253 @@ export const SalesHistoryPage = () => {
 
                     <button
                       type="button"
-                      onClick={() => setSelectedPurchase(null)}
+                      onClick={() => {
+                        setSettlingTarget(null);
+                        setSelectedPurchase(null);
+                      }}
                       className="text-[#94A3B8] hover:text-[#1F2937] cursor-pointer"
                     >
                       <X className="w-5 h-5" />
                     </button>
                   </div>
 
-                  {/* 3-Card Financial Overview */}
-                  <div className="grid grid-cols-3 gap-2.5">
-                    <div className="p-3 bg-teal-50/50 rounded-xl border border-teal-100">
-                      <span className="text-[11px] text-[#64748B] block">Total Amount</span>
+                  {/* Separated Farmer Cost Overview (Historical Logistics only if present) */}
+                  <div className={`grid grid-cols-1 ${logisticsTotal > 0 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-2.5`}>
+                    <div className="p-3 bg-emerald-50/60 rounded-xl border border-emerald-200/80">
+                      <span className="text-[11px] text-emerald-800 block">Farmer Payable (Product Subtotal)</span>
+                      <span className="text-base font-black text-emerald-700">
+                        {formatINR(farmerPayable)}
+                      </span>
+                      <span className="block text-[10px] text-emerald-700 mt-0.5">
+                        Paid: {formatINR(paid)} &bull; Due: {formatINR(due)}
+                      </span>
+                    </div>
+                    {logisticsTotal > 0 && (
+                      <div className="p-3 bg-amber-50/60 rounded-xl border border-amber-200/80">
+                        <span className="text-[11px] text-amber-800 block">Historical Logistics Expenses</span>
+                        <span className="text-base font-black text-amber-700">
+                          {formatINR(logisticsTotal)}
+                        </span>
+                        <span className="block text-[10px] text-amber-700 mt-0.5">
+                          Paid: {formatINR(logisticsPaid)} &bull; Due: {formatINR(logisticsDue)}
+                        </span>
+                      </div>
+                    )}
+                    <div className="p-3 bg-teal-50/60 rounded-xl border border-teal-200/80">
+                      <span className="text-[11px] text-[#0F766E] block">
+                        {logisticsTotal > 0 ? 'Total Historical Landed Cost' : 'Inventory Purchase Value'}
+                      </span>
                       <span className="text-base font-black text-[#0F766E]">
                         {formatINR(total)}
                       </span>
-                    </div>
-                    <div className="p-3 bg-emerald-50/50 rounded-xl border border-emerald-100">
-                      <span className="text-[11px] text-emerald-700 block">Paid Settled</span>
-                      <span className="text-base font-black text-emerald-700">
-                        {formatINR(paid)}
+                      <span className="block text-[10px] text-[#64748B] mt-0.5">
+                        Rate: {formatINR(selectedPurchase.averageCostPerUnit ?? (selectedPurchase.quantity > 0 ? total / selectedPurchase.quantity : selectedPurchase.rate), true)} / {selectedPurchase.unit || 'Quintal'}
                       </span>
                     </div>
-                    <div className="p-3 bg-amber-50/50 rounded-xl border border-amber-100">
-                      <span className="text-[11px] text-amber-700 block">Due Balance</span>
-                      <span className="text-base font-black text-amber-700">
-                        {formatINR(due)}
-                      </span>
+                  </div>
+
+                  {/* Separate Farmer Payment vs Logistics Payment Allocations */}
+                  <div className="grid grid-cols-1 gap-3 text-xs">
+                    {/* Farmer Payment Card */}
+                    <div className="p-3.5 rounded-xl border border-emerald-200/80 bg-emerald-50/30 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 block">
+                            Farmer Payment Allocation
+                          </span>
+                          <span className="font-bold text-[#1F2937]">
+                            {selectedPurchase.farmerName || 'Farmer'} &bull; Txn {selectedPurchase.purchaseId}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] ${getPaymentStatusBadgeClasses(payStatus)}`}>
+                            {payStatus}
+                          </span>
+                          {!isPurchaseCancelledOrRejected &&
+                            selectedPurchase.status !== 'Draft' &&
+                            due > 0.001 &&
+                            farmerPaymentInfo?.ledgerId && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openSettleDialog({
+                                    ledgerId: farmerPaymentInfo.ledgerId,
+                                    label: 'Farmer Payment',
+                                    partyName: selectedPurchase.farmerName || 'Farmer',
+                                    maxAmount: due,
+                                    defaultMode: farmerPaymentInfo.paymentMode || 'NEFT / RTGS',
+                                  })
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-[#0F766E] text-white text-[11px] font-semibold hover:bg-[#115E59] cursor-pointer"
+                              >
+                                Record Payment
+                              </button>
+                            )}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-[#64748B]">
+                        <div>
+                          <span className="block">Product Amount</span>
+                          <span className="font-bold text-[#1F2937]">{formatINR(farmerPayable)}</span>
+                        </div>
+                        <div>
+                          <span className="block">Paid / Due</span>
+                          <span className="font-semibold text-emerald-700">{formatINR(paid)}</span> /{' '}
+                          <span className="font-semibold text-amber-700">{formatINR(due)}</span>
+                        </div>
+                        <div>
+                          <span className="block">Payment Date</span>
+                          <span className="font-medium text-[#1F2937]">
+                            {farmerPaymentInfo?.paymentDate
+                              ? formatDate(farmerPaymentInfo.paymentDate)
+                              : formatDate(selectedPurchase.expectedPaymentDate)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="block">Payment Mode</span>
+                          <span className="font-medium text-[#1F2937]">
+                            {farmerPaymentInfo?.paymentMode || 'Bank Transfer (NEFT/RTGS)'}
+                          </span>
+                        </div>
+                      </div>
                     </div>
+
+                    {/* Logistics Payments Card */}
+                    {logisticsItems.length > 0 && (
+                      <div className="p-3.5 rounded-xl border border-amber-200/80 bg-amber-50/30 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 block">
+                            Logistics &amp; Service Provider Payments ({logisticsItems.length})
+                          </span>
+                          <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] ${getPaymentStatusBadgeClasses(logisticsStatus)}`}>
+                            {logisticsStatus}
+                          </span>
+                        </div>
+                        <div className="space-y-2">
+                          {logisticsItems.map((item, idx) => (
+                            <div
+                              key={item.ledgerId || `${item.expenseType}-${idx}`}
+                              className="p-2.5 rounded-lg bg-white border border-amber-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                            >
+                              <div className="space-y-0.5">
+                                <div className="font-bold text-[#1F2937]">
+                                  {item.recipientName || 'Pending Transporter Assignment'}
+                                </div>
+                                <div className="text-[11px] text-[#64748B]">
+                                  {item.expenseType} &bull; Mode: {item.paymentMode || 'Cash'} &bull;{' '}
+                                  {item.paymentDate ? `Date: ${formatDate(item.paymentDate)}` : 'Scheduled'}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2.5">
+                                <div className="text-right">
+                                  <div className="font-bold text-[#1F2937]">{formatINR(item.expenseAmount)}</div>
+                                  {!isPurchaseCancelledOrRejected && item.outstandingAmount > 0 && (
+                                    <div className="text-[10px] text-amber-700">Due: {formatINR(item.outstandingAmount)}</div>
+                                  )}
+                                </div>
+                                <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] ${getPaymentStatusBadgeClasses(item.paymentStatus)}`}>
+                                  {item.paymentStatus}
+                                </span>
+                                {!isPurchaseCancelledOrRejected &&
+                                  selectedPurchase.status !== 'Draft' &&
+                                  item.ledgerId &&
+                                  item.outstandingAmount > 0.001 && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        openSettleDialog({
+                                          ledgerId: item.ledgerId,
+                                          label: item.expenseType || 'Logistics Payment',
+                                          partyName: item.recipientName || 'Transporter',
+                                          maxAmount: item.outstandingAmount,
+                                          defaultMode: item.paymentMode || 'Cash',
+                                        })
+                                      }
+                                      className="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-semibold hover:bg-amber-700 cursor-pointer"
+                                    >
+                                      Pay
+                                    </button>
+                                  )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Quick Inline Settlement Sub-form */}
+                    {settlingTarget && (
+                      <form
+                        onSubmit={handleSubmitQuickSettle}
+                        className="p-3.5 rounded-xl border border-[#0F766E]/30 bg-teal-50/40 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-[#0F766E] text-xs">
+                            Record {settlingTarget.label} → {settlingTarget.partyName}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSettlingTarget(null)}
+                            className="text-xs text-[#64748B] hover:text-[#1F2937] cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <input
+                            type="number"
+                            min="0.01"
+                            step="0.01"
+                            max={settlingTarget.maxAmount}
+                            value={settleForm.amount}
+                            onChange={(e) => setSettleForm((f) => ({ ...f, amount: e.target.value }))}
+                            placeholder="Amount (₹)"
+                            className="px-2.5 py-1.5 text-xs rounded-lg border border-[#E2E8F0] bg-white"
+                            required
+                          />
+                          <select
+                            value={settleForm.paymentMode}
+                            onChange={(e) => setSettleForm((f) => ({ ...f, paymentMode: e.target.value }))}
+                            className="px-2.5 py-1.5 text-xs rounded-lg border border-[#E2E8F0] bg-white"
+                          >
+                            <option value="Bank Transfer (NEFT/RTGS)">Bank Transfer (NEFT/RTGS)</option>
+                            <option value="UPI">UPI</option>
+                            <option value="Cash">Cash</option>
+                            <option value="Cheque">Cheque</option>
+                          </select>
+                          <input
+                            type="text"
+                            value={settleForm.referenceNo}
+                            onChange={(e) => setSettleForm((f) => ({ ...f, referenceNo: e.target.value }))}
+                            placeholder="UTR / Receipt Ref (optional)"
+                            className="px-2.5 py-1.5 text-xs rounded-lg border border-[#E2E8F0] bg-white"
+                          />
+                        </div>
+                        <div className="flex justify-end">
+                          <button
+                            type="submit"
+                            disabled={isSettlingPayment}
+                            className="px-3.5 py-1.5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
+                          >
+                            {isSettlingPayment ? 'Saving Payment...' : 'Confirm Payment'}
+                          </button>
+                        </div>
+                      </form>
+                    )}
                   </div>
 
                   {/* Payment History Installments Table */}
                   {history.length > 0 && (
                     <div className="space-y-1.5 pt-1">
                       <span className="font-bold text-xs text-[#1F2937] block">
-                        Payment Installments History ({history.length}):
+                        All Payment Installments ({history.length}):
                       </span>
-                      <div className="max-h-32 overflow-y-auto rounded-xl border border-[#E2E8F0] bg-slate-50/50">
+                      <div className="max-h-36 overflow-y-auto rounded-xl border border-[#E2E8F0] bg-slate-50/50">
                         <table className="w-full text-left text-xs">
                           <thead className="bg-slate-100 text-[#64748B] border-b border-[#E2E8F0] text-[11px]">
                             <tr>
                               <th className="px-2.5 py-1">Receipt ID</th>
+                              <th className="px-2.5 py-1">Recipient</th>
                               <th className="px-2.5 py-1">Date</th>
                               <th className="px-2.5 py-1">Mode</th>
                               <th className="px-2.5 py-1 text-right">Amount Paid</th>
@@ -1334,6 +1632,10 @@ export const SalesHistoryPage = () => {
                               <tr key={h.id || idx}>
                                 <td className="px-2.5 py-1 font-mono text-[#0F766E] font-bold">
                                   {h.paymentCode || `PAY-${idx + 1}`}
+                                </td>
+                                <td className="px-2.5 py-1">
+                                  <span className="font-medium text-[#1F2937]">{h.partyName || '—'}</span>
+                                  <span className="block text-[10px] text-[#64748B]">{h.partyCategory || 'Farmer'}</span>
                                 </td>
                                 <td className="px-2.5 py-1 whitespace-nowrap">
                                   {String(h.paymentDate || h.createdAt || '').slice(0, 10)}
@@ -1407,13 +1709,13 @@ export const SalesHistoryPage = () => {
                     </div>
                   </div>
 
-                  {/* Charges */}
+                  {/* Cost Composition */}
                   <div className="p-3 bg-slate-50 rounded-xl space-y-1.5 text-xs">
                     <span className="font-bold text-[#64748B] uppercase tracking-wider block text-[10px]">
                       Cost Composition
                     </span>
                     <div className="flex justify-between text-[#64748B]">
-                      <span>Crop Subtotal:</span>
+                      <span>Crop Subtotal (Farmer Payable):</span>
                       <span className="font-semibold text-[#1F2937]">
                         {formatINR(
                           selectedPurchase.subtotal ??
@@ -1421,20 +1723,17 @@ export const SalesHistoryPage = () => {
                         )}
                       </span>
                     </div>
-                    <div className="flex justify-between text-[#64748B]">
-                      <span>Transport / Loading / Other Surcharges:</span>
-                      <span className="font-semibold text-[#1F2937]">
-                        {formatINR(
-                          selectedPurchase.additionalCharges ??
-                            (Number(selectedPurchase.transportation) || 0) +
-                              (Number(selectedPurchase.loading) || 0) +
-                              (Number(selectedPurchase.otherCharges) || 0)
-                        )}
-                      </span>
-                    </div>
+                    {logisticsTotal > 0 && (
+                      <div className="flex justify-between text-[#64748B]">
+                        <span>Historical Logistics Expenses:</span>
+                        <span className="font-semibold text-[#1F2937]">
+                          {formatINR(logisticsTotal)}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex justify-between text-[#0F766E] font-medium pt-1 border-t border-slate-200">
                       <span>
-                        Calculated Landed Cost per {selectedPurchase.unit || 'Quintal'}:
+                        Inventory Cost per {selectedPurchase.unit || 'Quintal'}:
                       </span>
                       <span className="font-bold">
                         {formatINR(
@@ -1480,12 +1779,13 @@ export const SalesHistoryPage = () => {
                             { label: 'Purchase Date', value: selectedPurchase.purchaseDate || '—' },
                             { label: 'Status', value: selectedPurchase.status || '—' },
                             { label: 'Farmer Mobile', value: selectedPurchase.farmerMobile || '—' },
-                            { label: 'Payment Status', value: selectedPurchase.paymentStatus || '—' },
-                            { label: 'Subtotal', value: formatINR(Number(selectedPurchase.quantity || 0) * Number(selectedPurchase.rate || 0)) },
-                            { label: 'Additional Charges', value: formatINR(selectedPurchase.additionalCharges ?? ((Number(selectedPurchase.transportation) || 0) + (Number(selectedPurchase.loading) || 0) + (Number(selectedPurchase.otherCharges) || 0))) },
-                            { label: 'Paid Settled', value: formatINR(paid) },
-                            { label: 'Due Balance', value: formatINR(due) },
-                            { label: 'Total Amount', value: formatINR(total) },
+                            { label: 'Farmer Payment Status', value: payStatus },
+                            { label: 'Logistics Payment Status', value: logisticsStatus },
+                            { label: 'Farmer Payable (Subtotal)', value: formatINR(farmerPayable) },
+                            { label: 'Logistics Expenses', value: formatINR(logisticsTotal) },
+                            { label: 'Farmer Paid Settled', value: formatINR(paid) },
+                            { label: 'Farmer Due Balance', value: formatINR(due) },
+                            { label: 'Total Landed Cost', value: formatINR(total) },
                           ],
                           items: [
                             {

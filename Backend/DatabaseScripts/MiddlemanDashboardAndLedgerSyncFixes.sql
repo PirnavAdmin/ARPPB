@@ -1041,11 +1041,11 @@ BEGIN
     SELECT
         COALESCE(SUM(CASE WHEN LOWER(`party_category`) IN ('vendor', 'customer') AND LOWER(COALESCE(`status`, '')) NOT IN ('paid', 'cancelled')
             THEN `outstanding_amount` ELSE 0.00 END), 0.00),
-        COALESCE(SUM(CASE WHEN LOWER(`party_category`) = 'farmer' AND LOWER(COALESCE(`status`, '')) NOT IN ('paid', 'cancelled')
+        COALESCE(SUM(CASE WHEN LOWER(`party_category`) IN ('farmer', 'logistics', 'transporter', 'service provider') AND LOWER(COALESCE(`status`, '')) NOT IN ('paid', 'cancelled')
             THEN `outstanding_amount` ELSE 0.00 END), 0.00),
         COALESCE(SUM(CASE WHEN LOWER(`party_category`) IN ('vendor', 'customer')
             THEN `settled_amount` ELSE 0.00 END), 0.00),
-        COALESCE(SUM(CASE WHEN LOWER(`party_category`) = 'farmer'
+        COALESCE(SUM(CASE WHEN LOWER(`party_category`) IN ('farmer', 'logistics', 'transporter', 'service provider')
             THEN `settled_amount` ELSE 0.00 END), 0.00)
       INTO v_expected_receivables, v_expected_payables, v_amount_received, v_amount_paid
       FROM `middleman_ledger`

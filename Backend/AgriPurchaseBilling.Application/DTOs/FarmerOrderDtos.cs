@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace AgriPurchaseBilling.Application.DTOs
 {
@@ -91,10 +92,15 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string Unit { get; set; } = "Quintals";
         public decimal UnitPrice { get; set; }
         public decimal Subtotal { get; set; }
-        public decimal Discount { get; set; }
-        public decimal Tax { get; set; }
-        public decimal DeliveryCharges { get; set; }
-        public decimal OtherCharges { get; set; }
+        public decimal FarmerPayable { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public decimal? Discount { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public decimal? Tax { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public decimal? DeliveryCharges { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public decimal? OtherCharges { get; set; }
         public decimal TotalAmount { get; set; }
         public decimal AmountReceived { get; set; }
         public DateTime OrderDate { get; set; }

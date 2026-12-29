@@ -190,9 +190,16 @@ namespace AgriPurchaseBilling.Api.Controllers
                 return BadRequest(new { success = false, message = "Payment amount must be greater than zero." });
             }
 
-            var entry = await _ledgerService.SettleAsync(numId, request, userId);
-            if (entry == null) return NotFound(new { success = false, message = $"Ledger entry '{id}' not found." });
-            return Ok(new { success = true, message = "Ledger entry settled successfully.", data = entry });
+            try
+            {
+                var entry = await _ledgerService.SettleAsync(numId, request, userId);
+                if (entry == null) return NotFound(new { success = false, message = $"Ledger entry '{id}' not found." });
+                return Ok(new { success = true, message = "Ledger entry settled successfully.", data = entry });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
+            }
         }
 
         /// <summary>

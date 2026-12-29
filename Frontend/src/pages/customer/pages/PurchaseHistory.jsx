@@ -89,7 +89,10 @@ export function PurchaseHistory() {
       });
       const el = document.getElementById('arppb-invoice-offscreen-body');
       const { exportInvoiceElementToPdf } = await import('../utils/customerInvoicePdf');
-      await exportInvoiceElementToPdf(el, buildSafeInvoiceFilename(invoiceOrder.orderId || orderCode));
+      await exportInvoiceElementToPdf(
+        el,
+        buildSafeInvoiceFilename(invoiceOrder.displayOrderId || invoiceOrder.orderId || orderCode)
+      );
     } catch (err) {
       console.error('Failed to download invoice:', err);
     } finally {

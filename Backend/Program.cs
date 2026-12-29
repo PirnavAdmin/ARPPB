@@ -100,6 +100,8 @@ builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 builder.Services.AddScoped<IOtpRepository, OtpRepository>();
 builder.Services.AddScoped<IFarmerProfileRepository, FarmerProfileRepository>();
 builder.Services.AddScoped<IVendorProfileRepository, VendorProfileRepository>();
+builder.Services.Configure<AgriPurchaseBilling.Application.Configuration.MarketplaceRadiusOptions>(
+    builder.Configuration.GetSection(AgriPurchaseBilling.Application.Configuration.MarketplaceRadiusOptions.SectionName));
 builder.Services.AddScoped<ICustomerMarketplaceRepository, CustomerMarketplaceRepository>();
 builder.Services.AddScoped<ICustomerPurchaseHistoryRepository, CustomerPurchaseHistoryRepository>();
 builder.Services.AddScoped<ICustomerNotificationRepository, CustomerNotificationRepository>();

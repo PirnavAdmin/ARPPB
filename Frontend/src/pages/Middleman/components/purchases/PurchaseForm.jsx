@@ -2,11 +2,11 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Calendar, MapPin, Send, Save, Loader2 } from 'lucide-react';
 import { FarmerSelector } from './FarmerSelector';
 import { PurchaseProductDetails } from './PurchaseProductDetails';
-import { PurchaseCharges } from './PurchaseCharges';
 import { PurchaseSummary } from './PurchaseSummary';
 import { FormField } from '../common/FormField';
 import { calculatePurchaseTotals } from '../../../../utils/middleman/calculations';
 import { validatePurchaseForm } from '../../../../utils/middleman/validation';
+import { formatINR } from '../../../../utils/middleman/formatters';
 
 const getTodayIso = () => new Date().toISOString().slice(0, 10);
 const getDefaultDueIso = () => new Date(Date.now() + 14 * 24 * 3600 * 1000).toISOString().slice(0, 10);
@@ -29,9 +29,6 @@ export const PurchaseForm = ({
         quantity: draft.quantity ? String(draft.quantity) : '',
         unit: draft.unit || 'Quintal',
         rate: draft.rate ? String(draft.rate) : '',
-        transportation: draft.transportation ? String(draft.transportation) : '',
-        loading: draft.loading ? String(draft.loading) : '',
-        otherCharges: draft.otherCharges ? String(draft.otherCharges) : '',
         purchaseDate: draft.purchaseDate ? String(draft.purchaseDate).slice(0, 10) : today,
         expectedPaymentDate: draft.expectedPaymentDate ? String(draft.expectedPaymentDate).slice(0, 10) : defaultDueDate,
         pickupLocation: draft.pickupLocation || '',
@@ -47,9 +44,6 @@ export const PurchaseForm = ({
       quantity: '',
       unit: 'Quintal',
       rate: '',
-      transportation: '',
-      loading: '',
-      otherCharges: '',
       purchaseDate: today,
       expectedPaymentDate: defaultDueDate,
       pickupLocation: '',
@@ -58,11 +52,30 @@ export const PurchaseForm = ({
     };
   };
 
+  const buildInitialFarmerPayment = (draft = null) => {
+    const today = getTodayIso();
+    const fp = draft?.farmerPayment;
+    return {
+      paymentStatus:
+        fp?.paymentStatus && String(fp.paymentStatus).toLowerCase() === 'paid'
+          ? 'Paid'
+          : 'Pending',
+      paymentDate: fp?.paymentDate
+        ? String(fp.paymentDate).slice(0, 10)
+        : draft?.expectedPaymentDate
+        ? String(draft.expectedPaymentDate).slice(0, 10)
+        : today,
+      paymentMode: fp?.paymentMode || 'Bank Transfer (NEFT/RTGS)',
+    };
+  };
+
   const [formData, setFormData] = useState(() => buildFormState(initialDraft));
+  const [farmerPayment, setFarmerPayment] = useState(() => buildInitialFarmerPayment(initialDraft));
 
   useEffect(() => {
     if (initialDraft) {
       setFormData(buildFormState(initialDraft));
+      setFarmerPayment(buildInitialFarmerPayment(initialDraft));
       setErrors({});
     }
   }, [initialDraft]);
@@ -118,11 +131,8 @@ export const PurchaseForm = ({
     return calculatePurchaseTotals({
       quantity: formData.quantity,
       rate: formData.rate,
-      transportation: formData.transportation,
-      loading: formData.loading,
-      otherCharges: formData.otherCharges,
     });
-  }, [formData.quantity, formData.rate, formData.transportation, formData.loading, formData.otherCharges]);
+  }, [formData.quantity, formData.rate]);
 
   const handleSubmit = async (e, isDraft = false) => {
     e?.preventDefault();
@@ -144,12 +154,19 @@ export const PurchaseForm = ({
       quantity: Number(formData.quantity) || 0,
       rate: Number(formData.rate) || 0,
       subtotal: totals.subtotal,
-      transportation: totals.transportation,
-      loading: totals.loading,
-      otherCharges: totals.otherCharges,
-      additionalCharges: totals.additionalCharges,
-      totalAmount: totals.totalAmount,
+      farmerPayableAmount: totals.farmerPayable,
+      transportation: 0,
+      loading: 0,
+      otherCharges: 0,
+      additionalCharges: 0,
+      totalAmount: totals.subtotal,
       averageCostPerUnit: totals.averageCostPerUnit,
+      farmerPayment: {
+        paymentStatus: farmerPayment.paymentStatus,
+        paymentDate: farmerPayment.paymentDate || null,
+        paymentMode: farmerPayment.paymentMode,
+      },
+      logisticsAllocations: null,
     };
 
     setSubmittingMode(isDraft ? 'draft' : 'submit');
@@ -193,18 +210,10 @@ export const PurchaseForm = ({
         />
       </div>
 
-      {/* 3. Additional Charges Section */}
+      {/* 3. Transaction Timeline & Pickup Location */}
       <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
         <h3 className="text-sm font-bold uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
-          3. Landed Logistics &amp; Surcharges
-        </h3>
-        <PurchaseCharges formData={formData} onChange={handleChange} />
-      </div>
-
-      {/* 4. Transaction Dates & Logistics Details */}
-      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
-        <h3 className="text-sm font-bold uppercase tracking-wider text-[#0F766E] border-b border-[#E2E8F0] pb-2">
-          4. Transaction Timeline &amp; Delivery Logistics
+          3. Transaction Timeline &amp; Delivery Details
         </h3>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -271,14 +280,90 @@ export const PurchaseForm = ({
         </FormField>
       </div>
 
+      {/* 4. Farmer Payment Details */}
+      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-[#0F766E]">
+            4. Farmer Payment Details
+          </h3>
+          <span className="text-[11px] text-[#64748B]">
+            Payable strictly equals agricultural produce subtotal
+          </span>
+        </div>
+
+        <div className="p-4 rounded-xl border border-emerald-200/80 bg-emerald-50/30 space-y-3">
+          <div className="flex items-center justify-between border-b border-emerald-200/60 pb-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+              Farmer Payment
+            </span>
+            <span className="text-xs font-black text-emerald-700">
+              {formatINR(totals.farmerPayable)}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+            <div>
+              <span className="text-[11px] text-[#64748B] block">Farmer Name</span>
+              <span className="font-semibold text-[#1F2937]">
+                {selectedFarmer ? selectedFarmer.name : 'Select a farmer above'}
+              </span>
+            </div>
+            <div>
+              <span className="text-[11px] text-[#64748B] block">Purchase Transaction ID</span>
+              <span className="font-mono font-semibold text-[#0F766E]">
+                {initialDraft?.purchaseId || 'Auto-assigned on submit'}
+              </span>
+            </div>
+            <div>
+              <span className="text-[11px] text-[#64748B] block">Product Amount</span>
+              <span className="font-bold text-[#1F2937]">{formatINR(totals.farmerPayable)}</span>
+            </div>
+            <FormField label="Payment Status" name="farmerPaymentStatus">
+              <select
+                value={farmerPayment.paymentStatus}
+                onChange={(e) =>
+                  setFarmerPayment((prev) => ({ ...prev, paymentStatus: e.target.value }))
+                }
+                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#E2E8F0] bg-white font-medium"
+              >
+                <option value="Pending">Pending (Payable Due)</option>
+                <option value="Paid">Paid</option>
+              </select>
+            </FormField>
+
+            <FormField label="Payment Date" name="farmerPaymentDate">
+              <input
+                type="date"
+                value={farmerPayment.paymentDate}
+                onChange={(e) =>
+                  setFarmerPayment((prev) => ({ ...prev, paymentDate: e.target.value }))
+                }
+                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#E2E8F0] bg-white"
+              />
+            </FormField>
+
+            <FormField label="Payment Mode" name="farmerPaymentMode">
+              <select
+                value={farmerPayment.paymentMode}
+                onChange={(e) =>
+                  setFarmerPayment((prev) => ({ ...prev, paymentMode: e.target.value }))
+                }
+                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#E2E8F0] bg-white font-medium"
+              >
+                <option value="Bank Transfer (NEFT/RTGS)">Bank Transfer (NEFT/RTGS)</option>
+                <option value="UPI">UPI</option>
+                <option value="Cash">Cash</option>
+                <option value="Cheque">Cheque</option>
+              </select>
+            </FormField>
+          </div>
+        </div>
+      </div>
+
       {/* 5. Live Calculation Summary */}
       <PurchaseSummary
         subtotal={totals.subtotal}
-        transportation={totals.transportation}
-        loading={totals.loading}
-        otherCharges={totals.otherCharges}
-        totalAmount={totals.totalAmount}
-        averageCostPerUnit={totals.averageCostPerUnit}
+        rate={formData.rate}
         unit={formData.unit}
       />
 

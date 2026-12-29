@@ -290,14 +290,22 @@ export function mapBackendConfirmationToUiConfirmation(dto = {}, customerId = ''
 
   const rawId = dto.id;
   const id = dto.confirmationCode || (typeof rawId === 'number' ? `OTP-${String(rawId).padStart(4, '0')}` : String(rawId));
-  const transactionId = dto.transactionId || `TXN-${rawId}`;
-  const orderId = dto.orderId || `ORD-${rawId}`;
-  const product = dto.product || 'Agri Commodity';
-  const unit = dto.unit || 'Kg';
-  const quantity = typeof dto.quantity === 'string' ? dto.quantity : `${dto.quantity || 1} ${unit}`;
-  const unitPrice = Number(dto.unitPrice) || 0;
-  const totalAmount = Number(dto.totalAmount) || 0;
-  const requestDate = dto.requestDate ? dto.requestDate.replace('T', ' ').slice(0, 19) : '';
+  const transactionId = dto.transactionId || dto.TransactionId || `TXN-${rawId}`;
+  const orderId = dto.orderId || dto.OrderId || `ORD-${rawId}`;
+  const displayOrderId = dto.displayOrderId || dto.DisplayOrderId || null;
+  const product =
+    dto.product ||
+    dto.productName ||
+    dto.ProductName ||
+    dto.cropName ||
+    '—';
+  const unit = dto.unit || dto.Unit || 'Kg';
+  const rawQty = dto.quantity ?? dto.Quantity ?? 1;
+  const quantity = typeof rawQty === 'string' ? rawQty : `${rawQty} ${unit}`;
+  const unitPrice = Number(dto.unitPrice ?? dto.UnitPrice ?? dto.pricePerUnit ?? dto.sellingRate ?? 0) || 0;
+  const totalAmount = Number(dto.totalAmount ?? dto.TotalAmount ?? dto.totalRevenue ?? 0) || 0;
+  const rawReqDate = dto.requestDate || dto.RequestDate || dto.orderDate || dto.submittedAt || dto.createdAt || '';
+  const requestDate = rawReqDate ? String(rawReqDate).replace('T', ' ').slice(0, 19) : '';
   const otpStatus = dto.otpStatus === 'Verified' ? 'Confirmed' : dto.otpStatus || 'Pending';
   const isActiveStatus = otpStatus === 'Pending' || otpStatus === 'Sent';
   const sellerName = dto.sellerName || 'Verified Vendor';
@@ -321,7 +329,7 @@ export function mapBackendConfirmationToUiConfirmation(dto = {}, customerId = ''
     ? dto.auditHistory
     : [
         {
-          timestamp: requestDate || '2026-11-23 00:00:00',
+          timestamp: requestDate || '',
           status: otpStatus,
           note: `Confirmation request in status ${otpStatus}.`,
         },
@@ -333,7 +341,7 @@ export function mapBackendConfirmationToUiConfirmation(dto = {}, customerId = ''
     confirmationCode: dto.confirmationCode || id,
     transactionId,
     orderId,
-    displayOrderId: dto.displayOrderId || dto.DisplayOrderId || null,
+    displayOrderId,
     otpScope,
     sellerName,
     sellerSummary,

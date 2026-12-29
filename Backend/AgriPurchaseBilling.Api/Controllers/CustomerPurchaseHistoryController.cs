@@ -48,6 +48,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             if (result.Success && result.Data != null)
             {
                 var farmerLinkIdsByItem = new Dictionary<CustomerPurchaseHistoryItemDto, long>();
+                var farmerSellIdsByItem = new Dictionary<CustomerPurchaseHistoryItemDto, long>();
                 if (query.Page == 1)
                 {
                     var db = HttpContext.RequestServices.GetRequiredService<AppDbContext>();
@@ -92,6 +93,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                                 TotalAmount = s.TotalAmount
                             };
                             farmerLinkIdsByItem[item] = f.LinkId;
+                            farmerSellIdsByItem[item] = s.Id;
                             result.Data.Items.Add(item);
                         }
                         result.Data.TotalCount += farmerRows.Count;
@@ -107,6 +109,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                         customerUserId,
                         result.Data.Items,
                         farmerLinkIdsByItem,
+                        farmerSellIdsByItem,
                         cancellationToken);
                 }
             }
@@ -184,6 +187,7 @@ namespace AgriPurchaseBilling.Api.Controllers
             long customerUserId,
             IReadOnlyList<CustomerPurchaseHistoryItemDto> items,
             IReadOnlyDictionary<CustomerPurchaseHistoryItemDto, long> farmerLinkIdsByItem,
+            IReadOnlyDictionary<CustomerPurchaseHistoryItemDto, long> farmerSellIdsByItem,
             CancellationToken ct)
         {
             var db = HttpContext.RequestServices.GetRequiredService<AppDbContext>();
@@ -237,12 +241,15 @@ namespace AgriPurchaseBilling.Api.Controllers
 
             foreach (var item in items)
             {
-                if (farmerLinkIdsByItem.TryGetValue(item, out long linkId))
+                if (farmerLinkIdsByItem.TryGetValue(item, out long linkId) &&
+                    farmerCodes.TryGetValue(linkId, out var legacyFarmerCode))
                 {
-                    if (farmerCodes.TryGetValue(linkId, out var farmerCode))
-                    {
-                        item.DisplayOrderId = farmerCode;
-                    }
+                    item.DisplayOrderId = legacyFarmerCode;
+                }
+                else if (farmerSellIdsByItem.TryGetValue(item, out long sellId) &&
+                    farmerCodes.TryGetValue(sellId, out var farmerCode))
+                {
+                    item.DisplayOrderId = farmerCode;
                 }
                 else if (vpCodes.TryGetValue(item.SaleId, out var vpCode))
                 {
