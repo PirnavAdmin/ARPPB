@@ -37,6 +37,12 @@ namespace AgriPurchaseBilling.Application.DTOs
         /// </summary>
         public string? SortBy { get; set; } = "newest";
 
+        /// <summary>
+        /// Optional delivery address ID owned by the authenticated customer.
+        /// When omitted, the customer's default delivery address is used.
+        /// </summary>
+        public long? DeliveryAddressId { get; set; }
+
         public int Page { get; set; } = 1;
         public int PageSize { get; set; } = 12;
     }
@@ -98,7 +104,9 @@ namespace AgriPurchaseBilling.Application.DTOs
         public string? State { get; set; }
         public string? PinCode { get; set; }
         public string? Country { get; set; }
+        [JsonIgnore]
         public decimal? Latitude { get; set; }
+        [JsonIgnore]
         public decimal? Longitude { get; set; }
 
         [JsonPropertyName("location")]

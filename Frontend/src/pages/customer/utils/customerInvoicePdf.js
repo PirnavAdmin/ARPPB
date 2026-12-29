@@ -12,14 +12,14 @@ import { jsPDF } from 'jspdf';
 
 const A4_WIDTH_MM = 210;
 const A4_HEIGHT_MM = 297;
-const PAGE_MARGIN_X_MM = 8;
-const PAGE_TOP_MM = 8;
-const PAGE_FOOTER_RESERVE_MM = 12;
+const PAGE_MARGIN_X_MM = 6.5;
+const PAGE_TOP_MM = 6.5;
+const PAGE_FOOTER_RESERVE_MM = 11;
 const CONTENT_WIDTH_MM = A4_WIDTH_MM - PAGE_MARGIN_X_MM * 2;
 const MAX_Y_MM = A4_HEIGHT_MM - PAGE_FOOTER_RESERVE_MM;
 const CREAM_BG_RGB = [251, 250, 241]; // #FBFAF1
 const DARK_GREEN_RGB = [9, 76, 61]; // #094C3D
-const SECONDARY_RGB = [65, 91, 96]; // #415B60
+const SECONDARY_RGB = [51, 65, 85]; // #334155
 
 function fillCreamPage(pdf) {
   pdf.setFillColor(...CREAM_BG_RGB);
@@ -35,24 +35,28 @@ function drawFooterOnAllPages(pdf) {
     pdf.line(PAGE_MARGIN_X_MM, A4_HEIGHT_MM - 9.5, A4_WIDTH_MM - PAGE_MARGIN_X_MM, A4_HEIGHT_MM - 9.5);
 
     pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(7.5);
+    pdf.setFontSize(8.2);
     pdf.setTextColor(...SECONDARY_RGB);
-    pdf.text('Thank you for shopping with ARPPB Agricultural Marketplace.', PAGE_MARGIN_X_MM, A4_HEIGHT_MM - 5.2);
+    pdf.text('Thank you for shopping with ARPPB Agricultural Marketplace.', PAGE_MARGIN_X_MM, A4_HEIGHT_MM - 4.8);
 
     pdf.setFont('helvetica', 'bold');
     pdf.setTextColor(...DARK_GREEN_RGB);
     const rightText =
       totalPages > 1 ? `Original for Recipient  |  Page ${i} of ${totalPages}` : 'Original for Recipient';
-    pdf.text(rightText, A4_WIDTH_MM - PAGE_MARGIN_X_MM, A4_HEIGHT_MM - 5.2, { align: 'right' });
+    pdf.text(rightText, A4_WIDTH_MM - PAGE_MARGIN_X_MM, A4_HEIGHT_MM - 4.8, { align: 'right' });
   }
 }
 
-async function captureElementAsMm(el, pixelRatio = 2) {
+async function captureElementAsMm(el, pixelRatio = 3, explicitBg = null) {
   const rect = el.getBoundingClientRect();
   if (!rect.width || !rect.height) return null;
+  const blockBg =
+    explicitBg ||
+    el.getAttribute('data-pdf-bg') ||
+    (el.getAttribute('data-pdf-block') === 'header' ? '#094C3D' : '#FBFAF1');
   const dataUrl = await toPng(el, {
     pixelRatio,
-    backgroundColor: '#FBFAF1',
+    backgroundColor: blockBg,
     cacheBust: true,
     skipFonts: false,
   });
@@ -125,7 +129,7 @@ export async function exportInvoiceElementToPdf(
 
   fillCreamPage(pdf);
   let cursorY = PAGE_TOP_MM;
-  const sectionGapMm = 2.8;
+  const sectionGapMm = 2.2;
   const tableHeaderCache = new Map();
 
   for (const block of blocks) {
@@ -256,7 +260,7 @@ export async function exportInvoiceElementToPdf(
       cursorY = PAGE_TOP_MM;
     }
 
-    const shot = await captureElementAsMm(block, 2);
+    const shot = await captureElementAsMm(block, 3);
     if (!shot) continue;
 
     // Header sits flush top; subsequent blocks keep clean breathing room

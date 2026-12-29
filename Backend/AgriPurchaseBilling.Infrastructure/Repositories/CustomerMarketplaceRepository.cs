@@ -1,6 +1,7 @@
+using System.Data;
+using System.Data.Common;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
-using AgriPurchaseBilling.Domain.Enums;
 using AgriPurchaseBilling.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,195 +20,202 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
 
         private static readonly TimeZoneInfo BusinessTimeZone = ResolveBusinessTimeZone();
 
-        public async Task<List<CustomerMarketplaceCategoryDto>> GetCategoriesAsync(
+        public async Task<CustomerResolvedLocationResult> ResolveCustomerLocationAsync(
+            long customerUserId,
+            long? deliveryAddressId = null,
             CancellationToken cancellationToken = default)
         {
-            var categories = await BuildEligibleBaseQuery(inStockOnly: true)
-                .Where(x => x.Category.Trim().Length > 0)
-                .GroupBy(x => x.Category)
-                .Select(g => new CustomerMarketplaceCategoryDto
+            var conn = _context.Database.GetDbConnection();
+            bool openedHere = conn.State != ConnectionState.Open;
+            if (openedHere) await conn.OpenAsync(cancellationToken);
+
+            try
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "CALL sp_customer_marketplace_resolve_location(@p_uid, @p_addr_id);";
+                AddParam(cmd, "@p_uid", customerUserId);
+                AddParam(cmd, "@p_addr_id", deliveryAddressId.HasValue && deliveryAddressId.Value > 0 ? deliveryAddressId.Value : DBNull.Value);
+
+                await using var r = await cmd.ExecuteReaderAsync(cancellationToken);
+                if (!await r.ReadAsync(cancellationToken))
                 {
-                    Category = g.Key,
-                    ProductCount = g.Count()
-                })
-                .OrderBy(c => c.Category)
-                .ToListAsync(cancellationToken);
+                    return new CustomerResolvedLocationResult("ADDRESS_NOT_FOUND", null, null, null);
+                }
+
+                string status = r["status"]?.ToString() ?? "ADDRESS_NOT_FOUND";
+                long? addrId = r["address_id"] == DBNull.Value ? null : Convert.ToInt64(r["address_id"]);
+                double? lat = r["latitude"] == DBNull.Value ? null : Convert.ToDouble(r["latitude"]);
+                double? lng = r["longitude"] == DBNull.Value ? null : Convert.ToDouble(r["longitude"]);
+
+                return new CustomerResolvedLocationResult(status, addrId, lat, lng);
+            }
+            finally
+            {
+                if (openedHere && conn.State == ConnectionState.Open) await conn.CloseAsync();
+            }
+        }
+
+        public async Task<List<CustomerMarketplaceCategoryDto>> GetCategoriesAsync(
+            double customerLatitude,
+            double customerLongitude,
+            double maxRadiusKm,
+            CancellationToken cancellationToken = default)
+        {
+            DateTime todayBusinessDate = GetBusinessTodayDate(DateTime.UtcNow);
+            var categories = new List<CustomerMarketplaceCategoryDto>();
+
+            var conn = _context.Database.GetDbConnection();
+            bool openedHere = conn.State != ConnectionState.Open;
+            if (openedHere) await conn.OpenAsync(cancellationToken);
+
+            try
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "CALL sp_customer_marketplace_categories_get(@p_lat, @p_lng, @p_radius, @p_today);";
+                AddParam(cmd, "@p_lat", customerLatitude);
+                AddParam(cmd, "@p_lng", customerLongitude);
+                AddParam(cmd, "@p_radius", maxRadiusKm);
+                AddParam(cmd, "@p_today", todayBusinessDate);
+
+                await using var r = await cmd.ExecuteReaderAsync(cancellationToken);
+                while (await r.ReadAsync(cancellationToken))
+                {
+                    categories.Add(new CustomerMarketplaceCategoryDto
+                    {
+                        Category = r["Category"]?.ToString() ?? string.Empty,
+                        ProductCount = Convert.ToInt32(r["ProductCount"])
+                    });
+                }
+            }
+            finally
+            {
+                if (openedHere && conn.State == ConnectionState.Open) await conn.CloseAsync();
+            }
 
             return categories;
         }
 
         public async Task<CustomerMarketplacePagedProductsDto> GetProductsAsync(
             CustomerMarketplaceProductQueryDto query,
+            double customerLatitude,
+            double customerLongitude,
+            double maxRadiusKm,
             CancellationToken cancellationToken = default)
         {
-            var filtered = BuildEligibleBaseQuery(inStockOnly: false);
+            DateTime todayBusinessDate = GetBusinessTodayDate(DateTime.UtcNow);
+            int totalCount = 0;
+            var rows = new List<MarketplaceProductProjection>();
 
-            // Apply stockStatus filter when provided; otherwise preserve existing inStockOnly behavior
-            if (!string.IsNullOrWhiteSpace(query.StockStatus))
+            var conn = _context.Database.GetDbConnection();
+            bool openedHere = conn.State != ConnectionState.Open;
+            if (openedHere) await conn.OpenAsync(cancellationToken);
+
+            try
             {
-                switch (query.StockStatus.ToLowerInvariant())
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText =
+                    "CALL sp_customer_marketplace_products_get(" +
+                    "@p_lat, @p_lng, @p_radius, @p_today, " +
+                    "@p_cat, @p_search, @p_loc, @p_dist, @p_state, " +
+                    "@p_vendor_id, @p_min_price, @p_max_price, " +
+                    "@p_stock, @p_in_stock, @p_sort, @p_page, @p_page_size);";
+
+                AddParam(cmd, "@p_lat", customerLatitude);
+                AddParam(cmd, "@p_lng", customerLongitude);
+                AddParam(cmd, "@p_radius", maxRadiusKm);
+                AddParam(cmd, "@p_today", todayBusinessDate);
+                AddParam(cmd, "@p_cat", DbStr(query.Category));
+                AddParam(cmd, "@p_search", DbStr(query.Search));
+                AddParam(cmd, "@p_loc", DbStr(query.Location));
+                AddParam(cmd, "@p_dist", DbStr(query.District));
+                AddParam(cmd, "@p_state", DbStr(query.State));
+                AddParam(cmd, "@p_vendor_id", query.VendorId.HasValue ? query.VendorId.Value : DBNull.Value);
+                AddParam(cmd, "@p_min_price", query.MinPrice.HasValue ? query.MinPrice.Value : DBNull.Value);
+                AddParam(cmd, "@p_max_price", query.MaxPrice.HasValue ? query.MaxPrice.Value : DBNull.Value);
+                AddParam(cmd, "@p_stock", DbStr(query.StockStatus));
+                AddParam(cmd, "@p_in_stock", query.InStockOnly ? 1 : 0);
+                AddParam(cmd, "@p_sort", DbStr(query.SortBy) == DBNull.Value ? "recent" : query.SortBy!);
+                AddParam(cmd, "@p_page", query.Page);
+                AddParam(cmd, "@p_page_size", query.PageSize);
+
+                await using var r = await cmd.ExecuteReaderAsync(cancellationToken);
+                if (await r.ReadAsync(cancellationToken))
                 {
-                    case "in_stock":
-                        filtered = filtered.Where(x => x.AvailableQuantity > LowStockThreshold);
-                        break;
-                    case "low_stock":
-                        filtered = filtered.Where(x => x.AvailableQuantity > 0m && x.AvailableQuantity <= LowStockThreshold);
-                        break;
-                    case "out_of_stock":
-                        filtered = filtered.Where(x => x.AvailableQuantity <= 0m);
-                        break;
-                    case "all":
-                        break;
+                    totalCount = Convert.ToInt32(r["total_count"]);
                 }
-            }
-            else if (query.InStockOnly)
-            {
-                filtered = filtered.Where(x => x.AvailableQuantity > 0m);
-            }
 
-            if (!string.IsNullOrWhiteSpace(query.Category))
-            {
-                string cat = query.Category.Trim().ToLower();
-                filtered = filtered.Where(x => x.Category.ToLower() == cat);
-            }
-
-            if (!string.IsNullOrWhiteSpace(query.Search))
-            {
-                string term = query.Search.Trim().ToLower();
-                filtered = filtered.Where(x =>
-                    x.ProductName.ToLower().Contains(term) ||
-                    x.BrandName.ToLower().Contains(term) ||
-                    x.ProductCode.ToLower().Contains(term) ||
-                    x.Category.ToLower().Contains(term) ||
-                    (x.District != null && x.District.ToLower().Contains(term)) ||
-                    (x.State != null && x.State.ToLower().Contains(term)));
-            }
-
-            if (!string.IsNullOrWhiteSpace(query.Location))
-            {
-                string loc = query.Location.Trim().ToLower();
-                filtered = filtered.Where(x =>
-                    (x.District != null && x.District.ToLower().Contains(loc)) ||
-                    (x.State != null && x.State.ToLower().Contains(loc)));
-            }
-
-            if (!string.IsNullOrWhiteSpace(query.District))
-            {
-                string dist = query.District.Trim().ToLower();
-                filtered = filtered.Where(x => x.District != null && x.District.ToLower() == dist);
-            }
-
-            if (!string.IsNullOrWhiteSpace(query.State))
-            {
-                string st = query.State.Trim().ToLower();
-                filtered = filtered.Where(x => x.State != null && x.State.ToLower() == st);
-            }
-
-            if (query.VendorId.HasValue)
-            {
-                long vid = query.VendorId.Value;
-                filtered = filtered.Where(x => x.VendorId == vid);
-            }
-
-            if (query.MinPrice.HasValue)
-            {
-                decimal minPrice = query.MinPrice.Value;
-                filtered = filtered.Where(x => x.SellingPrice >= minPrice);
-            }
-
-            if (query.MaxPrice.HasValue)
-            {
-                decimal maxPrice = query.MaxPrice.Value;
-                filtered = filtered.Where(x => x.SellingPrice <= maxPrice);
-            }
-
-            IQueryable<MarketplaceProductProjection> ordered = query.SortBy switch
-            {
-                "popular" => filtered
-                    .OrderByDescending(x => x.SoldQuantity)
-                    .ThenByDescending(x => x.AvailableQuantity)
-                    .ThenByDescending(x => x.CreatedAt)
-                    .ThenByDescending(x => x.ProductId),
-                "price_asc" => filtered.OrderBy(x => x.SellingPrice).ThenByDescending(x => x.ProductId),
-                "price_desc" => filtered.OrderByDescending(x => x.SellingPrice).ThenByDescending(x => x.ProductId),
-                _ => filtered.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.ProductId)
-            };
-
-            int totalCount;
-            List<MarketplaceProductProjection> rows;
-
-            if (query.Page == 1)
-            {
-                rows = await ordered
-                    .Take(query.PageSize + 1)
-                    .ToListAsync(cancellationToken);
-
-                if (rows.Count <= query.PageSize)
+                if (await r.NextResultAsync(cancellationToken))
                 {
-                    totalCount = rows.Count;
-                }
-                else
-                {
-                    totalCount = await filtered.CountAsync(cancellationToken);
-                    rows = rows.Take(query.PageSize).ToList();
-                }
-            }
-            else
-            {
-                totalCount = await filtered.CountAsync(cancellationToken);
-                if (totalCount == 0 || (query.Page - 1) * query.PageSize >= totalCount)
-                {
-                    int emptyTotalPages = totalCount == 0
-                        ? 0
-                        : (int)Math.Ceiling(totalCount / (double)query.PageSize);
-                    return new CustomerMarketplacePagedProductsDto
+                    while (await r.ReadAsync(cancellationToken))
                     {
-                        Items = new List<CustomerMarketplaceProductDto>(),
-                        Page = query.Page,
-                        PageSize = query.PageSize,
-                        TotalCount = totalCount,
-                        TotalPages = emptyTotalPages,
-                        HasNextPage = false,
-                        HasPreviousPage = query.Page > 1 && totalCount > 0
-                    };
+                        rows.Add(ReadProjection(r));
+                    }
                 }
-
-                rows = await ordered
-                    .Skip((query.Page - 1) * query.PageSize)
-                    .Take(query.PageSize)
-                    .ToListAsync(cancellationToken);
+            }
+            finally
+            {
+                if (openedHere && conn.State == ConnectionState.Open) await conn.CloseAsync();
             }
 
-            await ApplyMiddlemanPendingReservationsAsync(rows, cancellationToken);
-            if (query.InStockOnly)
+            if (rows.Count > 0)
             {
-                rows = rows.Where(x => x.AvailableQuantity > 0m).ToList();
+                await ApplyMiddlemanPendingReservationsAsync(rows, cancellationToken);
+                if (query.InStockOnly && string.IsNullOrWhiteSpace(query.StockStatus))
+                {
+                    rows = rows.Where(x => x.AvailableQuantity > 0m).ToList();
+                }
             }
 
             int totalPages = totalCount == 0
                 ? 0
                 : (int)Math.Ceiling(totalCount / (double)query.PageSize);
 
-            var items = rows.Select(MapToProductDto).ToList();
-
             return new CustomerMarketplacePagedProductsDto
             {
-                Items = items,
+                Items = rows.Select(MapToProductDto).ToList(),
                 Page = query.Page,
                 PageSize = query.PageSize,
                 TotalCount = totalCount,
                 TotalPages = totalPages,
                 HasNextPage = query.Page < totalPages,
-                HasPreviousPage = query.Page > 1
+                HasPreviousPage = query.Page > 1 && totalCount > 0
             };
         }
 
         public async Task<CustomerMarketplaceProductDetailDto?> GetProductByIdAsync(
             long productId,
+            double customerLatitude,
+            double customerLongitude,
+            double maxRadiusKm,
             CancellationToken cancellationToken = default)
         {
-            var row = await BuildEligibleBaseQuery(inStockOnly: false)
-                .FirstOrDefaultAsync(x => x.ProductId == productId, cancellationToken);
+            DateTime todayBusinessDate = GetBusinessTodayDate(DateTime.UtcNow);
+            MarketplaceProductProjection? row = null;
+
+            var conn = _context.Database.GetDbConnection();
+            bool openedHere = conn.State != ConnectionState.Open;
+            if (openedHere) await conn.OpenAsync(cancellationToken);
+
+            try
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "CALL sp_customer_marketplace_product_by_id_get(@p_pid, @p_lat, @p_lng, @p_radius, @p_today);";
+                AddParam(cmd, "@p_pid", productId);
+                AddParam(cmd, "@p_lat", customerLatitude);
+                AddParam(cmd, "@p_lng", customerLongitude);
+                AddParam(cmd, "@p_radius", maxRadiusKm);
+                AddParam(cmd, "@p_today", todayBusinessDate);
+
+                await using var r = await cmd.ExecuteReaderAsync(cancellationToken);
+                if (await r.ReadAsync(cancellationToken))
+                {
+                    row = ReadProjection(r);
+                }
+            }
+            finally
+            {
+                if (openedHere && conn.State == ConnectionState.Open) await conn.CloseAsync();
+            }
 
             if (row == null)
             {
@@ -233,7 +241,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 FarmerCropId = row.FarmerCropId,
                 MiddlemanInventoryId = row.MiddlemanInventoryId,
                 MiddlemanUserId = row.MiddlemanUserId,
-                VendorBusinessName = ResolveVendorBusinessName(row.ProfileBusinessName, row.UserFullName),
+                VendorBusinessName = row.SellerName,
                 PremisesAddress = string.IsNullOrWhiteSpace(row.PremisesAddress) ? null : row.PremisesAddress,
                 VillageArea = string.IsNullOrWhiteSpace(row.VillageArea) ? null : row.VillageArea,
                 Mandal = string.IsNullOrWhiteSpace(row.Mandal) ? null : row.Mandal,
@@ -241,175 +249,43 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 State = string.IsNullOrWhiteSpace(row.State) ? null : row.State,
                 PinCode = string.IsNullOrWhiteSpace(row.PinCode) ? null : row.PinCode,
                 Country = string.IsNullOrWhiteSpace(row.Country) ? null : row.Country,
-                Latitude = row.Latitude,
-                Longitude = row.Longitude,
+                Latitude = null,
+                Longitude = null,
                 CreatedAt = row.CreatedAt,
                 UpdatedAt = row.UpdatedAt
             };
         }
 
-        /// <summary>
-        /// Builds a strictly read-only base query of customer-eligible vendor products.
-        /// Excludes orphan vendor records (must join to an active Vendor user + Vendors row),
-        /// inactive vendor profiles (if profile exists), inactive products, expired products,
-        /// and optionally zero-stock products. Never selects ProductionCost, ProfitMarginPercentage,
-        /// or private user credentials.
-        /// </summary>
-        private IQueryable<MarketplaceProductProjection> BuildEligibleBaseQuery(bool inStockOnly)
+        private static MarketplaceProductProjection ReadProjection(DbDataReader r)
         {
-            DateTime todayBusinessDate = GetBusinessTodayDate(DateTime.UtcNow);
-
-            var vendorQuery = from p in _context.VendorFinishedProducts.AsNoTracking()
-                              join v in _context.Vendors.AsNoTracking() on p.VendorId equals v.Id
-                              join u in _context.Users.AsNoTracking() on v.UserId equals u.Id
-                              join vp in _context.VendorProfiles.AsNoTracking() on v.Id equals vp.VendorId into vpGroup
-                              from vp in vpGroup.DefaultIfEmpty()
-                              where u.Role == UserRole.Vendor
-                                 && u.IsActive
-                                 && (vp == null || vp.IsActive)
-                                 && p.Status != null && p.Status.ToLower() == "active"
-                                 && p.ExpiryDate >= todayBusinessDate
-                                 && (!inStockOnly || p.AvailableQuantity > 0m)
-                              select new MarketplaceProductProjection
-                              {
-                                  ProductId = p.Id,
-                                  ProductCode = p.ProductCode,
-                                  ProductName = p.ProductName,
-                                  Category = p.Category,
-                                  SourceRawMaterial = p.SourceRawMaterial,
-                                  BrandName = p.BrandName,
-                                  Packaging = p.Packaging,
-                                  AvailableQuantity = p.AvailableQuantity,
-                                  SoldQuantity = p.SoldQuantity,
-                                  Unit = p.Unit,
-                                  SellingPrice = p.SellingPrice,
-                                  Status = p.Status,
-                                  MfgDate = p.MfgDate,
-                                  ExpiryDate = (DateTime?)p.ExpiryDate,
-                                  ImageUrl = p.ImageUrl,
-                                  CreatedAt = p.CreatedAt,
-                                  UpdatedAt = p.UpdatedAt,
-                                  VendorId = v.Id,
-                                  VendorUserId = u.Id,
-                                  VendorCode = v.VendorCode,
-                                  UserFullName = u.FullName,
-                                  ProfileBusinessName = vp != null ? vp.BusinessName : null,
-                                  VendorIsVerified = vp != null && vp.IsVerified,
-                                  District = vp != null ? vp.District : null,
-                                  State = vp != null ? vp.State : null,
-                                  PremisesAddress = (string?)null,
-                                  VillageArea = (string?)null,
-                                  Mandal = (string?)null,
-                                  PinCode = (string?)null,
-                                  Country = (string?)null,
-                                  Latitude = (decimal?)null,
-                                  Longitude = (decimal?)null,
-                                  SellerType = "Vendor",
-                                  FarmerCropId = null,
-                                  MiddlemanInventoryId = null,
-                                  MiddlemanUserId = null
-                              };
-
-            var farmerQuery = from fc in _context.FarmerCrops.AsNoTracking()
-                              join f in _context.Farmers.AsNoTracking() on fc.FarmerId equals f.Id
-                              join u in _context.Users.AsNoTracking() on f.UserId equals u.Id
-                              where u.Role == UserRole.Farmer
-                                 && u.IsActive
-                                 && fc.IsActive
-                                 && fc.Status != null && (fc.Status.ToLower() == "ready to sell" || fc.Status.ToLower() == "low stock")
-                                 && fc.CropName.Trim().ToLower() != "paddy"
-                                 && fc.ExpectedSellingPrice > 0m
-                                 && (!inStockOnly || fc.AvailableQuantity > 0m)
-                              select new MarketplaceProductProjection
-                              {
-                                  ProductId = fc.Id,
-                                  ProductCode = fc.CropCode,
-                                  ProductName = fc.CropName,
-                                  Category = fc.CropCategory,
-                                  SourceRawMaterial = fc.CropVariety,
-                                  BrandName = EF.Functions.Collate(f.FarmName ?? u.FullName, "utf8mb4_unicode_ci"),
-                                  Packaging = fc.QualityGrade ?? string.Empty,
-                                  AvailableQuantity = fc.AvailableQuantity,
-                                  SoldQuantity = fc.SoldQuantity,
-                                  Unit = fc.Unit,
-                                  SellingPrice = fc.ExpectedSellingPrice,
-                                  Status = fc.Status,
-                                  MfgDate = fc.HarvestDate,
-                                  ExpiryDate = (DateTime?)null,
-                                  ImageUrl = null,
-                                  CreatedAt = fc.CreatedAt,
-                                  UpdatedAt = fc.UpdatedAt,
-                                  VendorId = 0L,
-                                  VendorUserId = u.Id,
-                                  VendorCode = f.FarmerCode,
-                                  UserFullName = u.FullName,
-                                  ProfileBusinessName = f.FarmName,
-                                  VendorIsVerified = true,
-                                  District = f.District,
-                                  State = f.State,
-                                  PremisesAddress = (string?)null,
-                                  VillageArea = (string?)null,
-                                  Mandal = (string?)null,
-                                  PinCode = (string?)null,
-                                  Country = (string?)null,
-                                  Latitude = (decimal?)null,
-                                  Longitude = (decimal?)null,
-                                  SellerType = "Farmer",
-                                  FarmerCropId = fc.Id,
-                                  MiddlemanInventoryId = null,
-                                  MiddlemanUserId = null
-                              };
-
-            var middlemanQuery = from mi in _context.MiddlemanInventories.AsNoTracking()
-                                 join u in _context.Users.AsNoTracking() on mi.MiddlemanId equals u.Id
-                                 join mp in _context.MiddlemanProfiles.AsNoTracking() on u.Id equals mp.UserId into mpGroup
-                                 from mp in mpGroup.DefaultIfEmpty()
-                                 where u.Role == UserRole.Middleman
-                                    && u.IsActive
-                                    && mi.AvailableQuantity > 0m
-                                    && mi.CropName != null && mi.CropName.Trim().Length > 0
-                                    && (mi.AverageCost > 0m || mi.PurchaseRate > 0m)
-                                 select new MarketplaceProductProjection
-                                 {
-                                     ProductId = mi.Id,
-                                     ProductCode = EF.Functions.Collate(mi.StockCode, "utf8mb4_unicode_ci"),
-                                     ProductName = EF.Functions.Collate(mi.CropName, "utf8mb4_unicode_ci"),
-                                     Category = "Agricultural Produce",
-                                     SourceRawMaterial = EF.Functions.Collate(mi.CropVariety ?? "Standard", "utf8mb4_unicode_ci"),
-                                     BrandName = EF.Functions.Collate(mp != null && mp.RegisteredBusinessName != null && mp.RegisteredBusinessName != "" ? mp.RegisteredBusinessName : u.FullName, "utf8mb4_unicode_ci"),
-                                     Packaging = EF.Functions.Collate(mi.QualityGrade ?? "Grade A", "utf8mb4_unicode_ci"),
-                                     AvailableQuantity = mi.AvailableQuantity,
-                                     SoldQuantity = mi.SoldQuantity,
-                                     Unit = EF.Functions.Collate(mi.Unit, "utf8mb4_unicode_ci"),
-                                     SellingPrice = mi.AverageCost > 0m ? mi.AverageCost : mi.PurchaseRate,
-                                     Status = EF.Functions.Collate(mi.Status, "utf8mb4_unicode_ci"),
-                                     MfgDate = mi.PurchaseDate,
-                                     ExpiryDate = (DateTime?)null,
-                                     ImageUrl = null,
-                                     CreatedAt = mi.CreatedAt,
-                                     UpdatedAt = mi.UpdatedAt,
-                                     VendorId = 0L,
-                                     VendorUserId = u.Id,
-                                     VendorCode = EF.Functions.Collate(mp != null && mp.MiddlemanPortalId != null ? mp.MiddlemanPortalId : ("MID-" + u.Id), "utf8mb4_unicode_ci"),
-                                     UserFullName = EF.Functions.Collate(u.FullName, "utf8mb4_unicode_ci"),
-                                     ProfileBusinessName = mp != null ? EF.Functions.Collate(mp.RegisteredBusinessName, "utf8mb4_unicode_ci") : null,
-                                     VendorIsVerified = true,
-                                     District = mp != null ? EF.Functions.Collate(mp.District ?? mp.VillageArea, "utf8mb4_unicode_ci") : null,
-                                     State = mp != null ? EF.Functions.Collate(mp.State, "utf8mb4_unicode_ci") : null,
-                                     PremisesAddress = mp != null ? EF.Functions.Collate(mp.PremisesAddress, "utf8mb4_unicode_ci") : null,
-                                     VillageArea = mp != null ? EF.Functions.Collate(mp.VillageArea, "utf8mb4_unicode_ci") : null,
-                                     Mandal = mp != null ? EF.Functions.Collate(mp.Mandal, "utf8mb4_unicode_ci") : null,
-                                     PinCode = mp != null ? EF.Functions.Collate(mp.PinCode, "utf8mb4_unicode_ci") : null,
-                                     Country = mp != null ? EF.Functions.Collate(mp.Country, "utf8mb4_unicode_ci") : null,
-                                     Latitude = mp != null ? mp.Latitude : null,
-                                     Longitude = mp != null ? mp.Longitude : null,
-                                     SellerType = "Middleman",
-                                     FarmerCropId = null,
-                                     MiddlemanInventoryId = mi.Id,
-                                     MiddlemanUserId = u.Id
-                                 };
-
-            return vendorQuery.Concat(farmerQuery).Concat(middlemanQuery);
+            return new MarketplaceProductProjection
+            {
+                ProductId = Convert.ToInt64(r["product_id"]),
+                ProductCode = ReadStr(r, "product_code") ?? string.Empty,
+                ProductName = ReadStr(r, "product_name") ?? string.Empty,
+                Category = ReadStr(r, "category") ?? string.Empty,
+                AvailableQuantity = Convert.ToDecimal(r["available_quantity"]),
+                SoldQuantity = Convert.ToDecimal(r["sold_quantity"]),
+                Unit = ReadStr(r, "unit") ?? string.Empty,
+                SellingPrice = Convert.ToDecimal(r["selling_price"]),
+                Status = ReadStr(r, "status") ?? string.Empty,
+                ImageUrl = ReadStr(r, "image_url"),
+                VendorId = Convert.ToInt64(r["vendor_id"]),
+                SellerType = ReadStr(r, "seller_type") ?? "Vendor",
+                FarmerCropId = r["farmer_crop_id"] == DBNull.Value ? null : Convert.ToInt64(r["farmer_crop_id"]),
+                MiddlemanInventoryId = r["middleman_inventory_id"] == DBNull.Value ? null : Convert.ToInt64(r["middleman_inventory_id"]),
+                MiddlemanUserId = r["middleman_user_id"] == DBNull.Value ? null : Convert.ToInt64(r["middleman_user_id"]),
+                SellerName = ReadStr(r, "seller_name") ?? string.Empty,
+                PremisesAddress = ReadStr(r, "premises_address"),
+                VillageArea = ReadStr(r, "village_area"),
+                Mandal = ReadStr(r, "mandal"),
+                District = ReadStr(r, "district"),
+                State = ReadStr(r, "state"),
+                PinCode = ReadStr(r, "pin_code"),
+                Country = ReadStr(r, "country"),
+                CreatedAt = Convert.ToDateTime(r["created_at"]),
+                UpdatedAt = Convert.ToDateTime(r["updated_at"])
+            };
         }
 
         private static CustomerMarketplaceProductDto MapToProductDto(MarketplaceProductProjection row)
@@ -430,7 +306,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 FarmerCropId = row.FarmerCropId,
                 MiddlemanInventoryId = row.MiddlemanInventoryId,
                 MiddlemanUserId = row.MiddlemanUserId,
-                VendorBusinessName = ResolveVendorBusinessName(row.ProfileBusinessName, row.UserFullName),
+                VendorBusinessName = row.SellerName,
                 PremisesAddress = string.IsNullOrWhiteSpace(row.PremisesAddress) ? null : row.PremisesAddress,
                 VillageArea = string.IsNullOrWhiteSpace(row.VillageArea) ? null : row.VillageArea,
                 Mandal = string.IsNullOrWhiteSpace(row.Mandal) ? null : row.Mandal,
@@ -438,10 +314,29 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 State = string.IsNullOrWhiteSpace(row.State) ? null : row.State,
                 PinCode = string.IsNullOrWhiteSpace(row.PinCode) ? null : row.PinCode,
                 Country = string.IsNullOrWhiteSpace(row.Country) ? null : row.Country,
-                Latitude = row.Latitude,
-                Longitude = row.Longitude,
+                Latitude = null,
+                Longitude = null,
                 CreatedAt = row.CreatedAt
             };
+        }
+
+        private static void AddParam(DbCommand cmd, string name, object value)
+        {
+            var p = cmd.CreateParameter();
+            p.ParameterName = name;
+            p.Value = value;
+            cmd.Parameters.Add(p);
+        }
+
+        private static object DbStr(string? value)
+        {
+            return string.IsNullOrWhiteSpace(value) ? DBNull.Value : value.Trim();
+        }
+
+        private static string? ReadStr(DbDataReader r, string col)
+        {
+            int ord = r.GetOrdinal(col);
+            return r.IsDBNull(ord) ? null : r.GetValue(ord)?.ToString();
         }
 
         public static string ComputeStockStatus(decimal availableQty)
@@ -482,13 +377,6 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 "India Standard Time");
         }
 
-        private static string ResolveVendorBusinessName(string? profileBusinessName, string userFullName)
-        {
-            return !string.IsNullOrWhiteSpace(profileBusinessName)
-                ? profileBusinessName.Trim()
-                : userFullName.Trim();
-        }
-
         private async Task ApplyMiddlemanPendingReservationsAsync(
             List<MarketplaceProductProjection> rows,
             CancellationToken cancellationToken)
@@ -509,7 +397,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             var pendingKgByUserCrop = new Dictionary<(long MiddlemanId, string CropKey), decimal>();
 
             var conn = _context.Database.GetDbConnection();
-            bool openedHere = conn.State != System.Data.ConnectionState.Open;
+            bool openedHere = conn.State != ConnectionState.Open;
             if (openedHere)
             {
                 await conn.OpenAsync(cancellationToken);
@@ -520,10 +408,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 await using (var invCmd = conn.CreateCommand())
                 {
                     invCmd.CommandText = "CALL sp_VendorPartners_GetMiddlemanInventoryByUserIds(@p_user_ids);";
-                    var p = invCmd.CreateParameter();
-                    p.ParameterName = "@p_user_ids";
-                    p.Value = userIdsParam;
-                    invCmd.Parameters.Add(p);
+                    AddParam(invCmd, "@p_user_ids", userIdsParam);
 
                     await using var r = await invCmd.ExecuteReaderAsync(cancellationToken);
                     while (await r.ReadAsync(cancellationToken))
@@ -541,10 +426,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
                 await using (var resCmd = conn.CreateCommand())
                 {
                     resCmd.CommandText = "CALL sp_MiddlemanGetPendingReservedByUserIds(@p_user_ids);";
-                    var p = resCmd.CreateParameter();
-                    p.ParameterName = "@p_user_ids";
-                    p.Value = userIdsParam;
-                    resCmd.Parameters.Add(p);
+                    AddParam(resCmd, "@p_user_ids", userIdsParam);
 
                     await using var r = await resCmd.ExecuteReaderAsync(cancellationToken);
                     while (await r.ReadAsync(cancellationToken))
@@ -562,7 +444,7 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             }
             finally
             {
-                if (openedHere && conn.State == System.Data.ConnectionState.Open)
+                if (openedHere && conn.State == ConnectionState.Open)
                 {
                     await conn.CloseAsync();
                 }
@@ -631,25 +513,20 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             public string ProductCode { get; set; } = string.Empty;
             public string ProductName { get; set; } = string.Empty;
             public string Category { get; set; } = string.Empty;
-            public string SourceRawMaterial { get; set; } = string.Empty;
-            public string BrandName { get; set; } = string.Empty;
-            public string Packaging { get; set; } = string.Empty;
             public decimal AvailableQuantity { get; set; }
             public decimal SoldQuantity { get; set; }
             public string Unit { get; set; } = string.Empty;
             public decimal SellingPrice { get; set; }
             public string Status { get; set; } = string.Empty;
-            public DateTime MfgDate { get; set; }
-            public DateTime? ExpiryDate { get; set; }
             public string? ImageUrl { get; set; }
             public DateTime CreatedAt { get; set; }
             public DateTime UpdatedAt { get; set; }
             public long VendorId { get; set; }
-            public long VendorUserId { get; set; }
-            public string VendorCode { get; set; } = string.Empty;
-            public string UserFullName { get; set; } = string.Empty;
-            public string? ProfileBusinessName { get; set; }
-            public bool VendorIsVerified { get; set; }
+            public string SellerType { get; set; } = "Vendor";
+            public long? FarmerCropId { get; set; }
+            public long? MiddlemanInventoryId { get; set; }
+            public long? MiddlemanUserId { get; set; }
+            public string SellerName { get; set; } = string.Empty;
             public string? PremisesAddress { get; set; }
             public string? VillageArea { get; set; }
             public string? Mandal { get; set; }
@@ -657,13 +534,6 @@ namespace AgriPurchaseBilling.Infrastructure.Repositories
             public string? State { get; set; }
             public string? PinCode { get; set; }
             public string? Country { get; set; }
-            public decimal? Latitude { get; set; }
-            public decimal? Longitude { get; set; }
-            public string SellerType { get; set; } = "Vendor";
-            public long? FarmerCropId { get; set; }
-            public long? MiddlemanInventoryId { get; set; }
-            public long? MiddlemanUserId { get; set; }
         }
     }
 }
-

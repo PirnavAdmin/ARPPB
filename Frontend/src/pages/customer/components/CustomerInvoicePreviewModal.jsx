@@ -112,10 +112,20 @@ export function CustomerInvoicePreviewModal({
     order.deliveryAddress ||
     customerProfile?.address ||
     '—';
+  const combinedAddrLower = `${billingAddress} ${deliveryAddress}`.toLowerCase();
   const locationLine = [
-    customerProfile?.district,
-    customerProfile?.state,
-    customerProfile?.pinCode ? `PIN ${customerProfile.pinCode}` : '',
+    customerProfile?.district &&
+    !combinedAddrLower.includes(String(customerProfile.district).trim().toLowerCase())
+      ? customerProfile.district
+      : '',
+    customerProfile?.state &&
+    !combinedAddrLower.includes(String(customerProfile.state).trim().toLowerCase())
+      ? customerProfile.state
+      : '',
+    customerProfile?.pinCode &&
+    !combinedAddrLower.includes(String(customerProfile.pinCode).trim().toLowerCase())
+      ? `PIN ${customerProfile.pinCode}`
+      : '',
   ]
     .filter(Boolean)
     .join(', ');
@@ -187,40 +197,55 @@ export function CustomerInvoicePreviewModal({
           {/* 1. Full-Width Dark Green Header */}
           <div
             data-pdf-block="header"
-            className="bg-[#094C3D] text-white px-6 py-5 rounded-t-xl flex items-center justify-between gap-4"
+            data-pdf-bg="#094C3D"
+            className="text-white px-6 py-4 rounded-t-xl flex items-center justify-between gap-4"
+            style={{ backgroundColor: '#094C3D', color: '#FFFFFF' }}
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-11 h-11 rounded-xl bg-[#0D5E4C] border border-[#D6ED92]/40 text-[#D6ED92] flex items-center justify-center font-extrabold text-base tracking-tight shrink-0">
+              <div
+                className="w-11 h-11 rounded-xl flex items-center justify-center font-extrabold text-base tracking-tight shrink-0"
+                style={{
+                  backgroundColor: '#0D5E4C',
+                  border: '1px solid rgba(214, 237, 146, 0.55)',
+                  color: '#D6ED92',
+                }}
+              >
                 AR
               </div>
               <div className="min-w-0">
-                <h2 className="text-2xl font-extrabold tracking-tight leading-none text-white">
+                <h2 className="text-[26px] font-extrabold tracking-tight leading-none" style={{ color: '#FFFFFF' }}>
                   ARPPB
                 </h2>
-                <p className="text-[10.5px] font-medium text-[#D6ED92] tracking-wider uppercase mt-1 leading-tight">
+                <p
+                  className="text-[11px] font-semibold tracking-wider uppercase mt-1 leading-tight"
+                  style={{ color: '#D6ED92' }}
+                >
                   Agricultural Marketplace &amp; Supply Chain
                 </p>
               </div>
             </div>
 
-            <div className="hidden sm:flex items-center justify-center">
+            <div className="flex items-center justify-center shrink-0">
               <WheatIllustration />
             </div>
 
             <div className="text-right shrink-0">
-              <p className="text-sm sm:text-base font-extrabold tracking-wide text-white uppercase leading-tight">
+              <p className="text-base font-extrabold tracking-wide uppercase leading-tight" style={{ color: '#FFFFFF' }}>
                 {docTitle}
               </p>
-              <p className="text-[11px] font-medium text-[#D6ED92] mt-1">
-                Date: <span className="text-white font-semibold">{invoiceDate}</span>
+              <p className="text-xs font-medium mt-1" style={{ color: '#D6ED92' }}>
+                Date: <span className="font-bold" style={{ color: '#FFFFFF' }}>{invoiceDate}</span>
               </p>
             </div>
           </div>
 
-          <div className="px-6 py-4 space-y-4">
+          <div className="px-5 py-3.5 space-y-3" style={{ backgroundColor: '#FBFAF1' }}>
             {/* 2. Order Meta Strip + Seller & Customer Cards */}
             <div data-pdf-block="meta" className="space-y-3">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#E3EBD6]/70 border border-[#C9D8B4] rounded-xl px-4 py-2.5 text-xs">
+              <div
+                className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-xl px-4 py-2.5 text-xs"
+                style={{ backgroundColor: '#EBF1E0', border: '1px solid #C9D8B4' }}
+              >
                 <div>
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-[#415B60]">
                     Order ID
@@ -303,7 +328,9 @@ export function CustomerInvoicePreviewModal({
             >
               <div
                 data-pdf-thead="products"
-                className="grid grid-cols-12 items-center bg-[#E3EBD6] text-[#094C3D] text-[10.5px] font-extrabold uppercase tracking-wider px-3.5 py-2.5 border-b border-[#C9D8B4]"
+                data-pdf-bg="#E3EBD6"
+                className="grid grid-cols-12 items-center text-[11px] font-extrabold uppercase tracking-wider px-3.5 py-2.5"
+                style={{ backgroundColor: '#E3EBD6', color: '#094C3D', borderBottom: '1px solid #C9D8B4' }}
               >
                 <div className="col-span-5">Product</div>
                 <div className="col-span-2 text-center">HSN</div>
@@ -441,7 +468,10 @@ export function CustomerInvoicePreviewModal({
               </div>
 
               {/* Right: Dark Green Rounded Amount Summary Box */}
-              <div className="md:col-span-6 rounded-xl bg-[#094C3D] text-white p-4 flex flex-col justify-between gap-2 text-xs">
+              <div
+                className="md:col-span-6 rounded-xl p-4 flex flex-col justify-between gap-2 text-xs"
+                style={{ backgroundColor: '#094C3D', color: '#FFFFFF' }}
+              >
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#D6ED92] pb-1.5 border-b border-white/15">
                     Amount Summary
@@ -565,7 +595,9 @@ export function CustomerInvoicePreviewModal({
 
               <div
                 data-pdf-thead="payments"
-                className="grid grid-cols-12 items-center bg-[#E3EBD6] text-[#094C3D] text-[10px] font-extrabold uppercase tracking-wider px-3.5 py-2 border-b border-[#C9D8B4]"
+                data-pdf-bg="#E3EBD6"
+                className="grid grid-cols-12 items-center text-[10.5px] font-extrabold uppercase tracking-wider px-3.5 py-2"
+                style={{ backgroundColor: '#E3EBD6', color: '#094C3D', borderBottom: '1px solid #C9D8B4' }}
               >
                 <div className="col-span-2">Payment Date</div>
                 <div className="col-span-2">Method</div>
@@ -626,7 +658,9 @@ export function CustomerInvoicePreviewModal({
             {/* 7. Grand Total in Words */}
             <div
               data-pdf-block="words"
-              className="rounded-xl bg-[#E3EBD6]/60 border border-[#C9D8B4] border-l-4 border-l-[#094C3D] px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1"
+              data-pdf-bg="#EBF1E0"
+              className="rounded-xl px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1"
+              style={{ backgroundColor: '#EBF1E0', border: '1px solid #C9D8B4', borderLeft: '4px solid #094C3D' }}
             >
               <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#094C3D] shrink-0">
                 Grand Total in Words
