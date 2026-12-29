@@ -236,12 +236,7 @@ function TransactionModal({ transaction, onClose }) {
             cancellationReason={transaction.cancelReason || transaction.rejectionReason || ''}
           />
 
-          {/* 2. Dispatch & Transport Details + Live Vehicle Tracking */}
-          {['middleman', 'vendor', 'customer'].includes(String(transaction.buyerCategory || '').toLowerCase()) && (
-            <MiddlemanOrderTransportTrackingSection transaction={transaction} />
-          )}
-
-          {/* 3. Existing Three Information Containers */}
+          {/* 2. Existing Three Information Containers */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {/* Card 1: Buyer Information */}
             <div className="bg-slate-50/70 rounded-xl border border-slate-200 p-4 space-y-2.5">
@@ -697,6 +692,11 @@ function TransactionModal({ transaction, onClose }) {
               )}
             </div>
           </div>
+
+          {/* 5. Dispatch & Transport Details + Live Vehicle Tracking */}
+          {['middleman', 'vendor', 'customer'].includes(String(transaction.buyerCategory || '').toLowerCase()) && (
+            <MiddlemanOrderTransportTrackingSection transaction={transaction} />
+          )}
 
           {actionError && (
             <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">

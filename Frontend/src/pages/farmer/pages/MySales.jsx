@@ -416,9 +416,9 @@ function MySales({ initialCategory = 'All' }) {
       key: 'action',
       label: 'Actions',
       align: 'center',
-      minWidth: 280,
-      headerStyle: { textAlign: 'center', minWidth: 280 },
-      cellStyle: { minWidth: 280, textAlign: 'center' },
+      minWidth: 300,
+      headerStyle: { textAlign: 'center', minWidth: 300 },
+      cellStyle: { minWidth: 300, textAlign: 'center' },
       render: (_, row) => {
         const buyerCat = String(row.buyerCategory || '').trim().toLowerCase();
         const isCustomerOrder = buyerCat === 'customer';
@@ -433,46 +433,48 @@ function MySales({ initialCategory = 'All' }) {
         const isBusy = busyOrderId === orderId;
 
         return (
-          <div className="flex items-center justify-center flex-nowrap gap-2 whitespace-nowrap">
-            {canAcceptReject ? (
-              <>
+          <div className="flex items-center justify-between flex-nowrap gap-2 whitespace-nowrap w-[280px] mx-auto">
+            <div className="flex-1 flex items-center justify-end gap-2 min-w-0">
+              {canAcceptReject ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={Boolean(busyOrderId)}
+                    title="Accept Order (No OTP Required)"
+                    onClick={() => setAcceptModalOrder(row)}
+                    className="h-[34px] px-3.5 rounded-full bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
+                  >
+                    {isBusy ? 'Processing...' : '✓ Accept'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(busyOrderId)}
+                    onClick={() => {
+                      setRejectModalOrder(row);
+                      setRejectReason('');
+                      setRejectReasonError('');
+                    }}
+                    className="h-[34px] px-3.5 rounded-full bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#DC2626] border border-[#FECACA] text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
+                  >
+                    ✕ Reject
+                  </button>
+                </>
+              ) : isAcceptedState ? (
                 <button
                   type="button"
-                  disabled={Boolean(busyOrderId)}
-                  title="Accept Order (No OTP Required)"
-                  onClick={() => setAcceptModalOrder(row)}
-                  className="h-[34px] px-3.5 rounded-full bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
+                  disabled
+                  className="h-[34px] px-3.5 rounded-full bg-emerald-50 text-[#15803D] border border-emerald-200 text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap shrink-0 cursor-default"
+                  title="Order Accepted"
                 >
-                  {isBusy ? 'Processing...' : '✓ Accept'}
+                  ✓ Accepted
                 </button>
-                <button
-                  type="button"
-                  disabled={Boolean(busyOrderId)}
-                  onClick={() => {
-                    setRejectModalOrder(row);
-                    setRejectReason('');
-                    setRejectReasonError('');
-                  }}
-                  className="h-[34px] px-3.5 rounded-full bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#DC2626] border border-[#FECACA] text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
-                >
-                  ✕ Reject
-                </button>
-              </>
-            ) : isAcceptedState ? (
-              <button
-                type="button"
-                disabled
-                className="h-[34px] px-3.5 rounded-full bg-emerald-50 text-[#15803D] border border-emerald-200 text-xs font-semibold whitespace-nowrap shrink-0 cursor-default"
-                title="Order Accepted"
-              >
-                ✓ Accepted
-              </button>
-            ) : null}
+              ) : null}
+            </div>
 
             <button
               type="button"
               onClick={() => setSelectedTransaction(row)}
-              className="h-[34px] px-3.5 rounded-full bg-white hover:bg-slate-50 text-[#0F766E] border border-[#CBD5E1] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              className="h-[34px] px-3.5 rounded-full bg-white hover:bg-slate-50 text-[#0F766E] border border-[#CBD5E1] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Eye className="w-3.5 h-3.5 text-[#0F766E]" />
               <span>Details</span>
