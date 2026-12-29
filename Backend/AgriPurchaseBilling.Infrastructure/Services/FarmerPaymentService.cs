@@ -50,6 +50,14 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             }
             catch (MySqlException ex) when (ex.Number == 1644)
             {
+                if (ex.Message.StartsWith("404|", StringComparison.OrdinalIgnoreCase))
+                {
+                    var fallback = await TryLoadNonCustomerOrderPaymentsAsync(userId, orderIdOrCode, ct);
+                    if (fallback != null)
+                    {
+                        return ApiResponse<FarmerOrderPaymentDetailsDto>.Ok(fallback);
+                    }
+                }
                 return ApiResponse<FarmerOrderPaymentDetailsDto>.Fail(ex.Message);
             }
         }
@@ -134,8 +142,76 @@ namespace AgriPurchaseBilling.Infrastructure.Services
             }
             catch (MySqlException ex) when (ex.Number == 1644)
             {
+                if (ex.Message.StartsWith("404|", StringComparison.OrdinalIgnoreCase))
+                {
+                    var fallback = await TryLoadNonCustomerOrderPaymentsAsync(userId, orderIdOrCode, ct);
+                    if (fallback != null)
+                    {
+                        return ApiResponse<FarmerOrderPaymentDetailsDto>.Ok(fallback);
+                    }
+                }
                 return ApiResponse<FarmerOrderPaymentDetailsDto>.Fail(ex.Message);
             }
+        }
+
+        private async Task<FarmerOrderPaymentDetailsDto?> TryLoadNonCustomerOrderPaymentsAsync(
+            long userId,
+            string orderIdOrCode,
+            CancellationToken ct)
+        {
+            var farmer = await _db.Farmers.AsNoTracking()
+                .FirstOrDefaultAsync(f => f.UserId == userId, ct);
+            if (farmer == null) return null;
+
+            string cleanCode = (orderIdOrCode ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(cleanCode)) return null;
+
+            var payment = await _db.CustomerPayments.AsNoTracking()
+                .FirstOrDefaultAsync(p =>
+                    p.SellerType == "Farmer" &&
+                    p.SellerId == farmer.Id &&
+                    p.OrderCode == cleanCode, ct);
+
+            if (payment == null) return null;
+
+            var attempts = await _db.CustomerPaymentAttempts.AsNoTracking()
+                .Where(a => a.CustomerPaymentId == payment.Id)
+                .OrderByDescending(a => a.SubmittedAt)
+                .ToListAsync(ct);
+
+            decimal confirmedPaid = payment.LegacyConfirmedBaseline + attempts
+                .Where(a => a.AttemptStatus == "Verified" && (!payment.BaselineCutoffAttemptId.HasValue || a.Id > payment.BaselineCutoffAttemptId.Value))
+                .Sum(a => a.Amount);
+            decimal pendingAmount = attempts
+                .Where(a => a.AttemptStatus == "Pending Verification")
+                .Sum(a => a.Amount);
+            decimal orderTotal = payment.Amount > 0m ? payment.Amount : confirmedPaid + pendingAmount;
+            decimal remaining = Math.Max(0m, orderTotal - confirmedPaid);
+
+            return new FarmerOrderPaymentDetailsDto
+            {
+                OrderId = payment.SaleId ?? 0,
+                OrderCode = payment.OrderCode ?? cleanCode,
+                OrderTotal = orderTotal,
+                VerifiedPaidAmount = confirmedPaid,
+                PendingVerificationAmount = pendingAmount,
+                RemainingBalance = remaining,
+                PaymentMode = payment.PaymentMode ?? "Full",
+                PaymentStatus = payment.PaymentStatus ?? "Pending",
+                Attempts = attempts.ConvertAll(a => new FarmerPaymentAttemptDto
+                {
+                    AttemptId = a.Id,
+                    AttemptNumber = a.AttemptNumber,
+                    PaymentMethod = a.PaymentMethod,
+                    Amount = a.Amount,
+                    UtrNumber = a.TransactionReference,
+                    TransactionDate = a.TransactionDate,
+                    VerificationStatus = a.AttemptStatus,
+                    RejectionReason = a.RejectionReason,
+                    SubmittedAt = a.SubmittedAt,
+                    VerifiedAt = a.ReviewedAt
+                })
+            };
         }
 
         private static async Task<FarmerOrderPaymentDetailsDto?> LoadPaymentsAsync(
