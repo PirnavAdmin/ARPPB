@@ -891,6 +891,158 @@ namespace AgriPurchaseBilling.Api.Controllers
             }
         }
 
+        [HttpGet("vendor/{orderId}/payments")]
+        [EndpointSummary("Get vendor payment summary and UTR verification attempts for a Middleman vendor order")]
+        public async Task<IActionResult> GetVendorOrderPayments([FromRoute] string orderId, CancellationToken ct)
+        {
+            if (!TryGetAuthenticatedMiddlemanUserId(out long middlemanUserId))
+                return Unauthorized(ApiResponse<object>.Fail("Invalid or missing middleman authentication claim."));
+            var connStr = GetDefaultConnectionString();
+            if (string.IsNullOrWhiteSpace(connStr))
+                return StatusCode(500, ApiResponse<object>.Fail("Database connection string is not configured."));
+
+            try
+            {
+                await using var conn = new MySqlConnector.MySqlConnection(connStr);
+                await conn.OpenAsync(ct);
+                await using var cmd = new MySqlConnector.MySqlCommand("CALL sp_mv_order_payments_get(@p_mm, @p_order_id);", conn);
+                cmd.Parameters.AddWithValue("@p_mm", middlemanUserId);
+                cmd.Parameters.AddWithValue("@p_order_id", (orderId ?? string.Empty).Trim());
+
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                if (!await reader.ReadAsync(ct))
+                    return NotFound(ApiResponse<object>.Fail("Vendor order not found or unauthorized."));
+
+                var vendorName = reader.IsDBNull(reader.GetOrdinal("vendor_name")) ? "Vendor" : reader.GetString("vendor_name");
+                var payloadOrderId = reader.GetInt64("order_id");
+                var payloadOrderCode = reader.IsDBNull(reader.GetOrdinal("order_code")) ? string.Empty : reader.GetString("order_code");
+                var orderTotal = reader.GetDecimal("order_total");
+                var verifiedPaidAmount = reader.GetDecimal("verified_paid_amount");
+                var pendingVerificationAmount = reader.GetDecimal("pending_verification_amount");
+                var remainingBalance = reader.GetDecimal("remaining_balance");
+                var availableToPay = reader.GetDecimal("available_to_pay");
+                var paymentMode = reader.IsDBNull(reader.GetOrdinal("payment_mode")) ? "Full" : reader.GetString("payment_mode");
+                var paymentStatus = reader.IsDBNull(reader.GetOrdinal("payment_status")) ? "Unpaid" : reader.GetString("payment_status");
+
+                var attempts = new List<object>();
+                if (await reader.NextResultAsync(ct))
+                {
+                    while (await reader.ReadAsync(ct))
+                    {
+                        attempts.Add(new
+                        {
+                            id = reader.GetInt64("id"),
+                            attemptNumber = reader.GetInt32("attempt_number"),
+                            paymentMethod = reader.IsDBNull(reader.GetOrdinal("payment_method")) ? string.Empty : reader.GetString("payment_method"),
+                            amount = reader.GetDecimal("amount"),
+                            transactionReference = reader.IsDBNull(reader.GetOrdinal("transaction_reference")) ? null : reader.GetString("transaction_reference"),
+                            transactionDate = reader.IsDBNull(reader.GetOrdinal("transaction_date")) ? (DateTime?)null : reader.GetDateTime("transaction_date"),
+                            attemptStatus = reader.IsDBNull(reader.GetOrdinal("attempt_status")) ? string.Empty : reader.GetString("attempt_status"),
+                            rejectionReason = reader.IsDBNull(reader.GetOrdinal("rejection_reason")) ? null : reader.GetString("rejection_reason"),
+                            submittedAt = reader.IsDBNull(reader.GetOrdinal("submitted_at")) ? (DateTime?)null : reader.GetDateTime("submitted_at"),
+                            reviewedAt = reader.IsDBNull(reader.GetOrdinal("reviewed_at")) ? (DateTime?)null : reader.GetDateTime("reviewed_at"),
+                            vendorName = reader.IsDBNull(reader.GetOrdinal("vendor_name")) ? vendorName : reader.GetString("vendor_name"),
+                        });
+                    }
+                }
+
+                return Ok(ApiResponse<object>.Ok(new
+                {
+                    orderId = payloadOrderId,
+                    orderCode = payloadOrderCode,
+                    vendorName,
+                    orderTotal,
+                    verifiedPaidAmount,
+                    pendingVerificationAmount,
+                    remainingBalance,
+                    availableToPay,
+                    paymentMode,
+                    paymentStatus,
+                    attempts
+                }, "Vendor payment details retrieved."));
+            }
+            catch (MySqlConnector.MySqlException ex) when (ex.Number == 1644) { return MapPaymentSpException(ex); }
+            catch (Exception ex) { return StatusCode(500, ApiResponse<object>.Fail(ex.InnerException?.Message ?? ex.Message)); }
+        }
+
+        [HttpPost("vendor/{orderId}/payments/{attemptId:long}/verify")]
+        [EndpointSummary("Verify a pending vendor UTR payment attempt for a Middleman vendor order")]
+        public async Task<IActionResult> VerifyVendorPaymentAttempt([FromRoute] string orderId, [FromRoute] long attemptId, CancellationToken ct)
+        {
+            if (!TryGetAuthenticatedMiddlemanUserId(out long middlemanUserId))
+                return Unauthorized(ApiResponse<object>.Fail("Invalid or missing middleman authentication claim."));
+            var connStr = GetDefaultConnectionString();
+            if (string.IsNullOrWhiteSpace(connStr))
+                return StatusCode(500, ApiResponse<object>.Fail("Database connection string is not configured."));
+
+            try
+            {
+                await using var conn = new MySqlConnector.MySqlConnection(connStr);
+                await conn.OpenAsync(ct);
+                await using var cmd = new MySqlConnector.MySqlCommand("CALL sp_mv_order_payment_attempt_verify(@p_mm, @p_order_id, @p_attempt_id);", conn);
+                cmd.Parameters.AddWithValue("@p_mm", middlemanUserId);
+                cmd.Parameters.AddWithValue("@p_order_id", (orderId ?? string.Empty).Trim());
+                cmd.Parameters.AddWithValue("@p_attempt_id", attemptId);
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                if (!await reader.ReadAsync(ct))
+                    return StatusCode(500, ApiResponse<object>.Fail("Failed to verify payment attempt."));
+                bool alreadyVerified = reader.GetInt32("already_verified") != 0;
+                return Ok(ApiResponse<object>.Ok(new
+                {
+                    attemptId = reader.GetInt64("attempt_id"),
+                    attemptStatus = reader.GetString("attempt_status"),
+                    paymentStatus = reader.GetString("payment_status"),
+                    verifiedPaidAmount = reader.GetDecimal("verified_paid_amount"),
+                    pendingVerificationAmount = reader.GetDecimal("pending_verification_amount"),
+                    remainingBalance = reader.GetDecimal("remaining_balance"),
+                    availableToPay = reader.GetDecimal("available_to_pay"),
+                    alreadyVerified
+                }, alreadyVerified ? "Payment already verified." : "Payment verified successfully."));
+            }
+            catch (MySqlConnector.MySqlException ex) when (ex.Number == 1644) { return MapPaymentSpException(ex); }
+            catch (Exception ex) { return StatusCode(500, ApiResponse<object>.Fail(ex.InnerException?.Message ?? ex.Message)); }
+        }
+
+        [HttpPost("vendor/{orderId}/payments/{attemptId:long}/reject")]
+        [EndpointSummary("Reject a pending vendor UTR payment attempt for a Middleman vendor order")]
+        public async Task<IActionResult> RejectVendorPaymentAttempt([FromRoute] string orderId, [FromRoute] long attemptId, [FromBody] MiddlemanRejectPaymentAttemptRequest? request, CancellationToken ct)
+        {
+            if (!TryGetAuthenticatedMiddlemanUserId(out long middlemanUserId))
+                return Unauthorized(ApiResponse<object>.Fail("Invalid or missing middleman authentication claim."));
+            var connStr = GetDefaultConnectionString();
+            if (string.IsNullOrWhiteSpace(connStr))
+                return StatusCode(500, ApiResponse<object>.Fail("Database connection string is not configured."));
+            string cleanReason = string.IsNullOrWhiteSpace(request?.Reason) ? "Rejected by middleman" : request!.Reason!.Trim();
+            if (cleanReason.Length > 500) cleanReason = cleanReason.Substring(0, 500);
+
+            try
+            {
+                await using var conn = new MySqlConnector.MySqlConnection(connStr);
+                await conn.OpenAsync(ct);
+                await using var cmd = new MySqlConnector.MySqlCommand("CALL sp_mv_order_payment_attempt_reject(@p_mm, @p_order_id, @p_attempt_id, @p_reason);", conn);
+                cmd.Parameters.AddWithValue("@p_mm", middlemanUserId);
+                cmd.Parameters.AddWithValue("@p_order_id", (orderId ?? string.Empty).Trim());
+                cmd.Parameters.AddWithValue("@p_attempt_id", attemptId);
+                cmd.Parameters.AddWithValue("@p_reason", cleanReason);
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                if (!await reader.ReadAsync(ct))
+                    return StatusCode(500, ApiResponse<object>.Fail("Failed to reject payment attempt."));
+                return Ok(ApiResponse<object>.Ok(new
+                {
+                    attemptId = reader.GetInt64("attempt_id"),
+                    attemptStatus = reader.GetString("attempt_status"),
+                    paymentStatus = reader.GetString("payment_status"),
+                    verifiedPaidAmount = reader.GetDecimal("verified_paid_amount"),
+                    pendingVerificationAmount = reader.GetDecimal("pending_verification_amount"),
+                    remainingBalance = reader.GetDecimal("remaining_balance"),
+                    availableToPay = reader.GetDecimal("available_to_pay"),
+                    alreadyVerified = false
+                }, "Payment attempt rejected."));
+            }
+            catch (MySqlConnector.MySqlException ex) when (ex.Number == 1644) { return MapPaymentSpException(ex); }
+            catch (Exception ex) { return StatusCode(500, ApiResponse<object>.Fail(ex.InnerException?.Message ?? ex.Message)); }
+        }
+
         private async Task TryNotifyCustomerMiddlemanPaymentAsync(
             long customerUserId,
             string orderCode,
