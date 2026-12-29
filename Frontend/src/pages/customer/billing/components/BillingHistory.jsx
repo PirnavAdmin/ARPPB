@@ -14,10 +14,8 @@ import {
 } from 'lucide-react';
 import { formatCurrency } from '../../../../utils/formatCurrency';
 import { formatDate } from '../../../../utils/formatDate';
-import {
-  CustomerInvoicePreviewModal,
-  exportInvoiceElementToPdf,
-} from '../../components/CustomerInvoicePreviewModal';
+import { CustomerInvoicePreviewModal } from '../../components/CustomerInvoicePreviewModal';
+import { exportInvoiceElementToPdf } from '../../utils/customerInvoicePdf';
 import PayRemainingAmountModal from '../../components/PayRemainingAmountModal';
 import {
   buildSafeInvoiceFilename,

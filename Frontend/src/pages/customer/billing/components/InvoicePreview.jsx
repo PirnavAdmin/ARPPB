@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import {
-  CustomerInvoicePreviewModal,
-  exportInvoiceElementToPdf,
-} from '../../components/CustomerInvoicePreviewModal';
+import { CustomerInvoicePreviewModal } from '../../components/CustomerInvoicePreviewModal';
+import { exportInvoiceElementToPdf } from '../../utils/customerInvoicePdf';
 import {
   buildSafeInvoiceFilename,
   enrichOrderWithPaymentsForInvoice,
