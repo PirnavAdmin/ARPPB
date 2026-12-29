@@ -110,6 +110,7 @@ export function MyOrders() {
           merged = {
             ...row,
             ...mapped,
+            displayOrderId: mapped?.displayOrderId || row?.displayOrderId || null,
             items:
               Array.isArray(mapped?.items) && mapped.items.length > 0
                 ? mapped.items
@@ -140,12 +141,12 @@ export function MyOrders() {
         setInvoicePreviewOrder(freshOrder);
         await waitForOffscreenRender();
         const el = document.getElementById('arppb-invoice-body');
-        await exportInvoiceElementToPdf(el, buildSafeInvoiceFilename(freshOrder.orderId || orderCode));
+        await exportInvoiceElementToPdf(el, buildSafeInvoiceFilename(freshOrder.displayOrderId || freshOrder.orderId || orderCode));
       } else {
         setDownloadingPdfOrder(freshOrder);
         await waitForOffscreenRender();
         const el = document.getElementById('arppb-invoice-offscreen-body');
-        await exportInvoiceElementToPdf(el, buildSafeInvoiceFilename(freshOrder.orderId || orderCode));
+        await exportInvoiceElementToPdf(el, buildSafeInvoiceFilename(freshOrder.displayOrderId || freshOrder.orderId || orderCode));
       }
     } catch (err) {
       console.error('Failed to download invoice:', err);
@@ -175,11 +176,12 @@ export function MyOrders() {
         await waitForOffscreenRender();
         const el = document.getElementById('arppb-invoice-offscreen-body');
         if (!el) continue;
-        const pdfBytes = await exportInvoiceElementToPdf(el, buildSafeInvoiceFilename(orderCode), {
+        const displayCode = freshOrder?.displayOrderId || eligibleOrders[i]?.displayOrderId || orderCode;
+        const pdfBytes = await exportInvoiceElementToPdf(el, buildSafeInvoiceFilename(displayCode), {
           save: false,
         });
         if (pdfBytes && pdfBytes.length > 0) {
-          const safeCode = String(orderCode).trim().replace(/[^A-Za-z0-9_-]+/g, '_');
+          const safeCode = String(displayCode).trim().replace(/[^A-Za-z0-9_-]+/g, '_');
           entries.push({ filename: `Invoice_${safeCode}.pdf`, data: pdfBytes });
         }
       }
@@ -361,7 +363,7 @@ export function MyOrders() {
       key: 'id',
       label: 'Order ID',
       align: 'left',
-      widthClass: 'w-[12.5%]',
+      widthClass: 'w-[10.5%]',
       sortable: true,
       render: (row) => (
         <div className="min-w-0">
@@ -377,7 +379,7 @@ export function MyOrders() {
       key: 'orderDate',
       label: 'Order Date',
       align: 'center',
-      widthClass: 'w-[9%]',
+      widthClass: 'w-[8.5%]',
       sortable: true,
       render: (row) => (
         <span className="text-[12.5px] font-medium text-[#111827] whitespace-nowrap">
@@ -389,7 +391,7 @@ export function MyOrders() {
       key: 'product',
       label: 'Product & Seller',
       align: 'left',
-      widthClass: 'w-[24%]',
+      widthClass: 'w-[22.5%]',
       sortable: true,
       render: (row) => {
         const firstItem = Array.isArray(row.items) && row.items.length > 0 ? row.items[0] : null;
@@ -475,7 +477,7 @@ export function MyOrders() {
       key: 'quantity',
       label: 'Qty',
       align: 'center',
-      widthClass: 'w-[7%]',
+      widthClass: 'w-[6%]',
       render: (row) => (
         <span
           className="text-[12.5px] font-semibold text-[#111827] whitespace-nowrap tabular-nums"
@@ -489,7 +491,7 @@ export function MyOrders() {
       key: 'totalAmount',
       label: 'Total Amount',
       align: 'right',
-      widthClass: 'w-[10%]',
+      widthClass: 'w-[10.5%]',
       sortable: true,
       render: (row) => (
         <span className="text-[13px] font-bold text-[#111827] whitespace-nowrap tabular-nums">
@@ -501,7 +503,7 @@ export function MyOrders() {
       key: 'orderStatus',
       label: 'Order & OTP Status',
       align: 'center',
-      widthClass: 'w-[12%]',
+      widthClass: 'w-[13.5%]',
       render: (row) => (
         <div className="flex flex-col items-center gap-1 leading-tight">
           <CustomerStatusBadge status={row.orderStatus} size="xs" />
@@ -517,7 +519,7 @@ export function MyOrders() {
       key: 'expectedDeliveryDate',
       label: 'Expected Delivery',
       align: 'center',
-      widthClass: 'w-[8.5%]',
+      widthClass: 'w-[9%]',
       render: (row) => (
         <span className="text-[12.5px] font-medium text-[#111827] whitespace-nowrap">
           {formatDate(row.expectedDeliveryDate)}
@@ -528,7 +530,7 @@ export function MyOrders() {
       key: 'expectedPaymentDate',
       label: 'Payment Due',
       align: 'center',
-      widthClass: 'w-[8.5%]',
+      widthClass: 'w-[9%]',
       render: (row) => (
         <span className="text-[12.5px] font-medium text-[#111827] whitespace-nowrap">
           {formatDate(row.expectedPaymentDate)}
@@ -539,13 +541,13 @@ export function MyOrders() {
       key: 'actions',
       label: 'Action',
       align: 'center',
-      widthClass: 'w-[8.5%]',
+      widthClass: 'w-[10.5%]',
       render: (row) => (
         <div className="flex items-center justify-center">
           <button
             type="button"
             onClick={() => setSelectedOrderId(row.id)}
-            className="h-8 min-w-[88px] inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold rounded-full bg-[#CCFBF1]/70 text-[#10746F] border border-[#10746F]/30 hover:bg-[#10746F] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+            className="h-8 min-w-[84px] inline-flex items-center justify-center gap-1.5 px-2.5 text-xs font-semibold rounded-full bg-[#CCFBF1]/70 text-[#10746F] border border-[#10746F]/30 hover:bg-[#10746F] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
           >
             <Eye className="w-3.5 h-3.5 shrink-0" />
             <span>Details</span>

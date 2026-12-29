@@ -129,6 +129,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     orderby sale.CreatedAt descending
                     select new
                     {
+                        LinkId = link.Id,
                         Sale = sale,
                         MySale = ms,
                         SellerName = !string.IsNullOrWhiteSpace(farmer.FarmName) ? farmer.FarmName! : user.FullName
@@ -140,9 +141,12 @@ namespace AgriPurchaseBilling.Api.Controllers
                     .AsNoTracking()
                     .CountAsync(l => l.CustomerUserId == customerUserId, cancellationToken);
 
+                var farmerLinkIdBySellId = new Dictionary<long, long>();
+
                 foreach (var f in farmerWindow)
                 {
                     var s = f.Sale;
+                    farmerLinkIdBySellId[s.Id] = f.LinkId;
                     combined.Add(new CustomerOrderListDto
                     {
                         Id = s.Id,
@@ -171,7 +175,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     .Take(requestedPageSize)
                     .ToList();
 
-                await AttachDisplayOrderIdsAsync(customerUserId, result.Data.Items, cancellationToken);
+                await AttachDisplayOrderIdsAsync(customerUserId, result.Data.Items, cancellationToken, farmerLinkIdBySellId);
                 await EnrichOrderListPaymentsAsync(customerUserId, result.Data.Items, cancellationToken);
             }
             return result.Success ? Ok(result) : BadRequest(result);
@@ -214,6 +218,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     where link.CustomerUserId == customerUserId && link.OrderCode == id && sale.IsActive
                     select new
                     {
+                        LinkId = link.Id,
                         Sale = sale,
                         MySale = ms,
                         SellerName = !string.IsNullOrWhiteSpace(farmer.FarmName) ? farmer.FarmName! : user.FullName
@@ -229,6 +234,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                 {
                     Id = s.Id,
                     OrderId = s.SaleCode,
+                    DisplayOrderId = await ResolveDisplayOrderIdAsync(customerUserId, s.Id, s.SaleCode, cancellationToken, row.LinkId),
                     OrderDate = DateTime.SpecifyKind(s.CreatedAt, DateTimeKind.Utc),
                     Product = s.CropName,
                     Category = s.CropVariety,
@@ -264,6 +270,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                 }
 
                 var mmDto = await BuildMiddlemanLegacyOrderDetailAsync(s, cancellationToken);
+                mmDto.DisplayOrderId = await ResolveDisplayOrderIdAsync(customerUserId, s.Id, s.SaleCode, cancellationToken);
                 await EnrichOrderDetailPaymentAsync(customerUserId, mmDto, cancellationToken);
                 return Ok(ApiResponse<CustomerOrderDetailDto>.Ok(mmDto, "Order details retrieved."));
             }
@@ -288,7 +295,11 @@ namespace AgriPurchaseBilling.Api.Controllers
             return Ok(result);
         }
 
-        private async Task AttachDisplayOrderIdsAsync(long customerUserId, IReadOnlyList<CustomerOrderListDto> items, CancellationToken ct)
+        private async Task AttachDisplayOrderIdsAsync(
+            long customerUserId,
+            IReadOnlyList<CustomerOrderListDto> items,
+            CancellationToken ct,
+            IReadOnlyDictionary<long, long>? farmerLinkIdBySellId = null)
         {
             if (items == null || items.Count == 0) return;
 
@@ -297,31 +308,66 @@ namespace AgriPurchaseBilling.Api.Controllers
 
             var existing = new Dictionary<(string SellerType, long SourceId), string>();
             await using (var cmd = new MySqlConnector.MySqlCommand(
-                "SELECT seller_type, source_order_id, display_order_code FROM customer_display_order_codes WHERE customer_user_id = @uid;", conn))
+                "SELECT seller_type, source_order_id, display_order_code FROM customer_display_order_codes WHERE customer_user_id = @uid ORDER BY id ASC;", conn))
             {
                 cmd.Parameters.AddWithValue("@uid", customerUserId);
                 await using var r = await cmd.ExecuteReaderAsync(ct);
                 while (await r.ReadAsync(ct))
                 {
-                    existing[(r.GetString(0), r.GetInt64(1))] = r.GetString(2);
+                    var key = (r.GetString(0), r.GetInt64(1));
+                    if (!existing.ContainsKey(key))
+                    {
+                        existing[key] = r.GetString(2);
+                    }
                 }
             }
 
             foreach (var item in items)
             {
                 string sellerType = InferSellerType(item.OrderId, null);
-                if (existing.TryGetValue((sellerType, item.Id), out var code))
+                // Legacy Farmer orders (pre-Dec 21) were keyed by customer_farmer_order_links.id;
+                // newer Farmer orders are keyed by farmer_sell_products.id. Check legacy link_id
+                // and fsp_id before ever allocating a new ORD-XXXX code.
+                if (sellerType == "Farmer" &&
+                    farmerLinkIdBySellId != null &&
+                    farmerLinkIdBySellId.TryGetValue(item.Id, out long linkId) &&
+                    existing.TryGetValue(("Farmer", linkId), out var legacyFarmerCode))
                 {
+                    item.DisplayOrderId = legacyFarmerCode;
+                }
+                else if (existing.TryGetValue((sellerType, item.Id), out var code))
+                {
+                    item.DisplayOrderId = code;
+                }
+                else if (item.Id > 0)
+                {
+                    code = await AllocateDisplayOrderIdAsync(conn, customerUserId, sellerType, item.Id, ct);
+                    existing[(sellerType, item.Id)] = code;
                     item.DisplayOrderId = code;
                 }
             }
         }
 
-        private async Task<string> ResolveDisplayOrderIdAsync(long customerUserId, long sourceOrderId, string orderCode, CancellationToken ct)
+        private async Task<string> ResolveDisplayOrderIdAsync(
+            long customerUserId,
+            long sourceOrderId,
+            string orderCode,
+            CancellationToken ct,
+            long? legacyFarmerLinkId = null)
         {
             await using var conn = new MySqlConnector.MySqlConnection(_connectionString);
             await conn.OpenAsync(ct);
             string sellerType = InferSellerType(orderCode, null);
+
+            if (sellerType == "Farmer" && legacyFarmerLinkId.HasValue && legacyFarmerLinkId.Value > 0)
+            {
+                await using var legacyCmd = new MySqlConnector.MySqlCommand(
+                    "SELECT display_order_code FROM customer_display_order_codes WHERE customer_user_id = @uid AND seller_type = 'Farmer' AND source_order_id = @lid LIMIT 1;", conn);
+                legacyCmd.Parameters.AddWithValue("@uid", customerUserId);
+                legacyCmd.Parameters.AddWithValue("@lid", legacyFarmerLinkId.Value);
+                var legacyVal = await legacyCmd.ExecuteScalarAsync(ct);
+                if (legacyVal != null && legacyVal != DBNull.Value) return legacyVal.ToString()!;
+            }
 
             await using (var cmd = new MySqlConnector.MySqlCommand(
                 "SELECT display_order_code FROM customer_display_order_codes WHERE customer_user_id = @uid AND seller_type = @st AND source_order_id = @sid LIMIT 1;", conn))
@@ -333,6 +379,11 @@ namespace AgriPurchaseBilling.Api.Controllers
                 if (val != null && val != DBNull.Value) return val.ToString()!;
             }
 
+            if (sourceOrderId > 0)
+            {
+                return await AllocateDisplayOrderIdAsync(conn, customerUserId, sellerType, sourceOrderId, ct);
+            }
+
             return null;
         }
 
@@ -341,9 +392,11 @@ namespace AgriPurchaseBilling.Api.Controllers
             if (!string.IsNullOrWhiteSpace(sellerType)) return sellerType.Trim();
             if (!string.IsNullOrWhiteSpace(orderCode))
             {
-                if (orderCode.StartsWith("FM-", StringComparison.OrdinalIgnoreCase)) return "Farmer";
+                if (orderCode.StartsWith("FS-", StringComparison.OrdinalIgnoreCase) ||
+                    orderCode.StartsWith("FM-", StringComparison.OrdinalIgnoreCase)) return "Farmer";
                 if (orderCode.StartsWith("ORD-MM-", StringComparison.OrdinalIgnoreCase) ||
-                    orderCode.StartsWith("CUS-SAL-", StringComparison.OrdinalIgnoreCase)) return "Middleman";
+                    orderCode.StartsWith("CUS-SAL-", StringComparison.OrdinalIgnoreCase) ||
+                    orderCode.StartsWith("MM-", StringComparison.OrdinalIgnoreCase)) return "Middleman";
             }
             return "Vendor";
         }
@@ -385,6 +438,19 @@ namespace AgriPurchaseBilling.Api.Controllers
                     updCmd.Parameters.AddWithValue("@uid", customerUserId);
                     await updCmd.ExecuteNonQueryAsync(ct);
                 }
+                else
+                {
+                    await using var rereadCmd = new MySqlConnector.MySqlCommand(
+                        "SELECT display_order_code FROM customer_display_order_codes WHERE customer_user_id = @uid AND seller_type = @st AND source_order_id = @sid LIMIT 1;", conn, tx);
+                    rereadCmd.Parameters.AddWithValue("@uid", customerUserId);
+                    rereadCmd.Parameters.AddWithValue("@st", sellerType);
+                    rereadCmd.Parameters.AddWithValue("@sid", sourceOrderId);
+                    var existing = await rereadCmd.ExecuteScalarAsync(ct);
+                    if (existing != null && existing != DBNull.Value)
+                    {
+                        displayCode = existing.ToString()!;
+                    }
+                }
             }
 
             await tx.CommitAsync(ct);
@@ -425,6 +491,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                     where link.CustomerUserId == customerUserId && link.OrderCode == id && sale.IsActive
                     select new
                     {
+                        LinkId = link.Id,
                         Sale = sale,
                         MySale = ms,
                         SellerName = !string.IsNullOrWhiteSpace(farmer.FarmName) ? farmer.FarmName! : user.FullName
@@ -440,6 +507,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                 {
                     Id = s.Id,
                     OrderId = s.SaleCode,
+                    DisplayOrderId = await ResolveDisplayOrderIdAsync(customerUserId, s.Id, s.SaleCode, cancellationToken, row.LinkId),
                     OrderDate = DateTime.SpecifyKind(s.CreatedAt, DateTimeKind.Utc),
                     Product = s.CropName,
                     Category = s.CropVariety,
@@ -475,6 +543,7 @@ namespace AgriPurchaseBilling.Api.Controllers
                 }
 
                 var mmDto = await BuildMiddlemanLegacyOrderDetailAsync(s, cancellationToken);
+                mmDto.DisplayOrderId = await ResolveDisplayOrderIdAsync(customerUserId, s.Id, s.SaleCode, cancellationToken);
                 await EnrichOrderDetailPaymentAsync(customerUserId, mmDto, cancellationToken);
                 return Ok(ApiResponse<CustomerOrderDetailDto>.Ok(mmDto, "Order details retrieved."));
             }

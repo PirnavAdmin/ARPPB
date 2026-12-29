@@ -35,6 +35,7 @@ import CustomerOrderFulfilmentTimeline, {
   normalizeMiddlemanPipelineStatus,
 } from '../components/history/CustomerOrderFulfilmentTimeline';
 import { CustomerPaymentVerificationSection } from '../components/history/CustomerPaymentVerificationSection';
+import { VendorPaymentVerificationSection } from '../components/history/VendorPaymentVerificationSection';
 import { FarmerTransportTrackingSection } from '../components/history/FarmerTransportTrackingSection';
 import { SearchInput } from '../components/common/SearchInput';
 import { FilterDropdown } from '../components/common/FilterDropdown';
@@ -726,6 +727,37 @@ export const SalesHistoryPage = () => {
       }
 
       await loadIncomingOrdersBySource('customer', true);
+      await Promise.allSettled([refreshLedger?.({ force: true })]);
+      setCentralRefreshKey((k) => k + 1);
+    },
+    [loadIncomingOrdersBySource, refreshLedger]
+  );
+
+  const handleVendorPaymentUpdated = useCallback(
+    async (paymentResult) => {
+      if (paymentResult) {
+        const nextStatus = paymentResult.paymentStatus;
+        const nextPaid =
+          paymentResult.verifiedPaidAmount !== undefined && paymentResult.verifiedPaidAmount !== null
+            ? Number(paymentResult.verifiedPaidAmount)
+            : undefined;
+        const nextDue =
+          paymentResult.remainingBalance !== undefined && paymentResult.remainingBalance !== null
+            ? Number(paymentResult.remainingBalance)
+            : undefined;
+
+        setSelectedSale((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            ...(nextStatus ? { paymentStatus: nextStatus } : {}),
+            ...(nextPaid !== undefined ? { paidAmount: nextPaid } : {}),
+            ...(nextDue !== undefined ? { dueAmount: nextDue, outstandingAmount: nextDue } : {}),
+          };
+        });
+      }
+
+      await loadIncomingOrdersBySource('vendor', true);
       await Promise.allSettled([refreshLedger?.({ force: true })]);
       setCentralRefreshKey((k) => k + 1);
     },
@@ -2115,6 +2147,15 @@ export const SalesHistoryPage = () => {
                       order={liveSelectedSale}
                       isCancelledOrRejected={isCancelledOrRejected}
                       onPaymentUpdated={handleCustomerPaymentUpdated}
+                    />
+                  )}
+
+                  {/* Vendor Payment Summary & UTR Verification (shown for ALL Sales to Vendors orders) */}
+                  {!liveSelectedSale.isCustomer && (
+                    <VendorPaymentVerificationSection
+                      order={liveSelectedSale}
+                      isCancelledOrRejected={isCancelledOrRejected}
+                      onPaymentUpdated={handleVendorPaymentUpdated}
                     />
                   )}
 

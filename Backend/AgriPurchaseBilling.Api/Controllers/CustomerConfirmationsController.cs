@@ -270,9 +270,19 @@ namespace AgriPurchaseBilling.Api.Controllers
                 JOIN vp_sales s ON c.seller_type IN ('Vendor', 'Middleman') AND c.source_order_id = s.id
                 WHERE c.customer_user_id = @uid
                 UNION ALL
-                SELECT f.farmer_order_code AS order_code, c.display_order_code
+                SELECT f.order_code, c.display_order_code
                 FROM customer_display_order_codes c
                 JOIN customer_farmer_order_links f ON c.seller_type = 'Farmer' AND c.source_order_id = f.id
+                WHERE c.customer_user_id = @uid
+                UNION ALL
+                SELECT f.order_code, c.display_order_code
+                FROM customer_display_order_codes c
+                JOIN customer_farmer_order_links f ON c.seller_type = 'Farmer' AND c.source_order_id = f.farmer_sell_product_id
+                WHERE c.customer_user_id = @uid
+                UNION ALL
+                SELECT m.sale_code AS order_code, c.display_order_code
+                FROM customer_display_order_codes c
+                JOIN middleman_sales m ON c.seller_type = 'Middleman' AND c.source_order_id = m.id
                 WHERE c.customer_user_id = @uid;";
 
             await using (var cmd = new MySqlConnector.MySqlCommand(sql, conn))
@@ -283,7 +293,11 @@ namespace AgriPurchaseBilling.Api.Controllers
                 {
                     if (!r.IsDBNull(0) && !r.IsDBNull(1))
                     {
-                        byOrderCode[r.GetString(0)] = r.GetString(1);
+                        var key = r.GetString(0);
+                        if (!byOrderCode.ContainsKey(key))
+                        {
+                            byOrderCode[key] = r.GetString(1);
+                        }
                     }
                 }
             }

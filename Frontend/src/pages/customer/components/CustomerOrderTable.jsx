@@ -82,7 +82,7 @@ export function CustomerOrderTable({
   return (
     <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden">
       <div className="overflow-x-auto">
-        <table className={`w-full text-left border-collapse ${tableClassName}`}>
+        <table className={`w-full min-w-[1040px] text-left border-collapse ${tableClassName}`}>
           <colgroup>
             {columns.map((col) => (
               <col key={col.key} className={col.widthClass || ''} />

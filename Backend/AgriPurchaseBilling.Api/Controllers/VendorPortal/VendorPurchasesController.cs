@@ -253,6 +253,197 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             return (address, lat, lng);
         }
 
+        /// <summary>Get payment summary and UTR attempt history for a Vendor purchase from a Middleman.</summary>
+        [HttpGet("{id}/payments")]
+        public async Task<IActionResult> GetMiddlemanPurchasePayments(
+            string id,
+            [FromQuery] string? supplierCategory = "Middleman",
+            CancellationToken ct = default)
+        {
+            var vendorId = await VendorIdAsync(ct);
+            var (purchase, isFarmerPurchase) = await ResolvePurchaseAsync(vendorId, id, supplierCategory, ct);
+            if (purchase == null || isFarmerPurchase)
+            {
+                return NotFoundResponse("Middleman purchase record not found.");
+            }
+
+            var connStr = HttpContext.RequestServices.GetService<IConfiguration>()?.GetConnectionString("DefaultConnection");
+            if (string.IsNullOrWhiteSpace(connStr))
+            {
+                return StatusCode(500, new { success = false, message = "Database connection string is not configured." });
+            }
+
+            try
+            {
+                await using var conn = new MySqlConnector.MySqlConnection(connStr);
+                await conn.OpenAsync(ct);
+
+                await using var cmd = new MySqlConnector.MySqlCommand(
+                    "CALL sp_mv_order_payments_get_for_vendor(@p_vendor_id, @p_purchase_id);",
+                    conn);
+                cmd.Parameters.AddWithValue("@p_vendor_id", vendorId);
+                cmd.Parameters.AddWithValue("@p_purchase_id", purchase.Id);
+
+                var summary = await ReadVendorMiddlemanPaymentSummaryAsync(cmd, ct);
+                if (summary == null)
+                {
+                    return NotFoundResponse("Purchase order not found for this vendor.");
+                }
+
+                return Success(summary, "Payment summary retrieved.");
+            }
+            catch (MySqlConnector.MySqlException ex) when (ex.Number == 1644)
+            {
+                return MapVendorPaymentSpException(ex);
+            }
+            catch (System.Exception ex)
+            {
+                return StatusCode(500, new { success = false, message = ex.InnerException?.Message ?? ex.Message });
+            }
+        }
+
+        /// <summary>Submit a partial or full remaining payment with UTR for a Vendor purchase from a Middleman.</summary>
+        [HttpPost("{id}/payments")]
+        public async Task<IActionResult> SubmitMiddlemanPurchasePayment(
+            string id,
+            [FromBody] SubmitVendorMiddlemanPaymentRequest request,
+            [FromQuery] string? supplierCategory = "Middleman",
+            CancellationToken ct = default)
+        {
+            if (request == null || request.Amount <= 0m)
+            {
+                return BadRequest(new { success = false, message = "Payment amount must be greater than zero." });
+            }
+
+            var utr = (request.TransactionReference ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(utr))
+            {
+                return BadRequest(new { success = false, message = "UTR / Transaction reference number is required." });
+            }
+
+            var vendorId = await VendorIdAsync(ct);
+            var (purchase, isFarmerPurchase) = await ResolvePurchaseAsync(vendorId, id, supplierCategory, ct);
+            if (purchase == null || isFarmerPurchase)
+            {
+                return NotFoundResponse("Middleman purchase record not found.");
+            }
+
+            var connStr = HttpContext.RequestServices.GetService<IConfiguration>()?.GetConnectionString("DefaultConnection");
+            if (string.IsNullOrWhiteSpace(connStr))
+            {
+                return StatusCode(500, new { success = false, message = "Database connection string is not configured." });
+            }
+
+            try
+            {
+                await using var conn = new MySqlConnector.MySqlConnection(connStr);
+                await conn.OpenAsync(ct);
+
+                await using var cmd = new MySqlConnector.MySqlCommand(
+                    "CALL sp_mv_order_payment_attempt_submit_for_vendor(@p_vendor_id, @p_purchase_id, @p_amount, @p_method, @p_utr, @p_notes);",
+                    conn);
+                cmd.Parameters.AddWithValue("@p_vendor_id", vendorId);
+                cmd.Parameters.AddWithValue("@p_purchase_id", purchase.Id);
+                cmd.Parameters.AddWithValue("@p_amount", request.Amount);
+                cmd.Parameters.AddWithValue("@p_method", string.IsNullOrWhiteSpace(request.PaymentMethod) ? "Bank Transfer" : request.PaymentMethod.Trim());
+                cmd.Parameters.AddWithValue("@p_utr", utr);
+                cmd.Parameters.AddWithValue("@p_notes", request.Notes?.Trim() ?? string.Empty);
+
+                var summary = await ReadVendorMiddlemanPaymentSummaryAsync(cmd, ct);
+                return Success(summary, "Payment submitted for Middleman verification.");
+            }
+            catch (MySqlConnector.MySqlException ex) when (ex.Number == 1644)
+            {
+                return MapVendorPaymentSpException(ex);
+            }
+            catch (System.Exception ex)
+            {
+                return StatusCode(500, new { success = false, message = ex.InnerException?.Message ?? ex.Message });
+            }
+        }
+
+        private static async Task<object?> ReadVendorMiddlemanPaymentSummaryAsync(
+            MySqlConnector.MySqlCommand cmd,
+            CancellationToken ct)
+        {
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct))
+            {
+                return null;
+            }
+
+            var orderId = reader.GetInt64("order_id");
+            var orderCode = reader.IsDBNull(reader.GetOrdinal("order_code")) ? string.Empty : reader.GetString("order_code");
+            var sellerName = reader.IsDBNull(reader.GetOrdinal("seller_name")) ? "Middleman" : reader.GetString("seller_name");
+            var orderTotal = reader.GetDecimal("order_total");
+            var verifiedPaidAmount = reader.GetDecimal("verified_paid_amount");
+            var pendingVerificationAmount = reader.GetDecimal("pending_verification_amount");
+            var remainingBalance = reader.GetDecimal("remaining_balance");
+            var availableToPay = reader.GetDecimal("available_to_pay");
+            var paymentMethod = reader.IsDBNull(reader.GetOrdinal("payment_method")) ? "Bank Transfer" : reader.GetString("payment_method");
+            var paymentMode = reader.IsDBNull(reader.GetOrdinal("payment_mode")) ? "Full" : reader.GetString("payment_mode");
+            var paymentStatus = reader.IsDBNull(reader.GetOrdinal("payment_status")) ? "Unpaid" : reader.GetString("payment_status");
+            var canMakePayment = !reader.IsDBNull(reader.GetOrdinal("can_make_payment")) && System.Convert.ToInt32(reader.GetValue(reader.GetOrdinal("can_make_payment"))) == 1;
+
+            var attempts = new System.Collections.Generic.List<object>();
+            if (await reader.NextResultAsync(ct))
+            {
+                while (await reader.ReadAsync(ct))
+                {
+                    attempts.Add(new
+                    {
+                        attemptId = reader.GetInt64("attempt_id"),
+                        attemptNumber = reader.GetInt32("attempt_number"),
+                        paymentMethod = reader.IsDBNull(reader.GetOrdinal("payment_method")) ? "Bank Transfer" : reader.GetString("payment_method"),
+                        amount = reader.GetDecimal("amount"),
+                        transactionReference = reader.IsDBNull(reader.GetOrdinal("transaction_reference")) ? null : reader.GetString("transaction_reference"),
+                        transactionDate = reader.IsDBNull(reader.GetOrdinal("transaction_date")) ? (System.DateTime?)null : reader.GetDateTime("transaction_date"),
+                        verificationStatus = reader.IsDBNull(reader.GetOrdinal("verification_status")) ? "Pending Verification" : reader.GetString("verification_status"),
+                        rejectionReason = reader.IsDBNull(reader.GetOrdinal("rejection_reason")) ? null : reader.GetString("rejection_reason"),
+                        submittedAt = reader.IsDBNull(reader.GetOrdinal("submitted_at")) ? (System.DateTime?)null : reader.GetDateTime("submitted_at"),
+                        reviewedAt = reader.IsDBNull(reader.GetOrdinal("reviewed_at")) ? (System.DateTime?)null : reader.GetDateTime("reviewed_at"),
+                    });
+                }
+            }
+
+            return new
+            {
+                orderId,
+                orderCode,
+                sellerName,
+                orderTotal,
+                verifiedPaidAmount,
+                pendingVerificationAmount,
+                remainingBalance,
+                availableToPay,
+                paymentMethod,
+                paymentMode,
+                paymentStatus,
+                canMakePayment,
+                attempts,
+            };
+        }
+
+        private IActionResult MapVendorPaymentSpException(MySqlConnector.MySqlException ex)
+        {
+            var raw = ex.Message ?? "Unable to process payment request.";
+            if (raw.StartsWith("404|", System.StringComparison.Ordinal))
+                return NotFoundResponse(raw.Substring(4));
+            if (raw.StartsWith("409|", System.StringComparison.Ordinal))
+                return Conflict(new { success = false, message = raw.Substring(4) });
+            if (raw.StartsWith("400|", System.StringComparison.Ordinal))
+                return BadRequest(new { success = false, message = raw.Substring(4) });
+            return BadRequest(new { success = false, message = raw });
+        }
+
+        public sealed class SubmitVendorMiddlemanPaymentRequest
+        {
+            public decimal Amount { get; set; }
+            public string? PaymentMethod { get; set; }
+            public string? TransactionReference { get; set; }
+            public string? Notes { get; set; }
+        }
+
         /// <summary>Confirm goods received by Vendor for a dispatched Middleman or Farmer purchase.</summary>
         [HttpPost("{id}/confirm-receipt")]
         public async Task<IActionResult> ConfirmGoodsReceipt(

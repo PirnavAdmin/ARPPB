@@ -1,5 +1,7 @@
+using AgriPurchaseBilling.Application.Configuration;
 using AgriPurchaseBilling.Application.DTOs;
 using AgriPurchaseBilling.Application.Interfaces;
+using Microsoft.Extensions.Options;
 
 namespace AgriPurchaseBilling.Application.Services
 {
@@ -33,26 +35,65 @@ namespace AgriPurchaseBilling.Application.Services
         };
 
         private readonly ICustomerMarketplaceRepository _repository;
+        private readonly MarketplaceRadiusOptions _radiusOptions;
 
-        public CustomerMarketplaceService(ICustomerMarketplaceRepository repository)
+        public CustomerMarketplaceService(
+            ICustomerMarketplaceRepository repository,
+            IOptions<MarketplaceRadiusOptions> radiusOptions)
         {
             _repository = repository;
+            _radiusOptions = radiusOptions?.Value ?? new MarketplaceRadiusOptions();
         }
 
         public async Task<ApiResponse<List<CustomerMarketplaceCategoryDto>>> GetCategoriesAsync(
+            long customerUserId,
+            long? deliveryAddressId = null,
             CancellationToken cancellationToken = default)
         {
-            var categories = await _repository.GetCategoriesAsync(cancellationToken);
+            if (customerUserId <= 0)
+            {
+                return ApiResponse<List<CustomerMarketplaceCategoryDto>>.Fail("Invalid customer authentication claim.");
+            }
+
+            if (deliveryAddressId.HasValue && deliveryAddressId.Value <= 0)
+            {
+                return ApiResponse<List<CustomerMarketplaceCategoryDto>>.Fail("DeliveryAddressId must be greater than 0.");
+            }
+
+            var loc = await _repository.ResolveCustomerLocationAsync(customerUserId, deliveryAddressId, cancellationToken);
+            if (!IsValidResolvedLocation(loc, out string locError))
+            {
+                return ApiResponse<List<CustomerMarketplaceCategoryDto>>.Fail(locError);
+            }
+
+            double radiusKm = _radiusOptions.GetEffectiveRadiusKm();
+            var categories = await _repository.GetCategoriesAsync(
+                loc.Latitude!.Value,
+                loc.Longitude!.Value,
+                radiusKm,
+                cancellationToken);
+
             return ApiResponse<List<CustomerMarketplaceCategoryDto>>.Ok(
                 categories,
                 $"Retrieved {categories.Count} marketplace category(s) successfully.");
         }
 
         public async Task<ApiResponse<CustomerMarketplacePagedProductsDto>> GetProductsAsync(
+            long customerUserId,
             CustomerMarketplaceProductQueryDto query,
             CancellationToken cancellationToken = default)
         {
+            if (customerUserId <= 0)
+            {
+                return ApiResponse<CustomerMarketplacePagedProductsDto>.Fail("Invalid customer authentication claim.");
+            }
+
             query ??= new CustomerMarketplaceProductQueryDto();
+
+            if (query.DeliveryAddressId.HasValue && query.DeliveryAddressId.Value <= 0)
+            {
+                return ApiResponse<CustomerMarketplacePagedProductsDto>.Fail("DeliveryAddressId must be greater than 0.");
+            }
 
             if (query.Page < 1)
             {
@@ -117,6 +158,12 @@ namespace AgriPurchaseBilling.Application.Services
                 normalizedSort = "recent";
             }
 
+            var loc = await _repository.ResolveCustomerLocationAsync(customerUserId, query.DeliveryAddressId, cancellationToken);
+            if (!IsValidResolvedLocation(loc, out string locError))
+            {
+                return ApiResponse<CustomerMarketplacePagedProductsDto>.Fail(locError);
+            }
+
             var sanitizedQuery = new CustomerMarketplaceProductQueryDto
             {
                 Category = NormalizeFilterOrAll(query.Category),
@@ -131,33 +178,59 @@ namespace AgriPurchaseBilling.Application.Services
                 StockStatus = normalizedStockStatus,
                 InStockOnly = query.InStockOnly,
                 SortBy = normalizedSort,
+                DeliveryAddressId = loc.AddressId,
                 Page = query.Page > 0 ? query.Page : DefaultPage,
                 PageSize = query.PageSize > 0 ? query.PageSize : DefaultPageSize
             };
 
-            var result = await _repository.GetProductsAsync(sanitizedQuery, cancellationToken);
+            double radiusKm = _radiusOptions.GetEffectiveRadiusKm();
+            var result = await _repository.GetProductsAsync(
+                sanitizedQuery,
+                loc.Latitude!.Value,
+                loc.Longitude!.Value,
+                radiusKm,
+                cancellationToken);
+
             return ApiResponse<CustomerMarketplacePagedProductsDto>.Ok(
                 result,
                 $"Retrieved {result.Items.Count} marketplace product(s) successfully.");
         }
 
-        private static string? NormalizeFilterOrAll(string? value)
-        {
-            if (string.IsNullOrWhiteSpace(value)) return null;
-            string trimmed = value.Trim();
-            return string.Equals(trimmed, "all", StringComparison.OrdinalIgnoreCase) ? null : trimmed;
-        }
-
         public async Task<ApiResponse<CustomerMarketplaceProductDetailDto>> GetProductByIdAsync(
+            long customerUserId,
             long productId,
+            long? deliveryAddressId = null,
             CancellationToken cancellationToken = default)
         {
+            if (customerUserId <= 0)
+            {
+                return ApiResponse<CustomerMarketplaceProductDetailDto>.Fail("Invalid customer authentication claim.");
+            }
+
             if (productId <= 0)
             {
                 return ApiResponse<CustomerMarketplaceProductDetailDto>.Fail("Invalid product ID.");
             }
 
-            var product = await _repository.GetProductByIdAsync(productId, cancellationToken);
+            if (deliveryAddressId.HasValue && deliveryAddressId.Value <= 0)
+            {
+                return ApiResponse<CustomerMarketplaceProductDetailDto>.Fail("DeliveryAddressId must be greater than 0.");
+            }
+
+            var loc = await _repository.ResolveCustomerLocationAsync(customerUserId, deliveryAddressId, cancellationToken);
+            if (!IsValidResolvedLocation(loc, out string locError))
+            {
+                return ApiResponse<CustomerMarketplaceProductDetailDto>.Fail(locError);
+            }
+
+            double radiusKm = _radiusOptions.GetEffectiveRadiusKm();
+            var product = await _repository.GetProductByIdAsync(
+                productId,
+                loc.Latitude!.Value,
+                loc.Longitude!.Value,
+                radiusKm,
+                cancellationToken);
+
             if (product == null)
             {
                 return ApiResponse<CustomerMarketplaceProductDetailDto>.Fail("Marketplace product not found.");
@@ -167,6 +240,34 @@ namespace AgriPurchaseBilling.Application.Services
                 product,
                 "Marketplace product details retrieved successfully.");
         }
+
+        private static bool IsValidResolvedLocation(CustomerResolvedLocationResult loc, out string error)
+        {
+            if (string.Equals(loc.Status, "ADDRESS_NOT_FOUND", StringComparison.OrdinalIgnoreCase))
+            {
+                error = "A valid delivery address is required to browse available products. Please add or select a delivery address with location coordinates.";
+                return false;
+            }
+
+            if (!string.Equals(loc.Status, "OK", StringComparison.OrdinalIgnoreCase) ||
+                !loc.Latitude.HasValue || !loc.Longitude.HasValue ||
+                !double.IsFinite(loc.Latitude.Value) || !double.IsFinite(loc.Longitude.Value) ||
+                loc.Latitude.Value < -90.0 || loc.Latitude.Value > 90.0 ||
+                loc.Longitude.Value < -180.0 || loc.Longitude.Value > 180.0)
+            {
+                error = "Delivery address coordinates are missing or invalid. Please update your delivery address location to view nearby products.";
+                return false;
+            }
+
+            error = string.Empty;
+            return true;
+        }
+
+        private static string? NormalizeFilterOrAll(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            string trimmed = value.Trim();
+            return string.Equals(trimmed, "all", StringComparison.OrdinalIgnoreCase) ? null : trimmed;
+        }
     }
 }
-

@@ -16,6 +16,7 @@ import { formatCurrency, formatNumber, maskMobileNumber } from '../../../utils/f
 import { formatDate } from '../../../utils/formatDate';
 import { printDocumentSummary, exportToCSV } from '../../../utils/exportUtils';
 import MiddlemanTransportTrackingSection from './MiddlemanTransportTrackingSection';
+import VendorMiddlemanPaymentSection from './VendorMiddlemanPaymentSection';
 
 export function PurchaseDetails({ purchase, onClose }) {
   const {
@@ -466,6 +467,10 @@ export function PurchaseDetails({ purchase, onClose }) {
           )}
         </div>
       </div>
+
+      {purchase.supplierCategory === 'Middleman' && (
+        <VendorMiddlemanPaymentSection purchase={purchase} />
+      )}
 
       {(purchase.supplierCategory === 'Middleman' || purchase.supplierCategory === 'Farmer') && (
         <MiddlemanTransportTrackingSection purchase={purchase} />
