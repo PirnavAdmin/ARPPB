@@ -11,6 +11,7 @@ const PurchaseHistory = lazy(() => import('../pages/customer/pages/PurchaseHisto
 const OTPConfirmations = lazy(() => import('../pages/customer/pages/OTPConfirmations'));
 const Notifications = lazy(() => import('../pages/customer/pages/Notifications'));
 const MyProfile = lazy(() => import('../pages/customer/pages/MyProfile'));
+const CustomerPOSPage = lazy(() => import('../pages/customer/billing/CustomerPOSPage'));
 
 function CategoriesRedirect() {
   const location = useLocation();
@@ -32,6 +33,7 @@ export default function CustomerRoutes() {
           <Route path="confirmations" element={<OTPConfirmations />} />
           <Route path="notifications" element={<Notifications />} />
           <Route path="profile" element={<MyProfile />} />
+          <Route path="pos" element={<CustomerPOSPage />} />
           <Route path="*" element={<Navigate to="dashboard" replace />} />
         </Route>
       </Routes>
