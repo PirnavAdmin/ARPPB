@@ -38,6 +38,7 @@ export function mapMiddlemanVendorDto(dto = {}, existing = {}) {
     paidCount: Number(dto.paidCount ?? existing.paidCount ?? 0),
     status: dto.status || existing.status || 'Active',
     notes: dto.notes ?? existing.notes ?? '',
+    sourcePortal: dto.sourcePortal ?? existing.sourcePortal ?? 'Middleman Offline',
   };
 }
 
@@ -161,14 +162,14 @@ export async function updateMiddlemanVendorApi(id, vendorData) {
           ownerName: vendorData.ownerName,
           mobile: vendorData.mobile,
           businessType: vendorData.businessType,
-          gstNumber: vendorData.gstNumber || vendorData.gstin,
-          email: vendorData.email,
-          address: vendorData.address,
+          gstNumber: vendorData.gstNumber ?? vendorData.gstin ?? '',
+          email: vendorData.email ?? '',
+          address: vendorData.address ?? '',
           district: vendorData.district,
           state: vendorData.state,
-          pinCode: vendorData.pinCode,
-          status: vendorData.status,
-          notes: vendorData.notes,
+          pinCode: vendorData.pinCode ?? '',
+          status: vendorData.status || 'Active',
+          notes: vendorData.notes ?? '',
         });
         const dto = res.data?.data ?? res.data;
         return dto ? mapMiddlemanVendorDto(dto, vendorData) : null;

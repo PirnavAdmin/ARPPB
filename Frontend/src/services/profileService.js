@@ -125,6 +125,7 @@ export function mapMiddlemanDtoToProfile(dto = {}, existingProfile = {}) {
     country: dto.country || existingProfile.country || 'India',
     latitude: mappedLat,
     longitude: mappedLng,
+    upiId: dto.upiId ?? existingProfile.upiId ?? '',
     bankDetails: {
       ...existingBank,
       accountHolderName:
@@ -133,6 +134,7 @@ export function mapMiddlemanDtoToProfile(dto = {}, existingProfile = {}) {
       accountNumber: dto.accountNumber ?? existingBank.accountNumber ?? '',
       ifscCode: dto.ifscCode ?? existingBank.ifscCode ?? '',
       branchName: dto.branchName ?? existingBank.branchName ?? '',
+      upiId: dto.upiId ?? existingBank.upiId ?? existingProfile.upiId ?? '',
     },
     createdAt: dto.createdAt ?? existingProfile.createdAt,
     updatedAt: dto.updatedAt ?? existingProfile.updatedAt,
@@ -207,6 +209,7 @@ export function mapMiddlemanProfileToUpdateDto(profileData = {}) {
     accountNumber: String(bank.accountNumber || '').trim() || null,
     ifscCode: /^[A-Za-z]{4}0[A-Za-z0-9]{6}$/.test(cleanIfsc) ? cleanIfsc : null,
     branchName: String(bank.branchName || '').trim() || null,
+    upiId: String(bank.upiId ?? profileData.upiId ?? '').trim(),
   };
 }
 

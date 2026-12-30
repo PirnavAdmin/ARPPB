@@ -6,6 +6,7 @@ export const BankDetails = ({
   data = {},
   onChange,
   disabled = false,
+  upiError = '',
 }) => {
   return (
     <div className="space-y-4">
@@ -76,6 +77,20 @@ export const BankDetails = ({
             disabled={disabled}
             placeholder="e.g. Market Yard Branch"
             className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none disabled:bg-slate-50 disabled:text-slate-500"
+          />
+        </FormField>
+      </div>
+
+      <div className="max-w-sm">
+        <FormField label="UPI ID (For QR / Digital Collections)" name="upiId" optional error={upiError}>
+          <input
+            type="text"
+            name="upiId"
+            value={data.upiId || ''}
+            onChange={onChange}
+            disabled={disabled}
+            placeholder="e.g. business@upi"
+            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none font-mono disabled:bg-slate-50 disabled:text-slate-500"
           />
         </FormField>
       </div>

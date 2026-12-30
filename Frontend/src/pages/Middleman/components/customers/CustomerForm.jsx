@@ -147,6 +147,37 @@ export const CustomerForm = ({
         </FormField>
       </div>
 
+      <div className={`grid grid-cols-1 ${isEdit ? 'sm:grid-cols-3' : ''} gap-3`}>
+        {/* Notes */}
+        <div className={isEdit ? 'sm:col-span-2' : ''}>
+          <FormField label="Customer Notes" name="notes" optional>
+            <textarea
+              name="notes"
+              rows={2}
+              value={formData.notes}
+              onChange={handleChange}
+              placeholder="Delivery preferences, credit terms, store remarks..."
+              className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none"
+            />
+          </FormField>
+        </div>
+
+        {/* Status (Edit mode) */}
+        {isEdit && (
+          <FormField label="Status" name="status">
+            <select
+              name="status"
+              value={formData.status}
+              onChange={handleChange}
+              className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[#E2E8F0] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15 outline-none bg-white cursor-pointer"
+            >
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+            </select>
+          </FormField>
+        )}
+      </div>
+
       {/* Action Buttons */}
       <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#E2E8F0]">
         <button

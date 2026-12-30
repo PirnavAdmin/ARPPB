@@ -148,14 +148,20 @@ export const FarmerDetails = ({
 
         {/* Footer Actions */}
         <div className="flex items-center justify-between pt-3 border-t border-[#E2E8F0]">
-          <button
-            type="button"
-            onClick={() => onEdit(farmer)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] cursor-pointer"
-          >
-            <Edit2 className="w-3.5 h-3.5" />
-            <span>Edit Farmer</span>
-          </button>
+          {onEdit && farmer.sourcePortal !== 'Farmer Portal' ? (
+            <button
+              type="button"
+              onClick={() => onEdit(farmer)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] cursor-pointer"
+            >
+              <Edit2 className="w-3.5 h-3.5" />
+              <span>Edit Farmer</span>
+            </button>
+          ) : (
+            <span className="text-[11px] text-[#64748B]">
+              Portal-registered farmer account (managed by the Farmer)
+            </span>
+          )}
 
           <button
             type="button"

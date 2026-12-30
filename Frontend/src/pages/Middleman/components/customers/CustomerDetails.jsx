@@ -94,6 +94,13 @@ export const CustomerDetails = ({
         </div>
 
         {/* Recent Orders Preview */}
+        {customer.notes && (
+          <div className="p-3 rounded-xl bg-slate-50 border border-[#E2E8F0] text-xs">
+            <span className="font-semibold text-[#64748B] block mb-0.5">Customer Notes:</span>
+            <p className="text-[#1F2937] leading-relaxed">{customer.notes}</p>
+          </div>
+        )}
+
         <div className="space-y-2">
           <h4 className="text-xs font-bold text-[#64748B] uppercase tracking-wider">Recent Direct Orders</h4>
           {sales.length === 0 ? (
@@ -132,14 +139,20 @@ export const CustomerDetails = ({
 
         {/* Footer Actions */}
         <div className="flex items-center justify-between pt-3 border-t border-[#E2E8F0]">
-          <button
-            type="button"
-            onClick={() => onEdit(customer)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] cursor-pointer"
-          >
-            <Edit2 className="w-3.5 h-3.5" />
-            <span>Edit Customer</span>
-          </button>
+          {onEdit && customer.sourcePortal !== 'Customer Portal' ? (
+            <button
+              type="button"
+              onClick={() => onEdit(customer)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#0F766E] text-white hover:bg-[#115E59] cursor-pointer"
+            >
+              <Edit2 className="w-3.5 h-3.5" />
+              <span>Edit Customer</span>
+            </button>
+          ) : (
+            <span className="text-[11px] text-[#64748B]">
+              Portal-registered customer account (managed by the Customer)
+            </span>
+          )}
 
           <button
             type="button"

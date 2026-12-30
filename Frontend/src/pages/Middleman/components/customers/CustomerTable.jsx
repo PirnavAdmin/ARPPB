@@ -64,14 +64,16 @@ export const CustomerTable = ({
                   >
                     <Eye className="w-3.5 h-3.5" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onEdit(c)}
-                    className="p-1 rounded-lg hover:bg-slate-100 text-[#14B8A6] cursor-pointer"
-                    title="Edit Customer"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
+                  {onEdit && c.sourcePortal !== 'Customer Portal' && (
+                    <button
+                      type="button"
+                      onClick={() => onEdit(c)}
+                      className="p-1 rounded-lg hover:bg-slate-100 text-[#14B8A6] cursor-pointer"
+                      title="Edit Customer"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => onViewSales(c)}

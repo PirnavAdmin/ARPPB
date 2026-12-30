@@ -1460,6 +1460,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 OutstandingReceivables = entity.OutstandingReceivables,
                 Status = entity.Status,
                 Notes = entity.Notes,
+                SourcePortal = "Middleman Offline",
                 CreatedAt = entity.CreatedAt,
                 UpdatedAt = entity.UpdatedAt,
             };

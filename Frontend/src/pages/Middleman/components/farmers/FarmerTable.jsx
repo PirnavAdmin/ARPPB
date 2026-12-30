@@ -82,15 +82,17 @@ export const FarmerTable = ({
                   >
                     <Eye className="h-[18px] w-[18px] stroke-[2.25]" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onEdit(farmer)}
-                    aria-label={`Edit ${farmer.name}`}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#0F766E] hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0F766E] cursor-pointer"
-                    title="Edit Farmer"
-                  >
-                    <Edit2 className="h-[18px] w-[18px] stroke-[2.25]" />
-                  </button>
+                  {onEdit && farmer.sourcePortal !== 'Farmer Portal' && (
+                    <button
+                      type="button"
+                      onClick={() => onEdit(farmer)}
+                      aria-label={`Edit ${farmer.name}`}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#0F766E] hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0F766E] cursor-pointer"
+                      title="Edit Farmer"
+                    >
+                      <Edit2 className="h-[18px] w-[18px] stroke-[2.25]" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => onViewPurchases(farmer)}

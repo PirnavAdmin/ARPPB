@@ -582,18 +582,18 @@ namespace AgriPurchaseBilling.Infrastructure.Services
 
             if (entity == null) return null;
 
-            if (!string.IsNullOrWhiteSpace(request.Name)) entity.Name = request.Name;
-            if (!string.IsNullOrWhiteSpace(request.Mobile)) entity.Mobile = request.Mobile;
-            if (request.Email != null) entity.Email = request.Email;
-            if (!string.IsNullOrWhiteSpace(request.Village)) entity.Village = request.Village;
-            if (!string.IsNullOrWhiteSpace(request.Mandal)) entity.Mandal = request.Mandal;
-            if (!string.IsNullOrWhiteSpace(request.District)) entity.District = request.District;
-            if (!string.IsNullOrWhiteSpace(request.State)) entity.State = request.State;
-            if (!string.IsNullOrWhiteSpace(request.PinCode)) entity.PinCode = request.PinCode;
-            if (!string.IsNullOrWhiteSpace(request.CompleteAddress)) entity.CompleteAddress = request.CompleteAddress;
+            if (!string.IsNullOrWhiteSpace(request.Name)) entity.Name = request.Name.Trim();
+            if (!string.IsNullOrWhiteSpace(request.Mobile)) entity.Mobile = request.Mobile.Trim();
+            if (request.Email != null) entity.Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim();
+            if (!string.IsNullOrWhiteSpace(request.Village)) entity.Village = request.Village.Trim();
+            if (request.Mandal != null) entity.Mandal = string.IsNullOrWhiteSpace(request.Mandal) ? null : request.Mandal.Trim();
+            if (!string.IsNullOrWhiteSpace(request.District)) entity.District = request.District.Trim();
+            if (!string.IsNullOrWhiteSpace(request.State)) entity.State = request.State.Trim();
+            if (request.PinCode != null) entity.PinCode = string.IsNullOrWhiteSpace(request.PinCode) ? null : request.PinCode.Trim();
+            if (request.CompleteAddress != null) entity.CompleteAddress = string.IsNullOrWhiteSpace(request.CompleteAddress) ? null : request.CompleteAddress.Trim();
             if (request.Crops != null && request.Crops.Count > 0) entity.Crops = string.Join(",", request.Crops);
-            if (request.Notes != null) entity.Notes = request.Notes;
-            if (!string.IsNullOrWhiteSpace(request.Status)) entity.Status = request.Status;
+            if (request.Notes != null) entity.Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
+            if (!string.IsNullOrWhiteSpace(request.Status)) entity.Status = request.Status.Trim();
 
             entity.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
@@ -977,6 +977,7 @@ namespace AgriPurchaseBilling.Infrastructure.Services
                 OutstandingPayables = x.OutstandingPayables,
                 PendingConfirmations = x.PendingConfirmations,
                 Status = x.Status,
+                SourcePortal = "Middleman Offline",
                 CreatedAt = x.CreatedAt,
                 UpdatedAt = x.UpdatedAt
             };

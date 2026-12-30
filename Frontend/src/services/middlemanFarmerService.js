@@ -78,6 +78,7 @@ export function mapMiddlemanFarmerDto(dto = {}, existing = {}) {
     pendingConfirmations: Number(dto.pendingConfirmations ?? existing.pendingConfirmations ?? 0),
     status: dto.status || (dto.isActive === false ? 'Inactive' : existing.status || 'Active'),
     notes: dto.notes ?? existing.notes ?? '',
+    sourcePortal: dto.sourcePortal ?? existing.sourcePortal ?? 'Middleman Offline',
   };
 }
 
@@ -147,16 +148,16 @@ export async function updateMiddlemanFarmerApi(id, farmerData = {}) {
     const res = await api.put(Endpoints.MiddlemanFarmers.update(targetId), {
       name: farmerData.name,
       mobile: cleanMobile,
-      email: farmerData.email || null,
+      email: farmerData.email ?? '',
       village: farmerData.village,
-      mandal: farmerData.mandal || null,
+      mandal: farmerData.mandal ?? '',
       district: farmerData.district,
       state: farmerData.state || 'Andhra Pradesh',
-      pinCode: farmerData.pinCode || null,
-      completeAddress: farmerData.completeAddress || null,
+      pinCode: farmerData.pinCode ?? '',
+      completeAddress: farmerData.completeAddress ?? '',
       crops: cropsList,
       availableCrops: cropsList,
-      notes: farmerData.notes || null,
+      notes: farmerData.notes ?? '',
       status: farmerData.status || 'Active',
     });
     const dto = res.data?.data ?? res.data;

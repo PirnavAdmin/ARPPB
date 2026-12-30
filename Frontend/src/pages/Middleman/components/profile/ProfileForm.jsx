@@ -55,6 +55,7 @@ export const ProfileForm = ({
   const [otpCode, setOtpCode] = useState('');
   const [phoneValidationError, setPhoneValidationError] = useState('');
   const [phoneSuccessBanner, setPhoneSuccessBanner] = useState('');
+  const [upiValidationError, setUpiValidationError] = useState('');
 
   // Independent Principal Place of Business editing state (Section 3)
   const [isEditingLocation, setIsEditingLocation] = useState(false);
@@ -277,6 +278,9 @@ export const ProfileForm = ({
 
   const handleBankChange = (e) => {
     const { name, value } = e.target;
+    if (name === 'upiId' && upiValidationError) {
+      setUpiValidationError('');
+    }
     setFormData((prev) => ({
       ...prev,
       bankDetails: {
@@ -355,6 +359,21 @@ export const ProfileForm = ({
     e.preventDefault();
     if (!isEditing) return;
     setPhoneValidationError('');
+    setUpiValidationError('');
+
+    const cleanUpi = String(formData.bankDetails?.upiId ?? formData.upiId ?? '').trim();
+    if (cleanUpi) {
+      const validUpi =
+        cleanUpi.length <= 255 &&
+        /^[A-Za-z0-9._-]+@[A-Za-z0-9-]+$/.test(cleanUpi) &&
+        !cleanUpi.includes('..') &&
+        !cleanUpi.startsWith('.') &&
+        !cleanUpi.startsWith('-');
+      if (!validUpi) {
+        setUpiValidationError('Invalid UPI ID format (e.g. username@upi).');
+        return;
+      }
+    }
 
     if (!/^[6-9]\d{9}$/.test(currentMobile)) {
       setPhoneValidationError('Please enter a valid 10-digit Indian mobile number.');
@@ -407,6 +426,7 @@ export const ProfileForm = ({
     resetVerification();
     setOtpCode('');
     setPhoneValidationError('');
+    setUpiValidationError('');
     setIsEditing(false);
   };
 
@@ -1117,6 +1137,7 @@ export const ProfileForm = ({
           data={displayData.bankDetails || {}}
           onChange={handleBankChange}
           disabled={!isEditing}
+          upiError={upiValidationError}
         />
       </div>
 

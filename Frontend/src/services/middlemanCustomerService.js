@@ -27,6 +27,7 @@ export function mapMiddlemanCustomerDto(dto) {
     paidCount: Number(dto.paidCount || 0),
     status: dto.status || 'Active',
     notes: dto.notes || '',
+    sourcePortal: dto.sourcePortal || 'Middleman Offline',
     createdAt: dto.createdAt || new Date().toISOString(),
   };
 }
@@ -153,13 +154,13 @@ export async function updateMiddlemanCustomerApi(id, customerData) {
     const res = await api.put(Endpoints.MiddlemanCustomers.update(id), {
       name: customerData.name,
       mobile: customerData.mobile,
-      email: customerData.email || null,
-      address: customerData.address || null,
+      email: customerData.email ?? '',
+      address: customerData.address ?? '',
       district: customerData.district,
       state: customerData.state || 'Andhra Pradesh',
-      pinCode: customerData.pinCode || null,
+      pinCode: customerData.pinCode ?? '',
       status: customerData.status || 'Active',
-      notes: customerData.notes || null,
+      notes: customerData.notes ?? '',
     });
     const data = res.data?.data;
     return data ? mapMiddlemanCustomerDto(data) : null;

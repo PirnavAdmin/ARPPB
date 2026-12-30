@@ -78,14 +78,16 @@ export const VendorTable = ({
                   >
                     <Eye className="w-4 h-4 shrink-0 !max-w-none" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onEdit(vendor)}
-                    className="inline-flex items-center justify-center w-7 h-7 min-w-[28px] min-h-[28px] p-1.5 rounded-lg hover:bg-slate-100 text-[#14B8A6] shrink-0 transition-colors cursor-pointer"
-                    title="Edit Vendor"
-                  >
-                    <Edit2 className="w-4 h-4 shrink-0 !max-w-none" />
-                  </button>
+                  {onEdit && vendor.sourcePortal !== 'Vendor Portal' && (
+                    <button
+                      type="button"
+                      onClick={() => onEdit(vendor)}
+                      className="inline-flex items-center justify-center w-7 h-7 min-w-[28px] min-h-[28px] p-1.5 rounded-lg hover:bg-slate-100 text-[#14B8A6] shrink-0 transition-colors cursor-pointer"
+                      title="Edit Vendor"
+                    >
+                      <Edit2 className="w-4 h-4 shrink-0 !max-w-none" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => onViewSales(vendor)}
