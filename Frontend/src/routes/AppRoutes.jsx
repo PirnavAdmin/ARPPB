@@ -20,6 +20,8 @@ import ProtectedRoute from './ProtectedRoute';
 import VendorRoutes from './VendorRoutes';
 import MiddlemanRoutes from './middleman/MiddlemanRoutes';
 const CustomerRoutes = lazy(() => import('./CustomerRoutes'));
+const PosApp = lazy(() => import('../pages/pos/PosApp'));
+import { PosErrorBoundary } from '../pages/pos/PosErrorBoundary';
 import FarmerApp from '../pages/farmer/FarmerApp';
 import { useAuth } from '../hooks/useAuth';
 import { getDashboardPathByRole } from '../context/AuthContext';
@@ -233,6 +235,20 @@ export function AppRoutes() {
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+      {/* Dedicated isolated POS Billing Application (no Customer/Vendor sidebar) */}
+      <Route
+        path="/pos/*"
+        element={
+          <ProtectedRoute>
+            <PosErrorBoundary>
+              <Suspense fallback={<div className="p-6 text-sm text-[#64748B]" role="status">Loading AgriConnect POS...</div>}>
+                <PosApp />
+              </Suspense>
+            </PosErrorBoundary>
+          </ProtectedRoute>
+        }
+      />
 
       {/* Protected Enterprise Modules wrapped in MainLayout */}
       <Route element={<MainLayout />}>

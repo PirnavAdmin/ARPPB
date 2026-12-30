@@ -5,7 +5,7 @@ import { normalizeRole, PORTAL_HOME_PATHS } from '../context/AuthContext';
 import { verifyRoleAccess } from '../services/auth/authService';
 
 export default function ProtectedRoute({ children, allowedRoles = null }) {
-  const { isAuthenticated, user, token, logout } = useAuth();
+  const { isAuthenticated, isInitializing, authReady, user, token, logout } = useAuth();
   const location = useLocation();
   const [serverDeniedFor, setServerDeniedFor] = useState(null);
 
@@ -48,6 +48,14 @@ export default function ProtectedRoute({ children, allowedRoles = null }) {
       tracker.active = false;
     };
   }, [isAuthenticated, token, targetRoleToVerify, activeRole, verificationKey, logout]);
+
+  if (isInitializing || authReady === false) {
+    return (
+      <div className="min-h-screen bg-[#F8FAF9] flex items-center justify-center p-6" role="status">
+        <div className="text-sm font-medium text-[#64748B]">Verifying session...</div>
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;

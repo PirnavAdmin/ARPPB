@@ -102,6 +102,7 @@ builder.Services.AddScoped<IFarmerProfileRepository, FarmerProfileRepository>();
 builder.Services.AddScoped<IVendorProfileRepository, VendorProfileRepository>();
 builder.Services.Configure<AgriPurchaseBilling.Application.Configuration.MarketplaceRadiusOptions>(
     builder.Configuration.GetSection(AgriPurchaseBilling.Application.Configuration.MarketplaceRadiusOptions.SectionName));
+builder.Services.AddScoped<IPosRepository, PosRepository>();
 builder.Services.AddScoped<ICustomerMarketplaceRepository, CustomerMarketplaceRepository>();
 builder.Services.AddScoped<ICustomerPurchaseHistoryRepository, CustomerPurchaseHistoryRepository>();
 builder.Services.AddScoped<ICustomerNotificationRepository, CustomerNotificationRepository>();
@@ -130,6 +131,8 @@ builder.Services.AddScoped<IFarmerPaymentService, FarmerPaymentService>();
 builder.Services.AddScoped<IMiddlemanProfileService, MiddlemanProfileService>();
 builder.Services.AddScoped<IVendorProfileService, VendorProfileService>();
 builder.Services.AddScoped<IVendorMobileChangeService, VendorMobileChangeService>();
+builder.Services.AddScoped<IPosService, PosService>();
+builder.Services.AddScoped<IPosPurchaseImportService, PosPurchaseImportService>();
 builder.Services.AddScoped<ICustomerMarketplaceService, CustomerMarketplaceService>();
 builder.Services.AddScoped<ICustomerPurchaseHistoryService, CustomerPurchaseHistoryService>();
 builder.Services.AddScoped<ICustomerNotificationService, CustomerNotificationService>();

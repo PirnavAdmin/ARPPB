@@ -344,8 +344,19 @@ namespace Backend.AgriPurchaseBilling.Api.Controllers
         [HttpPost("customers/{id}/dispatch/mark-delivered")]
         [HttpPost("vendors/{id}/dispatch/mark-delivered")]
         [HttpPost("middlemen/{id}/dispatch/mark-delivered")]
-        public Task<IActionResult> MarkMiddlemanOrderDelivered([FromRoute] string id, CancellationToken ct = default) =>
-            ExecuteFmTransportSpAsync("sp_fm_order_dispatch_mark_delivered", id, null, null, null, "Order marked as Delivered.", ct);
+        public async Task<IActionResult> MarkMiddlemanOrderDelivered([FromRoute] string id, CancellationToken ct = default)
+        {
+            var result = await ExecuteFmTransportSpAsync("sp_fm_order_dispatch_mark_delivered", id, null, null, null, "Order marked as Delivered.", ct);
+            if (result is OkObjectResult)
+            {
+                var posImport = HttpContext?.RequestServices.GetService(typeof(IPosPurchaseImportService)) as IPosPurchaseImportService;
+                if (posImport != null)
+                {
+                    await posImport.ImportFarmerDeliveredOrderAsync(id, ct);
+                }
+            }
+            return result;
+        }
 
         [HttpPost("{buyerCategory:regex(^(customers|vendors|middlemen)$)}/{id}/tracking/{trackingAction:regex(^(start|pause|resume|stop)$)}")]
         public Task<IActionResult> HandleMiddlemanOrderTrackingAction(

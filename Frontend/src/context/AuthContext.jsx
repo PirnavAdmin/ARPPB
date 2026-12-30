@@ -179,8 +179,18 @@ function readStoredAuthSession() {
 
 export const AuthContext = createContext(null);
 
+const AUTH_CHANNEL_NAME = 'arppb-auth-channel';
+
 export function AuthProvider({ children }) {
   const [authSession, setAuthSession] = useState(() => readStoredAuthSession());
+  const [isInitializing, setIsInitializing] = useState(() => {
+    const initial = readStoredAuthSession();
+    return !initial?.isAuthenticated && typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined';
+  });
+  const [authReady, setAuthReady] = useState(() => {
+    const initial = readStoredAuthSession();
+    return Boolean(initial?.isAuthenticated) || typeof window === 'undefined' || typeof BroadcastChannel === 'undefined';
+  });
 
   const [vendorUser, setVendorUser] = useState(() => {
     const initialSession = readStoredAuthSession();
@@ -228,10 +238,11 @@ export function AuthProvider({ children }) {
 
   const role = currentUser?.role || null;
 
-  const logout = useCallback(() => {
+  const logout = useCallback((options = {}) => {
+    const shouldBroadcast = options?.broadcast !== false;
     const activeRefreshToken =
       authSession?.refreshToken || getStoredRefreshToken();
-    if (activeRefreshToken) {
+    if (!options?.skipRemote && activeRefreshToken) {
       logoutSession(activeRefreshToken).catch(() => {});
     }
     setAuthSession(EMPTY_AUTH_SESSION);
@@ -243,6 +254,15 @@ export function AuthProvider({ children }) {
       // Ignore storage errors
     }
     setVendorUser(INITIAL_VENDOR_PROFILE);
+    if (shouldBroadcast && typeof BroadcastChannel !== 'undefined') {
+      try {
+        const ch = new BroadcastChannel(AUTH_CHANNEL_NAME);
+        ch.postMessage({ type: 'LOGOUT' });
+        ch.close();
+      } catch {
+        // Ignore BroadcastChannel errors
+      }
+    }
   }, [authSession?.refreshToken]);
 
   const login = useCallback((userData = null) => {
@@ -476,9 +496,105 @@ export function AuthProvider({ children }) {
     [updateUserMobile]
   );
 
+  // Cross-tab same-origin session sharing & logout sync via BroadcastChannel.
+  // Keeps Remember Me=false sessions strictly in sessionStorage (never persisted to localStorage).
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') {
+      setIsInitializing(false);
+      setAuthReady(true);
+      return undefined;
+    }
+
+    const channel = new BroadcastChannel(AUTH_CHANNEL_NAME);
+    let resolved = Boolean(authSession?.isAuthenticated);
+    let timeoutId = null;
+
+    const handleMessage = (event) => {
+      const data = event?.data;
+      if (!data || typeof data !== 'object') return;
+
+      if (data.type === 'LOGOUT') {
+        logout({ broadcast: false, skipRemote: true });
+        return;
+      }
+
+      if (data.type === 'SESSION_REQUEST' && authSession?.isAuthenticated && authSession?.user) {
+        channel.postMessage({
+          type: 'SESSION_RESPONSE',
+          session: {
+            isAuthenticated: true,
+            token: authSession.token,
+            rememberMe: Boolean(authSession.rememberMe),
+            refreshToken: authSession.refreshToken,
+            tokenType: authSession.tokenType || 'Bearer',
+            expiresAt: authSession.expiresAt || null,
+            refreshTokenExpiresAt: authSession.refreshTokenExpiresAt || null,
+            user: authSession.user,
+          },
+        });
+        return;
+      }
+
+      if (data.type === 'SESSION_RESPONSE' && !resolved && data.session?.isAuthenticated && data.session?.user) {
+        const incoming = data.session;
+        const resolvedRole = normalizeRole(incoming.user.role);
+        if (!resolvedRole) return;
+        resolved = true;
+        if (timeoutId) {
+          clearTimeout(timeoutId);
+          timeoutId = null;
+        }
+        const restored = {
+          ...incoming,
+          user: {
+            ...incoming.user,
+            role: resolvedRole,
+          },
+        };
+        setAuthSession(restored);
+        // Store in this tab's sessionStorage only (do not silently promote non-persistent login)
+        writeAuthSession(restored);
+        saveAuthTokens({
+          accessToken: restored.token,
+          refreshToken: restored.refreshToken,
+          expiresAt: restored.expiresAt,
+          refreshTokenExpiresAt: restored.refreshTokenExpiresAt,
+          role: resolvedRole,
+          rememberMe: Boolean(restored.rememberMe),
+        });
+        setIsInitializing(false);
+        setAuthReady(true);
+      }
+    };
+
+    channel.addEventListener('message', handleMessage);
+
+    if (!authSession?.isAuthenticated) {
+      channel.postMessage({ type: 'SESSION_REQUEST' });
+      timeoutId = window.setTimeout(() => {
+        if (!resolved) {
+          resolved = true;
+          setIsInitializing(false);
+          setAuthReady(true);
+        }
+      }, 450);
+    } else {
+      setIsInitializing(false);
+      setAuthReady(true);
+    }
+
+    return () => {
+      if (timeoutId) clearTimeout(timeoutId);
+      channel.removeEventListener('message', handleMessage);
+      channel.close();
+    };
+  }, [authSession?.isAuthenticated, authSession?.token, authSession?.rememberMe, authSession?.refreshToken, authSession?.tokenType, authSession?.expiresAt, authSession?.refreshTokenExpiresAt, authSession?.user, logout]);
+
   const value = useMemo(
     () => ({
       isAuthenticated,
+      isInitializing,
+      authReady,
       token,
       user: currentUser,
       role,
@@ -491,6 +607,8 @@ export function AuthProvider({ children }) {
     }),
     [
       isAuthenticated,
+      isInitializing,
+      authReady,
       token,
       currentUser,
       role,

@@ -168,7 +168,30 @@ namespace AgriPurchaseBilling.Api.Controllers.VendorPortal
             var numericId = ParseNumericId(id);
             var sale = await _orders.UpdateStatusAsync(vendorId, numericId, request.Status, ct);
             await TryNotifyCustomerOrderStatusAsync(sale, ct);
-            return Success(await ToOrderAsync(vendorId, sale, ct), "Order status updated.");
+            var orderDto = await ToOrderAsync(vendorId, sale, ct);
+            if (string.Equals(request.Status, "Delivered", StringComparison.OrdinalIgnoreCase) && orderDto != null && orderDto.CustomerUserId > 0)
+            {
+                var posImport = HttpContext?.RequestServices.GetService(typeof(AgriPurchaseBilling.Application.Interfaces.IPosPurchaseImportService))
+                    as AgriPurchaseBilling.Application.Interfaces.IPosPurchaseImportService;
+                if (posImport != null)
+                {
+                    await posImport.ImportDeliveredOrderAsync(new AgriPurchaseBilling.Application.Interfaces.PosDeliveredItemInput
+                    {
+                        CustomerUserId = orderDto.CustomerUserId,
+                        SourceOrderId = string.IsNullOrWhiteSpace(orderDto.OrderCode) ? orderDto.SalesCode : orderDto.OrderCode,
+                        SourceOrderItemId = orderDto.Id.ToString(),
+                        SourceEventId = $"{(string.IsNullOrWhiteSpace(orderDto.OrderCode) ? orderDto.SalesCode : orderDto.OrderCode)}-DELIVERED",
+                        SellerType = "ARPPB_VENDOR",
+                        SellerName = "ARPPB Vendor",
+                        ProductName = string.IsNullOrWhiteSpace(orderDto.Product) ? "Delivered Product" : orderDto.Product,
+                        Unit = string.IsNullOrWhiteSpace(orderDto.Unit) ? "Kg" : orderDto.Unit,
+                        ReceivedQty = orderDto.Quantity,
+                        PurchasePrice = orderDto.Price,
+                        DeliveryDate = orderDto.DeliveredAt ?? DateTime.UtcNow
+                    }, ct);
+                }
+            }
+            return Success(orderDto, "Order status updated.");
         }
 
         /// <summary>Cancels an order that is still New/Confirmed/Processing/Packed and has no payments; restores stock.</summary>

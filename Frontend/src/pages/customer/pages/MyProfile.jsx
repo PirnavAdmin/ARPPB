@@ -764,14 +764,17 @@ export function MyProfile() {
                 <Pencil className="w-3.5 h-3.5" />
                 <span>Edit Profile</span>
               </button>
-              <button
-                type="button"
-                onClick={() => navigate('/customer/pos')}
+              <a
+                href={import.meta.env.VITE_POS_APP_URL || '/pos'}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Manage in-store sales and billing"
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl border border-[#0F766E] bg-white text-[#0F766E] hover:bg-[#CCFBF1]/40 transition-colors cursor-pointer shadow-xs"
               >
                 <Receipt className="w-3.5 h-3.5" />
-                <span>Billing / POS</span>
-              </button>
+                <span>POS Billing</span>
+                <span aria-hidden="true" className="text-[11px] leading-none">↗</span>
+              </a>
             </div>
           )
         }
