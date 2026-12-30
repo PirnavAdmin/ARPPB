@@ -117,14 +117,6 @@ BEGIN
            AND LOWER(TRIM(COALESCE(p.`Status`, ''))) COLLATE utf8mb4_unicode_ci = 'active'
            AND p.`ExpiryDate` >= p_today_date
            AND p.`AvailableQuantity` > 0
-           AND vp.`latitude` IS NOT NULL AND vp.`longitude` IS NOT NULL
-           AND vp.`latitude` BETWEEN -90.0 AND 90.0
-           AND vp.`longitude` BETWEEN -180.0 AND 180.0
-           AND (6371.0 * 2.0 * ASIN(SQRT(LEAST(1.0,
-                POW(SIN(RADIANS((CAST(vp.`latitude` AS DOUBLE) - p_cust_lat) / 2.0)), 2)
-                + COS(RADIANS(p_cust_lat)) * COS(RADIANS(CAST(vp.`latitude` AS DOUBLE)))
-                * POW(SIN(RADIANS((CAST(vp.`longitude` AS DOUBLE) - p_cust_lng) / 2.0)), 2)
-           )))) <= p_max_radius_km
 
         UNION ALL
 
@@ -141,14 +133,6 @@ BEGIN
            AND LOWER(TRIM(fc.`crop_name`)) COLLATE utf8mb4_unicode_ci <> 'paddy'
            AND fc.`expected_selling_price` > 0
            AND fc.`available_quantity` > 0
-           AND f.`Latitude` IS NOT NULL AND f.`Longitude` IS NOT NULL
-           AND f.`Latitude` BETWEEN -90.0 AND 90.0
-           AND f.`Longitude` BETWEEN -180.0 AND 180.0
-           AND (6371.0 * 2.0 * ASIN(SQRT(LEAST(1.0,
-                POW(SIN(RADIANS((CAST(f.`Latitude` AS DOUBLE) - p_cust_lat) / 2.0)), 2)
-                + COS(RADIANS(p_cust_lat)) * COS(RADIANS(CAST(f.`Latitude` AS DOUBLE)))
-                * POW(SIN(RADIANS((CAST(f.`Longitude` AS DOUBLE) - p_cust_lng) / 2.0)), 2)
-           )))) <= p_max_radius_km
 
         UNION ALL
 
@@ -163,14 +147,6 @@ BEGIN
            AND mi.`available_quantity` > 0
            AND mi.`crop_name` IS NOT NULL AND TRIM(mi.`crop_name`) <> ''
            AND (mi.`average_cost` > 0 OR mi.`purchase_rate` > 0)
-           AND mp.`Latitude` IS NOT NULL AND mp.`Longitude` IS NOT NULL
-           AND mp.`Latitude` BETWEEN -90.0 AND 90.0
-           AND mp.`Longitude` BETWEEN -180.0 AND 180.0
-           AND (6371.0 * 2.0 * ASIN(SQRT(LEAST(1.0,
-                POW(SIN(RADIANS((CAST(mp.`Latitude` AS DOUBLE) - p_cust_lat) / 2.0)), 2)
-                + COS(RADIANS(p_cust_lat)) * COS(RADIANS(CAST(mp.`Latitude` AS DOUBLE)))
-                * POW(SIN(RADIANS((CAST(mp.`Longitude` AS DOUBLE) - p_cust_lng) / 2.0)), 2)
-           )))) <= p_max_radius_km
     ) t
     WHERE TRIM(COALESCE(t.`category`, '')) <> ''
     GROUP BY t.`category`
@@ -240,14 +216,6 @@ BEGIN
            AND vp.`is_active` = 1
            AND LOWER(TRIM(COALESCE(p.`Status`, ''))) COLLATE utf8mb4_unicode_ci = 'active'
            AND p.`ExpiryDate` >= p_today_date
-           AND vp.`latitude` IS NOT NULL AND vp.`longitude` IS NOT NULL
-           AND vp.`latitude` BETWEEN -90.0 AND 90.0
-           AND vp.`longitude` BETWEEN -180.0 AND 180.0
-           AND (6371.0 * 2.0 * ASIN(SQRT(LEAST(1.0,
-                POW(SIN(RADIANS((CAST(vp.`latitude` AS DOUBLE) - p_cust_lat) / 2.0)), 2)
-                + COS(RADIANS(p_cust_lat)) * COS(RADIANS(CAST(vp.`latitude` AS DOUBLE)))
-                * POW(SIN(RADIANS((CAST(vp.`longitude` AS DOUBLE) - p_cust_lng) / 2.0)), 2)
-           )))) <= p_max_radius_km
 
         UNION ALL
 
@@ -271,14 +239,6 @@ BEGIN
            AND LOWER(TRIM(COALESCE(fc.`status`, ''))) COLLATE utf8mb4_unicode_ci IN ('ready to sell', 'low stock')
            AND LOWER(TRIM(fc.`crop_name`)) COLLATE utf8mb4_unicode_ci <> 'paddy'
            AND fc.`expected_selling_price` > 0
-           AND f.`Latitude` IS NOT NULL AND f.`Longitude` IS NOT NULL
-           AND f.`Latitude` BETWEEN -90.0 AND 90.0
-           AND f.`Longitude` BETWEEN -180.0 AND 180.0
-           AND (6371.0 * 2.0 * ASIN(SQRT(LEAST(1.0,
-                POW(SIN(RADIANS((CAST(f.`Latitude` AS DOUBLE) - p_cust_lat) / 2.0)), 2)
-                + COS(RADIANS(p_cust_lat)) * COS(RADIANS(CAST(f.`Latitude` AS DOUBLE)))
-                * POW(SIN(RADIANS((CAST(f.`Longitude` AS DOUBLE) - p_cust_lng) / 2.0)), 2)
-           )))) <= p_max_radius_km
 
         UNION ALL
 
@@ -301,14 +261,6 @@ BEGIN
            AND mi.`available_quantity` > 0
            AND mi.`crop_name` IS NOT NULL AND TRIM(mi.`crop_name`) <> ''
            AND (mi.`average_cost` > 0 OR mi.`purchase_rate` > 0)
-           AND mp.`Latitude` IS NOT NULL AND mp.`Longitude` IS NOT NULL
-           AND mp.`Latitude` BETWEEN -90.0 AND 90.0
-           AND mp.`Longitude` BETWEEN -180.0 AND 180.0
-           AND (6371.0 * 2.0 * ASIN(SQRT(LEAST(1.0,
-                POW(SIN(RADIANS((CAST(mp.`Latitude` AS DOUBLE) - p_cust_lat) / 2.0)), 2)
-                + COS(RADIANS(p_cust_lat)) * COS(RADIANS(CAST(mp.`Latitude` AS DOUBLE)))
-                * POW(SIN(RADIANS((CAST(mp.`Longitude` AS DOUBLE) - p_cust_lng) / 2.0)), 2)
-           )))) <= p_max_radius_km
     ) c
     WHERE (
             (v_stock = 'in_stock' AND c.`available_quantity` > 20)
@@ -398,14 +350,6 @@ BEGIN
            AND vp.`is_active` = 1
            AND LOWER(TRIM(COALESCE(p.`Status`, ''))) COLLATE utf8mb4_unicode_ci = 'active'
            AND p.`ExpiryDate` >= p_today_date
-           AND vp.`latitude` IS NOT NULL AND vp.`longitude` IS NOT NULL
-           AND vp.`latitude` BETWEEN -90.0 AND 90.0
-           AND vp.`longitude` BETWEEN -180.0 AND 180.0
-           AND (6371.0 * 2.0 * ASIN(SQRT(LEAST(1.0,
-                POW(SIN(RADIANS((CAST(vp.`latitude` AS DOUBLE) - p_cust_lat) / 2.0)), 2)
-                + COS(RADIANS(p_cust_lat)) * COS(RADIANS(CAST(vp.`latitude` AS DOUBLE)))
-                * POW(SIN(RADIANS((CAST(vp.`longitude` AS DOUBLE) - p_cust_lng) / 2.0)), 2)
-           )))) <= p_max_radius_km
 
         UNION ALL
 
@@ -445,14 +389,6 @@ BEGIN
            AND LOWER(TRIM(COALESCE(fc.`status`, ''))) COLLATE utf8mb4_unicode_ci IN ('ready to sell', 'low stock')
            AND LOWER(TRIM(fc.`crop_name`)) COLLATE utf8mb4_unicode_ci <> 'paddy'
            AND fc.`expected_selling_price` > 0
-           AND f.`Latitude` IS NOT NULL AND f.`Longitude` IS NOT NULL
-           AND f.`Latitude` BETWEEN -90.0 AND 90.0
-           AND f.`Longitude` BETWEEN -180.0 AND 180.0
-           AND (6371.0 * 2.0 * ASIN(SQRT(LEAST(1.0,
-                POW(SIN(RADIANS((CAST(f.`Latitude` AS DOUBLE) - p_cust_lat) / 2.0)), 2)
-                + COS(RADIANS(p_cust_lat)) * COS(RADIANS(CAST(f.`Latitude` AS DOUBLE)))
-                * POW(SIN(RADIANS((CAST(f.`Longitude` AS DOUBLE) - p_cust_lng) / 2.0)), 2)
-           )))) <= p_max_radius_km
 
         UNION ALL
 
@@ -491,14 +427,6 @@ BEGIN
            AND mi.`available_quantity` > 0
            AND mi.`crop_name` IS NOT NULL AND TRIM(mi.`crop_name`) <> ''
            AND (mi.`average_cost` > 0 OR mi.`purchase_rate` > 0)
-           AND mp.`Latitude` IS NOT NULL AND mp.`Longitude` IS NOT NULL
-           AND mp.`Latitude` BETWEEN -90.0 AND 90.0
-           AND mp.`Longitude` BETWEEN -180.0 AND 180.0
-           AND (6371.0 * 2.0 * ASIN(SQRT(LEAST(1.0,
-                POW(SIN(RADIANS((CAST(mp.`Latitude` AS DOUBLE) - p_cust_lat) / 2.0)), 2)
-                + COS(RADIANS(p_cust_lat)) * COS(RADIANS(CAST(mp.`Latitude` AS DOUBLE)))
-                * POW(SIN(RADIANS((CAST(mp.`Longitude` AS DOUBLE) - p_cust_lng) / 2.0)), 2)
-           )))) <= p_max_radius_km
     ) c
     WHERE (
             (v_stock = 'in_stock' AND c.`available_quantity` > 20)
@@ -609,14 +537,6 @@ BEGIN
            AND vp.`is_active` = 1
            AND LOWER(TRIM(COALESCE(p.`Status`, ''))) COLLATE utf8mb4_unicode_ci = 'active'
            AND p.`ExpiryDate` >= p_today_date
-           AND vp.`latitude` IS NOT NULL AND vp.`longitude` IS NOT NULL
-           AND vp.`latitude` BETWEEN -90.0 AND 90.0
-           AND vp.`longitude` BETWEEN -180.0 AND 180.0
-           AND (6371.0 * 2.0 * ASIN(SQRT(LEAST(1.0,
-                POW(SIN(RADIANS((CAST(vp.`latitude` AS DOUBLE) - p_cust_lat) / 2.0)), 2)
-                + COS(RADIANS(p_cust_lat)) * COS(RADIANS(CAST(vp.`latitude` AS DOUBLE)))
-                * POW(SIN(RADIANS((CAST(vp.`longitude` AS DOUBLE) - p_cust_lng) / 2.0)), 2)
-           )))) <= p_max_radius_km
 
         UNION ALL
 
@@ -656,14 +576,6 @@ BEGIN
            AND LOWER(TRIM(COALESCE(fc.`status`, ''))) COLLATE utf8mb4_unicode_ci IN ('ready to sell', 'low stock')
            AND LOWER(TRIM(fc.`crop_name`)) COLLATE utf8mb4_unicode_ci <> 'paddy'
            AND fc.`expected_selling_price` > 0
-           AND f.`Latitude` IS NOT NULL AND f.`Longitude` IS NOT NULL
-           AND f.`Latitude` BETWEEN -90.0 AND 90.0
-           AND f.`Longitude` BETWEEN -180.0 AND 180.0
-           AND (6371.0 * 2.0 * ASIN(SQRT(LEAST(1.0,
-                POW(SIN(RADIANS((CAST(f.`Latitude` AS DOUBLE) - p_cust_lat) / 2.0)), 2)
-                + COS(RADIANS(p_cust_lat)) * COS(RADIANS(CAST(f.`Latitude` AS DOUBLE)))
-                * POW(SIN(RADIANS((CAST(f.`Longitude` AS DOUBLE) - p_cust_lng) / 2.0)), 2)
-           )))) <= p_max_radius_km
 
         UNION ALL
 
@@ -702,14 +614,6 @@ BEGIN
            AND mi.`available_quantity` > 0
            AND mi.`crop_name` IS NOT NULL AND TRIM(mi.`crop_name`) <> ''
            AND (mi.`average_cost` > 0 OR mi.`purchase_rate` > 0)
-           AND mp.`Latitude` IS NOT NULL AND mp.`Longitude` IS NOT NULL
-           AND mp.`Latitude` BETWEEN -90.0 AND 90.0
-           AND mp.`Longitude` BETWEEN -180.0 AND 180.0
-           AND (6371.0 * 2.0 * ASIN(SQRT(LEAST(1.0,
-                POW(SIN(RADIANS((CAST(mp.`Latitude` AS DOUBLE) - p_cust_lat) / 2.0)), 2)
-                + COS(RADIANS(p_cust_lat)) * COS(RADIANS(CAST(mp.`Latitude` AS DOUBLE)))
-                * POW(SIN(RADIANS((CAST(mp.`Longitude` AS DOUBLE) - p_cust_lng) / 2.0)), 2)
-           )))) <= p_max_radius_km
     ) c
     LIMIT 1;
 END$$
