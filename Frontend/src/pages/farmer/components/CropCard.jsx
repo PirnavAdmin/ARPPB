@@ -77,7 +77,7 @@ function CropCard({ crop, onEdit, onView, onUpdateStock, onDelete }) {
       <div className="flex items-center gap-1.5 flex-wrap mt-auto">
         <button
           type="button"
-          className="farmer-btn farmer-btn-outline farmer-btn-sm flex-1 min-w-[96px]"
+          className="farmer-btn farmer-btn-outline farmer-btn-sm flex-1 min-w-[84px] whitespace-nowrap !px-2.5"
           onClick={() => onView(crop)}
         >
           View Details
@@ -85,7 +85,7 @@ function CropCard({ crop, onEdit, onView, onUpdateStock, onDelete }) {
 
         <button
           type="button"
-          className="farmer-btn farmer-btn-secondary farmer-btn-sm shrink-0"
+          className="farmer-btn farmer-btn-secondary farmer-btn-sm shrink-0 whitespace-nowrap !px-2.5"
           onClick={() => onUpdateStock(crop)}
           title="Add Harvest Yield"
         >
@@ -94,7 +94,7 @@ function CropCard({ crop, onEdit, onView, onUpdateStock, onDelete }) {
 
         <button
           type="button"
-          className="farmer-btn farmer-btn-outline farmer-btn-sm shrink-0"
+          className="farmer-btn farmer-btn-outline farmer-btn-sm shrink-0 !px-2.5"
           onClick={() => onEdit(crop)}
           title="Edit Crop"
         >

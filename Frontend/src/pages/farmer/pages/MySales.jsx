@@ -732,7 +732,7 @@ function MySales({ initialCategory = 'All' }) {
         }}
       >
         {/* Row 1: Buyer, Crop, Confirmation, OTP, Payment, Clear Filters */}
-        <div className="flex flex-wrap lg:flex-nowrap items-center gap-2.5 w-full">
+        <div className="flex flex-wrap xl:flex-nowrap items-center gap-2.5 w-full">
           {initialCategory === 'All' && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
               <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--farmer-secondary)', whiteSpace: 'nowrap' }}>
@@ -741,8 +741,9 @@ function MySales({ initialCategory = 'All' }) {
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
+                className="h-8"
                 style={{
-                  padding: '5px 8px',
+                  padding: '0 8px',
                   borderRadius: 8,
                   border: '1px solid var(--farmer-border)',
                   background: '#FFFFFF',
@@ -761,17 +762,18 @@ function MySales({ initialCategory = 'All' }) {
             <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--farmer-secondary)', whiteSpace: 'nowrap' }}>
               Crop:
             </span>
-            <select
-              value={cropFilter}
-              onChange={(e) => setCropFilter(e.target.value)}
-              style={{
-                padding: '5px 8px',
-                borderRadius: 8,
-                border: '1px solid var(--farmer-border)',
-                background: '#FFFFFF',
-                fontSize: '0.8rem',
-              }}
-            >
+              <select
+                value={cropFilter}
+                onChange={(e) => setCropFilter(e.target.value)}
+                className="h-8"
+                style={{
+                  padding: '0 8px',
+                  borderRadius: 8,
+                  border: '1px solid var(--farmer-border)',
+                  background: '#FFFFFF',
+                  fontSize: '0.8rem',
+                }}
+              >
               <option value="All">All Crops</option>
               {uniqueCrops.map((c) => (
                 <option key={c} value={c}>
@@ -785,17 +787,18 @@ function MySales({ initialCategory = 'All' }) {
             <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--farmer-secondary)', whiteSpace: 'nowrap' }}>
               Confirmation:
             </span>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              style={{
-                padding: '5px 8px',
-                borderRadius: 8,
-                border: '1px solid var(--farmer-border)',
-                background: '#FFFFFF',
-                fontSize: '0.8rem',
-              }}
-            >
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="h-8"
+                style={{
+                  padding: '0 8px',
+                  borderRadius: 8,
+                  border: '1px solid var(--farmer-border)',
+                  background: '#FFFFFF',
+                  fontSize: '0.8rem',
+                }}
+              >
               <option value="All">All Statuses</option>
               <option value="New">New</option>
               <option value="Accepted">Accepted</option>
@@ -809,17 +812,18 @@ function MySales({ initialCategory = 'All' }) {
             <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--farmer-secondary)', whiteSpace: 'nowrap' }}>
               OTP:
             </span>
-            <select
-              value={otpFilter}
-              onChange={(e) => setOtpFilter(e.target.value)}
-              style={{
-                padding: '5px 8px',
-                borderRadius: 8,
-                border: '1px solid var(--farmer-border)',
-                background: '#FFFFFF',
-                fontSize: '0.8rem',
-              }}
-            >
+              <select
+                value={otpFilter}
+                onChange={(e) => setOtpFilter(e.target.value)}
+                className="h-8"
+                style={{
+                  padding: '0 8px',
+                  borderRadius: 8,
+                  border: '1px solid var(--farmer-border)',
+                  background: '#FFFFFF',
+                  fontSize: '0.8rem',
+                }}
+              >
               <option value="All">All OTP States</option>
               <option value="Verified">Verified</option>
               <option value="Not Required">Not Required</option>
@@ -834,17 +838,18 @@ function MySales({ initialCategory = 'All' }) {
             <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--farmer-secondary)', whiteSpace: 'nowrap' }}>
               Payment:
             </span>
-            <select
-              value={paymentFilter}
-              onChange={(e) => setPaymentFilter(e.target.value)}
-              style={{
-                padding: '5px 8px',
-                borderRadius: 8,
-                border: '1px solid var(--farmer-border)',
-                background: '#FFFFFF',
-                fontSize: '0.8rem',
-              }}
-            >
+              <select
+                value={paymentFilter}
+                onChange={(e) => setPaymentFilter(e.target.value)}
+                className="h-8"
+                style={{
+                  padding: '0 8px',
+                  borderRadius: 8,
+                  border: '1px solid var(--farmer-border)',
+                  background: '#FFFFFF',
+                  fontSize: '0.8rem',
+                }}
+              >
               <option value="All">All Payments</option>
               <option value="Paid">Paid</option>
               <option value="Pending">Pending</option>
@@ -881,8 +886,9 @@ function MySales({ initialCategory = 'All' }) {
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
+              className="h-8"
               style={{
-                padding: '5px 10px',
+                padding: '0 10px',
                 borderRadius: 8,
                 border: '1px solid var(--farmer-border)',
                 background: '#FFFFFF',
@@ -899,8 +905,9 @@ function MySales({ initialCategory = 'All' }) {
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
+              className="h-8"
               style={{
-                padding: '5px 10px',
+                padding: '0 10px',
                 borderRadius: 8,
                 border: '1px solid var(--farmer-border)',
                 background: '#FFFFFF',
