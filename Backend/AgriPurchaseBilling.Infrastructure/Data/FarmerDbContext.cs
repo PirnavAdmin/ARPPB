@@ -17,6 +17,8 @@ namespace AgriPurchaseBilling.Infrastructure.Data
         public DbSet<Farmer> Farmers => Set<Farmer>();
         public DbSet<FarmerBankAccount> FarmerBankAccounts => Set<FarmerBankAccount>();
         public DbSet<FarmerMobileHistory> FarmerMobileHistories => Set<FarmerMobileHistory>();
+        public DbSet<FarmerPayment> FarmerPayments => Set<FarmerPayment>();
+        public DbSet<FarmerPaymentAttempt> FarmerPaymentAttempts => Set<FarmerPaymentAttempt>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

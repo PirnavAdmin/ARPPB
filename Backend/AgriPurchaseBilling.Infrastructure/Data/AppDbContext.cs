@@ -33,6 +33,8 @@ namespace AgriPurchaseBilling.Infrastructure.Data
         public DbSet<CustomerFarmerCartItem> CustomerFarmerCartItems => Set<CustomerFarmerCartItem>();
         public DbSet<CustomerFarmerOrderLink> CustomerFarmerOrderLinks => Set<CustomerFarmerOrderLink>();
         public DbSet<CustomerPayment> CustomerPayments => Set<CustomerPayment>();
+        public DbSet<FarmerPayment> FarmerPayments => Set<FarmerPayment>();
+        public DbSet<FarmerPaymentAttempt> FarmerPaymentAttempts => Set<FarmerPaymentAttempt>();
         public DbSet<CustomerPaymentAttempt> CustomerPaymentAttempts => Set<CustomerPaymentAttempt>();
         public DbSet<VpOtpConfirmation> VpOtpConfirmations => Set<VpOtpConfirmation>();
         public DbSet<MiddlemanLedger> MiddlemanLedgers => Set<MiddlemanLedger>();
