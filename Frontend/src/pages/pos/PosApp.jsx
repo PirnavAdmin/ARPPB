@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -26,14 +27,58 @@ import {
   X,
   Store,
   Sprout,
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useAuth } from '../../hooks/useAuth';
+import { logoutSession } from '../../services/auth/authService';
 import { posService } from '../../services/posService';
 import { formatCurrency } from '../../utils/formatCurrency';
 import PosStoreSetup from './PosStoreSetup';
 import PosProductsModule from './PosProductsModule';
 import PosDashboardView from './PosDashboardView';
 import CameraScannerModal from './CameraScannerModal';
+import PosProfileMenu from './PosProfileMenu';
+import PosLogoutModal from './PosLogoutModal';
+
+function clearPosScopedStorage() {
+  const prefixes = ['arppb_pos', 'pos_'];
+  const cleanStore = (storage) => {
+    try {
+      const keys = [];
+      for (let i = 0; i < storage.length; i += 1) {
+        const k = storage.key(i);
+        if (k && prefixes.some((p) => k.toLowerCase().startsWith(p))) {
+          keys.push(k);
+        }
+      }
+      keys.forEach((k) => storage.removeItem(k));
+    } catch {
+      // Ignore storage errors
+    }
+  };
+  if (typeof window !== 'undefined') {
+    cleanStore(window.sessionStorage);
+    cleanStore(window.localStorage);
+  }
+}
+
+async function stopRegisteredPosSignalRConnections() {
+  if (typeof window === 'undefined') return;
+  const registry = window.__arppbPosSignalRConnections;
+  if (!Array.isArray(registry) || registry.length === 0) return;
+  const stops = registry.map((conn) => {
+    try {
+      return typeof conn?.stop === 'function' ? conn.stop() : Promise.resolve();
+    } catch {
+      return Promise.resolve();
+    }
+  });
+  await Promise.allSettled(stops);
+  window.__arppbPosSignalRConnections = [];
+}
 
 const NAV_ITEMS = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -49,7 +94,15 @@ const NAV_ITEMS = [
 ];
 
 export default function PosApp() {
+  const navigate = useNavigate();
+  const { isAuthenticated, currentUser, logout: authLogout, refreshToken } = useAuth();
+
   const [activeTab, setActiveTab] = useState('billing');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const isLoggingOutRef = useRef(false);
+
   const [session, setSession] = useState(null);
   const [sessionError, setSessionError] = useState('');
   const [loadingSession, setLoadingSession] = useState(true);
@@ -101,6 +154,88 @@ export default function PosApp() {
   }, []);
 
   useEffect(() => () => stopCamera(), [stopCamera]);
+
+  const clearPosMemoryState = useCallback(() => {
+    setSession(null);
+    setProducts([]);
+    setCategories([]);
+    setCart([]);
+    setRecentScanned([]);
+    setCustomerName('Walk-in Customer');
+    setCustomerMobile('');
+    setDiscountAmount(0);
+    setTaxRate(0);
+    setUtrRef('');
+    setBarcodeInput('');
+    setPaymentModalOpen(false);
+    setInvoiceOrder(null);
+    setDashboard(null);
+    setOrders([]);
+    setCustomers([]);
+    setReturnsList([]);
+  }, []);
+
+  // Protect against browser back/forward cache exposing stale POS state after logout
+  useEffect(() => {
+    const handlePageShow = (event) => {
+      if (event.persisted && !isAuthenticated) {
+        stopCamera();
+        clearPosMemoryState();
+        navigate('/login', { replace: true });
+      }
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, [isAuthenticated, stopCamera, clearPosMemoryState, navigate]);
+
+  // React to cross-tab logout or external auth expiration immediately
+  useEffect(() => {
+    if (!isAuthenticated) {
+      stopCamera();
+      stopRegisteredPosSignalRConnections().catch(() => {});
+      clearPosScopedStorage();
+      clearPosMemoryState();
+      navigate('/login', { replace: true });
+    }
+  }, [isAuthenticated, stopCamera, clearPosMemoryState, navigate]);
+
+  const handleConfirmLogout = useCallback(async () => {
+    if (isLoggingOutRef.current) return;
+    isLoggingOutRef.current = true;
+    setLoggingOut(true);
+    try {
+      stopCamera();
+      await stopRegisteredPosSignalRConnections();
+      await logoutSession(refreshToken || null).catch(() => {});
+      clearPosScopedStorage();
+      clearPosMemoryState();
+      setLogoutModalOpen(false);
+      // Clear AuthContext, revoke local tokens, and broadcast logout to other tabs
+      authLogout({ skipRemote: true, broadcast: true });
+      toast.success('Logged out successfully.');
+      navigate('/login', { replace: true });
+    } finally {
+      setLoggingOut(false);
+      isLoggingOutRef.current = false;
+    }
+  }, [stopCamera, refreshToken, clearPosMemoryState, authLogout, navigate]);
+
+  const handleBackToArppb = useCallback(() => {
+    stopCamera();
+    navigate('/dashboard');
+  }, [stopCamera, navigate]);
+
+  const handleMyProfile = useCallback(() => {
+    stopCamera();
+    const role = String(currentUser?.role || session?.ownerType || '').toLowerCase();
+    if (role.includes('customer')) {
+      navigate('/customer/profile');
+    } else if (role.includes('vendor')) {
+      navigate('/vendor/profile');
+    } else {
+      navigate('/dashboard');
+    }
+  }, [stopCamera, currentUser?.role, session?.ownerType, navigate]);
 
   const loadSession = useCallback(async () => {
     setLoadingSession(true);
@@ -395,40 +530,82 @@ export default function PosApp() {
   return (
     <div className="min-h-screen flex bg-[#F4F7F4] text-[#112E32]">
       {/* Dark Green Sidebar */}
-      <aside className="w-56 shrink-0 bg-[#094C3D] text-white flex flex-col">
-        <div className="px-4 py-4 border-b border-white/10 flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#0D5E4C] border border-[#D6ED92]/40 flex items-center justify-center text-[#D6ED92]">
-            <Sprout className="w-5 h-5" />
+      <aside className={`${sidebarCollapsed ? 'w-16' : 'w-56'} shrink-0 bg-[#094C3D] text-white flex flex-col transition-all duration-200`}>
+        <div className={`px-3 py-4 border-b border-white/10 flex items-center ${sidebarCollapsed ? 'justify-center' : 'justify-between gap-2'}`}>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#0D5E4C] border border-[#D6ED92]/40 flex items-center justify-center text-[#D6ED92] shrink-0">
+              <Sprout className="w-5 h-5" />
+            </div>
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <div className="font-extrabold text-sm leading-tight truncate">AgriConnect POS</div>
+                <div className="text-[10px] text-[#D6ED92] truncate">{session.businessName}</div>
+              </div>
+            )}
           </div>
-          <div className="min-w-0">
-            <div className="font-extrabold text-sm leading-tight truncate">AgriConnect POS</div>
-            <div className="text-[10px] text-[#D6ED92] truncate">{session.businessName}</div>
-          </div>
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(true)}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="p-1.5 rounded-lg text-white/75 hover:bg-white/10 hover:text-white cursor-pointer shrink-0"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+          )}
         </div>
+        {sidebarCollapsed && (
+          <div className="pt-2 flex justify-center">
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(false)}
+              aria-label="Expand sidebar"
+              title="Expand sidebar"
+              className="p-1.5 rounded-lg text-white/75 hover:bg-white/10 hover:text-white cursor-pointer"
+            >
+              <PanelLeftOpen className="w-4 h-4" />
+            </button>
+          </div>
+        )}
         <nav className="flex-1 p-2.5 space-y-1 overflow-y-auto">
           {NAV_ITEMS.map(({ key, label, icon: Icon }) => (
             <button
               key={key}
               type="button"
+              title={sidebarCollapsed ? label : undefined}
               onClick={() => setActiveTab(key)}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+              className={`w-full flex items-center ${sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'} py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                 activeTab === key
                   ? 'bg-[#D6ED92] text-[#094C3D] font-bold'
                   : 'text-white/85 hover:bg-white/10'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
-              <span>{label}</span>
+              {!sidebarCollapsed && <span className="truncate">{label}</span>}
             </button>
           ))}
         </nav>
-        <div className="p-3 border-t border-white/10">
-          <a
-            href="/dashboard"
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold"
+        <div className="p-2.5 border-t border-white/10 space-y-1.5">
+          <button
+            type="button"
+            onClick={handleBackToArppb}
+            title={sidebarCollapsed ? 'Back to ARPPB' : undefined}
+            className={`w-full inline-flex items-center justify-center ${sidebarCollapsed ? 'px-0' : 'gap-1.5 px-3'} py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold transition-colors cursor-pointer`}
           >
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to ARPPB
-          </a>
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+            {!sidebarCollapsed && <span>Back to ARPPB</span>}
+          </button>
+          <button
+            type="button"
+            onClick={() => setLogoutModalOpen(true)}
+            title={sidebarCollapsed ? 'Logout' : undefined}
+            aria-label="Logout"
+            className={`w-full inline-flex items-center justify-center ${sidebarCollapsed ? 'px-0' : 'gap-1.5 px-3'} py-2 rounded-xl text-red-200 hover:bg-red-500/20 hover:text-red-100 text-xs font-semibold transition-colors cursor-pointer`}
+          >
+            <LogOut className="w-3.5 h-3.5 text-red-300 shrink-0" />
+            {!sidebarCollapsed && <span>Logout</span>}
+          </button>
         </div>
       </aside>
 
@@ -455,9 +632,16 @@ export default function PosApp() {
             <span className="font-bold text-sm truncate">{session.businessName}</span>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E3EBD6] text-[#094C3D]">{session.posRole}</span>
           </div>
-          <div className="text-xs text-[#415B60] font-medium">
-            Cashier: <strong className="text-[#112E32]">{session.cashierName}</strong>
-          </div>
+          <PosProfileMenu
+            userName={session.cashierName}
+            storeName={session.businessName}
+            roleLabel={session.posRole}
+            onMyProfile={handleMyProfile}
+            onStoreDetails={() => setActiveTab('settings')}
+            onSettings={() => setActiveTab('settings')}
+            onBackToArppb={handleBackToArppb}
+            onLogoutClick={() => setLogoutModalOpen(true)}
+          />
         </header>
 
         <main className="flex-1 p-4 overflow-y-auto">
@@ -892,6 +1076,16 @@ export default function PosApp() {
           const last = recentScanned[0];
           if (last) updateQty(last.id, -1);
         }}
+      />
+      <PosLogoutModal
+        open={logoutModalOpen}
+        cartCount={cart.length}
+        cartTotal={totals.grandTotal}
+        loggingOut={loggingOut}
+        onCancel={() => {
+          if (!loggingOut) setLogoutModalOpen(false);
+        }}
+        onConfirm={handleConfirmLogout}
       />
     </div>
   );

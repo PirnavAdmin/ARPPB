@@ -123,6 +123,24 @@ textarea {
   100% { transform: scale(1); opacity: 1; }
 }
 
+@keyframes arppb-dropdown-in {
+  0% { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes arppb-modal-in {
+  0% { opacity: 0; transform: scale(0.94) translateY(8px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.arppb-dropdown-in {
+  animation: arppb-dropdown-in 170ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.arppb-modal-in {
+  animation: arppb-modal-in 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 .arppb-laser-line {
   position: absolute;
   left: 4px;
