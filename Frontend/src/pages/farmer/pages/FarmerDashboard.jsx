@@ -504,6 +504,16 @@ export default function FarmerDashboard() {
                   icon={CreditCard}
                   onClick={() => navigateTo('sales')}
                 />
+                <div className="xl:hidden">
+                  <FarmerStatCard
+                    title="Buyer OTP Pending"
+                    value={`${pendingOtpList.length} Pending`}
+                    subtitle="Awaiting authorization"
+                    icon={ShieldCheck}
+                    trend={pendingOtpList.length > 0 ? { value: 'Action needed', direction: 'down' } : null}
+                    onClick={() => navigateTo('otp')}
+                  />
+                </div>
               </>
             ) : (
               <FarmerStatCard
@@ -603,9 +613,9 @@ export default function FarmerDashboard() {
       </section>
 
       {/* Charts & Visual Analytics Section (Grid of 2 Columns) */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-stretch">
         {/* Chart 1: Monthly Sales & Production Performance */}
-        <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+        <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-6 shadow-xs flex flex-col justify-between xl:h-[400px]">
           <div>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
               <div>

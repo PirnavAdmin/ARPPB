@@ -177,8 +177,9 @@ function MyCrops() {
     {
       key: "actions",
       label: "Actions",
+      minWidth: 230,
       render: (_, row) => (
-        <div style={{ display: "flex", gap: 6 }}>
+        <div style={{ display: "flex", gap: 6, flexWrap: "nowrap", alignItems: "center", whiteSpace: "nowrap" }}>
           <button
             type="button"
             className="farmer-btn farmer-btn-outline farmer-btn-sm"

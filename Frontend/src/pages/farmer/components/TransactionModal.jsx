@@ -104,7 +104,6 @@ function TransactionModal({ transaction, onClose }) {
   const orderId = transaction.orderId || transaction.id;
   const normalizedStatus = String(localStatus || '').trim().toLowerCase();
   const isCancelledOrRejected = ['cancelled', 'rejected'].includes(normalizedStatus);
-  const isOtpVerified = String(transaction.otpStatus || '').toLowerCase() === 'verified';
   const nextStage = isCancelledOrRejected ? null : NEXT_STAGE_MAP[normalizedStatus] || null;
   const canCancel = ['processing', 'packed'].includes(normalizedStatus);
   const currentStageIdx = getStageIndex(localStatus);
@@ -502,7 +501,7 @@ function TransactionModal({ transaction, onClose }) {
                 <div className="text-slate-500 py-2">Loading payment details...</div>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 bg-slate-50/70 p-3 rounded-lg border border-slate-200">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 bg-slate-50/70 p-3 rounded-lg border border-slate-200">
                     <div>
                       <span className="text-slate-500 block">Order Total</span>
                       <strong className="text-slate-900">
@@ -537,9 +536,9 @@ function TransactionModal({ transaction, onClose }) {
                         )}
                       </strong>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-slate-500 block">UTR Number</span>
-                      <strong className="font-mono text-slate-900">
+                      <strong className="font-mono text-slate-900 break-all">
                         {paymentData?.utrNumber || transaction.utrNumber || 'N/A'}
                       </strong>
                     </div>
@@ -696,7 +695,8 @@ function TransactionModal({ transaction, onClose }) {
           </div>
 
           {/* 5. Dispatch & Transport Details + Live Vehicle Tracking */}
-          {['middleman', 'vendor', 'customer'].includes(String(transaction.buyerCategory || '').toLowerCase()) && (
+          {['middleman', 'vendor', 'customer'].includes(String(transaction.buyerCategory || '').toLowerCase()) &&
+            ['confirmed', 'accepted', 'processing', 'packed', 'shipped', 'delivered', 'completed'].includes(normalizedStatus) && (
             <MiddlemanOrderTransportTrackingSection transaction={transaction} />
           )}
 
