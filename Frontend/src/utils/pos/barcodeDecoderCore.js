@@ -4,7 +4,7 @@ import {
   DecodeHintType,
   GlobalHistogramBinarizer,
   HybridBinarizer,
-  MultiFormatReader,
+  MultiFormatOneDReader,
   RGBLuminanceSource,
 } from '@zxing/library';
 
@@ -39,12 +39,13 @@ function nowMs() {
 }
 
 export function createReader(formats = SUPPORTED_FORMATS) {
-  const reader = new MultiFormatReader();
   const hints = new Map();
   hints.set(DecodeHintType.POSSIBLE_FORMATS, formats);
   hints.set(DecodeHintType.TRY_HARDER, true);
-  reader.setHints(hints);
-  return reader;
+  // Use MultiFormatOneDReader directly to avoid MultiFormatReader@0.23's
+  // noisy console.warn on normal NotFoundException misses during multi-angle search.
+  const oneDReader = new MultiFormatOneDReader(hints);
+  return { oneDReader, hints };
 }
 
 const defaultReader = createReader();
@@ -413,10 +414,11 @@ export function invertGrayscale(gray) {
 
 function tryDecodeGrayscale(gray, width, height, reader, useGlobalFallback = true) {
   const source = new RGBLuminanceSource(gray, width, height);
+  const { oneDReader, hints } = reader;
 
   // Pass 1: HybridBinarizer (best for uneven lighting / shadows)
   try {
-    const res = reader.decodeWithState(new BinaryBitmap(new HybridBinarizer(source)));
+    const res = oneDReader.decode(new BinaryBitmap(new HybridBinarizer(source)), hints);
     if (res) {
       const format = getFormatName(res.getBarcodeFormat());
       const text = res.getText();
@@ -426,14 +428,12 @@ function tryDecodeGrayscale(gray, width, height, reader, useGlobalFallback = tru
     }
   } catch {
     // NotFound / Checksum / Format exceptions are normal during search
-  } finally {
-    reader.reset();
   }
 
   // Pass 2: GlobalHistogramBinarizer (faster & often cleaner on sharp or high-glare 1D bars)
   if (useGlobalFallback) {
     try {
-      const res = reader.decodeWithState(new BinaryBitmap(new GlobalHistogramBinarizer(source)));
+      const res = oneDReader.decode(new BinaryBitmap(new GlobalHistogramBinarizer(source)), hints);
       if (res) {
         const format = getFormatName(res.getBarcodeFormat());
         const text = res.getText();
@@ -443,8 +443,6 @@ function tryDecodeGrayscale(gray, width, height, reader, useGlobalFallback = tru
       }
     } catch {
       // Ignore miss
-    } finally {
-      reader.reset();
     }
   }
 
