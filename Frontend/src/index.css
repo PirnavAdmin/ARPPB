@@ -106,6 +106,23 @@ textarea {
   100% { transform: translateY(4px); }
 }
 
+@keyframes arppb-laser-360 {
+  0% { top: 4%; opacity: 0.7; }
+  50% { top: 92%; opacity: 1; }
+  100% { top: 4%; opacity: 0.7; }
+}
+
+@keyframes arppb-scan-ring {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes arppb-success-pop {
+  0% { transform: scale(0.8); opacity: 0; }
+  60% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
 .arppb-laser-line {
   position: absolute;
   left: 4px;
@@ -116,8 +133,29 @@ textarea {
   animation: arppb-laser 1.8s ease-in-out infinite;
 }
 
+.arppb-laser-line-360 {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 2.5px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, transparent 0%, #00FF88 20%, #A7F3D0 50%, #00FF88 80%, transparent 100%);
+  box-shadow: 0 0 10px #00FF88, 0 0 20px rgba(0, 255, 136, 0.65);
+  animation: arppb-laser-360 1.9s ease-in-out infinite;
+}
+
+.arppb-scan-ring {
+  animation: arppb-scan-ring 7s linear infinite;
+}
+
+.arppb-success-pop {
+  animation: arppb-success-pop 280ms ease-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .arppb-laser-line {
+  .arppb-laser-line,
+  .arppb-laser-line-360,
+  .arppb-scan-ring {
     animation: none;
     top: 50%;
   }
