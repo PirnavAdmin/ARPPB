@@ -266,8 +266,7 @@ export default function FarmerDashboard() {
 
     const colors = ['#0F766E', '#D97706', '#0284C7', '#EAB308', '#DC2626'];
     const rows = Array.from(groups.values())
-      .sort((a, b) => b.value - a.value || b.qty - a.qty)
-      .slice(0, 5);
+      .sort((a, b) => b.value - a.value || b.qty - a.qty);
     const total = rows.reduce((sum, crop) => sum + crop.value, 0);
 
     return rows.map((crop, index) => ({
