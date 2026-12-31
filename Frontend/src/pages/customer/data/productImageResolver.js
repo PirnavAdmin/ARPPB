@@ -233,6 +233,10 @@ const SPECIFIC_PRODUCT_IMAGE_RULES = [
     keywords: ['potato', 'potatoes', 'potatos', 'aloo', 'alu'],
     image: '/assets/product-images/potato.jpg',
   },
+  {
+    keywords: ['apple', 'apples', 'seb', 'shimla apple'],
+    image: '/assets/product-images/apple.jpg',
+  },
 ];
 
 const CATEGORY_IMAGE_RULES = [
@@ -315,7 +319,11 @@ function sanitizeProductImageUrl(url) {
   return LEGACY_IMAGE_REPLACEMENTS[lower] || trimmed;
 }
 
+import { getMappedCategoryImage } from './categoryImageMap';
+
 export function resolveCategoryImage(category = '') {
+  const mapped = getMappedCategoryImage(category);
+  if (mapped) return mapped;
   const norm = normalizeText(category);
   return findMatchingRule(norm, CATEGORY_IMAGE_RULES) || NEUTRAL_PRODUCT_PLACEHOLDER;
 }

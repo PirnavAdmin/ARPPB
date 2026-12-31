@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ShoppingBag, ShoppingCart, ArrowUpDown, AlertCircle, RefreshCw, Loader2, SlidersHorizontal, ChevronDown } from 'lucide-react';
+import { SkeletonProductCard } from '../../../components/common/Skeleton';
 import { useCustomer } from '../context/useCustomer';
 import { useDebounce } from '../../../hooks/useDebounce';
 import { usePagination } from '../../../hooks/usePagination';
@@ -417,9 +418,10 @@ export function BrowseProducts() {
 
       {/* Product Cards Grid */}
       {marketplaceLoading ? (
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-10 flex items-center justify-center gap-2.5 text-sm text-[#64748B]">
-          <Loader2 className="w-5 h-5 animate-spin text-[#0F766E]" />
-          <span>Loading marketplace products...</span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" aria-busy="true">
+          {Array.from({ length: 8 }).map((_, idx) => (
+            <SkeletonProductCard key={idx} />
+          ))}
         </div>
       ) : marketplaceError ? (
         <div className="bg-[#FEE2E2] border border-[#DC2626]/20 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#DC2626]">

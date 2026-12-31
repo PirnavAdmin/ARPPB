@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import dayjs from 'dayjs';
+import { RateReviewDrawer } from '../../../components/reviews/RateReviewDrawer';
 import {
   Truck,
   Package,
@@ -7,6 +8,7 @@ import {
   CheckCircle2,
   XCircle,
   Eye,
+  Star,
   AlertCircle,
   RefreshCw,
   Loader2,
@@ -87,6 +89,7 @@ export function MyOrders() {
   );
 
   const [selectedOrderId, setSelectedOrderId] = useState(null);
+  const [reviewOrderItem, setReviewOrderItem] = useState(null);
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState(null);
   const [isDownloadingBulk, setIsDownloadingBulk] = useState(false);
   const [viewMode, setViewMode] = useState('orders'); // 'orders' | 'centralized'
@@ -456,9 +459,9 @@ export function MyOrders() {
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-1.5 text-[11px] text-[#64748B] mt-0.5 min-w-0">
+              <div className="grid grid-cols-[85px_max-content] items-center justify-start gap-x-[6px] text-[11px] text-[#64748B] mt-0.5 min-w-0 w-fit">
                 <span
-                  className="truncate max-w-[140px]"
+                  className="truncate"
                   title={row.sellerName || 'Verified Seller'}
                 >
                   {row.sellerName || 'Verified Seller'}
@@ -553,6 +556,16 @@ export function MyOrders() {
             <Eye className="w-3.5 h-3.5 shrink-0" />
             <span>Details</span>
           </button>
+          {['Delivered', 'Completed'].includes(String(row.orderStatus || row.status || '')) && (
+            <button
+              type="button"
+              onClick={() => setReviewOrderItem(row)}
+              className="h-8 inline-flex items-center justify-center gap-1 px-2.5 text-xs font-semibold rounded-full bg-[#103D24] text-white hover:bg-[#00552D] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Star className="w-3 h-3 shrink-0 fill-[#FFAD00] text-[#FFAD00]" />
+              <span>Rate</span>
+            </button>
+          )}
         </div>
       ),
     },
@@ -634,13 +647,6 @@ export function MyOrders() {
                 <RefreshCw className="w-3.5 h-3.5" />
                 Retry
               </button>
-            </div>
-          )}
-
-          {ordersLoading && (
-            <div className="p-3 rounded-xl bg-white border border-[#E2E8F0] text-xs text-[#64748B] flex items-center gap-2">
-              <Loader2 className="w-4 h-4 animate-spin text-[#10746F]" />
-              <span>Refreshing orders...</span>
             </div>
           )}
 
@@ -804,6 +810,11 @@ export function MyOrders() {
           offscreen={true}
         />
       )}
+      <RateReviewDrawer
+        open={Boolean(reviewOrderItem)}
+        orderItem={reviewOrderItem}
+        onClose={() => setReviewOrderItem(null)}
+      />
     </div>
   );
 }

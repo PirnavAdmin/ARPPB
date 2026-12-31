@@ -32,6 +32,8 @@ import { posService } from '../../services/posService';
 import { formatCurrency } from '../../utils/formatCurrency';
 import PosStoreSetup from './PosStoreSetup';
 import PosProductsModule from './PosProductsModule';
+import PosDashboardView from './PosDashboardView';
+import CameraScannerModal from './CameraScannerModal';
 
 const NAV_ITEMS = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -215,10 +217,9 @@ export default function PosApp() {
     );
   };
 
-  const handleBarcodeLookup = async (e) => {
-    e?.preventDefault();
-    const code = barcodeInput.trim();
-    if (!code) return;
+  const lookupAndAddBarcode = useCallback(async (rawCode) => {
+    const code = String(rawCode || '').trim();
+    if (!code) return false;
     try {
       let prod = null;
       if (session?.ownerType === 'Customer') {
@@ -229,18 +230,25 @@ export default function PosApp() {
             String(p.sku || '').toLowerCase() === lower
         );
         if (!prod) {
-          toast.error('Barcode/SKU not found in your active retail products.');
-          return;
+          toast.error(`Product not found for barcode: ${code}`);
+          return false;
         }
       } else {
         prod = await posService.getProductByBarcode(code);
       }
       addToCart(prod);
       setRecentScanned((prev) => [prod, ...prev.filter((p) => p.id !== prod.id)].slice(0, 6));
-      setBarcodeInput('');
+      return true;
     } catch (err) {
-      toast.error(err?.response?.data?.message || err?.message || 'Barcode/SKU not found.');
+      toast.error(err?.response?.data?.message || err?.message || `Product not found for barcode: ${code}`);
+      return false;
     }
+  }, [session?.ownerType, products, addToCart]);
+
+  const handleBarcodeLookup = async (e) => {
+    e?.preventDefault();
+    const ok = await lookupAndAddBarcode(barcodeInput);
+    if (ok) setBarcodeInput('');
   };
 
   const toggleCamera = async () => {
@@ -631,23 +639,13 @@ export default function PosApp() {
           )}
 
           {(activeTab === 'dashboard' || activeTab === 'reports') && (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              {[
-                ['Today POS Sales', formatCurrency(dashboard?.todayPosSales || 0)],
-                ['Today Orders', dashboard?.todayOrders || 0],
-                ['Cash Collections', formatCurrency(dashboard?.cashCollections || 0)],
-                ['UPI Collections', formatCurrency(dashboard?.upiCollections || 0)],
-                ['Bank Collections', formatCurrency(dashboard?.bankCollections || 0)],
-                ['Pending Balance', formatCurrency(dashboard?.pendingAmount || 0)],
-                ['Low Stock SKUs', dashboard?.lowStockCount || 0],
-                ['Out of Stock SKUs', dashboard?.outOfStockCount || 0],
-              ].map(([label, val]) => (
-                <div key={label} className="bg-white rounded-2xl border border-[#E3EBD6] p-4">
-                  <div className="text-[11px] font-semibold text-[#64748B] uppercase">{label}</div>
-                  <div className="text-xl font-extrabold text-[#094C3D] mt-1">{val}</div>
-                </div>
-              ))}
-            </div>
+            <PosDashboardView
+              dashboard={dashboard}
+              orders={orders}
+              products={products}
+              onNavigate={setActiveTab}
+              onOpenInvoice={setInvoiceOrder}
+            />
           )}
 
           {activeTab === 'products' && (
@@ -885,6 +883,16 @@ export default function PosApp() {
           </div>
         </div>
       )}
+      <CameraScannerModal
+        open={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onBarcodeDetected={lookupAndAddBarcode}
+        recentScans={recentScanned}
+        onUndoLast={() => {
+          const last = recentScanned[0];
+          if (last) updateQty(last.id, -1);
+        }}
+      />
     </div>
   );
 }
