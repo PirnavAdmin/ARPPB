@@ -688,53 +688,51 @@ export default function FarmerDashboard() {
         </div>
 
         {/* Chart 2: Crop-wise Harvest & Sales Breakdown */}
-        <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-6 shadow-xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-4 border-b border-[#E2E8F0]">
-              <div>
-                <h3 className="text-sm sm:text-base font-bold text-[#0F766E] tracking-tight">
-                  Crop Sales &amp; Revenue
-                </h3>
-                <p className="text-xs text-[#64748B] mt-0.5">
-                  Sold quantities and confirmed revenue by crop
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => navigateTo('crops')}
-                className="text-xs text-[#0F766E] font-bold hover:underline cursor-pointer"
-              >
-                Manage Crops
-              </button>
+        <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-6 shadow-xs h-[400px] flex flex-col overflow-hidden">
+          <div className="flex items-center justify-between pb-4 border-b border-[#E2E8F0] shrink-0">
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-[#0F766E] tracking-tight">
+                Crop Sales &amp; Revenue
+              </h3>
+              <p className="text-xs text-[#64748B] mt-0.5">
+                Sold quantities and confirmed revenue by crop
+              </p>
             </div>
-
-            <div className="pt-4 space-y-3.5">
-              {cropSalesBreakdown.length ? cropSalesBreakdown.map((crop) => (
-                <div key={crop.name} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-[#0F172A]">{crop.name}</span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[#64748B] font-medium">{crop.qty} {crop.unit}</span>
-                      <span className="font-extrabold text-[#0F766E]">{formatCurrency(crop.value)}</span>
-                      <span className="px-1.5 py-0.2 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] font-bold text-[10px] text-[#64748B]">
-                        {crop.pct}%
-                      </span>
-                    </div>
-                  </div>
-                  <div className="w-full h-2.5 rounded-full bg-[#F1F5F9] overflow-hidden">
-                    <div
-                      style={{ width: `${crop.pct}%`, backgroundColor: crop.color }}
-                      className="h-full rounded-full transition-all duration-500"
-                    />
-                  </div>
-                </div>
-              )) : (
-                <p className="py-6 text-center text-sm text-[#64748B]">No crop or sale records available yet.</p>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => navigateTo('crops')}
+              className="text-xs text-[#0F766E] font-bold hover:underline cursor-pointer shrink-0"
+            >
+              Manage Crops
+            </button>
           </div>
 
-          <div className="pt-4 border-t border-[#E2E8F0] flex items-center justify-between text-xs text-[#64748B]">
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-1.5 pt-4 pb-2 space-y-3.5">
+            {cropSalesBreakdown.length ? cropSalesBreakdown.map((crop) => (
+              <div key={crop.name} className="space-y-1.5 min-w-0">
+                <div className="flex items-center justify-between gap-2 text-xs min-w-0">
+                  <span className="font-bold text-[#0F172A] truncate min-w-0">{crop.name}</span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[#64748B] font-medium">{crop.qty} {crop.unit}</span>
+                    <span className="font-extrabold text-[#0F766E]">{formatCurrency(crop.value)}</span>
+                    <span className="px-1.5 py-0.2 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] font-bold text-[10px] text-[#64748B]">
+                      {crop.pct}%
+                    </span>
+                  </div>
+                </div>
+                <div className="w-full h-2.5 rounded-full bg-[#F1F5F9] overflow-hidden">
+                  <div
+                    style={{ width: `${crop.pct}%`, backgroundColor: crop.color }}
+                    className="h-full rounded-full transition-all duration-500"
+                  />
+                </div>
+              </div>
+            )) : (
+              <p className="py-6 text-center text-sm text-[#64748B]">No crop or sale records available yet.</p>
+            )}
+          </div>
+
+          <div className="pt-4 border-t border-[#E2E8F0] flex items-center justify-between text-xs text-[#64748B] shrink-0 mt-auto">
             <span>Leading crop: <strong className="text-[#0F172A]">{cropSalesBreakdown[0]?.name || '—'}</strong></span>
             <span>Confirmed revenue: <strong className="text-[#0F766E]">{formatCurrency(totalSalesAmount)}</strong></span>
           </div>
