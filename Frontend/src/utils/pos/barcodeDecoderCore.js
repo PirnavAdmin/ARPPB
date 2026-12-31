@@ -39,13 +39,19 @@ function nowMs() {
 }
 
 export function createReader(formats = SUPPORTED_FORMATS) {
-  const hints = new Map();
-  hints.set(DecodeHintType.POSSIBLE_FORMATS, formats);
-  hints.set(DecodeHintType.TRY_HARDER, true);
+  const fastHints = new Map();
+  fastHints.set(DecodeHintType.POSSIBLE_FORMATS, formats);
+
+  const hardHints = new Map();
+  hardHints.set(DecodeHintType.POSSIBLE_FORMATS, formats);
+  hardHints.set(DecodeHintType.TRY_HARDER, true);
+
   // Use MultiFormatOneDReader directly to avoid MultiFormatReader@0.23's
   // noisy console.warn on normal NotFoundException misses during multi-angle search.
-  const oneDReader = new MultiFormatOneDReader(hints);
-  return { oneDReader, hints };
+  // Keep both a fast-row reader (up to 15 rows, ~1-3ms) and a thorough TRY_HARDER reader.
+  const fastReader = new MultiFormatOneDReader(fastHints);
+  const hardReader = new MultiFormatOneDReader(hardHints);
+  return { fastReader, hardReader, fastHints, hardHints };
 }
 
 const defaultReader = createReader();
@@ -412,9 +418,10 @@ export function invertGrayscale(gray) {
   return out;
 }
 
-function tryDecodeGrayscale(gray, width, height, reader, useGlobalFallback = true) {
+function tryDecodeGrayscale(gray, width, height, reader, { useHard = false, useGlobalFallback = true } = {}) {
   const source = new RGBLuminanceSource(gray, width, height);
-  const { oneDReader, hints } = reader;
+  const oneDReader = useHard ? reader.hardReader : reader.fastReader;
+  const hints = useHard ? reader.hardHints : reader.fastHints;
 
   // Pass 1: HybridBinarizer (best for uneven lighting / shadows)
   try {
@@ -503,9 +510,9 @@ export function decodeFromGrayscale(gray, width, height, options = {}) {
     return rot;
   };
 
-  // Stage 0: Fast path 0° (covers 0° and 180°)
+  // Stage 0: Fast path 0° (covers 0° and 180°) — ~1-3ms
   markTried(0);
-  let hit = tryDecodeGrayscale(gray, width, height, reader, true);
+  let hit = tryDecodeGrayscale(gray, width, height, reader, { useHard: false, useGlobalFallback: true });
   if (hit) {
     return {
       result: formatSuccess(hit, 0, 'raw', width, height, width, height, startMs),
@@ -515,11 +522,11 @@ export function decodeFromGrayscale(gray, width, height, options = {}) {
     };
   }
 
-  // Stage 1: Lossless 90° transpose (covers 90° and 270°)
+  // Stage 1: Lossless 90° transpose (covers 90° and 270°) — ~2-5ms
   if (!isTimedOut()) {
     markTried(90);
     const rot90 = getRotated(90);
-    hit = tryDecodeGrayscale(rot90.data, rot90.width, rot90.height, reader, true);
+    hit = tryDecodeGrayscale(rot90.data, rot90.width, rot90.height, reader, { useHard: false, useGlobalFallback: true });
     if (hit) {
       return {
         result: formatSuccess(hit, 90, 'raw', width, height, rot90.width, rot90.height, startMs),
@@ -530,14 +537,14 @@ export function decodeFromGrayscale(gray, width, height, options = {}) {
     }
   }
 
-  // Stage 2: Automatic dominant barcode orientation via Sobel gradient energy histogram
+  // Stage 2: Automatic dominant barcode orientation via Sobel gradient energy histogram (<3ms estimator)
   const dominantAngles = isTimedOut() ? [] : estimateDominantAngles(gray, width, height, 3);
   for (const angle of dominantAngles) {
     if (isTimedOut()) break;
     if (wasTriedNear(angle, 3)) continue;
     markTried(angle);
     const rot = getRotated(angle);
-    hit = tryDecodeGrayscale(rot.data, rot.width, rot.height, reader, true);
+    hit = tryDecodeGrayscale(rot.data, rot.width, rot.height, reader, { useHard: false, useGlobalFallback: true });
     if (hit) {
       return {
         result: formatSuccess(hit, angle, 'sobel-auto', width, height, rot.width, rot.height, startMs),
@@ -554,7 +561,7 @@ export function decodeFromGrayscale(gray, width, height, options = {}) {
     if (wasTriedNear(angle, 4)) continue;
     markTried(angle);
     const rot = getRotated(angle);
-    hit = tryDecodeGrayscale(rot.data, rot.width, rot.height, reader, true);
+    hit = tryDecodeGrayscale(rot.data, rot.width, rot.height, reader, { useHard: false, useGlobalFallback: true });
     if (hit) {
       return {
         result: formatSuccess(hit, angle, 'diagonal', width, height, rot.width, rot.height, startMs),
@@ -565,18 +572,33 @@ export function decodeFromGrayscale(gray, width, height, options = {}) {
     }
   }
 
+  // Stage 3b: Deep TRY_HARDER pass on top candidate angles (scans all rows)
+  const candidateAngles = [0, 90, ...dominantAngles.slice(0, 2), ...PRIMARY_DIAGONALS]
+    .filter((val, idx, arr) => arr.findIndex((x) => angularDistance180(x, val) < 4) === idx);
+
+  for (const angle of candidateAngles) {
+    if (isTimedOut()) break;
+    const rot = getRotated(angle);
+    hit = tryDecodeGrayscale(rot.data, rot.width, rot.height, reader, { useHard: true, useGlobalFallback: true });
+    if (hit) {
+      return {
+        result: formatSuccess(hit, angle, 'try-harder', width, height, rot.width, rot.height, startMs),
+        metrics,
+        guidance: null,
+        elapsedMs: Number((nowMs() - startMs).toFixed(2)),
+      };
+    }
+  }
+
   // Stage 4: Adaptive preprocessing fallback (contrast stretch, mild sharpen, inverted)
   if (enablePreprocess && !isTimedOut()) {
-    const candidateAngles = [0, 90, ...dominantAngles.slice(0, 2), ...PRIMARY_DIAGONALS]
-      .filter((val, idx, arr) => arr.findIndex((x) => angularDistance180(x, val) < 4) === idx);
-
     for (const angle of candidateAngles) {
       if (isTimedOut()) break;
       const rot = getRotated(angle);
 
       const stretched = enhanceContrastStretch(rot.data);
       if (stretched !== rot.data) {
-        hit = tryDecodeGrayscale(stretched, rot.width, rot.height, reader, true);
+        hit = tryDecodeGrayscale(stretched, rot.width, rot.height, reader, { useHard: false, useGlobalFallback: true });
         if (hit) {
           return {
             result: formatSuccess(hit, angle, 'contrast', width, height, rot.width, rot.height, startMs),
@@ -589,7 +611,7 @@ export function decodeFromGrayscale(gray, width, height, options = {}) {
 
       if (isTimedOut()) break;
       const sharpened = sharpenMild(rot.data, rot.width, rot.height);
-      hit = tryDecodeGrayscale(sharpened, rot.width, rot.height, reader, false);
+      hit = tryDecodeGrayscale(sharpened, rot.width, rot.height, reader, { useHard: false, useGlobalFallback: false });
       if (hit) {
         return {
           result: formatSuccess(hit, angle, 'sharpen', width, height, rot.width, rot.height, startMs),
@@ -601,7 +623,7 @@ export function decodeFromGrayscale(gray, width, height, options = {}) {
 
       if (isTimedOut()) break;
       const inverted = invertGrayscale(rot.data);
-      hit = tryDecodeGrayscale(inverted, rot.width, rot.height, reader, false);
+      hit = tryDecodeGrayscale(inverted, rot.width, rot.height, reader, { useHard: false, useGlobalFallback: true });
       if (hit) {
         return {
           result: formatSuccess(hit, angle, 'inverted', width, height, rot.width, rot.height, startMs),
@@ -620,7 +642,7 @@ export function decodeFromGrayscale(gray, width, height, options = {}) {
       if (wasTriedNear(angle, 5)) continue;
       markTried(angle);
       const rot = getRotated(angle);
-      hit = tryDecodeGrayscale(rot.data, rot.width, rot.height, reader, true);
+      hit = tryDecodeGrayscale(rot.data, rot.width, rot.height, reader, { useHard: false, useGlobalFallback: true });
       if (hit) {
         return {
           result: formatSuccess(hit, angle, 'sweep', width, height, rot.width, rot.height, startMs),
