@@ -18,6 +18,12 @@ import {
 } from 'lucide-react';
 import { useCustomer } from '../context/useCustomer';
 import CustomerStatCard from '../components/CustomerStatCard';
+import CustomerHeroCarousel from '../components/CustomerHeroCarousel';
+import ShopByCategory from '../components/ShopByCategory';
+import DashboardLiveTracking from '../components/DashboardLiveTracking';
+
+const SHOW_SHOP_BY_CATEGORY = true;
+const SHOW_DASHBOARD_LIVE_TRACKING = true;
 import CustomerProductCard from '../components/CustomerProductCard';
 import CustomerProductDetailsModal from '../components/CustomerProductDetailsModal';
 import CustomerOrderTable from '../components/CustomerOrderTable';
@@ -26,7 +32,6 @@ import CustomerStatusBadge from '../components/CustomerStatusBadge';
 import CustomerEmptyState from '../components/CustomerEmptyState';
 import { formatCurrency } from '../../../utils/formatCurrency';
 import { formatDate } from '../../../utils/formatDate';
-import { resolveCategoryImage } from '../data/productImageResolver';
 
 export function Dashboard() {
   const navigate = useNavigate();
@@ -189,87 +194,72 @@ export function Dashboard() {
 
   return (
     <div className="space-y-4">
-      {/* Personalized Welcome Banner + Product Search & Location Filter */}
-      <section className="rounded-xl bg-gradient-to-br from-[#0F766E] via-[#0D6B63] to-[#115E59] text-white p-3.5 sm:p-4 shadow-sm border border-[#14B8A6]/30">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="space-y-1 max-w-3xl">
-            <h1 className="text-lg sm:text-xl lg:text-2xl font-extrabold tracking-tight leading-snug text-white">
-              Welcome, {customerName}!
-            </h1>
-            <p className="text-xs text-[#CCFBF1]/90">
-              Browse fresh raw agricultural products, check real-time stock availability, and track your orders.
-            </p>
-          </div>
+      {/* Premium Agricultural Auto-Scrolling Hero Carousel + Stationary Search Bar */}
+      <CustomerHeroCarousel
+        customerName={customerName}
+        onBrowseCategory={(category) =>
+          navigate('/customer/products', {
+            state: { initialCategory: category },
+          })
+        }
+        searchBar={
+          <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search raw agricultural products, categories, locations..."
+                aria-label="Search raw agricultural products"
+                className="w-full pl-8 pr-8 py-1.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear product search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
 
-          <div className="flex flex-wrap gap-2 shrink-0">
+            <div className="relative md:w-56">
+              <MapPin className="w-4 h-4 text-[#0F766E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <select
+                aria-label="Filter by location"
+                value={selectedLocation}
+                onChange={(e) => setSelectedLocation(e.target.value)}
+                className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] font-medium focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] cursor-pointer"
+              >
+                {locationOptions.map((loc) => (
+                  <option key={loc} value={loc}>
+                    {loc === 'All' ? 'All Locations' : loc}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <button
               type="button"
-              onClick={() => navigate('/customer/products')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#CCFBF1] text-[#0F766E] hover:bg-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+              onClick={() =>
+                navigate('/customer/products', {
+                  state: {
+                    initialSearch: searchQuery,
+                    initialLocation: selectedLocation,
+                  },
+                })
+              }
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer shrink-0"
             >
-              <span>Browse Products</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <Search className="w-3.5 h-3.5" />
+              <span>Find Products</span>
             </button>
           </div>
-        </div>
-
-        {/* Product Search & Location Filter Bar */}
-        <div className="mt-3.5 p-2.5 rounded-xl bg-white/95 border border-white shadow-xs flex flex-col md:flex-row items-stretch md:items-center gap-2">
-          <div className="relative flex-1">
-            <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search raw agricultural products, categories, locations..."
-              aria-label="Search raw agricultural products"
-              className="w-full pl-8 pr-8 py-1.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear product search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
-          <div className="relative md:w-56">
-            <MapPin className="w-4 h-4 text-[#0F766E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <select
-              aria-label="Filter by location"
-              value={selectedLocation}
-              onChange={(e) => setSelectedLocation(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] font-medium focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E] cursor-pointer"
-            >
-              {locationOptions.map((loc) => (
-                <option key={loc} value={loc}>
-                  {loc === 'All' ? 'All Locations' : loc}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              navigate('/customer/products', {
-                state: {
-                  initialSearch: searchQuery,
-                  initialLocation: selectedLocation,
-                },
-              })
-            }
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-[#0F766E] text-white hover:bg-[#115E59] transition-colors cursor-pointer shrink-0"
-          >
-            <Search className="w-3.5 h-3.5" />
-            <span>Find Products</span>
-          </button>
-        </div>
-      </section>
+        }
+      />
 
       {/* 5 Summary KPI Cards */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
@@ -309,6 +299,24 @@ export function Dashboard() {
           onClick={() => navigate('/customer/confirmations')}
         />
       </section>
+
+      {SHOW_SHOP_BY_CATEGORY && (
+        <ShopByCategory
+          categories={categories}
+          onSelectCategory={(cat) =>
+            navigate('/customer/products', {
+              state: { initialCategory: cat },
+            })
+          }
+        />
+      )}
+
+      {SHOW_DASHBOARD_LIVE_TRACKING && (
+        <DashboardLiveTracking
+          orders={orders}
+          onTrackOrder={(order) => setSelectedOrder(order)}
+        />
+      )}
 
       {/* Popular Products (Raw Agricultural Products Only) */}
       <section className="bg-white rounded-xl border border-[#E2E8F0] p-4 sm:p-5 shadow-2xs space-y-3">
@@ -362,83 +370,6 @@ export function Dashboard() {
             }}
           />
         )}
-      </section>
-
-      {/* Browse by Category (6 Raw Agricultural Categories Only) */}
-      <section className="bg-white rounded-2xl border border-[#E2E8F0] p-5 sm:p-6 shadow-2xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
-          <div>
-            <h2 className="text-base sm:text-lg font-bold text-[#0F172A]">Browse by Category</h2>
-            <p className="text-xs text-[#64748B]">
-              Select a raw agricultural category to view available produce lots
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate('/customer/categories')}
-            className="inline-flex items-center gap-1 text-xs font-bold text-[#0F766E] hover:underline cursor-pointer"
-          >
-            <span>Explore All 6 Categories</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          {categories.map((cat) => {
-            const count = categoryCounts[cat.name] || 0;
-            const isEmpty = count === 0;
-            const countLabel = isEmpty
-              ? 'No products available'
-              : `${count} ${count === 1 ? 'product' : 'products'}`;
-
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                disabled={isEmpty}
-                aria-disabled={isEmpty}
-                onClick={() => {
-                  if (!isEmpty) {
-                    navigate('/customer/categories', { state: { selectedCategory: cat.name } });
-                  }
-                }}
-                className={`group h-full p-3.5 rounded-xl border border-[#E2E8F0] text-left flex flex-col gap-2.5 transition-all focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 ${
-                  isEmpty
-                    ? 'bg-slate-50/70 opacity-75 cursor-not-allowed'
-                    : 'bg-[#F8FAFC]/60 hover:bg-[#CCFBF1]/40 hover:border-[#14B8A6] cursor-pointer'
-                }`}
-              >
-                <div className="w-full aspect-[4/3] rounded-lg overflow-hidden border border-[#E2E8F0] bg-white shrink-0">
-                  <img
-                    src={resolveCategoryImage(cat.name) || cat.image}
-                    alt={cat.name}
-                    loading="lazy"
-                    decoding="async"
-                    className={`w-full h-full object-cover transition-transform duration-300 ${
-                      isEmpty ? 'grayscale-[30%]' : 'group-hover:scale-105'
-                    }`}
-                  />
-                </div>
-                <div className="min-w-0 flex-1 flex flex-col justify-between">
-                  <h3
-                    className={`text-xs sm:text-sm font-bold line-clamp-2 min-h-[2.25rem] ${
-                      isEmpty ? 'text-[#64748B]' : 'text-[#0F172A] group-hover:text-[#0F766E]'
-                    }`}
-                  >
-                    {cat.name}
-                  </h3>
-                  <span
-                    className={`text-[11px] block mt-1 ${
-                      isEmpty ? 'text-[#94A3B8] font-medium' : 'text-[#64748B]'
-                    }`}
-                  >
-                    {countLabel}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
       </section>
 
       {/* Recently Added Products */}
@@ -548,13 +479,28 @@ export function Dashboard() {
           </button>
         </div>
 
-        <CustomerOrderTable
-          columns={recentOrdersColumns}
-          data={orders.slice(0, 5)}
-          rowKey="id"
-          tableClassName="table-fixed min-w-[960px]"
-          enablePagination={false}
-        />
+        {orders.length === 0 ? (
+          <div className="py-6 text-center space-y-2">
+            <p className="text-sm font-semibold text-[#0F172A]">You haven&apos;t placed any orders yet.</p>
+            <p className="text-xs text-[#64748B]">Explore fresh agricultural products and place your first order.</p>
+            <button
+              type="button"
+              onClick={() => navigate('/customer/products')}
+              className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0F766E] text-white hover:bg-[#115E59] text-xs font-bold transition-colors cursor-pointer"
+            >
+              <span>Browse Products</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ) : (
+          <CustomerOrderTable
+            columns={recentOrdersColumns}
+            data={orders.slice(0, 5)}
+            rowKey="id"
+            tableClassName="table-fixed min-w-[960px]"
+            enablePagination={false}
+          />
+        )}
       </section>
 
       <CustomerProductDetailsModal

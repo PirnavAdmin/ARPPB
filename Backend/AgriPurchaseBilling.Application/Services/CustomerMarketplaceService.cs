@@ -61,15 +61,28 @@ namespace AgriPurchaseBilling.Application.Services
             }
 
             var loc = await _repository.ResolveCustomerLocationAsync(customerUserId, deliveryAddressId, cancellationToken);
-            if (!IsValidResolvedLocation(loc, out string locError))
+            double lat, lng, radiusKm;
+            if (IsValidResolvedLocation(loc, out string locError))
+            {
+                lat = loc.Latitude!.Value;
+                lng = loc.Longitude!.Value;
+                radiusKm = _radiusOptions.GetEffectiveRadiusKm();
+            }
+            else if (!deliveryAddressId.HasValue)
+            {
+                // Newly registered customers without a saved address can browse all eligible marketplace categories.
+                lat = 17.3850;
+                lng = 78.4867;
+                radiusKm = 50000;
+            }
+            else
             {
                 return ApiResponse<List<CustomerMarketplaceCategoryDto>>.Fail(locError);
             }
 
-            double radiusKm = _radiusOptions.GetEffectiveRadiusKm();
             var categories = await _repository.GetCategoriesAsync(
-                loc.Latitude!.Value,
-                loc.Longitude!.Value,
+                lat,
+                lng,
                 radiusKm,
                 cancellationToken);
 
@@ -159,7 +172,21 @@ namespace AgriPurchaseBilling.Application.Services
             }
 
             var loc = await _repository.ResolveCustomerLocationAsync(customerUserId, query.DeliveryAddressId, cancellationToken);
-            if (!IsValidResolvedLocation(loc, out string locError))
+            double prodLat, prodLng, prodRadiusKm;
+            if (IsValidResolvedLocation(loc, out string locError))
+            {
+                prodLat = loc.Latitude!.Value;
+                prodLng = loc.Longitude!.Value;
+                prodRadiusKm = _radiusOptions.GetEffectiveRadiusKm();
+            }
+            else if (!query.DeliveryAddressId.HasValue)
+            {
+                // Newly registered customers without a saved address can browse all eligible marketplace products.
+                prodLat = 17.3850;
+                prodLng = 78.4867;
+                prodRadiusKm = 50000;
+            }
+            else
             {
                 return ApiResponse<CustomerMarketplacePagedProductsDto>.Fail(locError);
             }
@@ -183,12 +210,11 @@ namespace AgriPurchaseBilling.Application.Services
                 PageSize = query.PageSize > 0 ? query.PageSize : DefaultPageSize
             };
 
-            double radiusKm = _radiusOptions.GetEffectiveRadiusKm();
             var result = await _repository.GetProductsAsync(
                 sanitizedQuery,
-                loc.Latitude!.Value,
-                loc.Longitude!.Value,
-                radiusKm,
+                prodLat,
+                prodLng,
+                prodRadiusKm,
                 cancellationToken);
 
             return ApiResponse<CustomerMarketplacePagedProductsDto>.Ok(
